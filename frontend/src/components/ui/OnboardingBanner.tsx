@@ -1,0 +1,114 @@
+import { useSyncExternalStore } from 'react';
+import { BookOpen, Music, Radio, Sparkles, type LucideIcon } from 'lucide-react';
+import type { OnboardingCard } from '@homelobby/shared';
+import {
+  getOnboardingFlowsVersion,
+  renderLimitedMarkdown,
+  resolveCardAction,
+  subscribeOnboardingFlows,
+  useOnboardingCards,
+} from '../../onboarding';
+
+const SERVICE_ICONS: Readonly<Record<string, LucideIcon>> = {
+  trackseerr: Music,
+  plex: Radio,
+  'calibre-web': BookOpen,
+};
+
+export function iconForService(serviceSlug: string): LucideIcon {
+  return SERVICE_ICONS[serviceSlug] ?? Sparkles;
+}
+
+export interface OnboardingCardViewProps {
+  readonly card: OnboardingCard;
+  readonly canDismiss: boolean;
+  readonly onDismiss: (id: string) => void;
+}
+
+export function OnboardingCardView({
+  card,
+  canDismiss,
+  onDismiss,
+}: OnboardingCardViewProps): JSX.Element {
+  const Icon = iconForService(card.serviceSlug);
+  const run = resolveCardAction(card);
+  return (
+    <section
+      aria-label={card.title}
+      className="flex w-full flex-col gap-3 rounded-[4px] border border-amber/45 bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="flex items-start gap-3">
+        <Icon className="mt-0.5 h-5 w-5 shrink-0 text-amber" aria-hidden="true" />
+        <div>
+          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-white">
+            {card.title}
+          </h2>
+          <div className="mt-1 text-xs text-[var(--text-secondary)]">
+            {renderLimitedMarkdown(card.body)}
+          </div>
+        </div>
+      </div>
+      <div className="flex items-center justify-end gap-2">
+        {card.dismissible && (
+          <button
+            type="button"
+            onClick={() => onDismiss(card.id)}
+            disabled={!canDismiss}
+            aria-label={`Dismiss: ${card.title}`}
+            className="tape-deck-btn h-9 px-3 text-micro text-neutral-300 disabled:opacity-50"
+          >
+            Not now
+          </button>
+        )}
+        {run && (
+          <button
+            type="button"
+            onClick={run}
+            className="tape-deck-btn h-9 px-3 text-micro text-amber"
+          >
+            {card.actionLabel}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export interface OnboardingBannerProps {
+  /** Null renders nothing (no onboarding surface for this view). */
+  readonly placement: string | null;
+  readonly csrfToken: string | null;
+  /** Bump to refetch, e.g. after a flow completes. */
+  readonly refreshKey?: number;
+}
+
+export function OnboardingBanner({
+  placement,
+  csrfToken,
+  refreshKey = 0,
+}: OnboardingBannerProps): JSX.Element | null {
+  const { cards, error, dismiss } = useOnboardingCards(placement, csrfToken, refreshKey);
+  // Re-render when views register or unregister flow handlers.
+  useSyncExternalStore(subscribeOnboardingFlows, getOnboardingFlowsVersion, getOnboardingFlowsVersion);
+  if (cards.length === 0 && !error) return null;
+  return (
+    <div className="space-y-3">
+      {error && (
+        <div
+          role="alert"
+          className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+        >
+          {error}
+        </div>
+      )}
+      {cards.map((card) => (
+        <OnboardingCardView
+          key={card.id}
+          card={card}
+          canDismiss={csrfToken !== null}
+          onDismiss={dismiss}
+        />
+      ))}
+    </div>
+  );
+}

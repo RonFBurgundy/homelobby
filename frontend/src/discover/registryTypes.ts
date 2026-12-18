@@ -1,0 +1,137 @@
+import type { ReactNode } from 'react';
+import type { DiscoverLayoutRowPref, RecentRequestsQuery } from '@homelobby/shared';
+import type { DetailHostState } from '../detail';
+import type { DiscoverFilter } from './filters';
+import type { RegisterRowRef, UnifiedRowEntry } from './providers/types';
+
+/**
+ * Typed handle to the view object a provider exposes to its peers and its own filters.
+ * The phantom `T` carries the type; the registry never inspects it.
+ */
+export interface DiscoverViewKey<T> {
+  readonly id: string;
+  readonly __view?: T;
+}
+
+export function discoverViewKey<T>(id: string): DiscoverViewKey<T> {
+  return { id };
+}
+
+/** What the Discover view hands every provider hook. */
+export interface DiscoverHostContext {
+  readonly active: boolean;
+  readonly isAdmin: boolean;
+  readonly csrfToken: string | null;
+  readonly userId: number | null;
+  /** Bumps when the user refreshes or a mutation succeeds; refetch when it changes. */
+  readonly reloadTick: number;
+  /** The active filter id ('all' for the unified feed). */
+  readonly filter: DiscoverFilter;
+  readonly savedLayout: readonly DiscoverLayoutRowPref[];
+  readonly quickQuery: string;
+  readonly onNavigate: (tab: string) => void;
+  readonly setFilter: (next: DiscoverFilter) => void;
+  readonly openDetail: DetailHostState['openDetail'];
+  readonly closeDetail: DetailHostState['closeDetail'];
+  /** Server-side "Recently Requested" scope of a filter id; null when it has none. */
+  readonly recentScopeFor: (filterId: DiscoverFilter) => RecentRequestsQuery | null;
+}
+
+/** Host context plus access to every provider's view, available once all hooks have run. */
+export interface DiscoverPeerContext extends DiscoverHostContext {
+  /** The view a provider returned from `useProvider`. Throws when that provider is absent. */
+  readonly view: <T>(key: DiscoverViewKey<T>) => T;
+}
+
+/** Host context for rendering a filter's body. */
+export interface DiscoverFilterContext extends DiscoverPeerContext {
+  readonly focusedKey: string | null;
+  readonly registerRowRef: RegisterRowRef;
+  /** True when the scoped "Recently Requested" row has items to show for this filter. */
+  readonly hasFilteredRecent: boolean;
+  /** The scoped recent row, or false when hidden. Focus defaults to the row being focused. */
+  readonly renderFilteredRecent: (isFocused?: boolean) => ReactNode;
+  readonly onboardingBanner: ReactNode;
+  /** The Discover footer. A filter that owns its scroll area renders this as its last element. */
+  readonly footer: ReactNode;
+}
+
+export interface DiscoverLoadHandle {
+  start(): Promise<unknown>;
+  apply(result: PromiseSettledResult<unknown>): void;
+}
+
+/** Types a typed load step for the registry, which only sees results as `unknown`. */
+export function defineLoad<T>(step: {
+  readonly start: () => Promise<T>;
+  readonly apply: (result: PromiseSettledResult<T>) => void;
+}): DiscoverLoadHandle {
+  return {
+    start: () => step.start(),
+    // Each result comes from this same step's `start`, so the narrowing holds.
+    apply: (result) => step.apply(result as PromiseSettledResult<T>),
+  };
+}
+
+/** One provider's per-render output. */
+export interface DiscoverProviderInstance {
+  /** Started with every other provider's load in one tick; results apply as one batch. */
+  readonly load: DiscoverLoadHandle;
+  /** Unified ("all") feed rows, in the provider's own order. */
+  buildRows(ctx: DiscoverPeerContext): UnifiedRowEntry[];
+  /** True once the integration has something to show; the feed's empty state keys off it. */
+  readonly configured: boolean;
+  /** State exposed to peers and to this provider's filters through `ctx.view(key)`. */
+  readonly view?: unknown;
+  /** Called when the user taps any filter chip (e.g. to collapse an expanded row). */
+  readonly onFilterSelect?: () => void;
+  /** The scoped "Recently Requested" row: at most one provider supplies it. */
+  readonly filteredRecent?: {
+    readonly show: boolean;
+    readonly render: (isFocused: boolean, registerRow: RegisterRowRef) => ReactNode;
+  };
+  /** Shown above the unified feed rows. */
+  readonly banner?: ReactNode;
+  /** Rendered once at the view's root (modals). */
+  readonly overlay?: ReactNode;
+  /** Added into the onboarding banner's refresh key. */
+  readonly onboardingRefreshKey?: number;
+}
+
+export interface DiscoverFilterDescriptor {
+  /** Lowercase `[a-z0-9_-]`, unique across providers, never `all`. Doubles as the route segment. */
+  readonly id: DiscoverFilter;
+  readonly label: string;
+  /** Chip position after "All"; lower first. */
+  readonly order: number;
+  render(ctx: DiscoverFilterContext): ReactNode;
+  /** Focus-walk keys for this filter's body. Omit for a filter with no focusable rows. */
+  activeRowKeys?(ctx: DiscoverPeerContext): string[];
+  /** Scope for the filter's own "Recently Requested" row. */
+  readonly recentScope?: RecentRequestsQuery;
+  /** Search box placeholder while this filter is active. */
+  readonly searchPlaceholder?: string;
+  /** Domain the unified search is narrowed to while this filter is active. */
+  readonly searchDomain?: string;
+  /** The filter body replaces the feed even while a search is typed (it runs its own search). */
+  readonly ownsSearch?: boolean;
+  /** The server serves onboarding cards for placement `discover:<id>`. */
+  readonly hasOnboarding?: boolean;
+}
+
+/**
+ * One integration's contribution to Discover: a hook (state + load + rows) and optional
+ * filter tabs. Register with a `DiscoverRegistry`.
+ */
+export interface DiscoverRowProvider {
+  /** URL-safe slug, lowercase `[a-z0-9_-]`; unique across providers. */
+  readonly id: string;
+  /** Position in the unified feed and in hook order; lower first. */
+  readonly order: number;
+  /**
+   * A React hook. The view calls every provider's `useProvider` each render in registry
+   * order, so the provider list must not change while the view is mounted.
+   */
+  useProvider(ctx: DiscoverHostContext): DiscoverProviderInstance;
+  readonly filters?: ReadonlyArray<DiscoverFilterDescriptor>;
+}

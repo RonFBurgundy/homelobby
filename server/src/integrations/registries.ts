@@ -1,0 +1,291 @@
+import { createAvailabilityCheckerRegistry, createAvailabilityListenerRegistry } from '../services/availability/registry.js';
+import { createIssueProviderRegistry } from '../services/issues/registry.js';
+import { createLibraryTitleSourceRegistry } from '../services/libraryIndex/registry.js';
+import { createNotificationSourceRegistry } from '../services/notifications/sources.js';
+import { createWatcherRegistry } from '../services/notifications/watchers.js';
+import { resolveOnboardingLinkHosts } from '../services/onboarding/markdown.js';
+import { createOnboardingRegistry, OnboardingLinkHostError } from '../services/onboarding/registry.js';
+import type { OnboardingLogger, OnboardingRegistry } from '../services/onboarding/types.js';
+import { createNativeQuotaRegistry } from '../services/quotas/native.js';
+import { createQuotaRegistry } from '../services/quotas/registry.js';
+import { createRequestSourceRegistry } from '../services/requests/registry.js';
+import { createRequestStatsProvider } from '../services/stats/sources/requests.js';
+import { createUserStatProviderRegistry } from '../services/stats/registry.js';
+import { createWebhookAdapterRegistry } from '../services/webhooks/registry.js';
+import { registerCapability } from './capabilities.js';
+import { createDefaultIntegrationRegistry } from './descriptors.js';
+import type { CapabilityRegistries, CapabilityShared, IntegrationDescriptor } from './types.js';
+
+/**
+ * Capability registry factories. They live here, not in `services/*`, so no service module imports
+ * the descriptors (which import the services' adapters): the dependency runs one way,
+ * `integrations/` -> `services/`.
+ */
+
+export interface DefaultOnboardingRegistryOptions {
+  /** Hosts allowed in copy links and link actions; defaults to ONBOARDING_LINK_HOSTS / built-ins. */
+  readonly linkHosts?: readonly string[];
+  /** Receives one warning per built-in template skipped for a disallowed link host. */
+  readonly log?: OnboardingLogger;
+}
+
+function defaultDescriptors(): readonly IntegrationDescriptor[] {
+  return createDefaultIntegrationRegistry().list();
+}
+
+function createOnboardingRegistryFor(options: DefaultOnboardingRegistryOptions): OnboardingRegistry {
+  return createOnboardingRegistry({
+    linkHosts: options.linkHosts ?? resolveOnboardingLinkHosts(process.env),
+  });
+}
+
+/** A template whose link host is outside the allowlist is skipped with a warning instead of failing startup. */
+function tolerantOnboarding(
+  registry: OnboardingRegistry,
+  options: DefaultOnboardingRegistryOptions,
+): OnboardingRegistry {
+  return {
+    ...registry,
+    register(template): void {
+      try {
+        registry.register(template);
+      } catch (err) {
+        if (!(err instanceof OnboardingLinkHostError)) {
+          throw err;
+        }
+        options.log?.warn(
+          { templateId: err.templateId, host: err.host },
+          'Skipping onboarding template: link host is not in ONBOARDING_LINK_HOSTS',
+        );
+      }
+    },
+  };
+}
+
+/** Home Lobby's own entries that belong to no descriptor, registered after every descriptor's. */
+function registerCoreWatchers(registry: CapabilityRegistries['watchers'], shared: CapabilityShared): void {
+  registry.register(shared.core.requestStatusWatcher);
+}
+
+/** The request counter wraps the request source registry, so it belongs to no single integration. */
+function registerCoreUserStats(registry: CapabilityRegistries['userStats'], shared: CapabilityShared): void {
+  const { core } = shared;
+  registry.register(
+    createRequestStatsProvider({
+      sources: core.requestSources,
+      logger: core.logger,
+      ...(core.now ? { now: core.now } : {}),
+    }),
+  );
+}
+
+type Fillers = {
+  readonly [K in keyof CapabilityRegistries]: (
+    registry: CapabilityRegistries[K],
+    descriptors: readonly IntegrationDescriptor[],
+    shared: CapabilityShared,
+    onboarding: DefaultOnboardingRegistryOptions,
+  ) => void;
+};
+
+/** How each registry is filled: every descriptor's hook, plus Home Lobby's core entries where they exist. */
+const fillers: Fillers = {
+  requestSources: (r, d, s) => registerCapability(d, 'requestSources', r, s),
+  issueProviders: (r, d, s) => registerCapability(d, 'issueProviders', r, s),
+  nativeQuotas: (r, d, s) => registerCapability(d, 'nativeQuotas', r, s),
+  quotas: (r, d, s) => registerCapability(d, 'quotas', r, s),
+  notificationSources: (r, d, s) => registerCapability(d, 'notificationSources', r, s),
+  watchers: (r, d, s) => {
+    registerCapability(d, 'watchers', r, s);
+    registerCoreWatchers(r, s);
+  },
+  availabilityCheckers: (r, d, s) => registerCapability(d, 'availabilityCheckers', r, s),
+  libraryTitleSources: (r, d, s) => registerCapability(d, 'libraryTitleSources', r, s),
+  onboarding: (r, d, s, o) => registerCapability(d, 'onboarding', tolerantOnboarding(r, o), s),
+  webhookAdapters: (r, d, s) => registerCapability(d, 'webhookAdapters', r, s),
+  userStats: (r, d, s) => {
+    registerCapability(d, 'userStats', r, s);
+    registerCoreUserStats(r, s);
+  },
+  availabilityListeners: (r, d, s) => registerCapability(d, 'availabilityListeners', r, s),
+};
+
+/** Registries a caller supplies instead of the built ones; an undefined entry means "build it". */
+export type ProvidedRegistries = {
+  readonly [K in keyof CapabilityRegistries]?: CapabilityRegistries[K] | undefined;
+};
+
+export interface CapabilityRegistryOptions {
+  readonly onboarding?: DefaultOnboardingRegistryOptions;
+  /** Registries the caller supplies (tests); they are used as-is and no descriptor registers into them. */
+  readonly provided?: ProvidedRegistries;
+}
+
+export interface CapabilityRegistryBuild {
+  readonly registries: CapabilityRegistries;
+  /**
+   * Runs every descriptor's hooks into the registries it built (not into `provided` ones). Call
+   * once the core services exist; the registries are filled in place, so services holding them see
+   * the adapters.
+   */
+  populate(descriptors: readonly IntegrationDescriptor[], shared: CapabilityShared): void;
+}
+
+/** Empty registries (or the caller's) plus the one `populate` step that fills them from descriptors. */
+export function createCapabilityRegistries(options: CapabilityRegistryOptions = {}): CapabilityRegistryBuild {
+  const provided = options.provided ?? {};
+  const onboardingOptions = options.onboarding ?? {};
+  const registries: CapabilityRegistries = {
+    requestSources: provided.requestSources ?? createRequestSourceRegistry(),
+    issueProviders: provided.issueProviders ?? createIssueProviderRegistry(),
+    nativeQuotas: provided.nativeQuotas ?? createNativeQuotaRegistry(),
+    quotas: provided.quotas ?? createQuotaRegistry(),
+    notificationSources: provided.notificationSources ?? createNotificationSourceRegistry(),
+    watchers: provided.watchers ?? createWatcherRegistry(),
+    availabilityCheckers: provided.availabilityCheckers ?? createAvailabilityCheckerRegistry(),
+    libraryTitleSources: provided.libraryTitleSources ?? createLibraryTitleSourceRegistry(),
+    onboarding: provided.onboarding ?? createOnboardingRegistryFor(onboardingOptions),
+    webhookAdapters: provided.webhookAdapters ?? createWebhookAdapterRegistry(),
+    userStats: provided.userStats ?? createUserStatProviderRegistry(),
+    availabilityListeners: provided.availabilityListeners ?? createAvailabilityListenerRegistry(),
+  };
+  return {
+    registries,
+    populate(descriptors, shared) {
+      const o = onboardingOptions;
+      if (!provided.requestSources) fillers.requestSources(registries.requestSources, descriptors, shared, o);
+      if (!provided.issueProviders) fillers.issueProviders(registries.issueProviders, descriptors, shared, o);
+      if (!provided.nativeQuotas) fillers.nativeQuotas(registries.nativeQuotas, descriptors, shared, o);
+      if (!provided.quotas) fillers.quotas(registries.quotas, descriptors, shared, o);
+      if (!provided.notificationSources) {
+        fillers.notificationSources(registries.notificationSources, descriptors, shared, o);
+      }
+      if (!provided.watchers) fillers.watchers(registries.watchers, descriptors, shared, o);
+      if (!provided.availabilityCheckers) {
+        fillers.availabilityCheckers(registries.availabilityCheckers, descriptors, shared, o);
+      }
+      if (!provided.libraryTitleSources) {
+        fillers.libraryTitleSources(registries.libraryTitleSources, descriptors, shared, o);
+      }
+      if (!provided.onboarding) fillers.onboarding(registries.onboarding, descriptors, shared, o);
+      if (!provided.webhookAdapters) fillers.webhookAdapters(registries.webhookAdapters, descriptors, shared, o);
+      if (!provided.userStats) fillers.userStats(registries.userStats, descriptors, shared, o);
+      if (!provided.availabilityListeners) {
+        fillers.availabilityListeners(registries.availabilityListeners, descriptors, shared, o);
+      }
+    },
+  };
+}
+
+/** Empty registry plus whatever each integration descriptor registers for it. */
+export function createDefaultRequestSourceRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['requestSources'] {
+  const registry = createRequestSourceRegistry();
+  fillers.requestSources(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultIssueProviderRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['issueProviders'] {
+  const registry = createIssueProviderRegistry();
+  fillers.issueProviders(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultNativeQuotaRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['nativeQuotas'] {
+  const registry = createNativeQuotaRegistry();
+  fillers.nativeQuotas(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultQuotaRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['quotas'] {
+  const registry = createQuotaRegistry();
+  fillers.quotas(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultNotificationSourceRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['notificationSources'] {
+  const registry = createNotificationSourceRegistry();
+  fillers.notificationSources(registry, descriptors, shared, {});
+  return registry;
+}
+
+/** Descriptor watchers, then the core request-status watcher. */
+export function createDefaultWatcherRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['watchers'] {
+  const registry = createWatcherRegistry();
+  fillers.watchers(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultAvailabilityCheckerRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['availabilityCheckers'] {
+  const registry = createAvailabilityCheckerRegistry();
+  fillers.availabilityCheckers(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultLibraryTitleSourceRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['libraryTitleSources'] {
+  const registry = createLibraryTitleSourceRegistry();
+  fillers.libraryTitleSources(registry, descriptors, shared, {});
+  return registry;
+}
+
+/** Templates whose link host is outside the allowlist are skipped with a warning. */
+export function createDefaultOnboardingRegistry(
+  shared: CapabilityShared,
+  options: DefaultOnboardingRegistryOptions = {},
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['onboarding'] {
+  const registry = createOnboardingRegistryFor(options);
+  fillers.onboarding(registry, descriptors, shared, options);
+  return registry;
+}
+
+export function createDefaultWebhookAdapterRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['webhookAdapters'] {
+  const registry = createWebhookAdapterRegistry();
+  fillers.webhookAdapters(registry, descriptors, shared, {});
+  return registry;
+}
+
+/** Descriptor stat providers, then the core request counter. */
+export function createDefaultUserStatProviderRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['userStats'] {
+  const registry = createUserStatProviderRegistry();
+  fillers.userStats(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultAvailabilityListenerRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['availabilityListeners'] {
+  const registry = createAvailabilityListenerRegistry();
+  fillers.availabilityListeners(registry, descriptors, shared, {});
+  return registry;
+}

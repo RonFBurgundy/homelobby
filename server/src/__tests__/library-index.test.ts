@@ -1,0 +1,591 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type Database from 'better-sqlite3';
+import type { FastifyInstance } from 'fastify';
+import {
+  LibraryFormatsResponseSchema,
+  normalizeCrossFormatAuthor,
+  normalizeCrossFormatTitle,
+} from '@homelobby/shared';
+import { buildApp } from '../app.js';
+import { loadConfig } from '../config.js';
+import { openDatabase, upsertUser } from '../db/index.js';
+import { createBookRequest as insertBookRequest } from '../db/bookRequests.js';
+import { createDefaultIntegrationRegistry } from '../integrations/descriptors.js';
+import type { IntegrationDescriptor } from '../integrations/types.js';
+import type { AudiobookshelfClient, BookLibraryProvider } from '../providers/index.js';
+import { createSession, SESSION_COOKIE_NAME } from '../security/sessions.js';
+import {
+  createAudiobookshelfTitleSource,
+  createCalibreWebTitleSource,
+  createLibraryIndexService,
+  createLibraryTitleSourceRegistry,
+  type LibraryTitle,
+  type LibraryTitleSource,
+} from '../services/libraryIndex/index.js';
+import { createDefaultLibraryTitleSourceRegistry } from '../integrations/index.js';
+import { createTestShared } from './helpers/capabilityShared.js';
+
+const silent = { info: vi.fn(), warn: vi.fn() };
+
+function fakeSource(
+  id: string,
+  format: string,
+  titles: () => LibraryTitle[] | Promise<LibraryTitle[]>,
+  configured = true,
+): LibraryTitleSource {
+  return {
+    id,
+    format,
+    isConfigured: () => configured,
+    async *listAllTitles() {
+      for (const t of await titles()) yield t;
+    },
+  };
+}
+
+const t = (externalId: string, title: string, authors: string[] = ['A. Author']): LibraryTitle => ({
+  externalId,
+  title,
+  authors,
+});
+
+describe('normalizeCrossFormatTitle', () => {
+  it('matches the legacy browser behaviour for subtitles and punctuation', () => {
+    expect(normalizeCrossFormatTitle('Dungeon Crawler Carl: A LitRPG Adventure')).toBe(
+      'dungeon crawler carl',
+    );
+    expect(normalizeCrossFormatTitle('Project Hail Mary — A Novel')).toBe('project hail mary');
+    expect(normalizeCrossFormatTitle('  The  Name-of-the Wind!! ')).toBe('the name of the wind');
+  });
+
+  it('keeps series volumes distinct but still ignores subtitles and digit-free notes', () => {
+    const k = normalizeCrossFormatTitle;
+    expect(k('Dungeon Crawler Carl, Book 1')).not.toBe(k('Dungeon Crawler Carl, Book 2'));
+    expect(k('Dungeon Crawler Carl (Dungeon Crawler Carl, Book 1)')).not.toBe(
+      k('Dungeon Crawler Carl (Dungeon Crawler Carl, Book 2)'),
+    );
+    expect(k('Dungeon Crawler Carl (Book 1)')).not.toBe(k('Dungeon Crawler Carl (Book 2)'));
+    expect(k('Dungeon Crawler Carl #1')).not.toBe(k('Dungeon Crawler Carl #2'));
+    expect(k('Dungeon Crawler Carl: A LitRPG Adventure')).toBe(k('Dungeon Crawler Carl'));
+    expect(k('Dungeon Crawler Carl (Omnibus)')).toBe(k('Dungeon Crawler Carl'));
+    expect(k('Café Society')).toBe(k('Cafe Society'));
+    expect(k("Ender's Game")).toBe(k('Enders Game'));
+  });
+
+  it('never collapses a title to nothing', () => {
+    expect(normalizeCrossFormatTitle('(Untitled)')).toBe('untitled');
+    expect(normalizeCrossFormatTitle('1984')).toBe('1984');
+  });
+
+  it('normalises author order', () => {
+    expect(normalizeCrossFormatAuthor(['Dinniman, Matt'])).toBe(normalizeCrossFormatAuthor(['Matt Dinniman']));
+    expect(normalizeCrossFormatAuthor([])).toBe('');
+  });
+});
+
+describe('library index service', () => {
+  it('rebuilds every registered source, including a fake third format, and answers lookups', async () => {
+    const db = openDatabase(':memory:');
+    const sources = createLibraryTitleSourceRegistry([
+      fakeSource('calibre-web', 'ebook', () => [t('1', 'Dungeon Crawler Carl: Book One')]),
+      fakeSource('audiobookshelf', 'audiobook', () => [t('a', 'Dungeon Crawler Carl'), t('b', 'Other Book')]),
+    ]);
+    // A third integration plugs in with nothing but a registration.
+    const comicDescriptor: IntegrationDescriptor = {
+      slug: 'kavita',
+      name: 'Kavita',
+      description: 'Comics',
+      categories: ['books'],
+      icon: 'book',
+      envKeys: [],
+      capabilities: [],
+      register: {
+        libraryTitleSources: (registry) =>
+          registry.register(fakeSource('kavita', 'comic', () => [t('c1', 'Dungeon Crawler Carl')])),
+      },
+      create: () => ({}),
+    };
+    const registry = createDefaultLibraryTitleSourceRegistry(createTestShared(), [comicDescriptor]);
+    for (const s of sources.list()) registry.register(s);
+
+    const service = createLibraryIndexService({ db, sources: registry, logger: silent });
+    expect(service.lookup(['Dungeon Crawler Carl']).indexedAt).toEqual({
+      comic: null,
+      ebook: null,
+      audiobook: null,
+    });
+
+    await service.refresh();
+    const res = service.lookup(['Dungeon Crawler Carl', 'Other Book', 'Missing', '!!!']);
+    expect(res.results).toEqual({
+      'Dungeon Crawler Carl': ['audiobook', 'comic', 'ebook'],
+      'Other Book': ['audiobook'],
+      Missing: [],
+      '!!!': [],
+    });
+    expect(Object.keys(res.indexedAt).sort()).toEqual(['audiobook', 'comic', 'ebook']);
+    expect(res.indexedAt['comic']).toMatch(/^\d{4}-/);
+    db.close();
+  });
+
+  it('keeps previous rows when a source fails, and logs a warning', async () => {
+    const db = openDatabase(':memory:');
+    let fail = false;
+    const warn = vi.fn();
+    const source = fakeSource('calibre-web', 'ebook', () => {
+      if (fail) throw new Error('upstream down');
+      return [t('1', 'Old Book')];
+    });
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([source]),
+      logger: { info: vi.fn(), warn },
+    });
+    await service.refresh();
+    const stamp = service.lookup(['Old Book']).indexedAt['ebook'];
+    fail = true;
+    await service.refresh();
+    expect(service.lookup(['Old Book']).results['Old Book']).toEqual(['ebook']);
+    expect(service.lookup(['Old Book']).indexedAt['ebook']).toBe(stamp);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'calibre-web', err: 'upstream down' }),
+      expect.stringContaining('keeping previous rows'),
+    );
+    db.close();
+  });
+
+  it('replaces a source wholesale on success and clears it when unconfigured', async () => {
+    const db = openDatabase(':memory:');
+    let titles = [t('1', 'Gone Soon'), t('2', 'Stays')];
+    let configured = true;
+    const source: LibraryTitleSource = {
+      id: 'audiobookshelf',
+      format: 'audiobook',
+      isConfigured: () => configured,
+      async *listAllTitles() {
+        for (const x of titles) yield x;
+      },
+    };
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([source]),
+      logger: silent,
+    });
+    await service.refresh();
+    titles = [t('2', 'Stays')];
+    await service.refresh();
+    expect(service.lookup(['Gone Soon']).results['Gone Soon']).toEqual([]);
+    expect(service.lookup(['Stays']).results['Stays']).toEqual(['audiobook']);
+    configured = false;
+    await service.refresh();
+    expect(service.lookup(['Stays']).results['Stays']).toEqual([]);
+    expect(service.lookup(['Stays']).indexedAt['audiobook']).toBeNull();
+    db.close();
+  });
+
+  it('is single-flight per source and refreshes by format', async () => {
+    const db = openDatabase(':memory:');
+    let calls = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow = fakeSource('calibre-web', 'ebook', async () => {
+      calls += 1;
+      await gate;
+      return [t('1', 'Book')];
+    });
+    const other = vi.fn(() => [t('9', 'Audio')]);
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([slow, fakeSource('audiobookshelf', 'audiobook', other)]),
+      logger: silent,
+    });
+    const first = service.refresh({ format: 'ebook' });
+    const second = service.refresh({ format: 'ebook' });
+    const third = service.refresh({ format: 'ebook' });
+    release();
+    await Promise.all([first, second, third]);
+    // One running rebuild plus exactly one shared follow-up for every request made meanwhile.
+    expect(calls).toBe(2);
+    expect(other).not.toHaveBeenCalled();
+    db.close();
+  });
+
+  it('picks up a change requested while a rebuild is already running', async () => {
+    const db = openDatabase(':memory:');
+    let reads = 0;
+    let library = [t('1', 'Old')];
+    let release: () => void = () => undefined;
+    let gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const source = fakeSource('calibre-web', 'ebook', async () => {
+      const snapshot = [...library];
+      reads += 1;
+      await gate;
+      return snapshot;
+    });
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([source]),
+      logger: silent,
+    });
+    const running = service.refresh();
+    await vi.waitFor(() => expect(reads).toBe(1));
+    // The running rebuild has already read the library; a new book lands, then a refresh is requested.
+    library = [t('1', 'Old'), t('2', 'Brand New')];
+    const joined = service.refresh();
+    const next = gate;
+    gate = Promise.resolve();
+    release();
+    await next;
+    await Promise.all([running, joined]);
+    expect(service.lookup(['Brand New']).results['Brand New']).toEqual(['ebook']);
+    db.close();
+  });
+
+  it('matches on author as well as title, tolerating author order and missing authors', async () => {
+    const db = openDatabase(':memory:');
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('abs', 'audiobook', () => [
+          t('1', 'Shared Title', ['Dinniman, Matt']),
+          t('2', 'Anonymous Title', []),
+        ]),
+      ]),
+      logger: silent,
+    });
+    await service.refresh();
+    const res = service.lookup([
+      { title: 'Shared Title', authors: ['Matt Dinniman'] },
+      { title: 'Shared Title', authors: ['Some Other Writer'] },
+      { title: 'Shared Title' },
+      { title: 'Anonymous Title', authors: ['Anyone'] },
+      'Shared Title',
+    ]);
+    expect(res.itemResults).toEqual([['audiobook'], [], ['audiobook'], ['audiobook'], ['audiobook']]);
+    db.close();
+  });
+
+  it('runs the scheduled sweep on a timer and stops cleanly', async () => {
+    vi.useFakeTimers();
+    try {
+      const db = openDatabase(':memory:');
+      const list = vi.fn(() => [t('1', 'Timed')]);
+      const service = createLibraryIndexService({
+        db,
+        sources: createLibraryTitleSourceRegistry([fakeSource('calibre-web', 'ebook', list)]),
+        logger: silent,
+        startupDelayMs: 1_000,
+        intervalMs: 10_000,
+      });
+      service.start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(list).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(list).toHaveBeenCalledTimes(2);
+      await service.stop();
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(service.lookup(['Timed']).results['Timed']).toEqual(['ebook']);
+      db.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('real source adapters', () => {
+  function bookPage(ids: number[], nextOffset: number | null) {
+    return {
+      configured: true,
+      feed: 'all' as const,
+      query: '',
+      books: ids.map((id) => ({
+        id,
+        title: `Book ${id}`,
+        authors: ['Au'],
+        summary: '',
+        published: null,
+        categories: [],
+        hasCover: false,
+        formats: [],
+      })),
+      hasMore: nextOffset !== null,
+      nextOffset,
+    };
+  }
+
+  async function drain(source: LibraryTitleSource): Promise<LibraryTitle[]> {
+    const out: LibraryTitle[] = [];
+    for await (const x of source.listAllTitles()) out.push(x);
+    return out;
+  }
+
+  it('pages Calibre-Web through nextOffset until the feed ends', async () => {
+    const listBooks = vi.fn(async ({ offset }: { offset?: number }) =>
+      offset === undefined || offset === 0
+        ? bookPage([1, 2], 2)
+        : offset === 2
+          ? bookPage([3], null)
+          : bookPage([], null),
+    );
+    const provider = { isConfigured: true, listBooks } as unknown as BookLibraryProvider;
+    const titles = await drain(createCalibreWebTitleSource(provider));
+    expect(titles.map((x) => x.externalId)).toEqual(['1', '2', '3']);
+    expect(listBooks).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops at the page cap and logs when the upstream never ends', async () => {
+    let offset = 0;
+    const listBooks = vi.fn(async () => {
+      offset += 1;
+      return bookPage([offset], offset);
+    });
+    const warn = vi.fn();
+    const provider = { isConfigured: true, listBooks } as unknown as BookLibraryProvider;
+    const titles = await drain(createCalibreWebTitleSource(provider, { warn }, 3));
+    expect(titles).toHaveLength(3);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'calibre-web', maxPages: 3 }),
+      expect.stringContaining('page cap'),
+    );
+  });
+
+  it('stops when the upstream cursor does not advance', async () => {
+    const listBooks = vi.fn(async () => bookPage([1], 0));
+    const provider = { isConfigured: true, listBooks } as unknown as BookLibraryProvider;
+    expect(await drain(createCalibreWebTitleSource(provider))).toHaveLength(1);
+    expect(listBooks).toHaveBeenCalledTimes(1);
+  });
+
+  it('pages Audiobookshelf until hasMore is false and honours its cap', async () => {
+    const item = (id: string) => ({ id, title: `T ${id}`, authors: ['Au'] });
+    const listItemsPage = vi.fn(async ({ page }: { page: number }) => ({
+      configured: true,
+      items: page === 0 ? [item('a'), item('b')] : [item('c')],
+      hasMore: page === 0,
+    }));
+    const abs = { isConfigured: () => true, listItemsPage } as unknown as AudiobookshelfClient;
+    expect((await drain(createAudiobookshelfTitleSource(abs))).map((x) => x.externalId)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+
+    const endless = vi.fn(async () => ({ configured: true, items: [item('z')], hasMore: true }));
+    const warn = vi.fn();
+    const capped = await drain(
+      createAudiobookshelfTitleSource(
+        { isConfigured: () => true, listItemsPage: endless } as unknown as AudiobookshelfClient,
+        { warn },
+        4,
+      ),
+    );
+    expect(capped).toHaveLength(4);
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ maxPages: 4 }), expect.any(String));
+  });
+});
+
+describe('POST /api/library/formats', () => {
+  let app: FastifyInstance | undefined;
+  let db: Database.Database | undefined;
+
+  afterEach(async () => {
+    await app?.close();
+    app = undefined;
+    db = undefined;
+  });
+
+  async function setup(sources: LibraryTitleSource[], startWorkers = false) {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      SESSION_SECRET: 'test-session-secret-0123456789abcdef',
+    });
+    db = openDatabase(':memory:');
+    const user = upsertUser(db, {
+      plexUserId: 'plex-idx',
+      username: 'reader',
+      email: 'reader@example.com',
+      thumb: null,
+      role: 'user',
+    });
+    const session = createSession(db, { userId: user.id, sessionSecret: config.sessionSecret, ttlDays: 7 });
+    app = await buildApp({
+      config,
+      db,
+      logger: false,
+      startBackgroundWorkers: startWorkers,
+      integrations: createDefaultIntegrationRegistry(),
+      libraryTitleSources: createLibraryTitleSourceRegistry(sources),
+      libraryIndexTiming: { startupDelayMs: 10, intervalMs: 60_000 },
+      ...(startWorkers
+        ? {
+            statusEngine: {
+              runOnce: async () => undefined,
+              start: () => undefined,
+              stop: async () => undefined,
+              getStatusForUser: () => ({ services: [] }) as never,
+            },
+          }
+        : {}),
+    });
+    return { app, cookie: `${SESSION_COOKIE_NAME}=${session.rawToken}` };
+  }
+
+  it('refreshes only the request format when a book request reconciles to available', async () => {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      SESSION_SECRET: 'test-session-secret-0123456789abcdef',
+    });
+    db = openDatabase(':memory:');
+    const user = upsertUser(db, {
+      plexUserId: 'plex-od',
+      username: 'reader2',
+      email: 'reader2@example.com',
+      thumb: null,
+      role: 'user',
+    });
+    const session = createSession(db, { userId: user.id, sessionSecret: config.sessionSecret, ttlDays: 7 });
+    insertBookRequest(db, user, {
+      kind: 'ebook',
+      title: 'Fresh Arrival',
+      authors: ['Ann Author'],
+      provider: null,
+      coverUrl: null,
+      externalId: null,
+      publishYear: null,
+      isbn: null,
+      seriesName: null,
+      seriesPosition: null,
+      sourceUrl: null,
+      note: '',
+    });
+    const ebookList = vi.fn(() => [t('1', 'Fresh Arrival')]);
+    const audioList = vi.fn(() => [t('a', 'Something')]);
+    const calibreWeb = {
+      isConfigured: true,
+      listBooks: vi.fn(async () => ({
+        configured: true,
+        feed: 'all' as const,
+        query: '',
+        books: [
+          {
+            id: 1,
+            title: 'Fresh Arrival',
+            authors: ['Ann Author'],
+            summary: '',
+            published: null,
+            categories: [],
+            hasCover: false,
+            formats: [],
+          },
+        ],
+        hasMore: false,
+        nextOffset: null,
+      })),
+    } as unknown as BookLibraryProvider;
+    app = await buildApp({
+      config,
+      db,
+      logger: false,
+      startBackgroundWorkers: false,
+      calibreWeb,
+      libraryTitleSources: createLibraryTitleSourceRegistry([
+        fakeSource('calibre-web', 'ebook', ebookList),
+        fakeSource('audiobookshelf', 'audiobook', audioList),
+      ]),
+    });
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/requests/books',
+      headers: { cookie: `${SESSION_COOKIE_NAME}=${session.rawToken}` },
+    });
+    expect(res.statusCode).toBe(200);
+    await vi.waitFor(() => expect(ebookList).toHaveBeenCalledTimes(1));
+    expect(audioList).not.toHaveBeenCalled();
+  });
+
+  it('requires authentication', async () => {
+    const { app: a } = await setup([]);
+    const res = await a.inject({ method: 'POST', url: '/api/library/formats', payload: { titles: ['x'] } });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('validates the body', async () => {
+    const { app: a, cookie } = await setup([]);
+    const post = (payload: unknown) =>
+      a.inject({ method: 'POST', url: '/api/library/formats', headers: { cookie }, payload: payload as object });
+    expect((await post({})).statusCode).toBe(400);
+    expect((await post({ titles: 'nope' })).statusCode).toBe(400);
+    expect((await post({ titles: Array.from({ length: 201 }, (_, i) => `t${i}`) })).statusCode).toBe(400);
+    expect((await post({ titles: ['x'.repeat(301)] })).statusCode).toBe(400);
+    expect((await post({ titles: [''] })).statusCode).toBe(400);
+    expect((await post({ titles: Array.from({ length: 200 }, (_, i) => `t${i}`) })).statusCode).toBe(200);
+    expect((await post({ titles: [] })).statusCode).toBe(200);
+  });
+
+  it('accepts author-aware items alongside titles and keeps titles working', async () => {
+    const { app: a, cookie } = await setup(
+      [fakeSource('abs', 'audiobook', () => [t('1', 'Shared Title', ['Dinniman, Matt'])])],
+      true,
+    );
+    const post = async (payload: object) => {
+      const res = await a.inject({ method: 'POST', url: '/api/library/formats', headers: { cookie }, payload });
+      expect(res.statusCode).toBe(200);
+      return LibraryFormatsResponseSchema.parse(res.json());
+    };
+    await vi.waitFor(async () => {
+      expect((await post({ titles: ['Shared Title'] })).indexedAt['audiobook']).not.toBeNull();
+    });
+    const body = await post({
+      titles: ['Shared Title'],
+      items: [
+        { title: 'Shared Title', authors: ['Matt Dinniman'] },
+        { title: 'Shared Title', authors: ['Another Person'] },
+      ],
+    });
+    expect(body.itemResults).toEqual([['audiobook'], ['audiobook'], []]);
+    const bad = await a.inject({
+      method: 'POST',
+      url: '/api/library/formats',
+      headers: { cookie },
+      payload: { titles: Array.from({ length: 150 }, (_, i) => `t${i}`), items: Array.from({ length: 51 }, (_, i) => ({ title: `i${i}` })) },
+    });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('indexes registered sources on the startup sweep and serves per-format results', async () => {
+    const { app: a, cookie } = await setup(
+      [
+        fakeSource('calibre-web', 'ebook', () => [t('1', 'Dungeon Crawler Carl: Book 1')]),
+        fakeSource('audiobookshelf', 'audiobook', () => [t('a', 'Dungeon Crawler Carl')]),
+        fakeSource('kavita', 'comic', () => [t('c', 'Saga')]),
+      ],
+      true,
+    );
+    const query = async () => {
+      const res = await a.inject({
+        method: 'POST',
+        url: '/api/library/formats',
+        headers: { cookie },
+        payload: { titles: ['Dungeon Crawler Carl', 'Saga', 'Nope'] },
+      });
+      expect(res.statusCode).toBe(200);
+      return LibraryFormatsResponseSchema.parse(res.json());
+    };
+    await vi.waitFor(async () => {
+      expect((await query()).indexedAt['comic']).not.toBeNull();
+    });
+    const body = await query();
+    expect(body.results).toEqual({
+      'Dungeon Crawler Carl': ['audiobook', 'ebook'],
+      Saga: ['comic'],
+      Nope: [],
+    });
+    expect(body.indexedAt['ebook']).not.toBeNull();
+    expect(body.indexedAt['audiobook']).not.toBeNull();
+  });
+});

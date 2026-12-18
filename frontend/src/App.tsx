@@ -1,0 +1,390 @@
+import { useEffect, useRef, useState } from 'react';
+import { Radio } from 'lucide-react';
+import type { HealthResponse } from '@homelobby/shared';
+import { createDefaultAccountSections } from './account';
+import { Header, NavHub, PageFrame, type NavTab } from './components/layout';
+import {
+  AccountView,
+  BooksView,
+  DiscoverView,
+  GuidesView,
+  IssuesView,
+  LoginView,
+  MyRequestsView,
+  ServicesView,
+  StatsView,
+  StatusView,
+  TrackseerrRequestsPanel,
+  UpgradesView,
+  type AccountSection,
+  type DiscoverFilter,
+  type GuideId,
+} from './components/views';
+import {
+  PreferencesProvider,
+  useAuth,
+  useBooks,
+  useGuidesConfig,
+  useHistoryLayer,
+  usePreferences,
+  useStats,
+  useStatus,
+  useUpgrades,
+} from './hooks';
+import { DensityProvider } from './components/ui';
+import { fetchHealth } from './services';
+import {
+  NAV_TABS,
+  formatRoute,
+  initHistory,
+  navigate,
+  parseRoute,
+  type BrowseRef,
+  subscribe,
+} from './navigation';
+
+export const VALID_TABS: ReadonlyArray<NavTab> = NAV_TABS;
+
+const VALID_ACCOUNT_SECTIONS: ReadonlyArray<AccountSection> = createDefaultAccountSections().ids();
+
+export function parseGuideFromSearch(search: string): GuideId | null {
+  const value = new URLSearchParams(search).get('guide')?.trim().toLowerCase();
+  return value === 'kindle' || value === 'kobo' ? value : null;
+}
+
+/** Hash wins when present; otherwise a `?guide=` deep link opens the Guides tab. */
+export function resolveInitialTab(hash: string, search: string): NavTab {
+  if (!hash && parseGuideFromSearch(search) !== null) {
+    return 'guides';
+  }
+  return parseTabFromHash(hash);
+}
+
+export function parseTabFromHash(hash: string): NavTab {
+  return parseRoute(hash).tab;
+}
+
+export function App(): JSX.Element {
+  const auth = useAuth();
+  const userId = auth.user?.id ?? null;
+  const preferencesState = usePreferences(auth.csrfToken, userId);
+  const statusState = useStatus(
+    auth.status === 'authenticated',
+    auth.user?.role === 'admin',
+    auth.csrfToken,
+    userId,
+  );
+  const [activeTab, setActiveTab] = useState<NavTab>(() =>
+    resolveInitialTab(window.location.hash, window.location.search),
+  );
+  const [discoverFilter, setDiscoverFilter] = useState<DiscoverFilter>(() =>
+    parseRoute(window.location.hash).filter,
+  );
+  const [browseRef, setBrowseRef] = useState<BrowseRef | undefined>(
+    () => parseRoute(window.location.hash).browse,
+  );
+  const booksState = useBooks(
+    auth.status === 'authenticated' && activeTab === 'books',
+    auth.csrfToken,
+    userId,
+  );
+  const statsState = useStats(auth.status === 'authenticated' && activeTab === 'stats', userId);
+  const upgradesState = useUpgrades(
+    auth.status === 'authenticated' && activeTab === 'upgrades',
+    auth.user?.role === 'admin',
+    auth.csrfToken,
+    userId,
+  );
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState<boolean>(false);
+  const [accountSection, setAccountSection] = useState<AccountSection>('profile');
+  const [initialGuide] = useState<GuideId | undefined>(
+    () => parseGuideFromSearch(window.location.search) ?? undefined,
+  );
+  const guidesState = useGuidesConfig(auth.status === 'authenticated' && activeTab === 'guides');
+  const appName = health?.appName ?? 'Home Lobby';
+  const appLogoUrl = health?.appLogoUrl ?? null;
+
+  useEffect(() => {
+    document.title = appName;
+  }, [appName]);
+
+  const lastHashRef = useRef<string>(window.location.hash);
+  useHistoryLayer(menuOpen, () => setMenuOpen(false));
+
+  useEffect(() => {
+    const syncFromLocation = (): void => {
+      const route = parseRoute(window.location.hash);
+      setActiveTab(route.tab);
+      setDiscoverFilter(route.filter);
+      setBrowseRef((prev) =>
+        prev?.sourceId === route.browse?.sourceId && prev?.entityId === route.browse?.entityId
+          ? prev
+          : route.browse,
+      );
+      const hash = formatRoute(route);
+      if (hash !== lastHashRef.current) {
+        lastHashRef.current = hash;
+        setMenuOpen(false);
+      }
+    };
+
+    initHistory(
+      window.location.hash ||
+        `#/${resolveInitialTab(window.location.hash, window.location.search)}`,
+    );
+    syncFromLocation();
+
+    const unsubscribe = subscribe(syncFromLocation);
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+    };
+  }, []);
+
+  const selectTab = (tab: NavTab): void => {
+    navigate({ tab, filter: 'all' });
+    setMenuOpen(false);
+  };
+
+  const openAccountSection = (section: AccountSection): void => {
+    setAccountSection(section);
+    selectTab('account');
+  };
+
+  const navigateFromView = (target: string): void => {
+    const normalized = target.trim().toLowerCase();
+    if (normalized === 'movies') {
+      navigate({ tab: 'discover', filter: 'movies' });
+      setMenuOpen(false);
+      return;
+    }
+    if (normalized === 'account') {
+      openAccountSection('profile');
+      return;
+    }
+    if (normalized.startsWith('account:')) {
+      const sectionRaw = normalized.slice('account:'.length);
+      const section = VALID_ACCOUNT_SECTIONS.find((s) => s === sectionRaw) ?? 'profile';
+      openAccountSection(section);
+      return;
+    }
+    const matchedTab = VALID_TABS.find((tab) => tab === normalized);
+    selectTab(matchedTab ?? 'discover');
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchHealth()
+      .then((parsed) => {
+        if (!cancelled) {
+          setHealth(parsed);
+          setHealthError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setHealthError(err instanceof Error ? err.message : 'Unavailable');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (auth.status === 'loading') {
+    return (
+      <div className="flex h-dvh items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+        <div className="flex items-center gap-2.5 text-xs uppercase tracking-wider text-amber">
+          <Radio className="h-4 w-4 animate-pulse" aria-hidden="true" />
+          <span>Checking session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (auth.status === 'unauthenticated' || auth.status === 'signing_in') {
+    return (
+      <LoginView
+        appName={appName}
+        appLogoUrl={appLogoUrl}
+        status={auth.status}
+        authUrl={auth.authUrl}
+        error={auth.error}
+        onSignIn={() => {
+          void auth.signInWithPlex();
+        }}
+        onCancel={auth.cancelSignIn}
+      />
+    );
+  }
+
+  if (!auth.user) {
+    return (
+      <LoginView
+        appName={appName}
+        appLogoUrl={appLogoUrl}
+        status="unauthenticated"
+        authUrl={auth.authUrl}
+        error={auth.error}
+        onSignIn={() => {
+          void auth.signInWithPlex();
+        }}
+        onCancel={auth.cancelSignIn}
+      />
+    );
+  }
+
+  const handleSignOut = (): void => {
+    void auth.signOut();
+  };
+
+  return (
+    <PreferencesProvider value={preferencesState}>
+    <DensityProvider density={preferencesState.preferences.density}>
+    <div className="flex h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <Header
+        appName={appName}
+        appLogoUrl={appLogoUrl}
+        username={auth.user.username}
+        role={auth.user.role}
+        activeTab={activeTab}
+        onTabChange={selectTab}
+        isMenuOpen={menuOpen}
+        onToggleMenu={() => setMenuOpen((prev) => !prev)}
+        onSignOut={handleSignOut}
+        health={health}
+        healthError={healthError}
+        csrfToken={auth.csrfToken}
+        userId={auth.user.id}
+        onOpenAccountSection={openAccountSection}
+      />
+
+      <NavHub
+        isOpen={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        activeTab={activeTab}
+        onTabChange={selectTab}
+        appName={appName}
+        username={auth.user.username}
+        role={auth.user.role}
+        health={health}
+        healthError={healthError}
+        onSignOut={handleSignOut}
+      />
+
+      <main className="flex flex-1 min-h-0 flex-col overflow-hidden">
+        <PageFrame scroll={false} className="pt-2.5 pb-2.5 sm:pt-4 sm:pb-4">
+          {activeTab === 'discover' ? (
+            <DiscoverView
+              active={activeTab === 'discover'}
+              isAdmin={auth.user.role === 'admin'}
+              csrfToken={auth.csrfToken}
+              userId={auth.user.id}
+              initialFilter={discoverFilter}
+              browse={browseRef}
+              onFilterChange={(filter) => navigate({ tab: 'discover', filter })}
+              onNavigate={navigateFromView}
+            />
+          ) : activeTab === 'music' ? (
+            <div className="h-full min-h-0 overflow-y-auto">
+              <TrackseerrRequestsPanel
+                active={activeTab === 'music'}
+                isAdmin={auth.user.role === 'admin'}
+                csrfToken={auth.csrfToken}
+                userId={auth.user.id}
+                onOpenAccount={() => openAccountSection('music')}
+              />
+            </div>
+          ) : activeTab === 'books' ? (
+            <BooksView
+              state={booksState}
+              isAdmin={auth.user.role === 'admin'}
+              csrfToken={auth.csrfToken}
+              userId={auth.user.id}
+              onOpenAccount={() => openAccountSection('ereaders')}
+            />
+          ) : activeTab === 'requests' ? (
+            <MyRequestsView
+              active={activeTab === 'requests'}
+              csrfToken={auth.csrfToken}
+              userId={auth.user.id}
+              onNavigate={navigateFromView}
+            />
+          ) : activeTab === 'issues' ? (
+            <IssuesView
+              active={activeTab === 'issues'}
+              isAdmin={auth.user.role === 'admin'}
+              csrfToken={auth.csrfToken}
+              userId={auth.user.id}
+            />
+          ) : activeTab === 'account' ? (
+            <AccountView
+              active={activeTab === 'account'}
+              csrfToken={auth.csrfToken}
+              userId={auth.user.id}
+              initialSection={accountSection}
+              onOpenGuides={() => selectTab('guides')}
+            />
+          ) : activeTab === 'guides' ? (
+            <GuidesView
+              config={guidesState.config}
+              loading={guidesState.loading}
+              error={guidesState.error}
+              initialGuide={initialGuide}
+              onOpenAccountSection={openAccountSection}
+            />
+          ) : activeTab === 'services' ? (
+            <ServicesView
+              isAdmin={auth.user.role === 'admin'}
+              csrfToken={auth.csrfToken}
+              userId={auth.user.id}
+              statusByServiceId={statusState.statusByServiceId}
+            />
+          ) : activeTab === 'status' ? (
+            <StatusView
+              overview={statusState.overview}
+              loading={statusState.loading}
+              refreshing={statusState.refreshing}
+              error={statusState.error}
+              onRefresh={statusState.refreshNow}
+            />
+          ) : activeTab === 'stats' ? (
+            <StatsView
+              stats={statsState.stats}
+              loading={statsState.loading}
+              refreshing={statsState.refreshing}
+              error={statsState.error}
+              onRefresh={statsState.refresh}
+            />
+          ) : (
+            <UpgradesView
+              isAdmin={auth.user.role === 'admin'}
+              goals={upgradesState.goals}
+              donationLinks={upgradesState.donationLinks}
+              adminGoals={upgradesState.adminGoals}
+              adminDonationLinks={upgradesState.adminDonationLinks}
+              loading={upgradesState.loading}
+              mutating={upgradesState.mutating}
+              error={upgradesState.error}
+              onLoadAdminUpgrades={upgradesState.loadAdminUpgrades}
+              onCreateGoal={upgradesState.createGoal}
+              onUpdateGoal={upgradesState.updateGoal}
+              onDeleteGoal={upgradesState.removeGoal}
+              onCreateDonation={upgradesState.createDonation}
+              onUpdateDonation={upgradesState.updateDonation}
+              onDeleteDonation={upgradesState.removeDonation}
+            />
+          )}
+        </PageFrame>
+      </main>
+    </div>
+    </DensityProvider>
+    </PreferencesProvider>
+  );
+}

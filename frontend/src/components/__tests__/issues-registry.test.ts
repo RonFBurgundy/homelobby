@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+import type { IssueProviderInfo, IssueSummary } from '@homelobby/shared';
+import {
+  ALL_DOMAINS,
+  buildArtistReport,
+  buildBookReport,
+  buildDetails,
+  buildFilterChips,
+  buildMusicReport,
+  buildSeerrReport,
+  buildMusicDetailReport,
+  canOpenThread,
+  detailFieldsFor,
+  messageLimitFor,
+  DEFAULT_MESSAGE_LIMIT,
+  canToggleStatusInList,
+  capabilitiesFor,
+  filterIssues,
+  issueKey,
+  toCreateRequest,
+} from '../views/issues/issuesRegistry';
+
+function provider(id: string, domain: string, label: string, over: Partial<IssueProviderInfo['capabilities']> = {}): IssueProviderInfo {
+  return {
+    id,
+    label,
+    domain,
+    capabilities: { create: true, threads: false, comment: false, setStatus: false, unread: false, ...over },
+    issueTypes: [{ id: 'other', label: 'Other' }],
+    detailFields: [],
+    maxMessageLength: 2000,
+  };
+}
+
+function issue(over: Partial<IssueSummary>): IssueSummary {
+  return {
+    provider: 'seerr',
+    id: '1',
+    title: 'T',
+    issueType: 'video',
+    status: 'open',
+    message: 'm',
+    reportedBy: null,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: null,
+    commentCount: null,
+    unread: null,
+    target: null,
+    ...over,
+  };
+}
+
+const providers: readonly IssueProviderInfo[] = [
+  provider('seerr', 'media', 'Movies & TV', { threads: true, comment: true, setStatus: true }),
+  provider('trackseerr', 'music', 'Music', { threads: true, comment: true, setStatus: true, unread: true }),
+  provider('books', 'books', 'Books & Audio', { setStatus: true }),
+];
+
+describe('buildFilterChips', () => {
+  it('generates All plus one chip per domain', () => {
+    expect(buildFilterChips(providers).map((c) => c.id)).toEqual([ALL_DOMAINS, 'media', 'music', 'books']);
+  });
+
+  it('shows a new fakeflix provider with no code change, and dedupes shared domains', () => {
+    const withFake = [
+      ...providers,
+      provider('fakeflix', 'streaming', 'Fakeflix'),
+      provider('fakeflix2', 'streaming', 'Fakeflix Two'),
+    ];
+    const chips = buildFilterChips(withFake);
+    expect(chips.filter((c) => c.id === 'streaming')).toEqual([{ id: 'streaming', label: 'Fakeflix' }]);
+  });
+});
+
+describe('filterIssues', () => {
+  const withFake = [...providers, provider('fakeflix', 'streaming', 'Fakeflix')];
+  const items = [issue({ provider: 'seerr' }), issue({ provider: 'fakeflix', id: 'f1' }), issue({ provider: 'gone', id: 'x' })];
+
+  it('filters by provider domain', () => {
+    expect(filterIssues(items, withFake, 'streaming').map((i) => i.provider)).toEqual(['fakeflix']);
+    expect(filterIssues(items, withFake, ALL_DOMAINS)).toHaveLength(3);
+  });
+});
+
+describe('capability gating', () => {
+  const seerr = capabilitiesFor(providers, 'seerr');
+  const books = capabilitiesFor(providers, 'books');
+
+  it('opens threads only for thread-capable providers with an id', () => {
+    expect(canOpenThread(issue({ id: '5' }), seerr)).toBe(true);
+    expect(canOpenThread(issue({ id: '' }), seerr)).toBe(false);
+    expect(canOpenThread(issue({ id: '5' }), books)).toBe(false);
+  });
+
+  it('offers list status toggle only to admins on status-only providers', () => {
+    expect(canToggleStatusInList(issue({ id: '2' }), books, true)).toBe(true);
+    expect(canToggleStatusInList(issue({ id: '2' }), books, false)).toBe(false);
+    expect(canToggleStatusInList(issue({ id: '2' }), seerr, true)).toBe(false);
+    expect(canToggleStatusInList(issue({ id: '' }), books, true)).toBe(false);
+  });
+
+  it('treats unknown providers as capability-less', () => {
+    expect(capabilitiesFor(providers, 'nope').threads).toBe(false);
+  });
+});
+
+describe('issueKey', () => {
+  it('keys empty-id issues by provider and createdAt', () => {
+    const a = issue({ id: '', createdAt: '2026-01-01T00:00:00Z' });
+    const b = issue({ id: '', createdAt: '2026-01-02T00:00:00Z' });
+    expect(issueKey(a)).not.toBe(issueKey(b));
+    expect(issueKey(a)).toContain('seerr');
+    expect(issueKey(issue({ id: '9' }))).toBe('seerr:9');
+  });
+});
+
+describe('report descriptors', () => {
+  it('builds book and audiobook targets with the author as subtitle', () => {
+    expect(buildBookReport('audiobook', 'ab-1', 'Dune', 'Herbert')).toEqual({
+      provider: 'books',
+      target: { kind: 'audiobook', id: 'ab-1', title: 'Dune', subtitle: 'Herbert' },
+    });
+    expect(buildBookReport('book', '2', 'Dune', null).target).not.toHaveProperty('subtitle');
+  });
+
+  it('builds music targets and falls back to the title when the artist is missing', () => {
+    expect(buildMusicReport('request', 'r1', 'Discovery', 'Daft Punk')).toEqual({
+      provider: 'trackseerr',
+      target: { kind: 'request', id: 'r1', title: 'Discovery', subtitle: 'Daft Punk' },
+    });
+    expect(buildMusicReport('album', 'a1', 'Solo', '  ').target.subtitle).toBe('Solo');
+  });
+
+  it('builds a Seerr target keyed by media type and a create request', () => {
+    const d = buildSeerrReport(42, 'Movie');
+    expect(d).toEqual({ provider: 'seerr', target: { kind: 'movie', id: '42', title: 'Movie' } });
+    expect(buildSeerrReport(7, 'Show', 'tv').target.kind).toBe('tv');
+    expect(toCreateRequest(d, 'video', 'broken')).toEqual({
+      target: d.target,
+      issueType: 'video',
+      message: 'broken',
+    });
+    expect(toCreateRequest(d, 'video', 'broken', { problemSeason: 1 }).details).toEqual({ problemSeason: 1 });
+  });
+
+  it('builds an unlinked artist target and picks the right descriptor for a music detail', () => {
+    expect(buildArtistReport('art-1', 'Radiohead')).toEqual({
+      provider: 'trackseerr',
+      target: { kind: 'artist', id: 'art-1', title: 'Radiohead', subtitle: 'Radiohead' },
+    });
+    expect(buildMusicDetailReport({ kind: 'artist', id: 'art-1', title: 'Radiohead' })?.target.kind).toBe('artist');
+    expect(buildMusicDetailReport({ kind: 'album', id: 'a1', title: 'OK', artist: 'Radiohead' })?.target.kind).toBe(
+      'album',
+    );
+    expect(buildMusicDetailReport({ kind: 'playlist', id: 'p', title: 'x' })).toBeNull();
+  });
+});
+
+describe('provider detail fields', () => {
+  const seerr: IssueProviderInfo = {
+    ...provider('seerr', 'media', 'Movies & TV'),
+    detailFields: [
+      { key: 'problemSeason', label: 'Season', type: 'number', appliesTo: ['tv'], min: 0 },
+      { key: 'problemEpisode', label: 'Episode', type: 'number', appliesTo: ['tv'], min: 0 },
+    ],
+  };
+  const fakeflix: IssueProviderInfo = {
+    ...provider('fakeflix', 'streaming', 'Fakeflix'),
+    detailFields: [{ key: 'device', label: 'Device', type: 'text' }],
+  };
+
+  it('returns fields only for matching target kinds; no appliesTo means every kind', () => {
+    expect(detailFieldsFor(seerr, 'tv').map((f) => f.key)).toEqual(['problemSeason', 'problemEpisode']);
+    expect(detailFieldsFor(seerr, 'movie')).toEqual([]);
+    expect(detailFieldsFor(fakeflix, 'anything').map((f) => f.key)).toEqual(['device']);
+    expect(detailFieldsFor(undefined, 'tv')).toEqual([]);
+  });
+
+  it('builds details from form values, dropping blanks and invalid numbers', () => {
+    const fields = detailFieldsFor(seerr, 'tv');
+    expect(buildDetails(fields, { problemSeason: '2', problemEpisode: '' })).toEqual({ problemSeason: 2 });
+    expect(buildDetails(fields, { problemSeason: '-1', problemEpisode: '1.5' })).toBeUndefined();
+    expect(buildDetails(detailFieldsFor(fakeflix, 'x'), { device: '  Roku ' })).toEqual({ device: 'Roku' });
+  });
+});
+
+describe('messageLimitFor', () => {
+  it("uses the provider's limit, including a custom fakeflix one, and a default before load", () => {
+    const seerr: IssueProviderInfo = { ...provider('seerr', 'media', 'Movies & TV'), maxMessageLength: 500 };
+    const fakeflix: IssueProviderInfo = { ...provider('fakeflix', 'streaming', 'Fakeflix'), maxMessageLength: 120 };
+    expect(messageLimitFor(seerr)).toBe(500);
+    expect(messageLimitFor(fakeflix)).toBe(120);
+    expect(messageLimitFor(undefined)).toBe(DEFAULT_MESSAGE_LIMIT);
+  });
+});

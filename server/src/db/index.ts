@@ -1,0 +1,713 @@
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { z } from 'zod';
+import {
+  DEFAULT_USER_PREFERENCES,
+  DiscoverLayoutRowPrefSchema,
+  UserPreferencesSchema,
+  type AuthUser,
+  type DiscoverLayoutRowPref,
+  type UserPreferences,
+  type UserRole,
+} from '@homelobby/shared';
+import { warnCorruptValue } from './corruptData.js';
+
+interface Migration {
+  readonly version: number;
+  readonly name: string;
+  readonly up: (db: Database.Database) => void;
+}
+
+interface UserRow {
+  readonly id: number;
+  readonly plex_user_id: string;
+  readonly username: string;
+  readonly email: string | null;
+  readonly thumb: string | null;
+  readonly role: UserRole;
+}
+
+export interface UpsertUserInput {
+  readonly plexUserId: string;
+  readonly username: string;
+  readonly email: string | null;
+  readonly thumb: string | null;
+  readonly role: UserRole;
+}
+
+const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: '001_users_and_sessions',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE users (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          plex_user_id TEXT NOT NULL UNIQUE,
+          username TEXT NOT NULL,
+          email TEXT,
+          thumb TEXT,
+          role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          last_login_at TEXT
+        );
+
+        CREATE TABLE sessions (
+          token_hash TEXT PRIMARY KEY,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          csrf_token TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          last_seen_at TEXT NOT NULL,
+          user_agent TEXT,
+          ip_address TEXT
+        );
+
+        CREATE INDEX idx_sessions_user_id ON sessions(user_id);
+        CREATE INDEX idx_sessions_expires_at ON sessions(expires_at);
+      `);
+    },
+  },
+  {
+    version: 2,
+    name: '002_services',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE services (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          slug TEXT NOT NULL UNIQUE,
+          name TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          category TEXT NOT NULL,
+          launch_url TEXT NOT NULL,
+          health_probe_url TEXT,
+          icon TEXT NOT NULL DEFAULT 'globe',
+          visibility TEXT NOT NULL DEFAULT 'all_users' CHECK (visibility IN ('all_users', 'admin_only', 'allowlist')),
+          allowed_plex_user_ids TEXT NOT NULL DEFAULT '[]',
+          sort_order INTEGER NOT NULL DEFAULT 100,
+          enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX idx_services_enabled_sort ON services(enabled, sort_order, id);
+      `);
+    },
+  },
+  {
+    version: 3,
+    name: '003_upgrades_and_donations',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE upgrade_goals (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          target_cents INTEGER NOT NULL CHECK (target_cents > 0),
+          current_cents INTEGER NOT NULL DEFAULT 0 CHECK (current_cents >= 0),
+          status TEXT NOT NULL DEFAULT 'funding' CHECK (status IN ('planned', 'funding', 'ordered', 'installed')),
+          priority INTEGER NOT NULL DEFAULT 100,
+          completed_at TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE donation_links (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          label TEXT NOT NULL,
+          provider TEXT NOT NULL DEFAULT 'other',
+          url TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          sort_order INTEGER NOT NULL DEFAULT 100,
+          enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX idx_upgrade_goals_priority ON upgrade_goals(priority, id);
+        CREATE INDEX idx_donation_links_sort ON donation_links(enabled, sort_order, id);
+      `);
+    },
+  },
+  {
+    version: 4,
+    name: '004_service_categories_and_links',
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE services ADD COLUMN categories TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE services ADD COLUMN action_label TEXT NOT NULL DEFAULT 'Open';
+        ALTER TABLE services ADD COLUMN extra_links TEXT NOT NULL DEFAULT '[]';
+        UPDATE services SET categories = json_array(category) WHERE categories = '[]';
+      `);
+    },
+  },
+  {
+    version: 5,
+    name: '005_book_user_activity',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE book_bookmarks (
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          book_id INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          authors TEXT NOT NULL DEFAULT '[]',
+          has_cover INTEGER NOT NULL DEFAULT 0 CHECK (has_cover IN (0, 1)),
+          formats TEXT NOT NULL DEFAULT '[]',
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, book_id)
+        );
+
+        CREATE TABLE book_downloads (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          book_id INTEGER NOT NULL,
+          title TEXT NOT NULL,
+          authors TEXT NOT NULL DEFAULT '[]',
+          format TEXT NOT NULL,
+          downloaded_at TEXT NOT NULL
+        );
+
+        CREATE INDEX idx_book_bookmarks_user_created ON book_bookmarks(user_id, created_at DESC);
+        CREATE INDEX idx_book_downloads_user_time ON book_downloads(user_id, downloaded_at DESC, id DESC);
+      `);
+    },
+  },
+  {
+    version: 6,
+    name: '006_book_requests',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE book_requests (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL CHECK (kind IN ('ebook', 'audiobook')),
+          external_id TEXT,
+          title TEXT NOT NULL,
+          authors TEXT NOT NULL DEFAULT '[]',
+          publish_year INTEGER,
+          isbn TEXT,
+          cover_url TEXT,
+          status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'available', 'rejected')),
+          note TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX idx_book_requests_status_created ON book_requests(status, created_at DESC, id DESC);
+        CREATE INDEX idx_book_requests_user_created ON book_requests(user_id, created_at DESC, id DESC);
+      `);
+    },
+  },
+  {
+    version: 7,
+    name: '007_ereader_devices',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE user_ereader_devices (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          label TEXT NOT NULL,
+          email TEXT NOT NULL,
+          is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX idx_user_ereader_devices_user ON user_ereader_devices(user_id, is_default DESC, id ASC);
+      `);
+    },
+  },
+  {
+    version: 8,
+    name: '008_user_discover_layout',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS user_discover_layout (
+          user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          layout_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    version: 9,
+    name: '009_media_issues',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE media_issues (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          domain TEXT NOT NULL CHECK (domain IN ('book', 'audiobook')),
+          media_id TEXT,
+          title TEXT NOT NULL,
+          author TEXT,
+          issue_type TEXT NOT NULL,
+          message TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+          admin_note TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX idx_media_issues_user ON media_issues(user_id, created_at DESC);
+        CREATE INDEX idx_media_issues_status ON media_issues(status, created_at DESC);
+      `);
+    },
+  },
+  {
+    version: 10,
+    name: '010_user_preferences',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE user_preferences (
+          user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          prefs_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    version: 11,
+    name: '011_book_requests_library_checked',
+    up: (db) => {
+      db.exec('ALTER TABLE book_requests ADD COLUMN library_checked_at TEXT;');
+    },
+  },
+  {
+    version: 12,
+    name: '012_local_request_ledger',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE local_request_ledger (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          integration TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_local_request_ledger_window
+          ON local_request_ledger(user_id, integration, kind, created_at);
+      `);
+    },
+  },
+  {
+    version: 13,
+    name: '013_user_notifications',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE user_notifications (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          source TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          title TEXT NOT NULL,
+          body TEXT NOT NULL,
+          link TEXT,
+          dedupe_key TEXT,
+          created_at TEXT NOT NULL,
+          read_at TEXT
+        );
+        CREATE UNIQUE INDEX idx_user_notifications_dedupe
+          ON user_notifications(user_id, source, dedupe_key)
+          WHERE dedupe_key IS NOT NULL;
+        CREATE INDEX idx_user_notifications_user_created
+          ON user_notifications(user_id, created_at);
+      `);
+    },
+  },
+  {
+    version: 14,
+    name: '014_external_identities',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE external_identities (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          integration TEXT NOT NULL,
+          external_id TEXT NOT NULL,
+          username TEXT,
+          email TEXT,
+          updated_at TEXT NOT NULL,
+          UNIQUE (integration, external_id),
+          UNIQUE (user_id, integration)
+        );
+        CREATE INDEX idx_external_identities_username
+          ON external_identities(integration, lower(username));
+        CREATE INDEX idx_external_identities_email
+          ON external_identities(integration, lower(email));
+      `);
+    },
+  },
+  {
+    version: 15,
+    name: '015_request_status_snapshots',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE request_status_snapshots (
+          source TEXT NOT NULL,
+          external_id TEXT NOT NULL,
+          user_id INTEGER,
+          status TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (source, external_id)
+        );
+      `);
+    },
+  },
+  {
+    version: 16,
+    name: '016_user_webhooks',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE user_webhooks (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          label TEXT NOT NULL,
+          format TEXT NOT NULL CHECK (format IN ('discord','slack','ntfy','json')),
+          url TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          last_status TEXT,
+          last_error_at TEXT,
+          failure_count INTEGER NOT NULL DEFAULT 0,
+          disabled_at TEXT
+        );
+        CREATE INDEX idx_user_webhooks_user ON user_webhooks(user_id);
+      `);
+    },
+  },
+  {
+    version: 17,
+    name: '017_watcher_identity_hardening',
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE external_identities
+          ADD COLUMN source TEXT NOT NULL DEFAULT 'linker'
+          CHECK (source IN ('linker','signin','fallback'));
+        ALTER TABLE request_status_snapshots
+          ADD COLUMN transition_seq INTEGER NOT NULL DEFAULT 0;
+      `);
+    },
+  },
+  {
+    version: 18,
+    name: '018_onboarding',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE service_onboarding (
+          template_id TEXT PRIMARY KEY,
+          enabled INTEGER NULL CHECK (enabled IN (0, 1)),
+          title_override TEXT NULL,
+          body_override TEXT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE user_onboarding_dismissals (
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          template_id TEXT NOT NULL,
+          dismissed_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, template_id)
+        );
+      `);
+    },
+  },
+  {
+    version: 19,
+    name: '019_library_title_index',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE library_title_index (
+          source_id TEXT NOT NULL,
+          format TEXT NOT NULL,
+          external_id TEXT NOT NULL,
+          norm_title TEXT NOT NULL,
+          norm_author TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (source_id, external_id)
+        );
+        CREATE INDEX idx_library_title_index_norm_title ON library_title_index (norm_title);
+        CREATE TABLE library_index_state (
+          source_id TEXT PRIMARY KEY,
+          format TEXT NOT NULL,
+          indexed_at TEXT NOT NULL,
+          item_count INTEGER NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    version: 20,
+    name: '020_book_request_available_notified',
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE book_requests ADD COLUMN available_notified_at TEXT NULL;
+        UPDATE book_requests SET available_notified_at = updated_at WHERE status = 'available';
+      `);
+    },
+  },
+  {
+    version: 21,
+    name: '021_plex_identity_signin_source',
+    up: (db) => {
+      // Only Plex sign-in writes `plex` identities, so those rows (backfilled as 'linker' by 017) are sign-in rows.
+      db.exec(`UPDATE external_identities SET source = 'signin' WHERE integration = 'plex' AND source = 'linker';`);
+    },
+  },
+  {
+    version: 22,
+    name: '022_app_theme',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE app_theme (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          colors_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
+];
+
+function mapUserRow(row: UserRow): AuthUser {
+  return {
+    id: row.id,
+    plexUserId: row.plex_user_id,
+    username: row.username,
+    email: row.email,
+    thumb: row.thumb,
+    role: row.role,
+  };
+}
+
+export function openDatabase(dbPath: string): Database.Database {
+  if (dbPath !== ':memory:') {
+    mkdirSync(path.dirname(dbPath), { recursive: true });
+  }
+
+  const db = new Database(dbPath);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.pragma('busy_timeout = 5000');
+
+  runMigrations(db);
+  return db;
+}
+
+export function runMigrations(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL
+    );
+  `);
+
+  const hasMigrationStmt = db.prepare<[number], { version: number }>(
+    'SELECT version FROM schema_migrations WHERE version = ?',
+  );
+  const recordMigrationStmt = db.prepare<[number, string, string]>(
+    'INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
+  );
+
+  for (const migration of MIGRATIONS) {
+    const existing = hasMigrationStmt.get(migration.version);
+    if (existing) {
+      continue;
+    }
+
+    const applyMigration = db.transaction(() => {
+      migration.up(db);
+      recordMigrationStmt.run(migration.version, migration.name, new Date().toISOString());
+    });
+    applyMigration();
+  }
+}
+
+export function upsertUser(db: Database.Database, input: UpsertUserInput): AuthUser {
+  const now = new Date().toISOString();
+  const stmt = db.prepare<[string, string, string | null, string | null, UserRole, string, string, string], UserRow>(`
+    INSERT INTO users (
+      plex_user_id,
+      username,
+      email,
+      thumb,
+      role,
+      created_at,
+      updated_at,
+      last_login_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(plex_user_id) DO UPDATE SET
+      username = excluded.username,
+      email = excluded.email,
+      thumb = excluded.thumb,
+      role = excluded.role,
+      updated_at = excluded.updated_at,
+      last_login_at = excluded.last_login_at
+    RETURNING id, plex_user_id, username, email, thumb, role
+  `);
+
+  const row = stmt.get(
+    input.plexUserId,
+    input.username,
+    input.email,
+    input.thumb,
+    input.role,
+    now,
+    now,
+    now,
+  );
+
+  if (!row) {
+    throw new Error('Failed to upsert user');
+  }
+
+  return mapUserRow(row);
+}
+
+export function getUserById(db: Database.Database, userId: number): AuthUser | null {
+  const stmt = db.prepare<[number], UserRow>(
+    'SELECT id, plex_user_id, username, email, thumb, role FROM users WHERE id = ?',
+  );
+  const row = stmt.get(userId);
+  return row ? mapUserRow(row) : null;
+}
+
+export function listPlexUsernamesMap(db: Database.Database): Map<string, string> {
+  const rows = db
+    .prepare<[], { readonly plex_user_id: string; readonly username: string }>(
+      'SELECT plex_user_id, username FROM users',
+    )
+    .all();
+  const map = new Map<string, string>();
+  for (const row of rows) {
+    map.set(row.plex_user_id, row.username);
+  }
+  return map;
+}
+
+const DiscoverLayoutRowsDbSchema = z.array(DiscoverLayoutRowPrefSchema);
+
+export function getUserDiscoverLayout(
+  db: Database.Database,
+  userId: number,
+): DiscoverLayoutRowPref[] {
+  const row = db
+    .prepare<[number], { readonly layout_json: string }>(
+      'SELECT layout_json FROM user_discover_layout WHERE user_id = ?',
+    )
+    .get(userId);
+  if (!row) {
+    return [];
+  }
+  try {
+    const parsedJson: unknown = JSON.parse(row.layout_json);
+    const parsed = DiscoverLayoutRowsDbSchema.safeParse(parsedJson);
+    if (!parsed.success) {
+      warnCorruptValue('user_discover_layout', 'layout_json', userId, 'schema_mismatch');
+      return [];
+    }
+    return parsed.data;
+  } catch (err) {
+    warnCorruptValue('user_discover_layout', 'layout_json', userId, err instanceof Error ? err.name : 'parse_error');
+    return [];
+  }
+}
+
+export function setUserDiscoverLayout(
+  db: Database.Database,
+  userId: number,
+  rows: readonly DiscoverLayoutRowPref[],
+): DiscoverLayoutRowPref[] {
+  const seen = new Set<string>();
+  const normalized: DiscoverLayoutRowPref[] = [];
+  for (const row of rows) {
+    const key = row.key.trim();
+    if (key.length === 0 || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    normalized.push({ key, hidden: Boolean(row.hidden) });
+  }
+
+  const now = new Date().toISOString();
+  db.prepare<[number, string, string]>(
+    `
+    INSERT INTO user_discover_layout (user_id, layout_json, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      layout_json = excluded.layout_json,
+      updated_at = excluded.updated_at
+    `,
+  ).run(userId, JSON.stringify(normalized), now);
+
+  return normalized;
+}
+
+export type PreferencesWarning = (details: { readonly userId: number; readonly reason: string }) => void;
+
+export function getUserPreferences(
+  db: Database.Database,
+  userId: number,
+  onInvalid?: PreferencesWarning,
+): UserPreferences {
+  const row = db
+    .prepare<[number], { readonly prefs_json: string }>(
+      'SELECT prefs_json FROM user_preferences WHERE user_id = ?',
+    )
+    .get(userId);
+  if (!row) {
+    return { ...DEFAULT_USER_PREFERENCES, hiddenServices: [], notificationEmail: {}, notificationWebhook: {} };
+  }
+  let reason: string;
+  try {
+    const parsed = UserPreferencesSchema.safeParse(JSON.parse(row.prefs_json));
+    if (parsed.success) {
+      return parsed.data;
+    }
+    reason = 'stored preferences failed schema validation';
+  } catch (error) {
+    reason = `stored preferences are not valid JSON: ${error instanceof Error ? error.name : 'unknown error'}`;
+  }
+  onInvalid?.({ userId, reason });
+  return { ...DEFAULT_USER_PREFERENCES, hiddenServices: [], notificationEmail: {}, notificationWebhook: {} };
+}
+
+export function updateUserPreferences(
+  db: Database.Database,
+  userId: number,
+  patch: Partial<UserPreferences>,
+  onInvalid?: PreferencesWarning,
+): UserPreferences {
+  const current = getUserPreferences(db, userId, onInvalid);
+  const seen = new Set<string>();
+  const hiddenServices: string[] = [];
+  for (const raw of patch.hiddenServices ?? current.hiddenServices) {
+    const slug = raw.trim();
+    if (slug.length === 0 || seen.has(slug)) {
+      continue;
+    }
+    seen.add(slug);
+    hiddenServices.push(slug);
+  }
+  const merged: UserPreferences = {
+    density: patch.density ?? current.density,
+    hiddenServices,
+    notificationEmail: { ...current.notificationEmail, ...(patch.notificationEmail ?? {}) },
+    notificationWebhook: {
+      ...current.notificationWebhook,
+      ...(patch.notificationWebhook ?? {}),
+    },
+  };
+  db.prepare<[number, string, string]>(
+    `
+    INSERT INTO user_preferences (user_id, prefs_json, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      prefs_json = excluded.prefs_json,
+      updated_at = excluded.updated_at
+    `,
+  ).run(userId, JSON.stringify(merged), new Date().toISOString());
+  return merged;
+}

@@ -1,0 +1,177 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --text-scale: 1;
+
+  /* Theme tokens: RGB channel triples so Tailwind alpha variants follow the theme. */
+  --c-canvas: 10 10 10;
+  --c-surface: 18 18 18;
+  --c-elevated: 24 24 24;
+  --c-card: 20 20 20;
+  --c-card-hover: 28 28 28;
+  --c-border-subtle: 34 34 34;
+  --c-border-default: 42 42 42;
+  --c-text-primary: 255 255 255;
+  --c-text-secondary: 163 163 163;
+  --c-text-muted: 102 102 102;
+  --c-accent: 229 160 13;
+  --c-success: 34 197 94;
+  --c-error: 239 68 68;
+  --c-info: 96 165 250;
+  /* Fixed overlay channels (shadows and highlights; not themeable). */
+  --c-black: 0 0 0;
+  --c-white: 255 255 255;
+
+  --bg-canvas: rgb(var(--c-canvas));
+  --bg-surface: rgb(var(--c-surface));
+  --bg-surface-elevated: rgb(var(--c-elevated));
+  --bg-card: rgb(var(--c-card));
+  --bg-card-hover: rgb(var(--c-card-hover));
+  --border-subtle: rgb(var(--c-border-subtle));
+  --border-default: rgb(var(--c-border-default));
+  --border-hover: rgb(var(--c-accent) / 0.45);
+  --text-primary: rgb(var(--c-text-primary));
+  --text-secondary: rgb(var(--c-text-secondary));
+  --text-muted: rgb(var(--c-text-muted));
+  --accent: rgb(var(--c-accent));
+  --accent-amber: var(--accent);
+  --accent-amber-glow: rgb(var(--c-accent) / 0.25);
+  --status-success: rgb(var(--c-success));
+  --status-error: rgb(var(--c-error));
+  --status-info: rgb(var(--c-info));
+}
+
+@media (max-width: 639px) {
+  :root {
+    --text-scale: 1 !important;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+select option {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+/* Global house scrollbar (6px amber, transparent track) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hover) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-hover);
+  border-radius: 3px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-amber);
+}
+
+/* Horizontal rails: native touch momentum, mouse-only snap */
+.rail-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.rail-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rail-scroll {
+    scroll-snap-type: x proximity;
+  }
+}
+
+/* Tactile Tape Deck / Walkman controls */
+.tape-transport-bay {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 2px 4px rgb(var(--c-black) / 0.8), 0 1px 0 rgb(var(--c-white) / 0.04);
+  border-radius: 4px;
+  padding: 3px;
+}
+
+.tape-deck-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: linear-gradient(180deg, var(--bg-card-hover) 0%, var(--bg-card) 100%);
+  border: 1px solid var(--border-default);
+  border-top-color: var(--border-default);
+  border-bottom-color: var(--bg-surface);
+  box-shadow: 0 2px 0 rgb(var(--c-black)), inset 0 1px 0 rgb(var(--c-white) / 0.08);
+  border-radius: 3px;
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  transition: all 0.08s ease-out;
+}
+
+.tape-deck-btn:hover {
+  background: linear-gradient(180deg, var(--border-default) 0%, var(--bg-surface-elevated) 100%);
+  color: var(--text-primary);
+}
+
+.tape-deck-btn[data-active='true'],
+.tape-deck-btn:active {
+  transform: translateY(2px);
+  background: var(--bg-canvas);
+  box-shadow: inset 0 2px 5px rgb(var(--c-black) / 0.9), inset 0 0 0 1px rgb(var(--c-white) / 0.04);
+  color: var(--text-primary);
+}
+
+.tape-deck-indicator {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  background: var(--accent-amber);
+  box-shadow: 0 0 6px rgb(var(--c-accent) / 0.8);
+  border-radius: 1px;
+}
+
+@keyframes led-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.led-pulse {
+  animation: led-pulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .led-pulse {
+    animation: none;
+  }
+}

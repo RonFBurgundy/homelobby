@@ -1,0 +1,142 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { parseTabFromHash, VALID_TABS } from '../../App';
+import { Header, NAV_ITEMS, NavHub } from '../layout';
+import { formatRoute, isHomeRoute, parseRoute } from '../../navigation';
+
+describe('Unified media-first navigation', () => {
+  it('partitions NAV_ITEMS into 5 media tabs and 5 homelab tabs', () => {
+    const mediaIds = NAV_ITEMS.filter((item) => item.group === 'media').map((item) => item.id);
+    const homelabIds = NAV_ITEMS.filter((item) => item.group === 'homelab').map((item) => item.id);
+
+    expect(mediaIds).toEqual(['discover', 'music', 'books', 'requests', 'issues']);
+    expect(homelabIds).toEqual(['services', 'status', 'stats', 'upgrades', 'guides']);
+  });
+
+  it('parseTabFromHash defaults to discover, aliases #/movies to discover, and supports all 11 tabs', () => {
+    expect(parseTabFromHash('')).toBe('discover');
+    expect(parseTabFromHash('#/')).toBe('discover');
+    expect(parseTabFromHash('#/unknown-route')).toBe('discover');
+    expect(parseTabFromHash('#/movies')).toBe('discover');
+
+    for (const tab of VALID_TABS) {
+      expect(parseTabFromHash(`#/${tab}`)).toBe(tab);
+      expect(parseTabFromHash(`#/${tab.toUpperCase()}`)).toBe(tab);
+    }
+  });
+
+  it('parseRoute/formatRoute round-trip tab and discover filter routes, incl. legacy hashes', () => {
+    expect(parseRoute('')).toEqual({ tab: 'discover', filter: 'all' });
+    expect(parseRoute('#/discover')).toEqual({ tab: 'discover', filter: 'all' });
+    expect(parseRoute('#/discover/music')).toEqual({ tab: 'discover', filter: 'music' });
+    expect(parseRoute('#/DISCOVER/Audiobooks')).toEqual({ tab: 'discover', filter: 'audiobooks' });
+    expect(parseRoute('#/discover/bogus')).toEqual({ tab: 'discover', filter: 'all' });
+    expect(parseRoute('#/movies')).toEqual({ tab: 'discover', filter: 'movies' });
+    expect(parseRoute('#/tv')).toEqual({ tab: 'discover', filter: 'tv' });
+    expect(parseRoute('#/stats')).toEqual({ tab: 'stats', filter: 'all' });
+    expect(parseRoute('#/stats/anything')).toEqual({ tab: 'stats', filter: 'all' });
+
+    expect(formatRoute({ tab: 'discover', filter: 'all' })).toBe('#/discover');
+    expect(formatRoute({ tab: 'discover', filter: 'tv' })).toBe('#/discover/tv');
+    expect(formatRoute({ tab: 'books', filter: 'all' })).toBe('#/books');
+    for (const tab of VALID_TABS) {
+      expect(parseRoute(formatRoute({ tab, filter: 'all' })).tab).toBe(tab);
+    }
+    expect(isHomeRoute(parseRoute('#/discover'))).toBe(true);
+    expect(isHomeRoute(parseRoute('#/discover/tv'))).toBe(false);
+  });
+
+  it('parseRoute/formatRoute handle the generic browse collection route', () => {
+    const route = {
+      tab: 'discover',
+      filter: 'all',
+      browse: { sourceId: 'seerr-networks', entityId: '213' },
+    } as const;
+    expect(formatRoute(route)).toBe('#/discover/browse/seerr-networks/213');
+    expect(parseRoute('#/discover/browse/seerr-networks/213')).toEqual(route);
+    expect(parseRoute('#/Discover/Browse/Seerr-Networks/213')).toEqual(route);
+    expect(isHomeRoute(route)).toBe(false);
+    expect(parseTabFromHash('#/discover/browse/seerr-networks/213')).toBe('discover');
+  });
+
+  it('Header renders media transport bay, clickable user chip, and NotificationBell', () => {
+    const html = renderToStaticMarkup(
+      <Header
+        appName="Home Lobby"
+        appLogoUrl={null}
+        username="alice"
+        role="admin"
+        activeTab="account"
+        onTabChange={vi.fn()}
+        isMenuOpen={false}
+        onToggleMenu={vi.fn()}
+        onSignOut={vi.fn()}
+        health={null}
+        healthError={null}
+        csrfToken="csrf-123"
+        userId={1}
+        onOpenAccountSection={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain('aria-label="Discover"');
+    expect(html).not.toContain('aria-label="Movies &amp; TV"');
+    expect(html).toContain('aria-label="Music"');
+    expect(html).toContain('aria-label="Books"');
+    expect(html).toContain('aria-label="My Requests"');
+    expect(html).toContain('aria-label="Issues"');
+    expect(html).not.toContain('aria-label="Services"');
+    expect(html).not.toContain('aria-label="Upgrades"');
+    expect(html).toContain('aria-label="Account settings for alice"');
+    expect(html).toContain('aria-label="Notifications"');
+  });
+
+  it('Header renders the default logo mark when appLogoUrl is null and the custom logo when set', () => {
+    const base = {
+      appName: 'Home Lobby',
+      username: 'alice',
+      role: 'admin' as const,
+      activeTab: 'account' as const,
+      onTabChange: vi.fn(),
+      isMenuOpen: false,
+      onToggleMenu: vi.fn(),
+      onSignOut: vi.fn(),
+      health: null,
+      healthError: null,
+      csrfToken: 'csrf-123',
+      userId: 1,
+      onOpenAccountSection: vi.fn(),
+    };
+    const fallback = renderToStaticMarkup(<Header {...base} appLogoUrl={null} />);
+    expect(fallback).toContain('src="/logo-mark.svg"');
+    const custom = renderToStaticMarkup(<Header {...base} appLogoUrl="/uploads/custom.png" />);
+    expect(custom).toContain('src="/uploads/custom.png"');
+    expect(custom).not.toContain('/logo-mark.svg');
+  });
+
+  it('NavHub renders Media and Homelab sections and clickable account footer card', () => {
+    const html = renderToStaticMarkup(
+      <NavHub
+        isOpen={true}
+        onClose={vi.fn()}
+        activeTab="services"
+        onTabChange={vi.fn()}
+        appName="Home Lobby"
+        username="alice"
+        role="admin"
+        health={null}
+        healthError={null}
+        onSignOut={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain('>Media</p>');
+    expect(html).toContain('>Homelab</p>');
+    expect(html).toContain('Discover');
+    expect(html).not.toContain('Movies &amp; TV');
+    expect(html).toContain('Services');
+    expect(html).toContain('Upgrades');
+    expect(html).toContain('aria-label="Open account settings for alice"');
+    expect(html).toContain('Account');
+  });
+});

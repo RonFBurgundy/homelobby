@@ -1,0 +1,161 @@
+import { useEffect, useState } from 'react';
+import { CalendarPlus, ExternalLink, MapPin } from 'lucide-react';
+import type { TrackseerrConcertShow, TrackseerrStoreLink } from '@homelobby/shared';
+import { fetchArtistConcerts, fetchStoreLinks, showCalendarUrl } from '../../../services/trackseerrApi';
+import { formatConcertDate, formatLocation } from './concertFormat';
+
+export function storeLinkLabel(link: TrackseerrStoreLink): string {
+  const name = link.label.trim().length > 0 ? link.label : link.store;
+  return link.kind === 'search' ? `Search ${link.store.trim().length > 0 ? link.store : name}` : name;
+}
+
+export interface ArtistShowsListProps {
+  readonly shows: readonly TrackseerrConcertShow[];
+}
+
+export function ArtistShowsList({ shows }: ArtistShowsListProps): JSX.Element {
+  if (shows.length === 0) {
+    return (
+      <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4 text-center text-xs text-[var(--text-secondary)]">
+        No upcoming shows found.
+      </div>
+    );
+  }
+  return (
+    <ul className="space-y-2">
+      {shows.map((show) => (
+        <li
+          key={show.id}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-2.5"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-xs font-semibold text-white">{formatConcertDate(show)}</p>
+            <p className="flex items-center gap-1 text-micro text-[var(--text-muted)]">
+              <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">{formatLocation(show)}</span>
+              {show.distanceKm !== null && (
+                <span className="ml-1 font-mono text-neutral-300">{show.distanceKm.toFixed(1)} km</span>
+              )}
+            </p>
+          </div>
+          <a
+            href={showCalendarUrl(show.id)}
+            download
+            className="tape-deck-btn h-7 px-2.5 text-micro text-amber"
+          >
+            <CalendarPlus className="h-3 w-3" aria-hidden="true" />
+            <span>Add to calendar</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export interface StoreLinksRowProps {
+  readonly links: readonly TrackseerrStoreLink[];
+}
+
+export function StoreLinksRow({ links }: StoreLinksRowProps): JSX.Element | null {
+  if (links.length === 0) {
+    return null;
+  }
+  return (
+    <section aria-label="Where to buy" className="space-y-2">
+      <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+        Where to buy
+      </h4>
+      <div className="flex flex-wrap gap-2">
+        {links.map((link) => (
+          <a
+            key={`${link.store}:${link.url}`}
+            href={link.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="tape-deck-btn h-7 px-2.5 text-micro text-amber"
+          >
+            <span>{storeLinkLabel(link)}</span>
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export interface ArtistShowsSectionProps {
+  readonly artistName: string;
+}
+
+/** Lazy-loads upcoming shows for an artist when mounted. */
+export function ArtistShowsSection({ artistName }: ArtistShowsSectionProps): JSX.Element {
+  const [shows, setShows] = useState<readonly TrackseerrConcertShow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setShows(null);
+    setError(null);
+    fetchArtistConcerts(artistName)
+      .then((res) => {
+        if (!cancelled) {
+          setShows(res.items);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to load shows');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [artistName]);
+
+  return (
+    <section aria-label="Upcoming shows" className="space-y-2">
+      <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+        Upcoming shows
+      </h4>
+      {error ? (
+        <div role="alert" className="text-xs text-status-error">
+          {error}
+        </div>
+      ) : shows === null ? (
+        <div className="text-xs text-[var(--text-secondary)]">Loading shows...</div>
+      ) : (
+        <ArtistShowsList shows={shows} />
+      )}
+    </section>
+  );
+}
+
+export interface StoreLinksSectionProps {
+  readonly artist: string;
+  readonly album?: string;
+}
+
+/** Lazy-loads buy links; renders nothing on failure or when there are none. */
+export function StoreLinksSection({ artist, album }: StoreLinksSectionProps): JSX.Element | null {
+  const [links, setLinks] = useState<readonly TrackseerrStoreLink[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLinks([]);
+    fetchStoreLinks(artist, album)
+      .then((res) => {
+        if (!cancelled) {
+          setLinks(res.links);
+        }
+      })
+      .catch((err: unknown) => {
+        // Buy links are optional; log the root cause and render nothing.
+        console.warn('Failed to load store links', err instanceof Error ? err.message : err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [artist, album]);
+
+  return <StoreLinksRow links={links} />;
+}

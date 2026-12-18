@@ -1,0 +1,150 @@
+[
+  {
+    "slug": "plex",
+    "name": "Plex",
+    "description": "Movies, TV shows, and music library",
+    "category": "media",
+    "categories": [
+      "media"
+    ],
+    "launchUrl": "http://192.168.1.10:32400",
+    "actionLabel": "Watch",
+    "extraLinks": [],
+    "icon": "tv",
+    "visibility": "all_users",
+    "sortOrder": 10,
+    "enabled": true,
+    "healthProbeUrl": "http://192.168.1.10:32400/identity",
+    "allowedPlexUserIds": []
+  },
+  {
+    "slug": "seerr",
+    "name": "Seerr",
+    "description": "Request movies and TV shows",
+    "category": "requests",
+    "categories": [
+      "requests",
+      "media"
+    ],
+    "launchUrl": "https://seerr.example.com",
+    "actionLabel": "Request",
+    "extraLinks": [],
+    "icon": "film",
+    "visibility": "all_users",
+    "sortOrder": 20,
+    "enabled": true,
+    "healthProbeUrl": "https://seerr.example.com/api/v1/status",
+    "allowedPlexUserIds": []
+  },
+  {
+    "slug": "trackseerr",
+    "name": "TrackSeerr",
+    "description": "Discover and request music",
+    "category": "requests",
+    "categories": [
+      "requests",
+      "music"
+    ],
+    "launchUrl": "http://192.168.1.11:5055",
+    "actionLabel": "Open",
+    "extraLinks": [],
+    "icon": "music",
+    "visibility": "all_users",
+    "sortOrder": 30,
+    "enabled": true,
+    "healthProbeUrl": "http://192.168.1.11:5055/api/health",
+    "allowedPlexUserIds": []
+  },
+  {
+    "slug": "calibre-web",
+    "name": "Calibre-Web",
+    "description": "Browse and download ebooks",
+    "category": "books",
+    "categories": [
+      "books"
+    ],
+    "launchUrl": "http://192.168.1.12:8083",
+    "actionLabel": "Read",
+    "extraLinks": [],
+    "icon": "book",
+    "visibility": "all_users",
+    "sortOrder": 40,
+    "enabled": true,
+    "healthProbeUrl": "http://192.168.1.12:8083",
+    "allowedPlexUserIds": []
+  },
+  {
+    "slug": "audiobookshelf",
+    "name": "Audiobookshelf",
+    "description": "Browse and download audiobooks",
+    "category": "audiobooks",
+    "categories": [
+      "audiobooks"
+    ],
+    "launchUrl": "http://192.168.1.16:13378",
+    "actionLabel": "Listen",
+    "extraLinks": [],
+    "icon": "headphones",
+    "visibility": "all_users",
+    "sortOrder": 45,
+    "enabled": true,
+    "healthProbeUrl": "http://192.168.1.16:13378",
+    "allowedPlexUserIds": []
+  },
+  {
+    "slug": "shelfmark",
+    "name": "Shelfmark",
+    "description": "Book and audiobook metadata and downloads",
+    "category": "books",
+    "categories": [
+      "books",
+      "audiobooks",
+      "requests"
+    ],
+    "launchUrl": "http://192.168.1.13:8084",
+    "actionLabel": "Open",
+    "extraLinks": [],
+    "icon": "headphones",
+    "visibility": "admin_only",
+    "sortOrder": 50,
+    "enabled": true,
+    "healthProbeUrl": "http://192.168.1.13:8084/api/health",
+    "allowedPlexUserIds": []
+  },
+  {
+    "slug": "tautulli",
+    "name": "Tautulli",
+    "description": "Plex monitoring and playback analytics",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "launchUrl": "http://192.168.1.14:8181",
+    "actionLabel": "Open",
+    "extraLinks": [],
+    "icon": "server",
+    "visibility": "admin_only",
+    "sortOrder": 80,
+    "enabled": true,
+    "healthProbeUrl": "http://192.168.1.14:8181/status",
+    "allowedPlexUserIds": []
+  },
+  {
+    "slug": "uptime-kuma",
+    "name": "Uptime Kuma",
+    "description": "Service uptime monitoring",
+    "category": "utilities",
+    "categories": [
+      "utilities"
+    ],
+    "launchUrl": "http://192.168.1.15:3001",
+    "actionLabel": "Open",
+    "extraLinks": [],
+    "icon": "sparkles",
+    "visibility": "admin_only",
+    "sortOrder": 90,
+    "enabled": true,
+    "healthProbeUrl": "http://192.168.1.15:3001",
+    "allowedPlexUserIds": []
+  }
+]

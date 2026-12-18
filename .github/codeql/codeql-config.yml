@@ -1,0 +1,7 @@
+name: "Home Lobby CodeQL config"
+paths-ignore:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/__tests__/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"

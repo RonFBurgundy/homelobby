@@ -1,0 +1,232 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { LocalNotificationItem, LocalNotificationSourceItem } from '@homelobby/shared';
+import {
+  classifyLink,
+  createInboxRegistry,
+  makeItemKey,
+  mergeInbox,
+  mergeSettled,
+  routeAction,
+  sumSettledUnread,
+  sumUnread,
+  toUnifiedLocalItem,
+  toUnifiedTrackseerrItem,
+  type InboxAdapter,
+  type UnifiedInboxItem,
+} from '../../notifications';
+import { EmailSourceToggles, applyEmailToggle } from '../views/account/EmailNotificationsSection';
+
+function item(adapterId: string, itemId: string, createdAt: string, read = false): UnifiedInboxItem {
+  return {
+    key: makeItemKey(adapterId, itemId),
+    adapterId,
+    itemId,
+    sourceLabel: adapterId,
+    title: `t${itemId}`,
+    body: 'b',
+    link: null,
+    createdAt,
+    read,
+  };
+}
+
+function fakeAdapter(id: string, items: UnifiedInboxItem[], unread = 0): InboxAdapter {
+  return {
+    id,
+    label: id.toUpperCase(),
+    fetchItems: vi.fn(async () => items),
+    fetchUnread: vi.fn(async () => unread),
+    markRead: vi.fn(async () => undefined),
+    markAllRead: vi.fn(async () => undefined),
+  };
+}
+
+describe('mergeInbox', () => {
+  it('orders newest first across adapters and keeps keys unique per adapter', () => {
+    const merged = mergeInbox([
+      [item('a', '1', '2026-01-01T00:00:00Z'), item('a', '2', '2026-03-01T00:00:00Z')],
+      [item('b', '1', '2026-02-01T00:00:00Z')],
+    ]);
+    expect(merged.map((i) => i.key)).toEqual(['a:2', 'b:1', 'a:1']);
+  });
+
+  it('is stable for equal timestamps and sinks invalid dates', () => {
+    const merged = mergeInbox([
+      [item('a', '1', '2026-01-01T00:00:00Z'), item('a', '2', 'garbage')],
+      [item('b', '1', '2026-01-01T00:00:00Z')],
+    ]);
+    expect(merged.map((i) => i.key)).toEqual(['a:1', 'b:1', 'a:2']);
+  });
+});
+
+describe('sumUnread', () => {
+  it('sums counts and ignores negatives and NaN', () => {
+    expect(sumUnread([2, 3, -4, Number.NaN])).toBe(5);
+    expect(sumUnread([])).toBe(0);
+  });
+
+  it('ignores rejected adapters', () => {
+    expect(
+      sumSettledUnread([
+        { status: 'fulfilled', value: 4 },
+        { status: 'rejected', reason: new Error('x') },
+      ]),
+    ).toBe(4);
+  });
+});
+
+describe('routeAction', () => {
+  it('resolves the owning adapter and the local item id', () => {
+    const a = fakeAdapter('homelobby', []);
+    const b = fakeAdapter('trackseerr', []);
+    const registry = createInboxRegistry([a, b]);
+    expect(routeAction(registry, 'trackseerr:abc:def')).toEqual({ adapter: b, itemId: 'abc:def' });
+    expect(routeAction(registry, 'homelobby:7')?.adapter).toBe(a);
+  });
+
+  it('returns null for unknown adapters and malformed keys', () => {
+    const registry = createInboxRegistry([fakeAdapter('a', [])]);
+    expect(routeAction(registry, 'zzz:1')).toBeNull();
+    expect(routeAction(registry, 'nocolon')).toBeNull();
+    expect(routeAction(registry, 'a:')).toBeNull();
+  });
+});
+
+describe('registry', () => {
+  it('shows a third adapter in the merged list with no core edits', async () => {
+    const registry = createInboxRegistry([
+      fakeAdapter('homelobby', [item('homelobby', '1', '2026-01-01T00:00:00Z')]),
+      fakeAdapter('trackseerr', [item('trackseerr', 'x', '2026-01-02T00:00:00Z')]),
+    ]);
+    registry.register(fakeAdapter('plugin', [item('plugin', 'p', '2026-01-03T00:00:00Z')], 2));
+    const adapters = registry.list();
+    const results = await Promise.allSettled(adapters.map((a) => a.fetchItems()));
+    expect(mergeSettled(adapters, results).items.map((i) => i.key)).toEqual([
+      'plugin:p',
+      'trackseerr:x',
+      'homelobby:1',
+    ]);
+  });
+
+  it('rejects duplicate and colon-containing ids', () => {
+    const registry = createInboxRegistry([fakeAdapter('a', [])]);
+    expect(() => registry.register(fakeAdapter('a', []))).toThrow();
+    expect(() => registry.register(fakeAdapter('b:c', []))).toThrow();
+  });
+});
+
+describe('mergeSettled', () => {
+  it('keeps healthy adapters and reports failed labels', async () => {
+    const bad: InboxAdapter = {
+      ...fakeAdapter('bad', []),
+      fetchItems: async () => {
+        throw new Error('down');
+      },
+    };
+    const good = fakeAdapter('good', [item('good', '1', '2026-01-01T00:00:00Z')]);
+    const adapters = [bad, good];
+    const results = await Promise.allSettled(adapters.map((a) => a.fetchItems()));
+    const merged = mergeSettled(adapters, results);
+    expect(merged.items.map((i) => i.key)).toEqual(['good:1']);
+    expect(merged.failed).toEqual(['BAD']);
+  });
+});
+
+describe('classifyLink', () => {
+  it('distinguishes hash, external and unusable links', () => {
+    expect(classifyLink('#/books')).toEqual({ kind: 'hash', hash: '#/books' });
+    expect(classifyLink('https://x.test/a')).toEqual({ kind: 'external', url: 'https://x.test/a' });
+    expect(classifyLink('javascript:alert(1)')).toEqual({ kind: 'none' });
+    expect(classifyLink(null)).toEqual({ kind: 'none' });
+  });
+});
+
+describe('adapter mapping', () => {
+  it('maps local and TrackSeerr items to unified keys', () => {
+    const local: LocalNotificationItem = {
+      id: 7,
+      source: 'books',
+      sourceLabel: 'Books',
+      kind: 'k',
+      title: 'Ready',
+      body: 'Dune',
+      link: '#/books',
+      createdAt: '2026-01-01T00:00:00Z',
+      readAt: null,
+    };
+    expect(toUnifiedLocalItem(local)).toMatchObject({
+      key: 'homelobby:7',
+      sourceLabel: 'Books',
+      read: false,
+    });
+    expect(
+      toUnifiedTrackseerrItem({
+        id: 'abc',
+        event: 'e',
+        title: 'T',
+        message: 'M',
+        link: null,
+        createdAt: '2026-01-01T00:00:00Z',
+        readAt: '2026-01-02T00:00:00Z',
+      }),
+    ).toMatchObject({ key: 'trackseerr:abc', body: 'M', read: true, sourceLabel: 'TrackSeerr' });
+  });
+});
+
+describe('EmailSourceToggles', () => {
+  const sources: LocalNotificationSourceItem[] = [
+    { source: 'books', label: 'Book availability', emailDefault: true, emailEnabled: true },
+    { source: 'other', label: 'Other thing', emailDefault: false, emailEnabled: false },
+  ];
+
+  it('renders one labelled switch per source', () => {
+    const html = renderToStaticMarkup(
+      <EmailSourceToggles
+        sources={sources}
+        emailAvailable
+        disabled={false}
+        error={null}
+        onToggle={() => undefined}
+      />,
+    );
+    expect(html.match(/role="switch"/g)).toHaveLength(2);
+    expect(html).toContain('Book availability');
+    expect(html).toContain('name="notification-email-other"');
+    expect(html.match(/<label/g)).toHaveLength(2);
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it('disables toggles and shows a note when email is unavailable', () => {
+    const html = renderToStaticMarkup(
+      <EmailSourceToggles
+        sources={sources}
+        emailAvailable={false}
+        disabled={false}
+        error={null}
+        onToggle={() => undefined}
+      />,
+    );
+    expect(html.match(/disabled=""/g)).toHaveLength(2);
+    expect(html).toContain('Email is not configured');
+  });
+
+  it('renders nothing when no sources are registered', () => {
+    const html = renderToStaticMarkup(
+      <EmailSourceToggles
+        sources={[]}
+        emailAvailable
+        disabled={false}
+        error={null}
+        onToggle={() => undefined}
+      />,
+    );
+    expect(html).toBe('');
+  });
+
+  it('applyEmailToggle changes only the targeted source', () => {
+    const next = applyEmailToggle(sources, 'other', true);
+    expect(next.map((s) => s.emailEnabled)).toEqual([true, true]);
+    expect(sources[1]?.emailEnabled).toBe(false);
+  });
+});

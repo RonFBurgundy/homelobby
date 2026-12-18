@@ -1,0 +1,75 @@
+import type { AuthUser, RecentRequestItem, RequestStatus } from '@homelobby/shared';
+
+/** A recent request as a source returns it, before the feed stamps the producing source's id. */
+export type SourceRecentRequestItem = Omit<RecentRequestItem, 'sourceId'>;
+
+/** Minimal structured logger; Fastify's logger satisfies it. */
+export interface RequestSourceLogger {
+  warn(obj: object, msg: string): void;
+}
+
+/** A request as seen by the status watcher: one record per upstream request, any owner. */
+export interface WatchedRequest {
+  readonly externalId: string;
+  readonly owner: {
+    readonly integration: string;
+    readonly externalId?: string;
+    readonly username?: string;
+    readonly email?: string;
+    /** Other identities of the same person, tried in order before the source's own: e.g. the Plex id. */
+    readonly alternates?: ReadonlyArray<{ readonly integration: string; readonly externalId: string }>;
+  };
+  /** Null when the upstream list omits it; `resolveTitle` is then called only when a notification is about to be sent. */
+  readonly title: string | null;
+  readonly resolveTitle?: () => Promise<string>;
+  readonly status: RequestStatus;
+  readonly link: string | null;
+  readonly updatedAt: string;
+}
+
+export interface RequestWatchContext {
+  readonly take: number;
+  readonly log: RequestSourceLogger;
+}
+
+export interface RequestSourceContext {
+  readonly viewer: AuthUser;
+  /** True when the viewer is an admin and should see every user's requests. */
+  readonly allUsers: boolean;
+  /** Upper bound on how many records a source should fetch. */
+  readonly take: number;
+  readonly mediaType?: string;
+  readonly log: RequestSourceLogger;
+}
+
+/**
+ * One integration that contributes to the unified recently-requested feed.
+ * Adding an integration means writing one of these and registering it in
+ * `createDefaultRequestSourceRegistry`; the feed and route never change.
+ */
+export interface RequestSource {
+  /** Slug, unique across the registry. */
+  readonly id: string;
+  readonly label: string;
+  /** Domain slug the source's items carry (e.g. 'media', 'music', 'books'). Several sources may share one. */
+  readonly domain: string;
+  /** Media types this source can emit; used to skip it when a media type filter excludes it. */
+  readonly mediaTypes: readonly string[];
+  /** True when the upstream has its own request inbox (TrackSeerr); availability watchers skip it. */
+  readonly nativeInbox: boolean;
+  /** True when the source notifies its users on its own (books reconciler); the status watcher skips it. */
+  readonly selfNotifies?: boolean;
+  isConfigured(): boolean;
+  /** Most recently modified requests across all users, in ONE upstream call. Omit to opt out of the status watcher. */
+  listForWatch?(ctx: RequestWatchContext): Promise<WatchedRequest[]>;
+  /** Items without `sourceId`: the feed stamps it with this source's `id`. */
+  listRecent(ctx: RequestSourceContext): Promise<SourceRecentRequestItem[]>;
+}
+
+export interface RequestSourceRegistry {
+  /** Throws on an invalid slug or a duplicate id. */
+  register(source: RequestSource): void;
+  list(): readonly RequestSource[];
+  get(id: string): RequestSource | undefined;
+  forDomain(domain: string): readonly RequestSource[];
+}

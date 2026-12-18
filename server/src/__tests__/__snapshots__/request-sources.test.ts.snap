@@ -1,0 +1,95 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`request source registry > keeps the three-source response identical (snapshot) 1`] = `
+"[
+  {
+    "id": "book:1",
+    "sourceId": "books",
+    "domain": "books",
+    "mediaType": "book",
+    "externalId": "OL-Neuromancer",
+    "title": "Neuromancer",
+    "subtitle": "William Gibson",
+    "imageUrl": null,
+    "status": "pending",
+    "requestedBy": "bob",
+    "createdAt": "NOW",
+    "group": null,
+    "book": {
+      "requestId": 1,
+      "kind": "ebook",
+      "authors": [
+        "William Gibson"
+      ],
+      "publishYear": 1984,
+      "isbn": null
+    }
+  },
+  {
+    "id": "music-group:55501|playlist:p1",
+    "sourceId": "trackseerr",
+    "domain": "music",
+    "mediaType": "track",
+    "externalId": "playlist:p1",
+    "title": "Cottagecore Mix",
+    "subtitle": "2 tracks",
+    "imageUrl": "https://img.example.com/pl.jpg",
+    "status": "pending",
+    "requestedBy": "alice",
+    "createdAt": "2025-12-15T05:00:00.000Z",
+    "group": {
+      "id": "playlist:p1",
+      "kind": "playlist",
+      "label": "Cottagecore Mix",
+      "count": 2,
+      "availableCount": 0
+    },
+    "book": null
+  },
+  {
+    "id": "music:m11",
+    "sourceId": "trackseerr",
+    "domain": "music",
+    "mediaType": "artist",
+    "externalId": "m11",
+    "title": "Boards of Canada",
+    "subtitle": null,
+    "imageUrl": null,
+    "status": "pending",
+    "requestedBy": "bob",
+    "createdAt": "2025-12-15T03:00:00.000Z",
+    "group": null,
+    "book": null
+  },
+  {
+    "id": "music:m10",
+    "sourceId": "trackseerr",
+    "domain": "music",
+    "mediaType": "album",
+    "externalId": "m10",
+    "title": "Random Access Memories",
+    "subtitle": "Daft Punk",
+    "imageUrl": null,
+    "status": "available",
+    "requestedBy": "alice",
+    "createdAt": "2025-12-15T02:00:00.000Z",
+    "group": null,
+    "book": null
+  },
+  {
+    "id": "seerr:21",
+    "sourceId": "seerr",
+    "domain": "media",
+    "mediaType": "tv",
+    "externalId": "1399",
+    "title": "Game of Thrones",
+    "subtitle": "2011",
+    "imageUrl": "https://image.tmdb.org/t/p/w342/got.jpg",
+    "status": "processing",
+    "requestedBy": "bob",
+    "createdAt": "2025-12-15T01:00:00.000Z",
+    "group": null,
+    "book": null
+  }
+]"
+`;

@@ -1,0 +1,542 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type Database from 'better-sqlite3';
+import type { FastifyInstance } from 'fastify';
+import {
+  OnboardingAdminResponseSchema,
+  OnboardingCardsResponseSchema,
+  type AuthUser,
+} from '@homelobby/shared';
+import { buildApp } from '../app.js';
+import { loadConfig } from '../config.js';
+import { openDatabase, upsertUser } from '../db/index.js';
+import { createTrackseerrClient } from '../providers/index.js';
+import { createSession, CSRF_HEADER_NAME, SESSION_COOKIE_NAME } from '../security/sessions.js';
+import {
+  createOnboardingRegistry,
+  createOnboardingService,
+  DEFAULT_ONBOARDING_LINK_HOSTS,
+  validateOnboardingBody,
+  type OnboardingRegistry,
+  type OnboardingTemplate,
+} from '../services/onboarding/index.js';
+import { createDefaultOnboardingRegistry } from '../integrations/index.js';
+import { createTestShared } from './helpers/capabilityShared.js';
+
+const HOSTS = DEFAULT_ONBOARDING_LINK_HOSTS;
+
+function tpl(over: Partial<OnboardingTemplate> & { id: string }): OnboardingTemplate {
+  return {
+    serviceSlug: 'fakeflix',
+    placements: ['music'],
+    defaultTitle: 'Fake tip',
+    defaultBody: 'A **fake** tip.',
+    actionLabel: 'Go',
+    action: { type: 'route', route: '#/account' },
+    enabledByDefault: true,
+    ...over,
+  };
+}
+
+describe('onboarding markdown validator', () => {
+  it('accepts the limited subset', () => {
+    expect(
+      validateOnboardingBody(
+        'Para with **bold** and *italic*.\n\n- one\n- two\n\n[Plexamp](https://www.plexamp.com) and [acct](#/account)',
+        HOSTS,
+      ),
+    ).toEqual({ ok: true });
+  });
+
+  it.each([
+    ['html tag', '<b>hi</b>'],
+    ['script', 'x <script>alert(1)</script>'],
+    ['javascript link', '[x](javascript:alert(1))'],
+    ['data link', '[x](data:text/html,hi)'],
+    ['http link', '[x](http://www.plexamp.com)'],
+    ['non-allowlisted host', '[x](https://evil.example.com/a)'],
+    ['credentials', '[x](https://user:pw@www.plexamp.com/)'],
+    ['image', '![x](https://www.plexamp.com/a.png)'],
+    ['malformed link', 'see [x] (y) and [z]( https://www.plexamp.com)'],
+    ['empty', '   '],
+  ])('rejects %s', (_name, body) => {
+    expect(validateOnboardingBody(body, HOSTS).ok).toBe(false);
+  });
+
+  it('rejects over-length bodies', () => {
+    expect(validateOnboardingBody('a'.repeat(601), HOSTS).ok).toBe(false);
+    expect(validateOnboardingBody('a'.repeat(600), HOSTS).ok).toBe(true);
+  });
+});
+
+describe('onboarding registry', () => {
+  it('rejects duplicates and invalid ids, placements and actions', () => {
+    const registry = createOnboardingRegistry({ linkHosts: HOSTS });
+    registry.register(tpl({ id: 'a.b' }));
+    expect(() => registry.register(tpl({ id: 'a.b' }))).toThrow(/already registered/);
+    expect(() => registry.register(tpl({ id: 'Bad Id' }))).toThrow(/Invalid onboarding template id/);
+    expect(() => registry.register(tpl({ id: 'x.y', placements: ['Bad Place'] }))).toThrow(/placement/);
+    expect(() => registry.register(tpl({ id: 'x.y', placements: [] }))).toThrow(/placement/);
+    expect(() =>
+      registry.register(tpl({ id: 'x.y', action: { type: 'link', url: 'https://evil.example.com' } })),
+    ).toThrow(/allowlist/);
+    expect(() =>
+      registry.register(tpl({ id: 'x.y', action: { type: 'route', route: '#/ok' }, defaultBody: '<i>x</i>' })),
+    ).toThrow(/HTML/);
+    expect(registry.list().map((t) => t.id)).toEqual(['a.b']);
+  });
+
+  it('default registry registers the four built-in templates', () => {
+    expect(
+      createDefaultOnboardingRegistry(createTestShared())
+        .list()
+        .map((t) => t.id),
+    ).toEqual([
+      'trackseerr.discover-picks',
+      'trackseerr.listenbrainz',
+      'plex.plexamp',
+      'calibre-web.ereader-email',
+    ]);
+  });
+});
+
+describe('onboarding API', () => {
+  let app: FastifyInstance | undefined;
+  let db: Database.Database | undefined;
+
+  afterEach(async () => {
+    await app?.close();
+    db?.close();
+    app = undefined;
+    db = undefined;
+  });
+
+  interface Harness {
+    readonly app: FastifyInstance;
+    readonly db: Database.Database;
+    readonly alice: Actor;
+    readonly bob: Actor;
+    readonly admin: Actor;
+    readonly upstream: {
+      skipCalls: number;
+      artists: number;
+      onboardingDone: boolean;
+      scrobbled: boolean;
+      scrobbleConfig: Record<string, unknown> | null;
+    };
+  }
+  interface Actor {
+    readonly user: AuthUser;
+    readonly headers: Record<string, string>;
+  }
+
+  async function setup(
+    opts: {
+      registry?: OnboardingRegistry;
+      withTrackseerr?: boolean;
+      env?: Record<string, string>;
+    } = {},
+  ): Promise<Harness> {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      COOKIE_SECURE: 'false',
+      ...(opts.withTrackseerr === false
+        ? {}
+        : { TRACKSEERR_URL: 'http://192.168.1.10:5251', TRACKSEERR_API_KEY: 'trackseerr-secret-key' }),
+    });
+    const database = openDatabase(':memory:');
+    db = database;
+    const upstream: Harness['upstream'] = {
+      skipCalls: 0,
+      artists: 0,
+      onboardingDone: false,
+      scrobbled: false,
+      scrobbleConfig: null,
+    };
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      const headers = { 'Content-Type': 'application/json' };
+      if (url.pathname === '/api/account/onboarding/skip') {
+        upstream.skipCalls += 1;
+        upstream.onboardingDone = true;
+        return new Response(JSON.stringify({ onboarding_done: true, artists: [] }), { headers });
+      }
+      if (url.pathname === '/api/account/favorite-artists' && (init?.method ?? 'GET') === 'GET') {
+        return new Response(
+          JSON.stringify({
+            onboarding_done: upstream.onboardingDone,
+            artists: Array.from({ length: upstream.artists }, (_, i) => ({
+              mbid: `mbid-${i}`,
+              name: `Artist ${i}`,
+            })),
+          }),
+          { headers },
+        );
+      }
+      if (url.pathname === '/api/scrobbles/config') {
+        if (upstream.scrobbleConfig?.['__status'] === 404) {
+          return new Response('{"detail":"not found"}', { status: 404, headers });
+        }
+        if (upstream.scrobbleConfig === null && !upstream.scrobbled) {
+          return new Response(JSON.stringify({ scrobbling_enabled: false }), { headers });
+        }
+        return new Response(
+          JSON.stringify(
+            upstream.scrobbleConfig ?? {
+              scrobbling_enabled: true,
+              lastfm_connected: false,
+              lastfm_username: null,
+              listenbrainz_connected: true,
+              listenbrainz_username: 'alice-lb',
+            },
+          ),
+          { headers },
+        );
+      }
+      return new Response('{}', { status: 404, headers });
+    });
+    const mk = (plexUserId: string, username: string, role: 'user' | 'admin'): Actor => {
+      const user = upsertUser(database, {
+        plexUserId,
+        username,
+        email: `${username}@example.com`,
+        thumb: null,
+        role,
+      });
+      const session = createSession(database, { userId: user.id, ttlDays: 7 }, config.sessionSecret);
+      return {
+        user,
+        headers: {
+          cookie: `${SESSION_COOKIE_NAME}=${session.rawToken}`,
+          [CSRF_HEADER_NAME]: session.csrfToken,
+        },
+      };
+    };
+    const built = await buildApp({
+      config,
+      db: database,
+      logger: false,
+      onboardingCacheTtlMs: 0,
+      ...(opts.withTrackseerr === false ? {} : { trackseerr: createTrackseerrClient({ config, fetchImpl }) }),
+      ...(opts.registry ? { onboardingRegistry: opts.registry } : {}),
+      ...(opts.env ? { onboardingEnv: opts.env } : {}),
+    });
+    app = built;
+    return {
+      app: built,
+      db: database,
+      alice: mk('61001', 'alice', 'user'),
+      bob: mk('61002', 'bob', 'user'),
+      admin: mk('61099', 'alice', 'admin'),
+      upstream,
+    };
+  }
+
+  async function cards(h: Harness, actor: Actor, placement: string): Promise<string[]> {
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/onboarding/cards?placement=${encodeURIComponent(placement)}`,
+      headers: actor.headers,
+    });
+    expect(res.statusCode).toBe(200);
+    return OnboardingCardsResponseSchema.parse(res.json()).cards.map((c) => c.id);
+  }
+
+  function put(h: Harness, actor: Actor, id: string, body: unknown) {
+    return h.app.inject({
+      method: 'PUT',
+      url: `/api/admin/onboarding/${id}`,
+      headers: actor.headers,
+      payload: body as Record<string, unknown>,
+    });
+  }
+
+  it('requires auth and a valid placement', async () => {
+    const h = await setup();
+    const anon = await h.app.inject({ method: 'GET', url: '/api/onboarding/cards?placement=music' });
+    expect(anon.statusCode).toBe(401);
+    const bad = await h.app.inject({
+      method: 'GET',
+      url: '/api/onboarding/cards?placement=Bad%20One',
+      headers: h.alice.headers,
+    });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('shows default-on templates only when applicable', async () => {
+    const withTs = await setup();
+    expect(await cards(withTs, withTs.alice, 'discover:music')).toEqual(['trackseerr.discover-picks']);
+    expect(await cards(withTs, withTs.alice, 'music')).toEqual(['trackseerr.listenbrainz']);
+    await app?.close();
+    db?.close();
+
+    const without = await setup({ withTrackseerr: false });
+    expect(await cards(without, without.alice, 'discover:music')).toEqual([]);
+    expect(await cards(without, without.alice, 'music')).toEqual([]);
+  });
+
+  it('hides a template for everyone when an admin disables it, and restores on reset', async () => {
+    const h = await setup();
+    const off = await put(h, h.admin, 'trackseerr.listenbrainz', { enabled: false });
+    expect(off.statusCode).toBe(200);
+    expect(await cards(h, h.alice, 'music')).toEqual([]);
+    expect(await cards(h, h.bob, 'music')).toEqual([]);
+    await put(h, h.admin, 'trackseerr.listenbrainz', { enabled: null });
+    expect(await cards(h, h.alice, 'music')).toEqual(['trackseerr.listenbrainz']);
+    expect(db?.prepare('SELECT COUNT(*) AS n FROM service_onboarding').get()).toEqual({ n: 0 });
+  });
+
+  it('lets an admin enable a template that is off by default', async () => {
+    const registry = createOnboardingRegistry({ linkHosts: HOSTS });
+    registry.register(tpl({ id: 'fakeflix.opt-in', enabledByDefault: false }));
+    const h = await setup({ registry });
+    expect(await cards(h, h.alice, 'music')).toEqual([]);
+    await put(h, h.admin, 'fakeflix.opt-in', { enabled: true });
+    expect(await cards(h, h.alice, 'music')).toEqual(['fakeflix.opt-in']);
+  });
+
+  it('applies and resets copy overrides', async () => {
+    const h = await setup();
+    const res = await put(h, h.admin, 'plex.plexamp', { title: 'Try Plexamp', body: 'Get [it](https://plexamp.com).' });
+    expect(res.statusCode).toBe(200);
+    const admin = OnboardingAdminResponseSchema.parse(res.json());
+    const entry = admin.services.flatMap((s) => s.templates).find((t) => t.id === 'plex.plexamp');
+    expect(entry).toMatchObject({ title: 'Try Plexamp', titleOverridden: true, defaultTitle: 'Get Plexamp' });
+
+    h.db.prepare("INSERT OR REPLACE INTO services (slug, name, description, category, launch_url, enabled, created_at, updated_at) VALUES ('plex','Plex','','media','http://plex.lan',1,'x','x')").run();
+    const listed = await h.app.inject({ method: 'GET', url: '/api/onboarding/cards?placement=music', headers: h.alice.headers });
+    const card = OnboardingCardsResponseSchema.parse(listed.json()).cards.find((c) => c.id === 'plex.plexamp');
+    expect(card).toMatchObject({ title: 'Try Plexamp', body: 'Get [it](https://plexamp.com).' });
+
+    await put(h, h.admin, 'plex.plexamp', { title: null, body: null });
+    const after = await h.app.inject({ method: 'GET', url: '/api/onboarding/cards?placement=music', headers: h.alice.headers });
+    expect(OnboardingCardsResponseSchema.parse(after.json()).cards.find((c) => c.id === 'plex.plexamp')?.title).toBe('Get Plexamp');
+  });
+
+  it('rejects unsafe or oversized overrides with a 400 and unknown keys/templates', async () => {
+    const h = await setup();
+    for (const body of [
+      { body: '<img src=x onerror=alert(1)>' },
+      { body: '[x](javascript:alert(1))' },
+      { body: '[x](https://evil.example.com)' },
+      { body: 'a'.repeat(601) },
+      { title: 'a'.repeat(81) },
+      { title: '<b>x</b>' },
+      { extra: true },
+    ]) {
+      const res = await put(h, h.admin, 'plex.plexamp', body);
+      expect(res.statusCode, JSON.stringify(body)).toBe(400);
+    }
+    expect((await put(h, h.admin, 'nope.nope', { enabled: true })).statusCode).toBe(404);
+    expect(h.db.prepare('SELECT COUNT(*) AS n FROM service_onboarding').get()).toEqual({ n: 0 });
+  });
+
+  it('honours ONBOARDING_LINK_HOSTS for copy links', async () => {
+    const h = await setup({ env: { ONBOARDING_LINK_HOSTS: 'docs.example.org,www.plexamp.com' } });
+    expect((await put(h, h.admin, 'plex.plexamp', { body: '[d](https://docs.example.org/a)' })).statusCode).toBe(200);
+    expect((await put(h, h.admin, 'plex.plexamp', { body: '[d](https://www.amazon.com)' })).statusCode).toBe(400);
+  });
+
+  it('boots and skips a built-in template whose link host is not allowed', async () => {
+    const warn = vi.fn();
+    const registry = createDefaultOnboardingRegistry(createTestShared(), {
+      linkHosts: ['docs.example.org'],
+      log: { warn },
+    });
+    expect(registry.get('plex.plexamp')).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      { templateId: 'plex.plexamp', host: 'www.plexamp.com' },
+      expect.stringContaining('ONBOARDING_LINK_HOSTS'),
+    );
+
+    const h = await setup({ env: { ONBOARDING_LINK_HOSTS: 'docs.example.org' } });
+    h.db
+      .prepare("INSERT OR REPLACE INTO services (slug, name, description, category, launch_url, enabled, created_at, updated_at) VALUES ('plex','Plex','','media','http://plex.lan',1,'x','x')")
+      .run();
+    expect(await cards(h, h.alice, 'music')).not.toContain('plex.plexamp');
+    const admin = await h.app.inject({ method: 'GET', url: '/api/admin/onboarding', headers: h.admin.headers });
+    const ids = OnboardingAdminResponseSchema.parse(admin.json()).services.flatMap((s) => s.templates.map((t) => t.id));
+    expect(ids).not.toContain('plex.plexamp');
+    expect(ids).toContain('trackseerr.listenbrainz');
+  });
+
+  it('keeps dismissal per user and idempotent', async () => {
+    const h = await setup();
+    const url = '/api/onboarding/cards/trackseerr.listenbrainz/dismiss';
+    for (let i = 0; i < 2; i += 1) {
+      const res = await h.app.inject({ method: 'POST', url, headers: h.alice.headers });
+      expect(res.statusCode).toBe(200);
+    }
+    expect(await cards(h, h.alice, 'music')).toEqual([]);
+    expect(await cards(h, h.bob, 'music')).toEqual(['trackseerr.listenbrainz']);
+    const noCsrf = await h.app.inject({
+      method: 'POST',
+      url,
+      headers: { cookie: h.bob.headers['cookie'] ?? '' },
+    });
+    expect(noCsrf.statusCode).toBe(403);
+    const missing = await h.app.inject({
+      method: 'POST',
+      url: '/api/onboarding/cards/nope.nope/dismiss',
+      headers: h.alice.headers,
+    });
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it('hides cards once the integration reports completion', async () => {
+    const h = await setup();
+    expect(await cards(h, h.alice, 'music')).toEqual(['trackseerr.listenbrainz']);
+    h.upstream.scrobbled = true;
+    expect(await cards(h, h.alice, 'music')).toEqual([]);
+
+    expect(await cards(h, h.alice, 'discover')).toEqual(['trackseerr.discover-picks']);
+    h.upstream.artists = 3;
+    expect(await cards(h, h.alice, 'discover')).toEqual([]);
+  });
+
+  it('scrobbling card completes for lastfm-only or listenbrainz-only, not when disabled', async () => {
+    const h = await setup();
+    const base = { scrobbling_enabled: true, lastfm_connected: false, listenbrainz_connected: false };
+    h.upstream.scrobbleConfig = { ...base, lastfm_connected: true, lastfm_username: 'alice-fm' };
+    expect(await cards(h, h.alice, 'music')).toEqual([]);
+    h.upstream.scrobbleConfig = { ...base, listenbrainz_connected: true, listenbrainz_username: 'a' };
+    expect(await cards(h, h.alice, 'music')).toEqual([]);
+    h.upstream.scrobbleConfig = { ...base, scrobbling_enabled: false, lastfm_connected: true };
+    expect(await cards(h, h.alice, 'music')).toEqual(['trackseerr.listenbrainz']);
+    h.upstream.scrobbleConfig = base;
+    expect(await cards(h, h.alice, 'music')).toEqual(['trackseerr.listenbrainz']);
+  });
+
+  it('keeps the scrobbling card visible when TrackSeerr has no config for the user yet', async () => {
+    const h = await setup();
+    h.upstream.scrobbleConfig = { __status: 404 };
+    expect(await cards(h, h.alice, 'music')).toEqual(['trackseerr.listenbrainz']);
+  });
+
+  it('hides the e-reader card once the user has a device', async () => {
+    const registry = createDefaultOnboardingRegistry(createTestShared());
+    const h = await setup({ registry });
+    // calibre-web is not configured in this harness, so the card is inapplicable.
+    expect(await cards(h, h.alice, 'books')).toEqual([]);
+    const tpl2 = registry.get('calibre-web.ereader-email');
+    expect(tpl2?.isComplete).toBeDefined();
+    const ctx = { user: h.alice.user, db: h.db, providers: {} };
+    expect(await tpl2?.isComplete?.(ctx)).toBe(false);
+    h.db
+      .prepare(
+        "INSERT INTO user_ereader_devices (user_id, label, email, is_default, created_at) VALUES (?, 'k', 'k@kindle.com', 1, 'x')",
+      )
+      .run(h.alice.user.id);
+    expect(await tpl2?.isComplete?.(ctx)).toBe(true);
+  });
+
+  it('syncs TrackSeerr skip and card dismissal both ways', async () => {
+    const h = await setup();
+    const dismiss = await h.app.inject({
+      method: 'POST',
+      url: '/api/onboarding/cards/trackseerr.discover-picks/dismiss',
+      headers: h.alice.headers,
+    });
+    expect(dismiss.statusCode).toBe(200);
+    expect(h.upstream.skipCalls).toBe(1);
+
+    const skip = await h.app.inject({
+      method: 'POST',
+      url: '/api/account/music/onboarding/skip',
+      headers: h.bob.headers,
+    });
+    expect(skip.statusCode).toBe(200);
+    expect(h.upstream.skipCalls).toBe(2);
+    const row = h.db
+      .prepare('SELECT COUNT(*) AS n FROM user_onboarding_dismissals WHERE user_id = ? AND template_id = ?')
+      .get(h.bob.user.id, 'trackseerr.discover-picks');
+    expect(row).toEqual({ n: 1 });
+  });
+
+  it('keeps a local dismissal when the upstream skip fails', async () => {
+    const registry = createOnboardingRegistry({ linkHosts: HOSTS });
+    registry.register(
+      tpl({
+        id: 'fakeflix.sync',
+        onDismiss: () => {
+          throw new Error('upstream down');
+        },
+      }),
+    );
+    const h = await setup({ registry });
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/onboarding/cards/fakeflix.sync/dismiss',
+      headers: h.alice.headers,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(await cards(h, h.alice, 'music')).toEqual([]);
+  });
+
+  it('serves a fakeflix template registered via BuildAppOptions with no core edits', async () => {
+    const registry = createDefaultOnboardingRegistry(createTestShared());
+    registry.register(
+      tpl({
+        id: 'fakeflix.tip',
+        placements: ['fakeflix'],
+        isApplicable: () => true,
+        action: { type: 'link', url: 'https://www.plexamp.com/x' },
+      }),
+    );
+    const h = await setup({ registry, withTrackseerr: false });
+    expect(await cards(h, h.alice, 'fakeflix')).toEqual(['fakeflix.tip']);
+    const admin = await h.app.inject({ method: 'GET', url: '/api/admin/onboarding', headers: h.admin.headers });
+    const parsed = OnboardingAdminResponseSchema.parse(admin.json());
+    expect(parsed.services.find((s) => s.serviceSlug === 'fakeflix')?.templates[0]?.applicable).toBe(true);
+    // Unconfigured services are still listed for admins, flagged inapplicable.
+    const trackseerr = parsed.services.find((s) => s.serviceSlug === 'trackseerr');
+    expect(trackseerr?.templates.every((t) => !t.applicable)).toBe(true);
+  });
+
+  it('blocks non-admins from the admin routes', async () => {
+    const h = await setup();
+    const get = await h.app.inject({ method: 'GET', url: '/api/admin/onboarding', headers: h.alice.headers });
+    expect(get.statusCode).toBe(403);
+    const res = await put(h, h.alice, 'plex.plexamp', { enabled: false });
+    expect(res.statusCode).toBe(403);
+    const anon = await h.app.inject({ method: 'GET', url: '/api/admin/onboarding' });
+    expect(anon.statusCode).toBe(401);
+  });
+});
+
+describe('onboarding service check budget', () => {
+  it('a hanging or failing check does not block other cards', async () => {
+    vi.useFakeTimers();
+    try {
+      const db = openDatabase(':memory:');
+      const user = upsertUser(db, {
+        plexUserId: '1',
+        username: 'u',
+        email: 'u@example.com',
+        thumb: null,
+        role: 'user',
+      });
+      const registry = createOnboardingRegistry({ linkHosts: HOSTS });
+      registry.register(tpl({ id: 'slow.check', isComplete: () => new Promise<boolean>(() => undefined) }));
+      registry.register(
+        tpl({
+          id: 'broken.check',
+          isComplete: () => {
+            throw new Error('boom');
+          },
+        }),
+      );
+      registry.register(tpl({ id: 'fine.card' }));
+      const warn = vi.fn();
+      const service = createOnboardingService({ registry, db, providers: {}, log: { warn } });
+      const pending = service.cardsFor(user, 'music');
+      await vi.advanceTimersByTimeAsync(2100);
+      const result = await pending;
+      expect(result.map((c) => c.id).sort()).toEqual(['broken.check', 'fine.card', 'slow.check']);
+      expect(warn).toHaveBeenCalledTimes(2);
+      db.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

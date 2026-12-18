@@ -1,0 +1,353 @@
+import type Database from 'better-sqlite3';
+import { warnCorruptValue } from './corruptData.js';
+import { z } from 'zod';
+import {
+  BookRequestKindSchema,
+  BookRequestStatusSchema,
+  type AuthUser,
+  type BookRequestKind,
+  type BookRequestRecord,
+  type BookRequestStatus,
+  type CreateBookRequest,
+} from '@homelobby/shared';
+
+const AuthorsDbSchema = z.array(z.string());
+
+interface BookRequestRow {
+  readonly id: number;
+  readonly user_id: number;
+  readonly username: string;
+  readonly kind: string;
+  readonly external_id: string | null;
+  readonly title: string;
+  readonly authors: string;
+  readonly publish_year: number | null;
+  readonly isbn: string | null;
+  readonly cover_url: string | null;
+  readonly status: string;
+  readonly note: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+function parseAuthors(raw: string, rowId: number): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const result = AuthorsDbSchema.safeParse(parsed);
+    if (!result.success) {
+      warnCorruptValue('book_requests', 'authors', rowId, 'schema_mismatch');
+      return [];
+    }
+    return result.data;
+  } catch (err) {
+    warnCorruptValue('book_requests', 'authors', rowId, err instanceof Error ? err.name : 'parse_error');
+    return [];
+  }
+}
+
+function mapBookRequestRow(row: BookRequestRow): BookRequestRecord {
+  const kindParsed = BookRequestKindSchema.safeParse(row.kind);
+  const statusParsed = BookRequestStatusSchema.safeParse(row.status);
+  if (!kindParsed.success) warnCorruptValue('book_requests', 'kind', row.id, 'unknown_kind');
+  if (!statusParsed.success) warnCorruptValue('book_requests', 'status', row.id, 'unknown_status');
+  return {
+    id: row.id,
+    userId: row.user_id,
+    username: row.username,
+    kind: kindParsed.success ? kindParsed.data : 'ebook',
+    externalId: row.external_id,
+    title: row.title,
+    authors: parseAuthors(row.authors, row.id),
+    publishYear: row.publish_year,
+    isbn: row.isbn,
+    coverUrl: row.cover_url,
+    status: statusParsed.success ? statusParsed.data : 'pending',
+    note: row.note,
+    download: null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+const BOOK_REQUEST_SELECT = `
+  SELECT
+    r.id,
+    r.user_id,
+    u.username,
+    r.kind,
+    r.external_id,
+    r.title,
+    r.authors,
+    r.publish_year,
+    r.isbn,
+    r.cover_url,
+    r.status,
+    r.note,
+    r.created_at,
+    r.updated_at
+  FROM book_requests r
+  JOIN users u ON u.id = r.user_id
+`;
+
+/** Counts a user's book requests of one kind since `sinceIso`, excluding rejected ones. */
+export function countBookRequestsSince(
+  db: Database.Database,
+  userId: number,
+  kind: BookRequestKind,
+  sinceIso: string,
+): number {
+  const row = db
+    .prepare<[number, string, string], { n: number }>(
+      `SELECT COUNT(*) AS n FROM book_requests
+       WHERE user_id = ? AND kind = ? AND created_at >= ? AND status != 'rejected'`,
+    )
+    .get(userId, kind, sinceIso);
+  return row?.n ?? 0;
+}
+
+export function listBookRequestsForUser(
+  db: Database.Database,
+  user: AuthUser,
+  limit = 100,
+): BookRequestRecord[] {
+  const rows = db
+    .prepare<[number, number], BookRequestRow>(
+      `
+      ${BOOK_REQUEST_SELECT}
+      WHERE r.user_id = ?
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT ?
+      `,
+    )
+    .all(user.id, limit);
+  return rows.map(mapBookRequestRow);
+}
+
+export function listBookRequestsForUserPage(
+  db: Database.Database,
+  user: AuthUser,
+  limit: number,
+  offset: number,
+): { readonly requests: BookRequestRecord[]; readonly hasMore: boolean } {
+  const rows = db
+    .prepare<[number, number, number], BookRequestRow>(
+      `
+      ${BOOK_REQUEST_SELECT}
+      WHERE r.user_id = ?
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT ? OFFSET ?
+      `,
+    )
+    .all(user.id, limit + 1, offset);
+  const hasMore = rows.length > limit;
+  return { requests: rows.slice(0, limit).map(mapBookRequestRow), hasMore };
+}
+
+export function listAllBookRequests(
+  db: Database.Database,
+  limit = 20,
+): BookRequestRecord[] {
+  const rows = db
+    .prepare<[number], BookRequestRow>(
+      `
+      ${BOOK_REQUEST_SELECT}
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT ?
+      `,
+    )
+    .all(limit);
+  return rows.map(mapBookRequestRow);
+}
+
+/** An open request plus when the library was last checked for it (internal; not a shared contract). */
+export type OpenBookRequest = BookRequestRecord & { readonly libraryCheckedAt: string | null };
+
+/** Every request still waiting on the library (pending or approved), oldest first. */
+export function listOpenBookRequests(db: Database.Database): OpenBookRequest[] {
+  const rows = db
+    .prepare<[], BookRequestRow & { library_checked_at: string | null }>(
+      `
+      ${BOOK_REQUEST_SELECT.replace('r.updated_at', 'r.updated_at,\n    r.library_checked_at')}
+      WHERE r.status IN ('pending', 'approved')
+      ORDER BY r.id ASC
+      `,
+    )
+    .all();
+  return rows.map((row) => ({
+    ...mapBookRequestRow(row),
+    libraryCheckedAt: row.library_checked_at,
+  }));
+}
+
+export function getBookRequestById(
+  db: Database.Database,
+  id: number,
+): BookRequestRecord | null {
+  const row = db
+    .prepare<[number], BookRequestRow>(
+      `
+      ${BOOK_REQUEST_SELECT}
+      WHERE r.id = ?
+      `,
+    )
+    .get(id);
+  return row ? mapBookRequestRow(row) : null;
+}
+
+export function createBookRequest(
+  db: Database.Database,
+  user: AuthUser,
+  input: CreateBookRequest,
+  options?: { readonly status?: BookRequestStatus },
+): BookRequestRecord {
+  const existing = db
+    .prepare<[number, BookRequestKind, string], { id: number }>(
+      `
+      SELECT id
+      FROM book_requests
+      WHERE user_id = ? AND kind = ? AND lower(title) = lower(?) AND status IN ('pending', 'approved')
+      LIMIT 1
+      `,
+    )
+    .get(user.id, input.kind, input.title);
+
+  if (existing) {
+    const found = getBookRequestById(db, existing.id);
+    if (found) {
+      return found;
+    }
+  }
+
+  const now = new Date().toISOString();
+  const result = db
+    .prepare<
+      [
+        number,
+        BookRequestKind,
+        string | null,
+        string,
+        string,
+        number | null,
+        string | null,
+        string | null,
+        BookRequestStatus,
+        string,
+        string,
+        string,
+      ]
+    >(
+      `
+      INSERT INTO book_requests (
+        user_id,
+        kind,
+        external_id,
+        title,
+        authors,
+        publish_year,
+        isbn,
+        cover_url,
+        status,
+        note,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+    )
+    .run(
+      user.id,
+      input.kind,
+      input.externalId ?? null,
+      input.title,
+      JSON.stringify(input.authors),
+      input.publishYear ?? null,
+      input.isbn ?? null,
+      input.coverUrl ?? null,
+      options?.status ?? 'pending',
+      input.note ?? '',
+      now,
+      now,
+    );
+
+  const inserted = getBookRequestById(db, Number(result.lastInsertRowid));
+  if (!inserted) {
+    throw new Error('Failed to create book request');
+  }
+  return inserted;
+}
+
+export function markBookRequestAvailable(db: Database.Database, id: number): boolean {
+  const now = new Date().toISOString();
+  const result = db
+    .prepare<[string, number]>(
+      `
+      UPDATE book_requests
+      SET status = 'available', updated_at = ?
+      WHERE id = ? AND status IN ('pending', 'approved')
+      `,
+    )
+    .run(now, id);
+  return result.changes > 0;
+}
+
+/** Available requests whose "available" notification has not been delivered yet. */
+export function listUndeliveredAvailableBookRequests(
+  db: Database.Database,
+  limit: number,
+): BookRequestRecord[] {
+  return db
+    .prepare<[number], BookRequestRow>(
+      `
+      ${BOOK_REQUEST_SELECT}
+      WHERE r.status = 'available' AND r.available_notified_at IS NULL
+      ORDER BY r.id ASC
+      LIMIT ?
+      `,
+    )
+    .all(limit)
+    .map(mapBookRequestRow);
+}
+
+/** Records that the requester has been told the request is available. */
+export function markBookRequestAvailableNotified(db: Database.Database, id: number): void {
+  db.prepare<[string, number]>(
+    'UPDATE book_requests SET available_notified_at = ? WHERE id = ? AND available_notified_at IS NULL',
+  ).run(new Date().toISOString(), id);
+}
+
+export function markBookRequestLibraryChecked(db: Database.Database, ids: number[]): void {
+  if (ids.length === 0) return;
+  const now = new Date().toISOString();
+  const stmt = db.prepare<[string, number]>(
+    'UPDATE book_requests SET library_checked_at = ? WHERE id = ?',
+  );
+  db.transaction((list: number[]) => {
+    for (const id of list) stmt.run(now, id);
+  })(ids);
+}
+
+export function getBookRequestLibraryCheckedAt(
+  db: Database.Database,
+  ids: number[],
+): Map<number, string | null> {
+  const result = new Map<number, string | null>();
+  const CHUNK = 500;
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK);
+    const placeholders = chunk.map(() => '?').join(',');
+    const rows = db
+      .prepare<number[], { id: number; library_checked_at: string | null }>(
+        `SELECT id, library_checked_at FROM book_requests WHERE id IN (${placeholders})`,
+      )
+      .all(...chunk);
+    for (const row of rows) {
+      result.set(row.id, row.library_checked_at);
+    }
+  }
+  return result;
+}
+
+export function deleteBookRequest(db: Database.Database, id: number): boolean {
+  const result = db.prepare<[number]>('DELETE FROM book_requests WHERE id = ?').run(id);
+  return result.changes > 0;
+}

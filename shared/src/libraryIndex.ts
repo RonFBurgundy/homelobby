@@ -1,0 +1,83 @@
+import { z } from 'zod';
+
+const SUBTITLE_SEPARATOR = /[:–—]/;
+/**
+ * Bracketed suffixes like "(Omnibus)" are noise, but any containing a digit ("(Book 2)",
+ * "(Series, Book 2)") identify a volume and stay in the key: a false match hides a request.
+ */
+const BRACKETED_SUFFIX = /\s*[([][^)\]\d]*[)\]]\s*$/;
+
+function squash(value: string): string {
+  return value
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Canonical key for "is this the same book in another format". The server index and the browser
+ * both use this one function so their answers can never disagree. Drops subtitles and digit-free
+ * bracketed notes, then flattens punctuation and diacritics. Volume numbers are kept.
+ */
+export function normalizeCrossFormatTitle(title: string): string {
+  const withoutSubtitle = title.split(SUBTITLE_SEPARATOR)[0] ?? title;
+  const withoutBrackets = withoutSubtitle.replace(BRACKETED_SUFFIX, '');
+  const cleaned = squash(withoutBrackets);
+  return cleaned.length > 0 ? cleaned : squash(withoutSubtitle);
+}
+
+/** Key for the first listed author ("Last, First" and "First Last" collapse to the same key). */
+export function normalizeCrossFormatAuthor(authors: readonly string[]): string {
+  const first = authors.find((a) => a.trim().length > 0);
+  if (!first) return '';
+  const trimmed = first.trim();
+  const comma = trimmed.indexOf(',');
+  const ordered =
+    comma > 0 ? `${trimmed.slice(comma + 1)} ${trimmed.slice(0, comma)}` : trimmed;
+  return squash(ordered);
+}
+
+export const LIBRARY_FORMATS_MAX_TITLES = 200;
+export const LIBRARY_FORMATS_MAX_TITLE_LENGTH = 300;
+
+export const LibraryFormatItemSchema = z.object({
+  title: z.string().min(1).max(LIBRARY_FORMATS_MAX_TITLE_LENGTH),
+  /** Optional; an item without authors matches on title alone. */
+  authors: z.array(z.string().max(LIBRARY_FORMATS_MAX_TITLE_LENGTH)).max(10).optional(),
+});
+export type LibraryFormatItem = z.infer<typeof LibraryFormatItemSchema>;
+
+/**
+ * `titles` (title-only) and `items` (title plus optional authors) may be combined; together they
+ * are capped at LIBRARY_FORMATS_MAX_TITLES and at least one of the two must be present.
+ */
+export const LibraryFormatsRequestSchema = z
+  .object({
+    titles: z.array(z.string().min(1).max(LIBRARY_FORMATS_MAX_TITLE_LENGTH)).optional(),
+    items: z.array(LibraryFormatItemSchema).optional(),
+  })
+  .refine((v) => v.titles !== undefined || v.items !== undefined, {
+    message: 'titles or items is required',
+  })
+  .refine((v) => (v.titles?.length ?? 0) + (v.items?.length ?? 0) <= LIBRARY_FORMATS_MAX_TITLES, {
+    message: `at most ${LIBRARY_FORMATS_MAX_TITLES} titles per request`,
+  });
+export type LibraryFormatsRequest = z.infer<typeof LibraryFormatsRequestSchema>;
+
+/** Flattens a request into lookup items: every `titles` entry first, then every `items` entry. */
+export function libraryFormatItemsFromRequest(request: LibraryFormatsRequest): LibraryFormatItem[] {
+  return [...(request.titles ?? []).map((title) => ({ title })), ...(request.items ?? [])];
+}
+
+export const LibraryFormatsResponseSchema = z.object({
+  /** Input title -> formats (e.g. `ebook`, `audiobook`) that hold a matching title; the first entry with that title wins. */
+  results: z.record(z.string(), z.array(z.string())),
+  /** Formats per looked-up entry, aligned with `titles` followed by `items` (author-aware). */
+  itemResults: z.array(z.array(z.string())),
+  /** Format -> ISO time of the last complete index (oldest source), or null if not indexed yet. */
+  indexedAt: z.record(z.string(), z.string().nullable()),
+});
+export type LibraryFormatsResponse = z.infer<typeof LibraryFormatsResponseSchema>;

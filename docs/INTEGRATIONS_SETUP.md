@@ -1,0 +1,252 @@
+# Setting up integrations
+
+Every integration in Home Lobby is configured through environment variables on the container. Leave an integration's variables blank if you do not use it.
+
+For security, keep your backend apps (Calibre-Web, Seerr, TrackSeerr, Shelfmark, Tautulli) on your private LAN or Docker network and point Home Lobby at their internal addresses (for example `http://192.168.1.10:8083` or `http://calibre-web:8083`). None of them need to be exposed to the internet.
+
+---
+
+## Branding
+
+```env
+APP_NAME=Home Lobby
+APP_LOGO_URL=
+```
+
+- `APP_NAME` sets the name shown in the header, login screen, and browser tab title (for example `MyMedia`). Defaults to `Home Lobby`.
+- `APP_LOGO_URL` is an optional `https://` URL (or root-relative `/...` path) to a custom SVG or PNG logo shown in the header and login screen. Leave blank to use the default icon.
+
+---
+
+## Plex (required)
+
+Plex handles sign-in and membership checks. The Plex server owner automatically gets the `admin` role in Home Lobby; everyone else with active library access to your server gets the `user` role. Anyone else is blocked with `403`.
+
+```env
+PLEX_SERVER_URL=http://192.168.1.10:32400
+PLEX_SERVER_TOKEN=your-plex-token
+PLEX_MACHINE_ID=
+```
+
+- Leave `PLEX_MACHINE_ID` blank unless you want to pin it manually — Home Lobby reads it from `PLEX_SERVER_URL/identity` on first sign-in.
+- How to find `PLEX_SERVER_TOKEN`: open Plex Web, open any media item's **Get Info > View XML**, and copy the `X-Plex-Token` value from the URL.
+
+---
+
+## Calibre-Web (Books tab)
+
+Home Lobby talks to Calibre-Web's built-in OPDS feed to browse, search, show covers, and download books. Bookmarks (**Saved**) and download history (**My Downloads**) are stored per Plex user inside Home Lobby's own database, so you do not need to create Calibre-Web accounts for your users.
+
+**Intended setup: one dedicated, read-only Home Lobby account with download access.** Home Lobby uses a single service account for every user; your users never get Calibre-Web accounts and Calibre-Web stays on your LAN. Create the account only for Home Lobby — don't reuse your own login or one shared with another app — so its access can be limited and revoked independently.
+
+1. In Calibre-Web, go to **Admin > Add New User** and create a dedicated service account (for example `homelobby-reader`) with a long random password.
+2. Turn **Download** ON. Leave **Admin**, **Edit**, **Upload**, **Delete**, **Change password** and **Edit shelves** OFF.
+3. If you restrict libraries or tags per user, give this account exactly what you want Home Lobby users to see.
+4. Add these variables to Home Lobby:
+
+```env
+CALIBRE_WEB_URL=http://192.168.1.10:8083
+CALIBRE_WEB_USERNAME=homelobby-reader
+CALIBRE_WEB_PASSWORD=your-reader-password
+```
+
+---
+
+## Audiobookshelf (Books & Audiobooks Library)
+
+Home Lobby connects to Audiobookshelf as a read-only LAN proxy for browsing audiobooks, availability badges on Discover, and authenticated `.m4b` file downloads without exposing Audiobookshelf to the internet.
+
+**Intended setup: one dedicated, read-only Home Lobby account with download access.** Home Lobby uses a single Audiobookshelf account for every user; your users never get Audiobookshelf accounts, and they download files to play in their own app. Create the account only for Home Lobby — don't reuse an admin token or one shared with another integration (for example Home Assistant) — so it can be limited and revoked on its own.
+
+1. In Audiobookshelf, go to **Settings > Users** and add a user (for example `homelobby`) with account type **User** (not Admin or Root).
+2. Permissions: turn **Can Download** ON. Leave **Can Update**, **Can Delete** and **Can Upload** OFF.
+3. Library access: grant only the libraries (and tags / explicit content) you want Home Lobby users to browse.
+4. Copy that user's API token (from the user's page in **Settings > Users**, or **Settings > API Keys** on newer versions, tied to this user).
+5. Add these variables to Home Lobby:
+
+```env
+AUDIOBOOKSHELF_URL=http://192.168.1.10:13378
+AUDIOBOOKSHELF_API_KEY=your-audiobookshelf-api-key
+```
+
+---
+
+## SMTP e-Reader Delivery (Send to Kindle / Kobo)
+
+Enables 1-click **Send to Kindle / Kobo** directly from the Books library. Users configure their own e-reader email address in Home Lobby's **Account Hub > e-Readers**.
+
+```env
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-smtp-username
+SMTP_PASS=your-smtp-app-password
+SMTP_FROM=homelobby@example.com
+```
+
+- Use `SMTP_PORT=587` with `SMTP_SECURE=false` for STARTTLS, or `SMTP_PORT=465` with `SMTP_SECURE=true` for implicit TLS.
+- For Kindle delivery, users must add `SMTP_FROM` to their Amazon **Approved Personal Document E-mail List**.
+
+### E-reader guides
+
+The in-app **Guides** tab (Kindle and Kobo setup) is filled from your server config: it shows the bare address from `SMTP_FROM` (for `Home Lobby <books@example.com>` it shows `books@example.com`) and the 50 MB attachment limit, to signed-in users only. If `SMTP_HOST`/`SMTP_FROM` are not set, the guides say email sending is unavailable and only the download/USB route applies.
+
+To add a launchpad service card that opens a guide directly, point it at `https://<your-host>/?guide=kindle` or `https://<your-host>/?guide=kobo`.
+
+---
+
+## Hardcover (Books & Audiobooks Discovery)
+
+Optional API token for rich **Trending Books**, **New Releases**, and genre discovery rows. When left blank, Home Lobby automatically falls back to **Open Library**.
+
+```env
+HARDCOVER_API_TOKEN=your-hardcover-api-token
+```
+
+---
+
+## Seerr / Overseerr / Jellyseerr (Requests > Movies & TV)
+
+Home Lobby proxies discovery, search, and requests to Seerr, and attributes every request to the signed-in Plex user so Seerr applies their quotas and auto-approve rules.
+
+1. In Seerr, go to **Settings > General** and copy the **API Key**.
+2. Make sure Seerr is connected to the same Plex server as Home Lobby. Home Lobby automatically imports verified Plex members into Seerr on their first request if they haven't signed into Seerr yet.
+3. Add these variables to Home Lobby:
+
+```env
+SEERR_URL=http://192.168.1.10:5055
+SEERR_API_KEY=your-seerr-api-key
+```
+
+### Instant notifications via webhook (optional)
+
+Home Lobby already polls Seerr every few minutes and notifies users when a request changes status. A webhook only makes that faster; if you skip it, nothing is lost. Both paths share the same snapshots, so a user is never notified twice for the same change.
+
+1. Generate a secret and add it to Home Lobby (at least 16 characters; without it the endpoint stays disabled and answers 404):
+
+```env
+INBOUND_WEBHOOK_SECRET_SEERR=<output of: openssl rand -hex 32>
+```
+
+2. In Seerr, go to **Settings > Notifications > Webhook** and enable it:
+   - **Webhook URL**: `https://<homelobby>/api/hooks/seerr` (use the public Home Lobby address Seerr can reach)
+   - **Authorization Header**: `Bearer <the same secret>`
+   - **Notification Types**: tick *Request Pending Approval*, *Request Approved*, *Request Automatically Approved*, *Request Declined*, *Request Available* and *Request Processing Failed*. Other events are ignored.
+   - **JSON Payload**, pasted exactly:
+
+```json
+{
+  "notification_type": "{{notification_type}}",
+  "subject": "{{subject}}",
+  "media": {
+    "media_type": "{{media_type}}",
+    "tmdbId": "{{media_tmdbid}}",
+    "status": "{{media_status}}"
+  },
+  "request": {
+    "request_id": "{{request_id}}",
+    "requestedBy_username": "{{requestedBy_username}}",
+    "requestedBy_email": "{{requestedBy_email}}"
+  }
+}
+```
+
+Notes: Seerr may offer only one webhook slot, so if you already use it for something else, rely on polling. The request owner is matched to a Home Lobby user only through an identity already linked to their account (by Seerr username or email); a webhook never creates links or guesses by name. Requests that cannot be matched are picked up by polling instead. The secret is compared in constant time, requests are limited to 60 per minute per IP and 32 KB per body, and payloads are never logged.
+
+---
+
+## TrackSeerr (Requests > Music)
+
+Home Lobby proxies music discovery, requests, playlist controls, and account settings to TrackSeerr as the signed-in Plex user.
+
+1. In TrackSeerr, copy your API key from **Settings > API** (or your TrackSeerr config).
+2. For full per-user write actions (creating, pausing, or deleting playlists, and editing user notification/scrobble settings), also set `TRACKSEERR_INTERNAL_SECRET` to match TrackSeerr's `INTERNAL_CORE_SECRET` (32+ characters). When set, Home Lobby signs every call with a per-user HMAC Gateway Assertion; otherwise it falls back to `X-Api-Key` + `X-Api-User` (read + requests only).
+3. Add these variables to Home Lobby:
+
+```env
+TRACKSEERR_URL=http://192.168.1.10:5250
+TRACKSEERR_API_KEY=your-trackseerr-api-key
+TRACKSEERR_INTERNAL_SECRET=your-32-plus-char-internal-core-secret
+```
+
+---
+
+## Books & Audiobooks Request Gate + Shelfmark (Requests > Books & Audio)
+
+The **Books & Audio** request tab works out of the box with no setup at all:
+- Users search books using Open Library metadata and submit an **Ebook** or **Audiobook** request.
+- Requests stay `pending` in Home Lobby's database until an admin clicks **Approve**, **Available**, or **Reject**. Regular users never touch any downloader or indexer.
+
+If you also run **Shelfmark**, you can optionally connect it:
+
+```env
+SHELFMARK_URL=http://192.168.1.10:8084
+SHELFMARK_API_KEY=
+# Optional: set to true to auto-queue confident Prowlarr matches instead of holding every request for manual approval
+SHELFMARK_AUTO_FULFILL=false
+```
+
+- Home Lobby will try Shelfmark's `/api/metadata/search` first (falling back to Open Library if Shelfmark does not answer) and forward book/audiobook requests to Shelfmark.
+- When `SHELFMARK_AUTO_FULFILL=false` (default), every request is forwarded to Shelfmark as a pending book request for admin review.
+- When `SHELFMARK_AUTO_FULFILL=true`, Home Lobby checks Shelfmark's Prowlarr releases for a high-confidence match (matching author + title, preferred `epub`/`m4b` formats, healthy seeders, and rejecting comics/graphic novels, box sets, and non-English releases). Confident matches are queued directly via `/api/releases/download` and marked `approved`; ambiguous or missing matches fall back safely to a pending Shelfmark request.
+- Admins get a quick **Shelfmark** button on each pending request to open that title in Shelfmark. Regular users never see `SHELFMARK_URL`.
+
+### Request quotas (Home Lobby-enforced)
+
+Seerr and TrackSeerr enforce their own quotas, so Home Lobby only displays them. Integrations without native quotas, today ebook and audiobook requests, are limited by Home Lobby itself. Limits are set by env vars only and admins are exempt. Every variable follows one convention, `REQUEST_LIMIT_<INTEGRATION>_<KIND>` and `REQUEST_LIMIT_DAYS_<INTEGRATION>`, with upper-cased slugs:
+
+```env
+REQUEST_LIMIT_BOOKS_EBOOK=5
+REQUEST_LIMIT_BOOKS_AUDIOBOOK=2
+REQUEST_LIMIT_DAYS_BOOKS=7
+```
+
+- Unset or empty means unlimited, `0` disables that kind, and the window is 1-365 days (default 7). Invalid values log a warning and are treated as unlimited (or the 7-day default).
+- Book requests count every non-`rejected` request in the rolling window. Past the limit, `POST /api/requests/books` returns `429` with a message such as "Request limit reached: 5 ebook requests per 7 days" and Shelfmark is not contacted.
+- Users see their usage on the Account profile tab under "Books Quotas".
+
+#### Adding a quota for a new integration
+
+1. Create `server/src/services/quotas/<name>.ts` exporting `LocalQuotaDefinition` objects: `integration` and `kind` slugs (`[a-z0-9_]+`), their labels, and a `countUsed({ db, userId, sinceIso })` function.
+2. Pick a counter. If the integration already stores requests in its own table, count rows since `sinceIso` there (see `books.ts`). Otherwise use `ledgerCounter(integration, kind)` and call `recordLocalRequest(db, { userId, integration, kind })` when a request is accepted.
+3. Register the definitions in `createDefaultQuotaRegistry()` in `server/src/services/quotas/index.ts`.
+4. Call `quotas.check(user, integration, kind)` before performing the request and return `429` with the message on failure.
+
+The env vars, the account summary (`localQuotas`), and the profile UI pick up the new integration automatically; none of them need changes.
+
+---
+
+## Tautulli (Stats tab)
+
+Shows each signed-in Plex user their own watch time, recent plays, and top players.
+
+1. In Tautulli, go to **Settings > Web Interface > API** and copy the **API Key**.
+2. Add these variables to Home Lobby:
+
+```env
+TAUTULLI_URL=http://192.168.1.10:8181
+TAUTULLI_API_KEY=your-tautulli-api-key
+TAUTULLI_CACHE_TTL_MS=120000
+```
+
+---
+
+## Uptime Kuma (Status tab)
+
+Home Lobby already runs its own HTTP health probes for every Launchpad service with a Health Probe URL. Adding Uptime Kuma is optional and adds historical uptime percentages and incident banners.
+
+```env
+UPTIME_KUMA_URL=http://192.168.1.10:3001
+UPTIME_KUMA_SLUG=your-status-page-slug
+```
+
+## Adding notifications for a new integration
+
+Seerr and TrackSeerr notify users themselves; Home Lobby shows their inboxes. An integration that cannot (like ebook/audiobook requests) uses the shared notification capability in `server/src/services/notifications/`. The inbox routes, email channel, scheduler and bell read from registries, so none of them change.
+
+1. Register a source in `createDefaultNotificationSourceRegistry()` (`services/notifications/index.ts`): a lowercase slug, a label, and `emailByDefault`. Users can override the email default per source in their preferences (`notificationEmail`).
+2. Call `notify(userId, { source, kind, title, body, link?, dedupeKey? })` wherever the event happens. A repeated `dedupeKey` for the same user and source is a no-op, so retries and sweeps never double-notify. The in-app inbox row is always written first; email follows only if SMTP is configured, the user has an address, and their preference for that source is on. Channel failures are logged and never thrown.
+3. If the integration only changes state out of band (a download finishing, a library import), also register an `AvailabilityWatcher` (`id`, `intervalMs`, `run({ notify, logger })`) in `createDefaultWatcherRegistry()`. The scheduler runs each watcher on its interval, never overlaps runs of the same watcher, and logs failures. See `services/notifications/books.ts` for the reference adapter.
+4. A new delivery channel (push, webhook) is a `NotificationChannel` added to the `channels` list in `app.ts`.
+
+The user-facing API is `GET /api/account/notifications/{inbox,unread-count,sources}` and `POST /api/account/notifications/inbox/{id/read,read-all}`.

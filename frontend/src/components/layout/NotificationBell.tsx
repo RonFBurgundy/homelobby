@@ -1,0 +1,342 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, Check, CheckCheck, Settings, Trash2 } from 'lucide-react';
+import { navigate, parseRoute } from '../../navigation';
+import {
+  classifyLink,
+  createDefaultInboxRegistry,
+  markItemRead,
+  mergeSettled,
+  routeAction,
+  sumSettledUnread,
+  type UnifiedInboxItem,
+} from '../../notifications';
+import { useHistoryLayer } from '../../hooks/useHistoryLayer';
+import { StatusChip } from '../ui';
+
+export interface NotificationBellProps {
+  readonly csrfToken: string | null;
+  readonly userId: number | null;
+  readonly onOpenNotificationSettings: () => void;
+}
+
+const POLL_INTERVAL_MS = 60_000;
+
+function formatRelativeDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+export function NotificationBell({
+  csrfToken,
+  userId,
+  onOpenNotificationSettings,
+}: NotificationBellProps): JSX.Element {
+  const [open, setOpen] = useState(false);
+  useHistoryLayer(open, () => setOpen(false));
+  const [unread, setUnread] = useState(0);
+  const [items, setItems] = useState<UnifiedInboxItem[]>([]);
+  const [failedSources, setFailedSources] = useState<string[]>([]);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [loadingInbox, setLoadingInbox] = useState(false);
+  const [mutating, setMutating] = useState(false);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(true);
+  const csrfRef = useRef<string | null>(csrfToken);
+  csrfRef.current = csrfToken;
+
+  const registry = useMemo(() => createDefaultInboxRegistry(() => csrfRef.current), []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setOpen(false);
+    setUnread(0);
+    setItems([]);
+    setFailedSources([]);
+    setActionError(null);
+  }, [userId]);
+
+  const pollUnread = useCallback(async (): Promise<void> => {
+    if (userId === null) return;
+    const results = await Promise.allSettled(registry.list().map((a) => a.fetchUnread()));
+    if (!mountedRef.current) return;
+    setUnread(sumSettledUnread(results));
+  }, [userId, registry]);
+
+  useEffect(() => {
+    if (userId === null) return;
+    void pollUnread();
+    const timerId = window.setInterval(() => void pollUnread(), POLL_INTERVAL_MS);
+    return () => window.clearInterval(timerId);
+  }, [userId, pollUnread]);
+
+  const loadInbox = useCallback(async (): Promise<void> => {
+    if (userId === null) return;
+    setLoadingInbox(true);
+    try {
+      const adapters = registry.list();
+      const [itemResults, unreadResults] = await Promise.all([
+        Promise.allSettled(adapters.map((a) => a.fetchItems())),
+        Promise.allSettled(adapters.map((a) => a.fetchUnread())),
+      ]);
+      if (!mountedRef.current) return;
+      const merged = mergeSettled(adapters, itemResults);
+      setItems(merged.items);
+      setFailedSources(merged.failed);
+      setUnread(sumSettledUnread(unreadResults));
+    } finally {
+      if (mountedRef.current) setLoadingInbox(false);
+    }
+  }, [userId, registry]);
+
+  useEffect(() => {
+    if (!open) return;
+    void loadInbox();
+  }, [open, loadInbox]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+
+    const handlePointerDown = (e: MouseEvent): void => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [open]);
+
+  const runMutation = async (task: () => Promise<void>): Promise<boolean> => {
+    setMutating(true);
+    setActionError(null);
+    try {
+      await task();
+      return true;
+    } catch (err) {
+      if (mountedRef.current) {
+        setActionError(err instanceof Error ? err.message : 'Notification action failed');
+      }
+      return false;
+    } finally {
+      if (mountedRef.current) setMutating(false);
+    }
+  };
+
+  const handleMarkRead = async (key: string): Promise<void> => {
+    const routed = routeAction(registry, key);
+    if (!routed || !csrfToken) return;
+    const target = items.find((item) => item.key === key);
+    const ok = await runMutation(() => routed.adapter.markRead(routed.itemId));
+    if (!ok || !mountedRef.current) return;
+    setItems((prev) => markItemRead(prev, key));
+    if (target && !target.read) setUnread((prev) => Math.max(0, prev - 1));
+  };
+
+  const handleMarkAllRead = async (): Promise<void> => {
+    if (!csrfToken) return;
+    const results = await Promise.allSettled(registry.list().map((a) => a.markAllRead()));
+    if (!mountedRef.current) return;
+    const failed = registry
+      .list()
+      .filter((_, i) => results[i]?.status === 'rejected')
+      .map((a) => a.label);
+    setActionError(failed.length > 0 ? `Could not mark ${failed.join(', ')} as read.` : null);
+    await loadInbox();
+  };
+
+  const handleDelete = async (key: string): Promise<void> => {
+    const routed = routeAction(registry, key);
+    const remove = routed?.adapter.remove;
+    if (!routed || !remove || !csrfToken) return;
+    const target = items.find((item) => item.key === key);
+    const ok = await runMutation(() => remove.call(routed.adapter, routed.itemId));
+    if (!ok || !mountedRef.current) return;
+    setItems((prev) => prev.filter((item) => item.key !== key));
+    if (target && !target.read) setUnread((prev) => Math.max(0, prev - 1));
+  };
+
+  const handleItemClick = (item: UnifiedInboxItem): void => {
+    if (!item.read) void handleMarkRead(item.key);
+    const action = classifyLink(item.link);
+    if (action.kind === 'hash') {
+      setOpen(false);
+      navigate(parseRoute(action.hash));
+    } else if (action.kind === 'external') {
+      window.open(action.url, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        aria-label={unread > 0 ? `Notifications (${unread} unread)` : 'Notifications'}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        data-active={open ? 'true' : 'false'}
+        onClick={() => setOpen((prev) => !prev)}
+        className="tape-deck-btn relative inline-flex h-9 w-9 items-center justify-center p-0 text-ink-secondary"
+      >
+        <Bell className="h-4 w-4 text-amber" aria-hidden="true" />
+        {unread > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-[3px] bg-amber px-1 text-[10px] font-bold leading-none text-obsidian shadow-led-amber"
+          >
+            {unread > 99 ? '99+' : unread}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Notifications Inbox"
+          className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-[4px] border border-line bg-surface shadow-2xl sm:w-96"
+        >
+          <div className="flex items-center justify-between border-b border-line-subtle px-3 py-2.5">
+            <span className="text-xs font-semibold uppercase tracking-wider text-white">
+              Notifications
+            </span>
+            {unread > 0 && (
+              <button
+                type="button"
+                disabled={mutating || !csrfToken}
+                onClick={() => void handleMarkAllRead()}
+                className="inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-[11px] text-amber hover:bg-elevated disabled:opacity-50"
+              >
+                <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Mark All Read</span>
+              </button>
+            )}
+          </div>
+
+          <div className="max-h-80 overflow-y-auto">
+            {failedSources.length > 0 && (
+              <p role="alert" className="border-b border-line-subtle p-2 text-[11px] text-status-error">
+                Could not load: {failedSources.join(', ')}.
+              </p>
+            )}
+            {actionError && (
+              <p role="alert" className="border-b border-line-subtle p-2 text-[11px] text-status-error">
+                {actionError}
+              </p>
+            )}
+            {loadingInbox && items.length === 0 ? (
+              <p className="p-4 text-xs text-ink-secondary">Loading notifications...</p>
+            ) : items.length === 0 ? (
+              <p className="p-4 text-center text-xs text-ink-muted">No notifications yet.</p>
+            ) : (
+              <ul className="divide-y divide-line-subtle">
+                {items.map((item) => {
+                  const isUnread = !item.read;
+                  const hasLink = classifyLink(item.link).kind !== 'none';
+                  const canRemove = registry.get(item.adapterId)?.remove !== undefined;
+                  const content = (
+                    <>
+                      <div className="flex items-center gap-1.5">
+                        {isUnread && (
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber"
+                          />
+                        )}
+                        <p className="truncate font-semibold text-white">{item.title}</p>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-ink-secondary">{item.body}</p>
+                      <div className="mt-1 flex items-center gap-2">
+                        <StatusChip tone="neutral" label={item.sourceLabel} />
+                        <span className="text-[10px] text-ink-muted">
+                          {formatRelativeDate(item.createdAt)}
+                        </span>
+                      </div>
+                    </>
+                  );
+                  return (
+                    <li
+                      key={item.key}
+                      className={`px-3 py-2.5 text-xs ${
+                        isUnread ? 'bg-elevated' : 'bg-surface opacity-80'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        {hasLink ? (
+                          <button
+                            type="button"
+                            onClick={() => handleItemClick(item)}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            {content}
+                          </button>
+                        ) : (
+                          <div className="min-w-0 flex-1">{content}</div>
+                        )}
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          {isUnread && (
+                            <button
+                              type="button"
+                              disabled={mutating || !csrfToken}
+                              onClick={() => void handleMarkRead(item.key)}
+                              aria-label={`Mark ${item.title} as read`}
+                              className="rounded-[3px] p-1 text-ink-secondary hover:bg-line-subtle hover:text-amber disabled:opacity-50"
+                            >
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                          {canRemove && (
+                            <button
+                              type="button"
+                              disabled={mutating || !csrfToken}
+                              onClick={() => void handleDelete(item.key)}
+                              aria-label={`Delete ${item.title}`}
+                              className="rounded-[3px] p-1 text-ink-secondary hover:bg-line-subtle hover:text-status-error disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <div className="border-t border-line-subtle p-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onOpenNotificationSettings();
+              }}
+              className="tape-deck-btn flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] text-ink-secondary hover:text-white"
+            >
+              <Settings className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
+              <span>Notification Settings</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

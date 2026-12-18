@@ -1,0 +1,47 @@
+import {
+  RecentRequestItemSchema,
+  type AudiobookItem,
+  type BookDiscoverItem,
+  type BookItem,
+  type RecentRequestItem,
+} from '@homelobby/shared';
+import type { DetailRef } from './types';
+
+export function seerrRef(mediaType: 'movie' | 'tv', id: number): DetailRef {
+  return { provider: 'seerr', kind: mediaType, id: String(id) };
+}
+
+export function musicRef(kind: 'album' | 'artist', id: string): DetailRef {
+  return { provider: 'trackseerr', kind, id };
+}
+
+export function bookRef(book: BookItem): DetailRef {
+  return { provider: 'calibre-web', kind: 'book', id: String(book.id), seed: book };
+}
+
+export function audiobookRef(item: AudiobookItem): DetailRef {
+  return { provider: 'audiobookshelf', kind: 'audiobook', id: item.id, seed: item };
+}
+
+export function discoverBookRef(book: BookDiscoverItem, kind: string = 'book'): DetailRef {
+  return { provider: 'book-discovery', kind, id: book.id, seed: book };
+}
+
+/** Provider slug of the generic request detail (request groups and single track requests). */
+export const REQUEST_DETAIL_PROVIDER = 'requests';
+
+/** Detail ref for a grouped request (playlist, batch, ...), whichever integration made it. */
+export function requestGroupRef(item: RecentRequestItem): DetailRef {
+  return { provider: REQUEST_DETAIL_PROVIDER, kind: 'group', id: item.id, seed: item };
+}
+
+/** Detail ref for a single request that has no richer detail of its own (e.g. one track). */
+export function requestTrackRef(item: RecentRequestItem): DetailRef {
+  return { provider: REQUEST_DETAIL_PROVIDER, kind: 'track', id: item.id, seed: item };
+}
+
+/** The request a `requests` ref was opened for, or null when the seed is not a request item. */
+export function requestItemFromSeed(seed: unknown): RecentRequestItem | null {
+  const parsed = RecentRequestItemSchema.safeParse(seed);
+  return parsed.success ? parsed.data : null;
+}

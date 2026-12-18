@@ -1,0 +1,366 @@
+import { BookOpen, Check, Headphones, Loader2, Plus } from 'lucide-react';
+import type {
+  AudiobookItem,
+  BookItem,
+  BookRequestKind,
+  BookSearchResult,
+  MusicDiscoveryItem,
+  SeerrMediaItem,
+} from '@homelobby/shared';
+import {
+  fetchAudiobooks,
+  fetchBooks,
+  fetchMediaDiscover,
+  searchRequestableBooks,
+} from '../services/api';
+import { searchMusicUnified } from '../services/trackseerrApi';
+import { FeedRowFrame } from '../components/ui/FeedRowFrame';
+import {
+  AudiobookCoverCard,
+  BookCoverCard,
+  MediaPosterCard,
+  MusicCoverCard,
+  resolveMusicDetailTarget,
+} from '../components/media';
+import { createSearchRegistry } from './registry';
+import type { SearchGroup, SearchProvider, SearchRegistry, SearchRenderContext } from './types';
+
+/** Fetch functions the built-in providers call; tests inject fakes. */
+export interface SearchProviderDeps {
+  readonly fetchMediaDiscoverFn?: typeof fetchMediaDiscover;
+  readonly searchMusicUnifiedFn?: typeof searchMusicUnified;
+  readonly fetchBooksFn?: typeof fetchBooks;
+  readonly fetchAudiobooksFn?: typeof fetchAudiobooks;
+  readonly searchRequestableBooksFn?: typeof searchRequestableBooks;
+}
+
+function signalFetch(signal: AbortSignal): typeof fetch {
+  return (input, init) => fetch(input, { ...init, signal });
+}
+
+function inferBookKind(book: BookSearchResult): BookRequestKind {
+  const haystack = `${book.provider ?? ''} ${book.title}`.toLowerCase();
+  return haystack.includes('audiobook') ? 'audiobook' : 'ebook';
+}
+
+function rowKeyOf(id: string): string {
+  return `search-${id}`;
+}
+
+function seerrMediaProvider(deps: SearchProviderDeps): SearchProvider {
+  const providerId = 'seerr-media';
+  return {
+    id: providerId,
+    label: 'Movies & TV',
+    domain: 'media',
+    order: 10,
+    async search(query, signal) {
+      const run = deps.fetchMediaDiscoverFn ?? fetchMediaDiscover;
+      const res = await run({ query }, signalFetch(signal));
+      const items: readonly SeerrMediaItem[] = res.configured ? res.results : [];
+      const group: SearchGroup = {
+        id: 'media',
+        title: 'Movies & TV',
+        providerId,
+        items,
+        render: (ctx: SearchRenderContext) => (
+          <FeedRowFrame
+            rowKey={rowKeyOf('media')}
+            title="Movies & TV"
+            isFocused={ctx.focusedKey === rowKeyOf('media')}
+            registerRowRef={ctx.registerRowRef}
+            cardDensity="poster"
+            fullWidth
+          >
+            {items.map((item) => (
+              <MediaPosterCard
+                key={`search-media-${item.mediaType}-${item.id}`}
+                item={item}
+                onOpen={(selected) => ctx.onOpenSeerrDetail(selected.mediaType, selected.id)}
+              />
+            ))}
+          </FeedRowFrame>
+        ),
+      };
+      return [group];
+    },
+  };
+}
+
+function trackseerrMusicProvider(deps: SearchProviderDeps): SearchProvider {
+  const providerId = 'trackseerr-music';
+  return {
+    id: providerId,
+    label: 'Music',
+    domain: 'music',
+    order: 20,
+    async search(query, signal) {
+      const run = deps.searchMusicUnifiedFn ?? searchMusicUnified;
+      const res = await run(query, signalFetch(signal));
+      const items: MusicDiscoveryItem[] = [];
+      if (res.configured) {
+        const seen = new Set<string>();
+        for (const item of [...res.albums, ...res.artists, ...res.tracks]) {
+          const key = `${item.itemType}:${item.id}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            items.push(item);
+          }
+        }
+      }
+      const group: SearchGroup = {
+        id: 'music',
+        title: 'Music',
+        providerId,
+        items,
+        render: (ctx) => (
+          <FeedRowFrame
+            rowKey={rowKeyOf('music')}
+            title="Music"
+            isFocused={ctx.focusedKey === rowKeyOf('music')}
+            registerRowRef={ctx.registerRowRef}
+            cardDensity="square"
+            fullWidth
+          >
+            {items.map((item) => {
+              const target = resolveMusicDetailTarget(item);
+              return (
+                <MusicCoverCard
+                  key={`search-music-${item.itemType}-${item.id}`}
+                  item={item}
+                  showRequestAction={ctx.canRequest}
+                  requestingId={ctx.musicRequestingId}
+                  onRequest={ctx.onRequestMusicItem}
+                  onOpenDetail={() => ctx.onOpenMusicDetail(target.kind, target.id)}
+                />
+              );
+            })}
+          </FeedRowFrame>
+        ),
+      };
+      return [group];
+    },
+  };
+}
+
+function calibreBooksProvider(deps: SearchProviderDeps): SearchProvider {
+  const providerId = 'calibre-web-books';
+  return {
+    id: providerId,
+    label: 'Books',
+    domain: 'books',
+    order: 30,
+    async search(query, signal) {
+      const run = deps.fetchBooksFn ?? fetchBooks;
+      const res = await run({ feed: 'all', query }, signalFetch(signal));
+      const items: readonly BookItem[] = res.configured ? res.books : [];
+      const group: SearchGroup = {
+        id: 'library-books',
+        title: 'In Book Library',
+        providerId,
+        items,
+        render: (ctx) => (
+          <FeedRowFrame
+            rowKey={rowKeyOf('library-books')}
+            title="In Book Library"
+            isFocused={ctx.focusedKey === rowKeyOf('library-books')}
+            registerRowRef={ctx.registerRowRef}
+            cardDensity="poster"
+            fullWidth
+          >
+            {items.map((book) => (
+              <BookCoverCard
+                key={`search-lib-book-${book.id}`}
+                book={book}
+                showFormats
+                onOpen={ctx.onOpenLibraryBook}
+              />
+            ))}
+          </FeedRowFrame>
+        ),
+      };
+      return [group];
+    },
+  };
+}
+
+function audiobookshelfProvider(deps: SearchProviderDeps): SearchProvider {
+  const providerId = 'audiobookshelf';
+  return {
+    id: providerId,
+    label: 'Audiobooks',
+    domain: 'audiobooks',
+    order: 40,
+    async search(query, signal) {
+      const run = deps.fetchAudiobooksFn ?? fetchAudiobooks;
+      const res = await run({ q: query, limit: 16 }, signalFetch(signal));
+      const items: readonly AudiobookItem[] = res.configured ? res.items : [];
+      const group: SearchGroup = {
+        id: 'library-audiobooks',
+        title: 'In Your Audiobook Library',
+        providerId,
+        domains: ['books', 'audiobooks'],
+        items,
+        render: (ctx) => (
+          <FeedRowFrame
+            rowKey={rowKeyOf('library-audiobooks')}
+            title="In Your Audiobook Library"
+            isFocused={ctx.focusedKey === rowKeyOf('library-audiobooks')}
+            registerRowRef={ctx.registerRowRef}
+            cardDensity="square"
+            fullWidth
+          >
+            {items.map((item) => (
+              <AudiobookCoverCard
+                key={`search-lib-audiobook-${item.id}`}
+                item={item}
+                onOpen={ctx.onOpenAudiobook}
+              />
+            ))}
+          </FeedRowFrame>
+        ),
+      };
+      return [group];
+    },
+  };
+}
+
+function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext): JSX.Element {
+  const kind: BookRequestKind =
+    ctx.domainFilter === 'audiobooks' ? 'audiobook' : inferBookKind(book);
+  const isAudiobook = kind === 'audiobook';
+  const isRequesting = ctx.requestingBookId === book.externalId;
+  const isRequested = ctx.requestedBookIds.has(book.externalId);
+  const authorText = book.authors.length > 0 ? book.authors.join(', ') : 'Unknown author';
+
+  return (
+    <div
+      key={`search-req-book-${book.externalId}`}
+      className="group snap-start flex flex-col overflow-hidden rounded-[4px] border border-line-subtle bg-card transition-colors hover:border-amber/45 hover:bg-card-hover"
+    >
+      <div className="relative aspect-[2/3] w-full overflow-hidden bg-elevated">
+        {book.coverUrl ? (
+          <img
+            src={book.coverUrl}
+            alt={book.title}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center">
+            {isAudiobook ? (
+              <Headphones className="h-8 w-8 text-amber/60" aria-hidden="true" />
+            ) : (
+              <BookOpen className="h-8 w-8 text-amber/60" aria-hidden="true" />
+            )}
+          </div>
+        )}
+
+        <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-[3px] border border-line bg-obsidian/90 px-1.5 py-0.5 font-mono text-micro font-semibold uppercase text-neutral-200">
+          {isAudiobook ? (
+            <Headphones className="h-2.5 w-2.5 text-amber" aria-hidden="true" />
+          ) : (
+            <BookOpen className="h-2.5 w-2.5 text-amber" aria-hidden="true" />
+          )}
+          {isAudiobook ? 'Audio' : 'Ebook'}
+        </span>
+
+        {book.publishYear !== null && (
+          <span className="absolute right-1.5 top-1.5 rounded-[3px] border border-line bg-obsidian/90 px-1.5 py-0.5 font-mono text-micro text-neutral-300">
+            {book.publishYear}
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col justify-between gap-2 p-2">
+        <div>
+          <p className="line-clamp-2 text-xs font-semibold leading-tight text-white">
+            {book.title}
+          </p>
+          <p className="mt-0.5 truncate text-micro text-[var(--text-secondary)]">{authorText}</p>
+        </div>
+
+        <button
+          type="button"
+          disabled={!ctx.canRequest || isRequesting || isRequested}
+          onClick={() => {
+            void ctx.onRequestBook(book, kind);
+          }}
+          className={`inline-flex h-7 w-full items-center justify-center gap-1 rounded-[3px] border font-mono text-micro font-semibold uppercase tracking-wider transition-colors ${
+            isRequested
+              ? 'border-status-success/40 bg-status-success/10 text-status-success'
+              : 'border-line bg-elevated text-amber hover:border-amber/50 hover:bg-card-hover disabled:cursor-not-allowed disabled:opacity-50'
+          }`}
+        >
+          {isRequested ? (
+            <>
+              <Check className="h-3 w-3" aria-hidden="true" />
+              Requested
+            </>
+          ) : isRequesting ? (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              Requesting
+            </>
+          ) : (
+            <>
+              <Plus className="h-3 w-3" aria-hidden="true" />
+              {ctx.domainFilter === 'audiobooks' ? 'Request Audiobook' : 'Request'}
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function bookRequestsProvider(deps: SearchProviderDeps): SearchProvider {
+  const providerId = 'book-requests';
+  return {
+    id: providerId,
+    label: 'Book Requests',
+    domain: 'books',
+    order: 50,
+    async search(query, signal) {
+      const run = deps.searchRequestableBooksFn ?? searchRequestableBooks;
+      const res = await run(query, signalFetch(signal));
+      const items: readonly BookSearchResult[] = res.results;
+      const group: SearchGroup = {
+        id: 'requestable-books',
+        title: 'Request Books & Audiobooks',
+        providerId,
+        domains: ['books', 'audiobooks'],
+        items,
+        render: (ctx) => (
+          <FeedRowFrame
+            rowKey={rowKeyOf('requestable-books')}
+            title={
+              ctx.domainFilter === 'audiobooks'
+                ? 'Request Audiobooks'
+                : 'Request Books & Audiobooks'
+            }
+            isFocused={ctx.focusedKey === rowKeyOf('requestable-books')}
+            registerRowRef={ctx.registerRowRef}
+            cardDensity="poster"
+            fullWidth
+          >
+            {items.map((book) => renderRequestableBook(book, ctx))}
+          </FeedRowFrame>
+        ),
+      };
+      return [group];
+    },
+  };
+}
+
+/** The built-in providers, in today's render order. */
+export function createDefaultSearchRegistry(deps: SearchProviderDeps = {}): SearchRegistry {
+  const registry = createSearchRegistry();
+  registry.register(seerrMediaProvider(deps));
+  registry.register(trackseerrMusicProvider(deps));
+  registry.register(calibreBooksProvider(deps));
+  registry.register(audiobookshelfProvider(deps));
+  registry.register(bookRequestsProvider(deps));
+  return registry;
+}

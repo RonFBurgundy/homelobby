@@ -1,0 +1,73 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>homelobby</Name>
+  <Repository>ghcr.io/ronfburgundy/homelobby:latest</Repository>
+  <Registry>https://github.com/RonFBurgundy/homelobby/pkgs/container/homelobby</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/RonFBurgundy/homelobby/issues</Support>
+  <Project>https://github.com/RonFBurgundy/homelobby</Project>
+  <Overview>Home Lobby is a self-hosted, Plex-authenticated landing portal for your media services featuring a launchpad directory, live server status, per-user Tautulli stats, and server upgrade goals.
+
+First-Time Setup:
+1. Set APP_ORIGIN to your external URL (e.g., https://home.example.com).
+2. Generate a 64-character SESSION_SECRET using: openssl rand -hex 32
+3. Set PLEX_SERVER_URL and PLEX_SERVER_TOKEN (PLEX_MACHINE_ID is auto-discovered if left blank).
+4. Start the container and sign in with your Plex server owner account to automatically receive admin access.
+
+Hardening: Runs as non-root Unraid nobody:users (99:100) with a read-only root filesystem, all capabilities dropped, no-new-privileges, and a /tmp tmpfs mount. Pre-create /mnt/user/appdata/homelobby owned by 99:100 (mkdir -p /mnt/user/appdata/homelobby &amp;&amp; chown 99:100 /mnt/user/appdata/homelobby) if Docker would otherwise create it as root:root, and ensure your appdata share is cache-only (or map /mnt/cache/appdata/homelobby) for reliable SQLite WAL locking.</Overview>
+  <Category>MediaApp:Other Network:Web Tools:Utilities</Category>
+  <WebUI>http://[IP]:[PORT:3001]</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/RonFBurgundy/homelobby/main/unraid/homelobby.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/RonFBurgundy/homelobby/main/frontend/public/icon-512.png</Icon>
+  <ExtraParams>--user 99:100 --read-only --cap-drop=ALL --security-opt=no-new-privileges:true --tmpfs /tmp</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="WebUI Port" Target="3001" Default="3001" Mode="tcp" Description="Host port mapped to container port 3001 for the Home Lobby WebUI and API." Type="Port" Display="always" Required="true" Mask="false">3001</Config>
+  <Config Name="AppData Storage" Target="/data" Default="/mnt/user/appdata/homelobby" Mode="rw" Description="Persistent storage directory for the SQLite database (homelobby.db). Pre-create owned by 99:100 (mkdir -p /mnt/user/appdata/homelobby &amp;&amp; chown 99:100 /mnt/user/appdata/homelobby) if Docker would otherwise create it as root:root, and ensure your appdata share is cache-only (or map /mnt/cache/appdata/homelobby) for reliable SQLite WAL locking." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/homelobby</Config>
+  <Config Name="APP_NAME" Target="APP_NAME" Default="Home Lobby" Mode="" Description="Display brand name shown in the UI header, login screen, and browser title (e.g., Home Lobby or Home Lobby)." Type="Variable" Display="always" Required="false" Mask="false">Home Lobby</Config>
+  <Config Name="APP_LOGO_URL" Target="APP_LOGO_URL" Default="" Mode="" Description="Optional URL (or root-relative path) to a custom SVG/PNG logo shown in the header and login screen." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="APP_ORIGIN" Target="APP_ORIGIN" Default="" Mode="" Description="Public origin URL used for CSRF protection and cookie/redirect validation (e.g., https://home.example.com)." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="COOKIE_DOMAIN" Target="COOKIE_DOMAIN" Default="" Mode="" Description="Optional wildcard cookie domain for forward-auth gating across subdomains (e.g., .example.com). Leave blank for host-only cookies." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="COOKIE_SECURE" Target="COOKIE_SECURE" Default="true" Mode="" Description="Set to true when served over HTTPS (recommended). Set to false only for local HTTP testing." Type="Variable" Display="always" Required="true" Mask="false">true</Config>
+  <Config Name="SESSION_SECRET" Target="SESSION_SECRET" Default="" Mode="" Description="Secret used to sign HttpOnly session cookies. Generate with: openssl rand -hex 32" Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="PLEX_SERVER_URL" Target="PLEX_SERVER_URL" Default="http://192.168.1.10:32400" Mode="" Description="Base URL of your Plex Media Server (e.g., http://192.168.1.10:32400)." Type="Variable" Display="always" Required="true" Mask="false">http://192.168.1.10:32400</Config>
+  <Config Name="PLEX_SERVER_TOKEN" Target="PLEX_SERVER_TOKEN" Default="" Mode="" Description="X-Plex-Token for your Plex Media Server used to verify user membership." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="TAUTULLI_URL" Target="TAUTULLI_URL" Default="" Mode="" Description="Optional base URL of your Tautulli instance for per-user watch stats (e.g., http://192.168.1.10:8181)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="TAUTULLI_API_KEY" Target="TAUTULLI_API_KEY" Default="" Mode="" Description="Optional Tautulli API key for fetching per-user statistics." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="UPTIME_KUMA_URL" Target="UPTIME_KUMA_URL" Default="" Mode="" Description="Optional base URL of your Uptime Kuma instance (e.g., http://192.168.1.10:3001)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="UPTIME_KUMA_SLUG" Target="UPTIME_KUMA_SLUG" Default="" Mode="" Description="Optional Uptime Kuma status page slug." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="CALIBRE_WEB_URL" Target="CALIBRE_WEB_URL" Default="" Mode="" Description="Optional internal URL of your Calibre-Web instance for the built-in Books library (e.g., http://192.168.1.10:8083)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="CALIBRE_WEB_USERNAME" Target="CALIBRE_WEB_USERNAME" Default="" Mode="" Description="Optional Calibre-Web service account username for OPDS access." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="CALIBRE_WEB_PASSWORD" Target="CALIBRE_WEB_PASSWORD" Default="" Mode="" Description="Optional Calibre-Web service account password for OPDS access." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="AUDIOBOOKSHELF_URL" Target="AUDIOBOOKSHELF_URL" Default="" Mode="" Description="Optional internal LAN URL of your Audiobookshelf instance for read-only audiobook browse, discover, availability badges, and authenticated file download (e.g., http://192.168.1.10:13378)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="AUDIOBOOKSHELF_API_KEY" Target="AUDIOBOOKSHELF_API_KEY" Default="" Mode="" Description="Optional Audiobookshelf API key (read-only LAN proxy; Audiobookshelf stays hidden on the LAN)." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="SMTP_HOST" Target="SMTP_HOST" Default="" Mode="" Description="Optional SMTP server hostname for Send-to-eReader book delivery (e.g., smtp.gmail.com)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="SMTP_PORT" Target="SMTP_PORT" Default="587" Mode="" Description="Optional SMTP server port (default: 587 for STARTTLS, 465 for SSL/TLS)." Type="Variable" Display="always" Required="false" Mask="false">587</Config>
+  <Config Name="SMTP_SECURE" Target="SMTP_SECURE" Default="false" Mode="" Description="Set to true to use implicit TLS (port 465); false uses STARTTLS." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
+  <Config Name="SMTP_USER" Target="SMTP_USER" Default="" Mode="" Description="Optional SMTP authentication username." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="SMTP_PASS" Target="SMTP_PASS" Default="" Mode="" Description="Optional SMTP authentication password or app password." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="SMTP_FROM" Target="SMTP_FROM" Default="" Mode="" Description="Sender email address for Send-to-eReader delivery (add this to your Amazon Approved Personal Document E-mail List)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="SEERR_URL" Target="SEERR_URL" Default="" Mode="" Description="Optional internal URL of your Seerr/Overseerr/Jellyseerr instance (e.g., http://192.168.1.10:5055)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="SEERR_API_KEY" Target="SEERR_API_KEY" Default="" Mode="" Description="Optional Seerr/Overseerr API key for built-in Movies &amp; TV requests." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="TRACKSEERR_URL" Target="TRACKSEERR_URL" Default="" Mode="" Description="Optional internal URL of your TrackSeerr instance (e.g., http://192.168.1.10:5250)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="TRACKSEERR_API_KEY" Target="TRACKSEERR_API_KEY" Default="" Mode="" Description="Optional TrackSeerr API key for built-in Music requests (uses X-Api-User for per-user Plex attribution)." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="TRACKSEERR_INTERNAL_SECRET" Target="TRACKSEERR_INTERNAL_SECRET" Default="" Mode="" Description="Optional TrackSeerr INTERNAL_CORE_SECRET (&gt;= 32 chars) for cryptographically signed per-user Gateway Assertions." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="SHELFMARK_URL" Target="SHELFMARK_URL" Default="" Mode="" Description="Optional Shelfmark URL for book/audiobook metadata search and admin fulfillment links (e.g., http://192.168.1.10:8084)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="SHELFMARK_API_KEY" Target="SHELFMARK_API_KEY" Default="" Mode="" Description="Optional Shelfmark API key if authentication is enabled on Shelfmark." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="SHELFMARK_AUTO_FULFILL" Target="SHELFMARK_AUTO_FULFILL" Default="false" Mode="" Description="Optional: set to true to automatically queue a high-confidence Prowlarr release in Shelfmark on book/audiobook request, falling back to a pending approval request if no confident match is found." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
+  <Config Name="HARDCOVER_API_TOKEN" Target="HARDCOVER_API_TOKEN" Default="" Mode="" Description="Optional Hardcover API token for Trending, New Releases, and Genre book discovery rows. Falls back to Open Library automatically when unset." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="TRUST_PROXY" Target="TRUST_PROXY" Default="" Mode="" Description="Trusted reverse proxy IP/CIDR. Use 172.17.0.1 for a reverse proxy on the Docker bridge, 127.0.0.1 for a proxy on the same host, or empty." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="PLEX_MACHINE_ID" Target="PLEX_MACHINE_ID" Default="" Mode="" Description="Optional Plex server machineIdentifier. Auto-discovered from PLEX_SERVER_URL/identity if left blank." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PLEX_CLIENT_IDENTIFIER" Target="PLEX_CLIENT_IDENTIFIER" Default="homelobby" Mode="" Description="Client identifier sent to Plex during PIN OAuth authentication." Type="Variable" Display="advanced" Required="false" Mask="false">homelobby</Config>
+  <Config Name="STATUS_PROBE_INTERVAL_MS" Target="STATUS_PROBE_INTERVAL_MS" Default="60000" Mode="" Description="Interval in milliseconds between background service health probes (default: 60000)." Type="Variable" Display="advanced" Required="false" Mask="false">60000</Config>
+  <Config Name="STATUS_PROBE_TIMEOUT_MS" Target="STATUS_PROBE_TIMEOUT_MS" Default="5000" Mode="" Description="Timeout in milliseconds for each service health probe (default: 5000)." Type="Variable" Display="advanced" Required="false" Mask="false">5000</Config>
+  <Config Name="SESSION_TTL_DAYS" Target="SESSION_TTL_DAYS" Default="14" Mode="" Description="Number of days before a user session cookie expires (default: 14)." Type="Variable" Display="advanced" Required="false" Mask="false">14</Config>
+  <Config Name="TAUTULLI_CACHE_TTL_MS" Target="TAUTULLI_CACHE_TTL_MS" Default="120000" Mode="" Description="Cache TTL in milliseconds for Tautulli API responses (default: 120000)." Type="Variable" Display="advanced" Required="false" Mask="false">120000</Config>
+</Container>

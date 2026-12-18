@@ -1,0 +1,28 @@
+services:
+  homelobby:
+    build: .
+    container_name: homelobby
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "3001:3001"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      DATA_DIR: /data
+      FRONTEND_DIST_DIR: /app/frontend/dist
+    volumes:
+      - homelobby_data:/data
+    mem_limit: 512m
+
+volumes:
+  homelobby_data:

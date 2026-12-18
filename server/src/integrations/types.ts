@@ -1,0 +1,199 @@
+import type Database from 'better-sqlite3';
+import type { FastifyInstance } from 'fastify';
+import type {
+  ServiceCategory,
+  ServiceIcon,
+  ServiceVisibility,
+} from '@homelobby/shared';
+import type { AppConfig } from '../config.js';
+import type {
+  AccountLinker,
+  ProviderCapability,
+  ProviderSummary,
+} from '../providers/types.js';
+import type { LookupAllFn } from '../security/publicUrl.js';
+import type { AuthPreHandlers } from '../security/sessions.js';
+import type { ProviderOverrides, ProviderRegistryLogger } from '../providers/registry.js';
+import type {
+  AvailabilityCheckerRegistry,
+  AvailabilityListenerRegistry,
+} from '../services/availability/types.js';
+import type { IssueProviderRegistry } from '../services/issues/types.js';
+import type { LibraryIndexService } from '../services/libraryIndex/service.js';
+import type { LibraryTitleSourceRegistry } from '../services/libraryIndex/types.js';
+import type { BookReconciler } from '../services/bookReconcile.js';
+import type {
+  AvailabilityWatcher,
+  NotificationService,
+  NotificationSourceRegistry,
+  WatcherRegistry,
+} from '../services/notifications/types.js';
+import type { OnboardingRegistry } from '../services/onboarding/types.js';
+import type { NativeQuotaRegistry } from '../services/quotas/native.js';
+import type { QuotaService } from '../services/quotas/index.js';
+import type { QuotaRegistry } from '../services/quotas/types.js';
+import type { RequestSourceRegistry } from '../services/requests/types.js';
+import type { UserStatProviderRegistry } from '../services/stats/types.js';
+import type { WebhookAdapterRegistry } from '../services/webhooks/types.js';
+
+/** Launchpad service seed data, derived from a descriptor and its blueprint. */
+export interface ServiceBlueprint {
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string;
+  readonly categories: readonly ServiceCategory[];
+  readonly icon: ServiceIcon;
+  readonly healthProbePath: string;
+  readonly visibility: ServiceVisibility;
+  readonly sortOrder: number;
+  readonly actionLabel: string;
+  readonly getUrl: (config: AppConfig) => string;
+}
+
+/** The descriptor-specific part of a blueprint (identity fields live on the descriptor). */
+export type IntegrationBlueprint = Omit<
+  ServiceBlueprint,
+  'slug' | 'name' | 'description' | 'categories' | 'icon'
+>;
+
+export interface IntegrationContext {
+  readonly config: AppConfig;
+  readonly logger?: ProviderRegistryLogger;
+  /** Test/embedding overrides for the typed provider slots; a descriptor reads only its own. */
+  readonly overrides: ProviderOverrides;
+}
+
+/** Runtime half of an integration. Everything is optional: a launchpad-only integration has none. */
+export interface IntegrationInstance<P = unknown> {
+  readonly provider?: P;
+  readonly linker?: AccountLinker;
+  /** Provider health/summary rows (config-derived booleans only, never secrets). */
+  summaries?(): ProviderSummary[];
+}
+
+/** The capability registries an integration can contribute adapters to. */
+export interface CapabilityRegistries {
+  readonly requestSources: RequestSourceRegistry;
+  readonly issueProviders: IssueProviderRegistry;
+  readonly nativeQuotas: NativeQuotaRegistry;
+  readonly quotas: QuotaRegistry;
+  readonly notificationSources: NotificationSourceRegistry;
+  readonly watchers: WatcherRegistry;
+  readonly availabilityCheckers: AvailabilityCheckerRegistry;
+  readonly libraryTitleSources: LibraryTitleSourceRegistry;
+  readonly onboarding: OnboardingRegistry;
+  readonly webhookAdapters: WebhookAdapterRegistry;
+  readonly userStats: UserStatProviderRegistry;
+  readonly availabilityListeners: AvailabilityListenerRegistry;
+}
+
+/** Minimal logger the capability hooks may use; every service logger in the app satisfies it. */
+export interface CoreLogger {
+  warn(obj: Record<string, unknown>, msg: string): void;
+}
+
+/**
+ * Lookup of every instantiated integration client by descriptor slug. The descriptor carries the
+ * client type, so `get(descriptor)` is typed without a per-integration field anywhere in core.
+ */
+export interface ClientRegistry {
+  get<P>(descriptor: IntegrationDescriptor<P>): P | undefined;
+  /** Slugs that have a client (a launchpad-only integration has none). */
+  slugs(): readonly string[];
+}
+
+/**
+ * Home Lobby-owned services every register hook may use. These belong to no integration; they
+ * exist once per app and are fully built before any hook runs.
+ */
+export interface CoreServices {
+  readonly config: AppConfig;
+  readonly db: Database.Database;
+  readonly logger: CoreLogger;
+  readonly bookReconciler: BookReconciler;
+  readonly libraryIndex: LibraryIndexService;
+  readonly notifications: NotificationService;
+  readonly requestSources: RequestSourceRegistry;
+  readonly requestStatusWatcher: AvailabilityWatcher;
+  /** Clock override for tests. */
+  readonly now?: () => Date;
+}
+
+/** What `registerCapability` hands to every register hook, whatever the registry. */
+export interface CapabilityShared {
+  readonly clients: ClientRegistry;
+  readonly core: CoreServices;
+}
+
+/** The one dependency shape every register hook receives. */
+export interface CapabilityDeps<P = unknown> extends CapabilityShared {
+  /** This descriptor's own client, as built by its `create`; undefined for client-less integrations. */
+  readonly client: P | undefined;
+}
+
+/** Shared auth, admin and CSRF preHandlers every route must use (same ones the core routes use). */
+export type RouteGuards = AuthPreHandlers;
+
+/** SSRF policy for the URL a per-user notification channel may carry (same list as personal webhooks). */
+export interface ChannelUrlPolicy {
+  readonly allowedHosts: readonly string[];
+  /** Test seam: DNS lookup used to vet channel URL hosts. */
+  readonly lookup?: LookupAllFn;
+}
+
+/** What `registerRoutes` receives: the capability deps plus the guards and services routes need. */
+export interface RouteDeps<P = unknown> extends CapabilityDeps<P> {
+  readonly guards: RouteGuards;
+  readonly quotas: QuotaService;
+  readonly issueProviders: IssueProviderRegistry;
+  readonly channelPolicy: ChannelUrlPolicy;
+}
+
+/** Same bivariance reason as `RegisterHook`. */
+type RouteHook<P> = {
+  bivarianceHack(app: FastifyInstance, deps: RouteDeps<P>): void | Promise<void>;
+}['bivarianceHack'];
+
+/**
+ * A hook is declared bivariantly in `P` so `IntegrationDescriptor<Seerr>` stays assignable to the
+ * `IntegrationDescriptor` the registry stores; the engine only ever passes a descriptor its own client.
+ */
+type RegisterHook<R, P> = {
+  bivarianceHack(registry: R, deps: CapabilityDeps<P>): void;
+}['bivarianceHack'];
+
+/** One optional hook per registry; a descriptor implements only the capabilities it has. */
+export type CapabilityRegistrations<P = unknown> = {
+  readonly [K in keyof CapabilityRegistries]?: RegisterHook<CapabilityRegistries[K], P>;
+};
+
+/**
+ * Single registration point for an integration. Public data only: secrets stay in
+ * `AppConfig`; `envKeys` lists variable NAMES for docs and validation hints.
+ */
+export interface IntegrationDescriptor<P = unknown> {
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string;
+  readonly categories: readonly ServiceCategory[];
+  readonly icon: ServiceIcon;
+  /** Omit for integrations that have no launchpad service card. */
+  readonly blueprint?: IntegrationBlueprint;
+  readonly envKeys: readonly string[];
+  readonly capabilities: readonly ProviderCapability[];
+  /** Position of this integration's summaries in `listSummaries()`; unset sorts last. */
+  readonly summaryOrder?: number;
+  /** Adds this integration's adapters to the shared capability registries. */
+  readonly register?: CapabilityRegistrations<P>;
+  /**
+   * Adds this integration's own HTTP routes (guarded with `deps.guards`) after the core routes.
+   * Runs once per descriptor, in launchpad order, once every registry is filled.
+   */
+  readonly registerRoutes?: RouteHook<P>;
+  /**
+   * Per-registry position override (default: index in the integration registry). Only needed to
+   * keep a registry's historical order where it differs from launchpad order.
+   */
+  readonly registrationOrder?: Partial<Record<keyof CapabilityRegistries, number>>;
+  create(ctx: IntegrationContext): IntegrationInstance<P>;
+}

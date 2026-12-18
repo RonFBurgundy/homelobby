@@ -1,0 +1,95 @@
+# Integration Roadmap & Open-Source Backlog
+
+Home Lobby is designed as a **safe, user-facing front door** for self-hosted media servers. Integrations are built behind clean TypeScript provider adapters (`server/src/providers/`) so admins can mix and match ecosystems without exposing backend admin UIs.
+
+---
+
+## Already Supported
+
+These integrations are implemented in Home Lobby today:
+
+| Category | Service | Notes |
+| --- | --- | --- |
+| **Auth** | **Plex** | PIN OAuth + server membership verification + forward-auth gate (`/api/auth/verify`) |
+| **Movies & TV Requests** | **Seerr / Overseerr / Jellyseerr** | Unified v1 API adapter with per-user attribution and quotas |
+| **Music Requests** | **TrackSeerr** | Discovery, requests, playlists, concerts, HMAC-SHA256 Gateway Assertions |
+| **Books & Audio Requests** | **Shelfmark** | Metadata search & eBook/Audiobook request forwarding (+ Hardcover / Open Library discovery) |
+| **eBook Library & Delivery** | **Calibre-Web / CWA** | OPDS browsing, cover/download proxy, and direct SMTP **Send to Kindle / Kobo** |
+| **Audiobook Library** | **Audiobookshelf (ABS)** | Read-only LAN proxy for browse, discover, availability badges, and authenticated downloads |
+| **Watch Stats** | **Tautulli** | Per-user watch stats scoped strictly to the signed-in user |
+| **Status & Launchpad** | **Uptime Kuma + Service Launchpad** | Built-in SSRF-guarded health probes, Uptime Kuma status pages, and visibility-scoped app cards |
+
+---
+
+## Open-Source Integration Backlog
+
+### 1. Authentication & Identity (Highest Priority)
+
+Moving beyond Plex-only auth is the single biggest unlock for open-source adoption. All auth backends will implement a shared `AuthProvider` interface.
+
+- **Jellyfin & Emby (High Priority):**
+  - Username/password sign-in via Jellyfin/Emby auth APIs with server membership & admin role detection.
+  - Library availability status checks for Movies, TV, and Music.
+- **Generic OIDC — Authentik, Authelia, Pocket ID, Keycloak (Medium Priority):**
+  - Single standards-compliant OpenID Connect adapter (`OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, admin group claim) rather than vendor-specific code.
+  - Supports user identity mapping (email/username) into downstream request providers.
+
+### 2. Request Backends (Movies, TV, Music, Books)
+
+Home Lobby routes user requests through dedicated, multi-user request managers — never directly to `*arr` apps.
+
+- **AudioBookRequest (Medium Priority):**
+  - Purpose-built multi-user request frontend for audiobooks with user attribution and approval workflows.
+- **Ombi (Low/Medium Priority):**
+  - Mature Movies/TV/Music request backend for legacy Plex/Jellyfin/Emby homelabs not running Seerr.
+- **ReadMeABook (Watch / Community Candidate):**
+  - Emerging book/audiobook request frontend; candidate for a community adapter once its public REST API stabilizes.
+
+### 3. Library Browsing & Direct File Delivery (Books, Audiobooks, Comics, Music)
+
+Read-only, non-admin adapters so off-site users can browse libraries and grab files for e-readers and offline players without exposing backend UIs.
+
+- **Kavita & Komga — First-Class REST Adapters (Medium Priority):**
+  - Basic OPDS already works via the Calibre-Web provider; dedicated REST adapters will add proper series/volume/chapter browsing and direct `.cbz`/`.epub` downloads.
+- **Booklore (Medium Priority):**
+  - Modern Calibre-Web alternative with a clean REST API, OPDS, and e-reader delivery support.
+- **Audiobookshelf Enhancements (Low/Medium Priority):**
+  - Optional podcast browsing and user-scoped RSS feed links alongside existing `.m4b` downloads.
+- **Navidrome / OpenSubsonic (Low/Medium Priority):**
+  - Read-only library availability badges and music library browsing for self-hosters using Navidrome/Symfonium instead of Plexamp.
+
+### 4. Stats & Quality of Life
+
+- **Jellystat / Streamystats (High Priority alongside Jellyfin):**
+  - The Tautulli equivalent for Jellyfin — provides per-user personal watch stats for non-Plex servers.
+- **Mobile Deep Links on Launchpad Cards (Low Effort):**
+  - Support native app URI schemes (`plex://`, `plexamp://`, `jellyfin://`, etc.) on Service Launchpad cards without leaking internal LAN URLs.
+- **Server Announcements & Maintenance Banners (Low Effort):**
+  - Admin-posted announcement banners on Discover Home, plus surfacing active Uptime Kuma maintenance/incident banners prominently.
+- **Unified User Notifications / Apprise (Medium Priority — Security-Gated):**
+  - Allow users to receive ready-notifications across request backends.
+  - **Security Requirement:** Home Lobby will *never* accept raw arbitrary user-supplied Apprise URLs (which create an SSRF risk against internal LAN services). Any Apprise integration must restrict end-users to strictly allowlisted, validated public notification channels (e.g., email via configured SMTP or validated webhook domains) or admin-configured server-side targets.
+
+---
+
+## Explicit Non-Goals & Rejected Services
+
+Home Lobby is a **user-facing portal**, not an admin dashboard. The following categories and specific tools are intentionally **out of scope**:
+
+| Service / Category | Reason for Rejection |
+| --- | --- |
+| **`*arr` Stack (Sonarr, Radarr, Lidarr, Readarr, Prowlarr, Bazarr)** | Admin-only automation tools. Giving a public-facing user lobby direct `*arr` API keys exposes indexers, root folders, and destructive media controls. Use a request manager (Seerr, TrackSeerr, Shelfmark) in between. |
+| **Chaptarr** | Fork/replacement of Readarr (an `*arr` admin app). Rejected under the same no-`*arr` security boundary. |
+| **Lidify** | Single-user discovery tool that adds artists directly to Lidarr without multi-user request governance, quotas, or attribution. Conflicts with Home Lobby's user-facing model (use TrackSeerr instead). |
+| **Requestrr** | A chat bot frontend (Discord/Telegram) that forwards to Seerr/Ombi/`*arr`, not a request backend with a user-facing REST API. It is a peer frontend to Home Lobby, not an upstream provider. |
+| **Download Clients (qBittorrent, SABnzbd, NZBGet, Transmission)** | Purely admin infrastructure; never appropriate in a shared user lobby. |
+| **Host / Container Admin (Docker socket, Portainer, Unraid/Proxmox)** | Violates Home Lobby's single hardened non-root container boundary. |
+| **Per-user Audiobookshelf / Calibre-Web accounts** | Home Lobby reaches each library through one dedicated read-only account with download access (see [Setting up integrations](INTEGRATIONS_SETUP.md)). We do not provision per-user accounts or store per-user tokens for these services: that would mean Home Lobby holding a credential for every user, and the features that need them (below) only work if the library itself is reachable from users' devices. Only Home Lobby is internet-facing. |
+| **Features that need those per-user accounts** | Audiobookshelf listening progress / continue listening / in-portal playback / personalised shelves / bookmarks / finished stats; Calibre-Web per-user shelves, read/unread and online reader. Not planned. Users download files and use their own player or e-reader app. |
+| **Calibre-Web Kobo sync** | Requires a per-user Calibre-Web account and exposing Calibre-Web's `/kobo/*` endpoints to the internet past any auth gate. Not planned; use e-reader email delivery (Kindle, Kobo Stack) or USB from Home Lobby's Guides tab. |
+
+---
+
+## Want to Contribute an Adapter?
+
+See [Contributing](../CONTRIBUTING.md#contributing-an-integration) for the provider contract, SSRF/CSRF security checklist, and test requirements, and [Adding an integration](ADDING_AN_INTEGRATION.md) for registration.

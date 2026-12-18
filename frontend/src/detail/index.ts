@@ -1,0 +1,33 @@
+export type {
+  DetailContext,
+  DetailOpenExtras,
+  DetailProvider,
+  DetailRef,
+} from './types';
+export { createDetailRegistry, type DetailRegistry } from './registry';
+export {
+  DetailHost,
+  useDetailHost,
+  type DetailHostProps,
+  type DetailHostState,
+  type OpenDetail,
+} from './host';
+export { createDefaultDetailRegistry, type DefaultDetailDeps } from './providers';
+export {
+  audiobookRef,
+  bookRef,
+  discoverBookRef,
+  musicRef,
+  REQUEST_DETAIL_PROVIDER,
+  requestGroupRef,
+  requestItemFromSeed,
+  requestTrackRef,
+  seerrRef,
+} from './refs';
+export {
+  createDefaultRecentRequestRefRegistry,
+  createRecentRequestRefRegistry,
+  refFromRecentRequest,
+  type RecentRequestRefRegistry,
+  type RecentRequestRefResolver,
+} from './recentRequestRefs';

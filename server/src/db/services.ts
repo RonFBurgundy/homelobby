@@ -1,0 +1,457 @@
+import type Database from 'better-sqlite3';
+import { warnCorruptValue } from './corruptData.js';
+import { z } from 'zod';
+import {
+  ServiceCategorySchema,
+  ServiceExtraLinkSchema,
+  type AdminServiceItem,
+  type AuthUser,
+  type CreateServiceRequest,
+  type ServiceCategory,
+  type ServiceExtraLink,
+  type ServiceIcon,
+  type ServiceItem,
+  type ServiceVisibility,
+  type UpdateServiceRequest,
+} from '@homelobby/shared';
+
+const AllowedPlexUserIdsDbSchema = z.array(z.string());
+const CategoriesDbSchema = z.array(ServiceCategorySchema);
+const ExtraLinksDbSchema = z.array(ServiceExtraLinkSchema);
+
+interface PublicServiceRow {
+  readonly id: number;
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string;
+  readonly category: ServiceCategory;
+  readonly categories: string;
+  readonly launch_url: string;
+  readonly action_label: string;
+  readonly extra_links: string;
+  readonly icon: ServiceIcon;
+  readonly visibility: ServiceVisibility;
+  readonly allowed_plex_user_ids: string;
+  readonly sort_order: number;
+  readonly enabled: number;
+}
+
+interface ServiceRow extends PublicServiceRow {
+  readonly health_probe_url: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+const ADMIN_SERVICE_COLUMNS = `
+  id,
+  slug,
+  name,
+  description,
+  category,
+  categories,
+  launch_url,
+  action_label,
+  extra_links,
+  health_probe_url,
+  icon,
+  visibility,
+  allowed_plex_user_ids,
+  sort_order,
+  enabled,
+  created_at,
+  updated_at
+`;
+
+export class DuplicateServiceSlugError extends Error {
+  readonly slug: string;
+
+  constructor(slug: string) {
+    super(`Service slug "${slug}" already exists`);
+    this.name = 'DuplicateServiceSlugError';
+    this.slug = slug;
+  }
+}
+
+function isUniqueSlugError(err: unknown): boolean {
+  if (!(err instanceof Error)) {
+    return false;
+  }
+  const code = 'code' in err && typeof err.code === 'string' ? err.code : '';
+  return (
+    (code === 'SQLITE_CONSTRAINT_UNIQUE' || code === 'SQLITE_CONSTRAINT') &&
+    err.message.includes('services.slug')
+  );
+}
+
+function parseAllowedPlexUserIds(raw: string, rowId: number): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const result = AllowedPlexUserIdsDbSchema.safeParse(parsed);
+    if (!result.success) {
+      warnCorruptValue('services', 'allowed_plex_user_ids', rowId, 'schema_mismatch');
+      return [];
+    }
+    return result.data;
+  } catch (err) {
+    warnCorruptValue('services', 'allowed_plex_user_ids', rowId, err instanceof Error ? err.name : 'parse_error');
+    return [];
+  }
+}
+
+function serializeAllowedPlexUserIds(ids: readonly string[]): string {
+  return JSON.stringify(Array.from(new Set(ids)));
+}
+
+function normalizeCategories(
+  categories: readonly ServiceCategory[] | undefined,
+  category: ServiceCategory | undefined,
+  fallback?: readonly ServiceCategory[],
+): ServiceCategory[] {
+  const source =
+    categories && categories.length > 0
+      ? categories
+      : category !== undefined
+        ? [category]
+        : fallback && fallback.length > 0
+          ? fallback
+          : (['other'] as const);
+  const unique = Array.from(new Set(source));
+  return unique.length > 0 ? unique : ['other'];
+}
+
+function parseCategories(
+  raw: string,
+  fallbackCategory: ServiceCategory,
+  rowId: number,
+): ServiceCategory[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const result = CategoriesDbSchema.safeParse(parsed);
+    if (result.success && result.data.length > 0) {
+      return Array.from(new Set(result.data));
+    }
+    warnCorruptValue('services', 'categories', rowId, 'schema_mismatch');
+  } catch (err) {
+    // Falls back to the primary category column.
+    warnCorruptValue('services', 'categories', rowId, err instanceof Error ? err.name : 'parse_error');
+  }
+  return [fallbackCategory];
+}
+
+function parseExtraLinks(raw: string, rowId: number): ServiceExtraLink[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const result = ExtraLinksDbSchema.safeParse(parsed);
+    if (!result.success) {
+      warnCorruptValue('services', 'extra_links', rowId, 'schema_mismatch');
+      return [];
+    }
+    return result.data;
+  } catch (err) {
+    warnCorruptValue('services', 'extra_links', rowId, err instanceof Error ? err.name : 'parse_error');
+    return [];
+  }
+}
+
+function mapServiceItem(row: PublicServiceRow): ServiceItem {
+  const categories = parseCategories(row.categories, row.category, row.id);
+  const primaryCategory = categories[0] ?? row.category;
+  const actionLabel = row.action_label.trim() || 'Open';
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: row.description,
+    category: primaryCategory,
+    categories,
+    launchUrl: row.launch_url,
+    actionLabel,
+    extraLinks: parseExtraLinks(row.extra_links, row.id),
+    icon: row.icon,
+    visibility: row.visibility,
+    sortOrder: row.sort_order,
+    enabled: row.enabled === 1,
+  };
+}
+
+function mapAdminServiceItem(row: ServiceRow): AdminServiceItem {
+  return {
+    ...mapServiceItem(row),
+    healthProbeUrl: row.health_probe_url,
+    allowedPlexUserIds: parseAllowedPlexUserIds(row.allowed_plex_user_ids, row.id),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function listVisibleServicesForUser(db: Database.Database, user: AuthUser): ServiceItem[] {
+  const stmt = db.prepare<[], PublicServiceRow>(`
+    SELECT
+      id,
+      slug,
+      name,
+      description,
+      category,
+      categories,
+      launch_url,
+      action_label,
+      extra_links,
+      icon,
+      visibility,
+      allowed_plex_user_ids,
+      sort_order,
+      enabled
+    FROM services
+    WHERE enabled = 1
+    ORDER BY sort_order ASC, id ASC
+  `);
+
+  const rows = stmt.all();
+
+  if (user.role === 'admin') {
+    return rows.map(mapServiceItem);
+  }
+
+  return rows
+    .filter((row) => {
+      if (row.visibility === 'all_users') {
+        return true;
+      }
+      if (row.visibility === 'allowlist') {
+        const allowedIds = parseAllowedPlexUserIds(row.allowed_plex_user_ids, row.id);
+        return allowedIds.includes(user.plexUserId);
+      }
+      return false;
+    })
+    .map(mapServiceItem);
+}
+
+export function listAllAdminServices(db: Database.Database): AdminServiceItem[] {
+  const stmt = db.prepare<[], ServiceRow>(`
+    SELECT ${ADMIN_SERVICE_COLUMNS}
+    FROM services
+    ORDER BY sort_order ASC, id ASC
+  `);
+
+  return stmt.all().map(mapAdminServiceItem);
+}
+
+export function getAdminServiceById(db: Database.Database, id: number): AdminServiceItem | null {
+  const stmt = db.prepare<[number], ServiceRow>(`
+    SELECT ${ADMIN_SERVICE_COLUMNS}
+    FROM services
+    WHERE id = ?
+  `);
+
+  const row = stmt.get(id);
+  return row ? mapAdminServiceItem(row) : null;
+}
+
+export function getAdminServiceBySlug(
+  db: Database.Database,
+  slug: string,
+): AdminServiceItem | null {
+  const stmt = db.prepare<[string], ServiceRow>(`
+    SELECT ${ADMIN_SERVICE_COLUMNS}
+    FROM services
+    WHERE slug = ?
+  `);
+
+  const row = stmt.get(slug);
+  return row ? mapAdminServiceItem(row) : null;
+}
+
+export type CreateServiceInput = Omit<CreateServiceRequest, 'actionLabel' | 'extraLinks'> & {
+  readonly actionLabel?: string;
+  readonly extraLinks?: readonly ServiceExtraLink[];
+};
+
+export function createService(
+  db: Database.Database,
+  input: CreateServiceInput,
+): AdminServiceItem {
+  const now = new Date().toISOString();
+  const categories = normalizeCategories(input.categories, input.category);
+  const primaryCategory = categories[0] ?? 'other';
+  const actionLabel = (input.actionLabel ?? 'Open').trim() || 'Open';
+  const extraLinks = input.extraLinks ?? [];
+
+  const stmt = db.prepare<
+    [
+      string,
+      string,
+      string,
+      ServiceCategory,
+      string,
+      string,
+      string,
+      string,
+      string | null,
+      ServiceIcon,
+      ServiceVisibility,
+      string,
+      number,
+      number,
+      string,
+      string,
+    ],
+    ServiceRow
+  >(`
+    INSERT INTO services (
+      slug,
+      name,
+      description,
+      category,
+      categories,
+      launch_url,
+      action_label,
+      extra_links,
+      health_probe_url,
+      icon,
+      visibility,
+      allowed_plex_user_ids,
+      sort_order,
+      enabled,
+      created_at,
+      updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    RETURNING ${ADMIN_SERVICE_COLUMNS}
+  `);
+
+  try {
+    const row = stmt.get(
+      input.slug,
+      input.name,
+      input.description,
+      primaryCategory,
+      JSON.stringify(categories),
+      input.launchUrl,
+      actionLabel,
+      JSON.stringify(extraLinks),
+      input.healthProbeUrl,
+      input.icon,
+      input.visibility,
+      serializeAllowedPlexUserIds(input.allowedPlexUserIds),
+      input.sortOrder,
+      input.enabled ? 1 : 0,
+      now,
+      now,
+    );
+
+    if (!row) {
+      throw new Error('Failed to create service');
+    }
+
+    return mapAdminServiceItem(row);
+  } catch (err) {
+    if (isUniqueSlugError(err)) {
+      throw new DuplicateServiceSlugError(input.slug);
+    }
+    throw err;
+  }
+}
+
+export function updateService(
+  db: Database.Database,
+  id: number,
+  input: UpdateServiceRequest,
+): AdminServiceItem | null {
+  const existing = getAdminServiceById(db, id);
+  if (!existing) {
+    return null;
+  }
+
+  const slug = input.slug ?? existing.slug;
+  const name = input.name ?? existing.name;
+  const description = input.description ?? existing.description;
+  const categories = normalizeCategories(input.categories, input.category, existing.categories);
+  const category = categories[0] ?? existing.category;
+  const launchUrl = input.launchUrl ?? existing.launchUrl;
+  const actionLabel = (input.actionLabel ?? existing.actionLabel).trim() || 'Open';
+  const extraLinks = input.extraLinks ?? existing.extraLinks;
+  const healthProbeUrl =
+    input.healthProbeUrl !== undefined ? input.healthProbeUrl : existing.healthProbeUrl;
+  const icon = input.icon ?? existing.icon;
+  const visibility = input.visibility ?? existing.visibility;
+  const allowedPlexUserIds = input.allowedPlexUserIds ?? existing.allowedPlexUserIds;
+  const sortOrder = input.sortOrder ?? existing.sortOrder;
+  const enabled = input.enabled ?? existing.enabled;
+  const updatedAt = new Date().toISOString();
+
+  const stmt = db.prepare<
+    [
+      string,
+      string,
+      string,
+      ServiceCategory,
+      string,
+      string,
+      string,
+      string,
+      string | null,
+      ServiceIcon,
+      ServiceVisibility,
+      string,
+      number,
+      number,
+      string,
+      number,
+    ],
+    ServiceRow
+  >(`
+    UPDATE services
+    SET
+      slug = ?,
+      name = ?,
+      description = ?,
+      category = ?,
+      categories = ?,
+      launch_url = ?,
+      action_label = ?,
+      extra_links = ?,
+      health_probe_url = ?,
+      icon = ?,
+      visibility = ?,
+      allowed_plex_user_ids = ?,
+      sort_order = ?,
+      enabled = ?,
+      updated_at = ?
+    WHERE id = ?
+    RETURNING ${ADMIN_SERVICE_COLUMNS}
+  `);
+
+  try {
+    const row = stmt.get(
+      slug,
+      name,
+      description,
+      category,
+      JSON.stringify(categories),
+      launchUrl,
+      actionLabel,
+      JSON.stringify(extraLinks),
+      healthProbeUrl,
+      icon,
+      visibility,
+      serializeAllowedPlexUserIds(allowedPlexUserIds),
+      sortOrder,
+      enabled ? 1 : 0,
+      updatedAt,
+      id,
+    );
+
+    return row ? mapAdminServiceItem(row) : null;
+  } catch (err) {
+    if (isUniqueSlugError(err)) {
+      throw new DuplicateServiceSlugError(slug);
+    }
+    throw err;
+  }
+}
+
+export function deleteService(db: Database.Database, id: number): boolean {
+  const stmt = db.prepare<[number]>('DELETE FROM services WHERE id = ?');
+  const result = stmt.run(id);
+  return result.changes > 0;
+}

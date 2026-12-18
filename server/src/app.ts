@@ -1,0 +1,548 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import type { LookupAllFn, WebhookTransport } from './security/publicUrl.js';
+import fastifyStatic from '@fastify/static';
+import type Database from 'better-sqlite3';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { HealthResponseSchema, type HealthResponse } from '@homelobby/shared';
+import type { AppConfig } from './config.js';
+import { getUserPreferences, openDatabase } from './db/index.js';
+import { createQuotaService, resolveQuotaLimits, type NativeQuotaSource, type QuotaRegistry } from './services/quotas/index.js';
+import {
+  createOnboardingService,
+  resolveOnboardingLinkHosts,
+  type OnboardingRegistry,
+} from './services/onboarding/index.js';
+import { registerIssuesRoutes } from './routes/issues.js';
+import { registerOnboardingRoutes } from './routes/onboarding.js';
+import {
+  createEmailChannel,
+  createWebhookChannel,
+  createWebhookService,
+  createNotificationService,
+  createWatcherScheduler,
+  pruneNotifications,
+  type NotificationSourceRegistry,
+} from './services/notifications/index.js';
+import { createBookReconciler } from './services/bookReconcile.js';
+import type { AvailabilityCheckerRegistry } from './services/availability/index.js';
+import { createLibraryIndexService, type LibraryTitleSourceRegistry } from './services/libraryIndex/index.js';
+import { registerAccountRoutes } from './routes/account.js';
+import { registerAudiobooksRoutes } from './routes/audiobooks.js';
+import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
+import { registerAuthRoutes } from './routes/auth.js';
+import { registerBooksRoutes } from './routes/books.js';
+import { registerGuidesRoutes } from './routes/guides.js';
+import type { IssueProviderRegistry } from './services/issues/index.js';
+import {
+  createRequestStatusWatcher,
+  pruneRequestStatusSnapshots,
+  type RequestSourceRegistry,
+} from './services/requests/index.js';
+import { registerRequestsRoutes } from './routes/requests.js';
+import { registerServiceRoutes } from './routes/services.js';
+import { registerThemeRoutes } from './routes/theme.js';
+import { registerStatsRoutes } from './routes/stats.js';
+import { createUserStatsService, type UserStatProviderRegistry } from './services/stats/index.js';
+import { registerStatusRoutes } from './routes/status.js';
+import { registerUpgradesRoutes } from './routes/upgrades.js';
+import { registerHooksRoutes } from './routes/hooks.js';
+import type { WebhookAdapterRegistry } from './services/webhooks/index.js';
+import { createAuthPreHandlers, pruneExpiredSessions } from './security/sessions.js';
+import {
+  createProviderRegistryFromInstances,
+  type AudiobookshelfClient,
+  type BookDiscoverProvider,
+  type BookLibraryProvider,
+  type BookMetadataProvider,
+  type MediaRequestProvider,
+  type MusicRequestProvider,
+  type ProviderOverrides,
+  type ProviderRegistry,
+  type StatsProvider,
+} from './providers/index.js';
+import { createPlexAuthClient, type PlexAuthClient } from './services/plexAuth.js';
+import { createAccountLinking } from './services/accountLinking.js';
+import { PLEX_INTEGRATION, resolveUser, upsertIdentity } from './services/identity/index.js';
+import { createSmtpMailer, type SmtpMailer } from './services/smtpClient.js';
+import {
+  createCapabilityRegistries,
+  createDefaultIntegrationRegistry,
+  registerIntegrationRoutes,
+  type CoreServices,
+  type IntegrationRegistry,
+} from './integrations/index.js';
+import { syncServicesFromEnv } from './services/envServiceSync.js';
+import { createStatusEngine, type StatusEngine } from './services/statusEngine.js';
+
+const APP_VERSION = '0.1.0';
+const SESSION_PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+export interface BuildAppOptions {
+  readonly config: AppConfig;
+  readonly logger?: boolean;
+  readonly db?: Database.Database;
+  readonly plexAuth?: PlexAuthClient;
+  readonly statusEngine?: StatusEngine;
+  readonly providers?: ProviderRegistry;
+  /** Override the integration descriptor registry (tests register extra integrations). */
+  readonly integrations?: IntegrationRegistry;
+  readonly tautulli?: StatsProvider;
+  readonly calibreWeb?: BookLibraryProvider;
+  readonly audiobookshelf?: AudiobookshelfClient;
+  /** Override the library availability checker registry (tests register extra libraries). */
+  readonly availabilityCheckers?: AvailabilityCheckerRegistry;
+  /** Library catalogues the cross-format index covers; defaults to every descriptor's adapters. */
+  readonly libraryTitleSources?: LibraryTitleSourceRegistry;
+  /** Overrides the sweep cadence (tests). */
+  readonly libraryIndexTiming?: { readonly startupDelayMs?: number; readonly intervalMs?: number };
+  readonly seerr?: MediaRequestProvider;
+  readonly trackseerr?: MusicRequestProvider;
+  readonly bookMetadata?: BookMetadataProvider;
+  readonly bookDiscover?: BookDiscoverProvider;
+  readonly smtpMailer?: SmtpMailer;
+  /** Env source for REQUEST_LIMIT_* quota variables (defaults to process.env). */
+  readonly quotaEnv?: Readonly<Record<string, string | undefined>>;
+  /** Override the quota registry (tests register extra integrations). */
+  readonly quotaRegistry?: QuotaRegistry;
+  /** Extra native quota sources registered after the built-ins (tests register fakes). */
+  readonly extraNativeQuotaSources?: readonly NativeQuotaSource[];
+  /** Override the onboarding template registry (tests register extra templates). */
+  readonly onboardingRegistry?: OnboardingRegistry;
+  /** Override the onboarding check cache TTL (tests pass 0 to observe upstream changes immediately). */
+  readonly onboardingCacheTtlMs?: number;
+  /** Env read for `ONBOARDING_LINK_HOSTS`; defaults to `process.env`. */
+  readonly onboardingEnv?: Readonly<Record<string, string | undefined>>;
+  /** Override the notification source registry (tests register extra sources). */
+  readonly notificationSources?: NotificationSourceRegistry;
+  /** Test seams for personal webhooks: DNS lookup and the pinned HTTPS transport. */
+  readonly webhookLookup?: LookupAllFn;
+  readonly webhookTransport?: WebhookTransport;
+  /** Override the recent-requests source registry (tests register extra sources). */
+  readonly requestSources?: RequestSourceRegistry;
+  /** Override the Discover footer stat providers (tests register extra integrations). */
+  readonly userStatProviders?: UserStatProviderRegistry;
+  /** Per-provider timeout for the footer stats (tests). */
+  readonly userStatsTimeoutMs?: number;
+  /** Override the issue provider registry (tests register extra providers). */
+  readonly issueProviders?: IssueProviderRegistry;
+  readonly startBackgroundWorkers?: boolean;
+  /** Override the inbound webhook adapter registry (tests register extra adapters). */
+  readonly webhookAdapters?: WebhookAdapterRegistry;
+  /** Env read for `INBOUND_WEBHOOK_SECRET_*`; defaults to `process.env`. */
+  readonly inboundWebhookEnv?: Record<string, string | undefined>;
+}
+
+export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
+  const { config } = options;
+  const allowedOrigin = new URL(config.appOrigin).origin;
+
+  const app = Fastify({
+    trustProxy: config.trustProxy,
+    logger:
+      options.logger === false
+        ? false
+        : {
+            level: config.nodeEnv === 'production' ? 'info' : 'debug',
+            redact: {
+              paths: [
+                'req.headers.cookie',
+                'req.headers.authorization',
+                'req.headers["x-csrf-token"]',
+                'res.headers["set-cookie"]',
+                '*.token',
+                '*.apiKey',
+                '*.secret',
+                '*.password',
+                '*.csrfToken',
+                '*.rawToken',
+                '*.authToken',
+                '*.plexServerToken',
+                '*.tautulliApiKey',
+                '*.calibreWebPassword',
+                '*.seerrApiKey',
+                '*.trackseerrApiKey',
+                '*.trackseerrInternalSecret',
+                '*.shelfmarkApiKey',
+                '*.audiobookshelfApiKey',
+                '*.hardcoverApiToken',
+                '*.smtpPass',
+                '*.sessionSecret',
+              ],
+              censor: '[REDACTED]',
+            },
+          },
+  });
+
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'https:'],
+        connectSrc: ["'self'"],
+        frameAncestors: ["'none'"],
+        upgradeInsecureRequests: null,
+      },
+    },
+    hsts: config.cookieSecure ? undefined : false,
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'no-referrer' },
+  });
+
+  app.addHook('onSend', async (_request, reply, payload) => {
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    return payload;
+  });
+
+  app.addHook('onRequest', async (request, reply) => {
+    if (!request.url.startsWith('/api/')) {
+      return;
+    }
+    if (!STATE_CHANGING_METHODS.has(request.method.toUpperCase())) {
+      return;
+    }
+    const originHeader = request.headers.origin;
+    if (originHeader !== undefined) {
+      if (typeof originHeader !== 'string' || originHeader !== allowedOrigin) {
+        return reply.code(403).send({ error: 'Cross-origin request blocked' });
+      }
+    }
+  });
+
+  app.setErrorHandler((err, request, reply) => {
+    const rawStatus = (err as { readonly statusCode?: unknown }).statusCode;
+    const statusCode =
+      typeof rawStatus === 'number' && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
+    if (statusCode >= 500) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      request.log.error({ err: message, statusCode }, 'Unhandled server error');
+      return reply.code(500).send({ error: 'Internal server error' });
+    }
+    const message = err instanceof Error && err.message.length > 0 ? err.message : 'Request failed';
+    return reply.code(statusCode).send({ error: message });
+  });
+
+  await app.register(cookie, {
+    secret: config.sessionSecret,
+  });
+
+  await app.register(rateLimit, {
+    max: 120,
+    timeWindow: '1 minute',
+  });
+
+  const ownsDb = options.db === undefined;
+  const db = options.db ?? openDatabase(path.join(config.dataDir, 'homelobby.db'));
+
+  const integrations = options.integrations ?? createDefaultIntegrationRegistry();
+  const descriptors = integrations.list();
+
+  try {
+    syncServicesFromEnv(db, config, integrations);
+  } catch (err) {
+    app.log.warn(
+      { err: err instanceof Error ? err.message : 'Unknown error' },
+      'Failed to sync services from environment',
+    );
+  }
+
+  const plexAuth = options.plexAuth ?? createPlexAuthClient(config);
+  // Every integration builds its own client once; the capability hooks look clients up by slug.
+  const overrides: ProviderOverrides = options.providers
+    ? {
+        bookLibrary: options.providers.bookLibrary,
+        audiobookshelf: options.providers.audiobookshelf,
+        mediaRequests: options.providers.mediaRequests,
+        musicRequests: options.providers.musicRequests,
+        bookMetadata: options.providers.bookMetadata,
+        bookDiscover: options.providers.bookDiscover,
+        stats: options.providers.stats,
+      }
+    : {
+        bookLibrary: options.calibreWeb,
+        audiobookshelf: options.audiobookshelf,
+        mediaRequests: options.seerr,
+        musicRequests: options.trackseerr,
+        bookMetadata: options.bookMetadata,
+        bookDiscover: options.bookDiscover,
+        stats: options.tautulli,
+      };
+  const instances = integrations.instantiate({ config, logger: app.log, overrides });
+  const providers = options.providers ?? createProviderRegistryFromInstances(instances);
+
+  const accountLinking = createAccountLinking({
+    linkers: providers.accountLinkers,
+    logger: app.log,
+    db,
+  });
+  await registerAuthRoutes(app, {
+    db,
+    config,
+    plexAuth,
+    onSignIn: (user) => {
+      upsertIdentity(
+        db,
+        {
+          userId: user.id,
+          integration: PLEX_INTEGRATION,
+          externalId: user.plexUserId,
+          username: user.username,
+          email: user.email,
+          source: 'signin',
+        },
+        app.log,
+      );
+      void accountLinking.ensureAll(user);
+    },
+  });
+  await registerServiceRoutes(app, { db, config, sessionSecret: config.sessionSecret });
+
+  const smtpMailer = options.smtpMailer ?? createSmtpMailer(config);
+  const webhookService = createWebhookService({
+    db,
+    enabled: config.userWebhooksEnabled,
+    allowedHosts: config.userWebhookAllowedHosts,
+    logger: app.log,
+    ...(options.webhookLookup ? { lookup: options.webhookLookup } : {}),
+    ...(options.webhookTransport ? { transport: options.webhookTransport } : {}),
+  });
+
+  // Capability registries start empty (or are the caller's); descriptors fill them below, once the
+  // core services they may use exist. Services hold the registries by reference.
+  const onboardingLinkHosts = resolveOnboardingLinkHosts(options.onboardingEnv ?? process.env);
+  const capabilities = createCapabilityRegistries({
+    onboarding: { linkHosts: onboardingLinkHosts, log: app.log },
+    provided: {
+      quotas: options.quotaRegistry,
+      notificationSources: options.notificationSources,
+      availabilityCheckers: options.availabilityCheckers,
+      libraryTitleSources: options.libraryTitleSources,
+      requestSources: options.requestSources,
+      userStats: options.userStatProviders,
+      issueProviders: options.issueProviders,
+      webhookAdapters: options.webhookAdapters,
+      onboarding: options.onboardingRegistry,
+    },
+  });
+  const { registries } = capabilities;
+  const notificationService = createNotificationService({
+    db,
+    sources: registries.notificationSources,
+    channels: [
+      createEmailChannel({ mailer: smtpMailer, appOrigin: config.appOrigin, appName: config.appName }),
+      createWebhookChannel({ service: webhookService, appOrigin: config.appOrigin }),
+    ],
+    prefs: (userId) => getUserPreferences(db, userId),
+    logger: app.log,
+  });
+  const libraryIndex = createLibraryIndexService({
+    db,
+    sources: registries.libraryTitleSources,
+    logger: app.log,
+    ...options.libraryIndexTiming,
+  });
+  const bookReconciler = createBookReconciler({
+    db,
+    checkers: registries.availabilityCheckers,
+    logger: app.log,
+    onAvailable: (record) => registries.availabilityListeners.notify(record),
+  });
+  const requestStatusWatcher = createRequestStatusWatcher({
+    db,
+    sources: () => registries.requestSources.list(),
+    notify: notificationService.notify,
+    resolveUser,
+    log: app.log,
+  });
+  const core: CoreServices = {
+    config,
+    db,
+    logger: app.log,
+    bookReconciler,
+    libraryIndex,
+    notifications: notificationService,
+    requestSources: registries.requestSources,
+    requestStatusWatcher,
+  };
+  capabilities.populate(descriptors, { clients: instances.clients, core });
+  for (const source of options.extraNativeQuotaSources ?? []) {
+    registries.nativeQuotas.register(source);
+  }
+
+  const quotaService = createQuotaService({
+    registry: registries.quotas,
+    limits: resolveQuotaLimits(registries.quotas, options.quotaEnv ?? process.env, app.log),
+    db,
+  });
+  const userStats = createUserStatsService({
+    registry: registries.userStats,
+    logger: app.log,
+    ...(options.userStatsTimeoutMs !== undefined ? { timeoutMs: options.userStatsTimeoutMs } : {}),
+  });
+  const watcherScheduler = createWatcherScheduler({
+    watchers: registries.watchers.list(),
+    notify: notificationService.notify,
+    logger: app.log,
+    prune: () => {
+      pruneNotifications(db);
+      pruneRequestStatusSnapshots(db);
+    },
+  });
+
+  const statusEngine = options.statusEngine ?? createStatusEngine({ db, config, logger: app.log });
+  const shouldStartWorkers = options.startBackgroundWorkers ?? config.nodeEnv !== 'test';
+  let pruneTimer: NodeJS.Timeout | null = null;
+  if (shouldStartWorkers) {
+    pruneExpiredSessions(db);
+    pruneTimer = setInterval(() => {
+      try {
+        pruneExpiredSessions(db);
+      } catch (err) {
+        app.log.warn(
+          { err: err instanceof Error ? err.message : 'Unknown error' },
+          'Failed to prune expired sessions',
+        );
+      }
+    }, SESSION_PRUNE_INTERVAL_MS);
+    pruneTimer.unref();
+
+    statusEngine.start();
+    watcherScheduler.start();
+    libraryIndex.start();
+  }
+
+  // Fastify runs onClose hooks in reverse registration order, so shutdown is one ordered hook:
+  // stop every writer, drain in-flight work, and only then close the database.
+  app.addHook('onClose', async () => {
+    if (pruneTimer) clearInterval(pruneTimer);
+    if (shouldStartWorkers) {
+      await watcherScheduler.stop();
+      await statusEngine.stop();
+    }
+    // Notification callbacks (fired by sweeps) may start index refreshes, so drain them before
+    // stopping the index, which in turn waits for those refreshes.
+    await bookReconciler.idle();
+    if (shouldStartWorkers) await libraryIndex.stop();
+    if (ownsDb) db.close();
+  });
+
+  await registerStatusRoutes(app, { db, statusEngine, sessionSecret: config.sessionSecret });
+
+  await registerStatsRoutes(app, {
+    db,
+    tautulli: providers.stats,
+    userStats,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerUpgradesRoutes(app, { db, sessionSecret: config.sessionSecret });
+  await registerBooksRoutes(app, {
+    db,
+    calibreWeb: providers.bookLibrary,
+    smtpMailer,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerGuidesRoutes(app, {
+    db,
+    smtpMailer,
+    smtpFrom: config.smtpFrom,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerLibraryIndexRoutes(app, {
+    db,
+    libraryIndex,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerAudiobooksRoutes(app, {
+    db,
+    audiobookshelf: providers.audiobookshelf,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerRequestsRoutes(app, {
+    db,
+    requestSources: registries.requestSources,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerIntegrationRoutes(app, descriptors, { clients: instances.clients, core }, {
+    guards: createAuthPreHandlers(db, config.sessionSecret),
+    quotas: quotaService,
+    issueProviders: registries.issueProviders,
+    channelPolicy: {
+      allowedHosts: config.userWebhookAllowedHosts,
+      ...(options.webhookLookup ? { lookup: options.webhookLookup } : {}),
+    },
+  });
+  await registerIssuesRoutes(app, {
+    db,
+    issueProviders: registries.issueProviders,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerHooksRoutes(app, {
+    adapters: registries.webhookAdapters,
+    requestSources: registries.requestSources,
+    watcher: requestStatusWatcher,
+    ...(options.inboundWebhookEnv ? { env: options.inboundWebhookEnv } : {}),
+  });
+  await registerThemeRoutes(app, { db, sessionSecret: config.sessionSecret });
+  await registerOnboardingRoutes(app, {
+    db,
+    registry: registries.onboarding,
+    onboarding: createOnboardingService({
+      registry: registries.onboarding,
+      db,
+      providers: {
+        ...(providers.musicRequests ? { trackseerr: providers.musicRequests } : {}),
+        ...(providers.bookLibrary ? { bookLibrary: providers.bookLibrary } : {}),
+      },
+      log: app.log,
+      ...(options.onboardingCacheTtlMs !== undefined ? { cacheTtlMs: options.onboardingCacheTtlMs } : {}),
+    }),
+    linkHosts: onboardingLinkHosts,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerAccountRoutes(app, {
+    db,
+    quotas: quotaService,
+    nativeQuotas: registries.nativeQuotas,
+    notifications: notificationService,
+    webhooks: webhookService,
+    seerr: providers.mediaRequests,
+    trackseerr: providers.musicRequests,
+    accountLinking,
+    sessionSecret: config.sessionSecret,
+  });
+
+  app.get('/api/health', async (): Promise<HealthResponse> => {
+    const payload: HealthResponse = {
+      status: 'ok',
+      service: 'homelobby',
+      appName: config.appName,
+      appLogoUrl: config.appLogoUrl ?? null,
+      version: APP_VERSION,
+      timestamp: new Date().toISOString(),
+    };
+    return HealthResponseSchema.parse(payload);
+  });
+
+  if (config.frontendDistDir && existsSync(config.frontendDistDir)) {
+    const distDir = path.resolve(config.frontendDistDir);
+    await app.register(fastifyStatic, {
+      root: distDir,
+      prefix: '/',
+    });
+
+    app.setNotFoundHandler((request, reply) => {
+      if (request.url.startsWith('/api/')) {
+        return reply.code(404).send({ error: 'Not found' });
+      }
+      return reply.sendFile('index.html');
+    });
+  }
+
+  return app;
+}

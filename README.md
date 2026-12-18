@@ -1,0 +1,110 @@
+<p align="center"><img src="docs/assets/homelobby-logo.svg" width="160" alt="Home Lobby"></p>
+
+# Home Lobby
+
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE.md)
+[![Node 20](https://img.shields.io/badge/node-20-339933.svg)](https://nodejs.org/)
+[![CI](https://github.com/RonFBurgundy/homelobby/actions/workflows/ci.yml/badge.svg)](https://github.com/RonFBurgundy/homelobby/actions/workflows/ci.yml)
+[![Docker publish](https://github.com/RonFBurgundy/homelobby/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/RonFBurgundy/homelobby/actions/workflows/docker-publish.yml)
+
+A single front door for your self-hosted Plex server. Your users sign in once with Plex, then discover, request, read, and check on everything from one place. Your backend apps stay on your private network. Home Lobby is the only container you expose.
+
+<details>
+<summary><strong>Screenshots</strong> (click to expand, click a picture to see it full size)</summary>
+
+Desktop
+
+<p>
+  <a href="docs/screenshots/discover.png"><img src="docs/screenshots/discover.png" width="260" alt="Discover" title="Discover"></a>
+  <a href="docs/screenshots/discover-movies.png"><img src="docs/screenshots/discover-movies.png" width="260" alt="Discover movies" title="Discover movies"></a>
+  <a href="docs/screenshots/discover-music.png"><img src="docs/screenshots/discover-music.png" width="260" alt="Discover music" title="Discover music"></a>
+  <a href="docs/screenshots/request-detail.png"><img src="docs/screenshots/request-detail.png" width="260" alt="Request detail" title="Request detail"></a>
+  <a href="docs/screenshots/my-requests.png"><img src="docs/screenshots/my-requests.png" width="260" alt="My requests" title="My requests"></a>
+  <a href="docs/screenshots/books.png"><img src="docs/screenshots/books.png" width="260" alt="Books" title="Books"></a>
+  <a href="docs/screenshots/services.png"><img src="docs/screenshots/services.png" width="260" alt="Services" title="Services"></a>
+  <a href="docs/screenshots/admin-theme.png"><img src="docs/screenshots/admin-theme.png" width="260" alt="Admin theme editor" title="Admin theme editor"></a>
+</p>
+
+Phone
+
+<p>
+  <a href="docs/screenshots/mobile-discover.png"><img src="docs/screenshots/mobile-discover.png" width="140" alt="Discover" title="Discover"></a>
+  <a href="docs/screenshots/mobile-request-detail.png"><img src="docs/screenshots/mobile-request-detail.png" width="140" alt="Request detail" title="Request detail"></a>
+  <a href="docs/screenshots/mobile-my-requests.png"><img src="docs/screenshots/mobile-my-requests.png" width="140" alt="My requests" title="My requests"></a>
+  <a href="docs/screenshots/mobile-books.png"><img src="docs/screenshots/mobile-books.png" width="140" alt="Books" title="Books"></a>
+</p>
+
+All pictures are in [docs/screenshots](docs/screenshots/).
+
+</details>
+
+## What it does
+
+- **Discover.** One scrolling home page with `All`, `Movies`, `TV`, `Music`, and `Books` views, a `Recently Requested` row, live search across your connected services, and per-user row reordering and hiding.
+- **Request.** Movies and TV through Seerr, music through TrackSeerr, and ebooks and audiobooks through Shelfmark. Each request is attributed to the signed-in user, and users can report issues on titles.
+- **Read and listen.** Browse your Calibre-Web and Audiobookshelf libraries, download files, and send ebooks straight to a Kindle or Kobo by email.
+- **Know what is up.** Service launchpad with live status LEDs, optional Uptime Kuma status pages, personal Tautulli watch stats, and server upgrade goals.
+- **Stay notified.** In-app notifications when a request is approved, available, or declined, plus optional personal webhooks to Discord, Slack, or ntfy.
+- **Make it yours.** Set the app name and logo, and edit the colour theme from the admin panel. See [Theming](docs/CONFIGURATION.md#theming).
+- **Gate other apps.** Use Home Lobby's Plex sign-in as a forward-auth check in front of any standalone web app. See [Cloudflare Tunnel and forward-auth](docs/FORWARD_AUTH_GATE.md).
+
+Home Lobby is built for your server's users, not as an admin console. It never connects to `*arr` apps or download clients, and it never needs a Docker socket. See the [roadmap](docs/ROADMAP.md) for what is planned and what is out of scope.
+
+## Quick start
+
+You need a Plex server and its token. Create a `.env` file next to the compose file:
+
+```bash
+APP_ORIGIN=https://home.example.com
+SESSION_SECRET=<output of: openssl rand -hex 32>
+PLEX_SERVER_URL=http://192.168.1.10:32400
+PLEX_SERVER_TOKEN=<your Plex token>
+```
+
+Then save this as `docker-compose.yml` and run `docker compose up -d`:
+
+```yaml
+services:
+  homelobby:
+    image: ghcr.io/ronfburgundy/homelobby:latest
+    container_name: homelobby
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "3001:3001"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /data
+    volumes:
+      - homelobby_data:/data
+
+volumes:
+  homelobby_data:
+```
+
+Open `http://<host>:3001` and sign in with the Plex account that owns the server. That account becomes the admin. Put Home Lobby behind HTTPS before exposing it, and set `APP_ORIGIN` to the exact public URL. Details, Unraid, and updating are in the [install guide](docs/INSTALL.md).
+
+## Documentation
+
+- [Install guide](docs/INSTALL.md): Docker Compose, Unraid, first sign-in, reverse proxies, updating.
+- [Configuration reference](docs/CONFIGURATION.md): every environment variable, plus theming.
+- [Setting up integrations](docs/INTEGRATIONS_SETUP.md): Plex, Seerr, TrackSeerr, Shelfmark, Calibre-Web, Audiobookshelf, Tautulli, Uptime Kuma, SMTP.
+- [Cloudflare Tunnel and forward-auth](docs/FORWARD_AUTH_GATE.md): expose Home Lobby, and protect standalone apps.
+- [External services](docs/EXTERNAL_SERVICES.md): everything Home Lobby talks to and when.
+- [Security](docs/SECURITY.md): the security model and how to report a vulnerability.
+- [Architecture](docs/ARCHITECTURE.md) and [UI kit](docs/UI_KIT.md).
+- [Roadmap](docs/ROADMAP.md).
+- [Contributing](CONTRIBUTING.md) and [adding an integration](docs/ADDING_AN_INTEGRATION.md).
+
+## License
+
+Home Lobby is released under the [GNU General Public License v3.0](LICENSE.md).

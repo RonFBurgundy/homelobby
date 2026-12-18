@@ -1,0 +1,215 @@
+import type { NavTab } from '../components/layout';
+import { BUILTIN_DISCOVER_FILTERS, type DiscoverFilter } from '../discover/filters';
+import {
+  beginUnwind,
+  layerDepth,
+  onAfterPop,
+  readEntryState,
+  type HistoryEntryState,
+} from './layers';
+
+/** A generic "browse collection" page: one entity (network, studio, ...) of one registered source. */
+export interface BrowseRef {
+  readonly sourceId: string;
+  readonly entityId: string;
+}
+
+export interface NavRoute {
+  readonly tab: NavTab;
+  readonly filter: DiscoverFilter;
+  readonly browse?: BrowseRef;
+}
+
+export const NAV_TABS: ReadonlyArray<NavTab> = [
+  'discover',
+  'music',
+  'books',
+  'requests',
+  'issues',
+  'account',
+  'services',
+  'status',
+  'stats',
+  'upgrades',
+  'guides',
+];
+
+const registeredFilters = new Set<DiscoverFilter>();
+
+/**
+ * Makes `#/discover/<id>` resolve to a registered Discover filter (unknown ids fall back to
+ * 'all'). Ids must be lowercase because routes are lowercased before matching. Built-in ids
+ * are always accepted. Returns an unregister function.
+ */
+export function registerDiscoverFilterId(id: DiscoverFilter): () => void {
+  registeredFilters.add(id);
+  return () => {
+    registeredFilters.delete(id);
+  };
+}
+
+export const HOME_ROUTE: NavRoute = { tab: 'discover', filter: 'all' };
+
+function asFilter(value: string | undefined): DiscoverFilter {
+  if (value === undefined) return 'all';
+  if (BUILTIN_DISCOVER_FILTERS.includes(value) || registeredFilters.has(value)) return value;
+  return 'all';
+}
+
+const BROWSE_SOURCE_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
+const BROWSE_ENTITY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+
+function parseBrowse(hash: string): BrowseRef | null {
+  const raw = hash.replace(/^#\/?/, '').split('/');
+  if (raw[0]?.toLowerCase() !== 'discover' || raw[1]?.toLowerCase() !== 'browse') return null;
+  if (raw.length !== 4) return null;
+  const sourceId = (raw[2] ?? '').toLowerCase();
+  let entityId = '';
+  try {
+    entityId = decodeURIComponent(raw[3] ?? '');
+  } catch {
+    return null;
+  }
+  if (!BROWSE_SOURCE_PATTERN.test(sourceId) || !BROWSE_ENTITY_PATTERN.test(entityId)) return null;
+  return { sourceId, entityId };
+}
+
+/**
+ * `#/discover`, `#/discover/<filter>`, `#/discover/browse/<sourceId>/<entityId>`, `#/<tab>`;
+ * legacy `#/movies` and `#/tv` still parse.
+ */
+export function parseRoute(hash: string): NavRoute {
+  const browse = parseBrowse(hash);
+  if (browse) return { tab: 'discover', filter: 'all', browse };
+  const segments = hash.replace(/^#\/?/, '').toLowerCase().split('/');
+  const first = segments[0] ?? '';
+  if (first === 'movies') return { tab: 'discover', filter: 'movies' };
+  if (first === 'tv') return { tab: 'discover', filter: 'tv' };
+  const tab = NAV_TABS.find((candidate) => candidate === first);
+  if (!tab) return HOME_ROUTE;
+  return { tab, filter: tab === 'discover' ? asFilter(segments[1]) : 'all' };
+}
+
+export function formatRoute(route: NavRoute): string {
+  if (route.tab === 'discover' && route.browse) {
+    return `#/discover/browse/${route.browse.sourceId}/${encodeURIComponent(route.browse.entityId)}`;
+  }
+  if (route.tab === 'discover') {
+    return route.filter === 'all' ? '#/discover' : `#/discover/${route.filter}`;
+  }
+  return `#/${route.tab}`;
+}
+
+export function isHomeRoute(route: NavRoute): boolean {
+  return route.tab === 'discover' && route.filter === 'all' && !route.browse;
+}
+
+const listeners = new Set<() => void>();
+let pendingRoute: NavRoute | null = null;
+let afterPopRegistered = false;
+
+/** pushState/replaceState fire no events, so route changes are announced here. */
+export function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function notify(): void {
+  for (const listener of [...listeners]) {
+    listener();
+  }
+}
+
+function ensureAfterPop(): void {
+  if (afterPopRegistered) return;
+  afterPopRegistered = true;
+  onAfterPop(() => {
+    if (!pendingRoute) return;
+    const route = pendingRoute;
+    pendingRoute = null;
+    navigate(route);
+  });
+}
+
+/**
+ * Moves to a route keeping the app history shallow: home -> page pushes, page -> home
+ * goes back, page -> page replaces. Open layers are unwound first.
+ */
+export function navigate(route: NavRoute): void {
+  ensureAfterPop();
+  const depth = layerDepth();
+  if (depth > 0) {
+    pendingRoute = route;
+    beginUnwind();
+    window.history.go(-depth);
+    return;
+  }
+  const targetHash = formatRoute(route);
+  const current = parseRoute(window.location.hash);
+  const kind = readEntryState(window.history.state)?.hl;
+
+  if (formatRoute(current) === targetHash) {
+    notify();
+    return;
+  }
+  if (isHomeRoute(current)) {
+    window.history.pushState({ hl: 'page' } satisfies HistoryEntryState, '', targetHash);
+  } else if (isHomeRoute(route)) {
+    if (kind === 'page' || kind === 'sub') {
+      // Sub routes (browse pages) are pushed above home: popping them leaves no stray entry.
+      window.history.back();
+      return;
+    }
+    window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', targetHash);
+  } else {
+    const keep: HistoryEntryState = { hl: kind === 'sub' ? 'sub' : 'page' };
+    window.history.replaceState(keep, '', targetHash);
+  }
+  notify();
+}
+
+/**
+ * Back action for in-page back buttons: pops the entry when the one below is ours
+ * (sub route pushed from a page, or a deep link whose parent initHistory made), else
+ * goes home so the user never leaves the site.
+ */
+export function goBackOrHome(): void {
+  const kind = readEntryState(window.history.state)?.hl;
+  if (kind === 'sub' || kind === 'page') {
+    window.history.back();
+    return;
+  }
+  navigate(HOME_ROUTE);
+}
+
+/** For later sub-pages: pushes an entry above the current page. */
+export function pushSubRoute(hash: string): void {
+  window.history.pushState({ hl: 'sub' } satisfies HistoryEntryState, '', hash);
+  notify();
+}
+
+/**
+ * Run once at startup. Guarantees the entry below a deep link is home, so Back from a
+ * deep link lands on home instead of leaving the site.
+ */
+export function initHistory(initialHash: string): void {
+  ensureAfterPop();
+  const route = parseRoute(initialHash);
+  const existing = readEntryState(window.history.state);
+  if (existing) {
+    if (existing.hl === 'layer') {
+      // Reloaded on a modal entry: the modal is gone, keep the entry as a plain page.
+      const kind: HistoryEntryState = { hl: isHomeRoute(route) ? 'home' : 'page' };
+      window.history.replaceState(kind, '', formatRoute(route));
+    }
+    return;
+  }
+  if (isHomeRoute(route)) {
+    window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', formatRoute(route));
+    return;
+  }
+  window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', formatRoute(HOME_ROUTE));
+  window.history.pushState({ hl: 'page' } satisfies HistoryEntryState, '', formatRoute(route));
+}

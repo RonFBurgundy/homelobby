@@ -1,0 +1,210 @@
+import type {
+  CreateIssueRequest,
+  IssueDetailField,
+  IssueProviderCapabilities,
+  IssueProviderInfo,
+  IssueSummary,
+} from '@homelobby/shared';
+
+/** Provider-agnostic helpers for the issues UI. Everything is driven by the provider list the server returns. */
+
+export const ALL_DOMAINS = 'all';
+
+export interface IssueFilterChip {
+  readonly id: string;
+  readonly label: string;
+}
+
+const NO_CAPABILITIES: IssueProviderCapabilities = {
+  create: false,
+  threads: false,
+  comment: false,
+  setStatus: false,
+  unread: false,
+};
+
+/** One chip per domain (labelled by the first provider registered in it), preceded by "All". */
+export function buildFilterChips(providers: readonly IssueProviderInfo[]): readonly IssueFilterChip[] {
+  const chips: IssueFilterChip[] = [{ id: ALL_DOMAINS, label: 'All' }];
+  const seen = new Set<string>();
+  for (const provider of providers) {
+    if (seen.has(provider.domain)) continue;
+    seen.add(provider.domain);
+    chips.push({ id: provider.domain, label: provider.label });
+  }
+  return chips;
+}
+
+export function findProvider(
+  providers: readonly IssueProviderInfo[],
+  providerId: string,
+): IssueProviderInfo | undefined {
+  return providers.find((p) => p.id === providerId);
+}
+
+export function capabilitiesFor(
+  providers: readonly IssueProviderInfo[],
+  providerId: string,
+): IssueProviderCapabilities {
+  return findProvider(providers, providerId)?.capabilities ?? NO_CAPABILITIES;
+}
+
+export function domainFor(providers: readonly IssueProviderInfo[], providerId: string): string | null {
+  return findProvider(providers, providerId)?.domain ?? null;
+}
+
+export function filterIssues(
+  items: readonly IssueSummary[],
+  providers: readonly IssueProviderInfo[],
+  domain: string,
+): readonly IssueSummary[] {
+  if (domain === ALL_DOMAINS) return items;
+  return items.filter((item) => domainFor(providers, item.provider) === domain);
+}
+
+/** Stable React key. Seerr can accept a create without returning an id, so fall back to provider + createdAt. */
+export function issueKey(issue: Pick<IssueSummary, 'provider' | 'id' | 'createdAt'>): string {
+  return issue.id === '' ? `${issue.provider}:pending:${issue.createdAt}` : `${issue.provider}:${issue.id}`;
+}
+
+export function hasIssueId(issue: Pick<IssueSummary, 'id'>): boolean {
+  return issue.id !== '';
+}
+
+/** A conversation link needs a thread-capable provider and an id to address. */
+export function canOpenThread(
+  issue: Pick<IssueSummary, 'id'>,
+  capabilities: IssueProviderCapabilities,
+): boolean {
+  return capabilities.threads && hasIssueId(issue);
+}
+
+/**
+ * Inline resolve/reopen in the list, for providers that can change status but have no thread panel
+ * to host the control. Role gating (the server enforces it too) is passed in by the caller.
+ */
+export function canToggleStatusInList(
+  issue: Pick<IssueSummary, 'id'>,
+  capabilities: IssueProviderCapabilities,
+  isAdmin: boolean,
+): boolean {
+  return capabilities.setStatus && !capabilities.threads && hasIssueId(issue) && isAdmin;
+}
+
+export function showUnread(issue: Pick<IssueSummary, 'unread'>): boolean {
+  return issue.unread === true;
+}
+
+/** Descriptor a caller builds to open the shared report modal. */
+export interface ReportIssueDescriptor {
+  readonly provider: string;
+  readonly target: CreateIssueRequest['target'] & { readonly title: string };
+}
+
+function descriptor(
+  provider: string,
+  kind: string,
+  id: string,
+  title: string,
+  subtitle?: string | null,
+): ReportIssueDescriptor {
+  const cleanSubtitle = subtitle?.trim() ?? '';
+  return {
+    provider,
+    target: { kind, id, title, ...(cleanSubtitle.length > 0 ? { subtitle: cleanSubtitle } : {}) },
+  };
+}
+
+export function buildBookReport(
+  kind: 'book' | 'audiobook',
+  id: string,
+  title: string,
+  author?: string | null,
+): ReportIssueDescriptor {
+  return descriptor('books', kind, id, title, author);
+}
+
+/** TrackSeerr requires an artist; fall back to the title as the previous music form did. */
+export function buildMusicReport(
+  kind: 'request' | 'album' | 'track',
+  id: string,
+  title: string,
+  artist?: string | null,
+): ReportIssueDescriptor {
+  const resolvedArtist = artist?.trim() ?? '';
+  return descriptor('trackseerr', kind, id, title, resolvedArtist.length > 0 ? resolvedArtist : title);
+}
+
+/** The target kind is the media type, so provider detail fields (season/episode) can be scoped to TV. */
+export function buildSeerrReport(
+  mediaDbId: number,
+  title: string,
+  mediaType: 'movie' | 'tv' = 'movie',
+): ReportIssueDescriptor {
+  return descriptor('seerr', mediaType, String(mediaDbId), title);
+}
+
+/** Artists have no upstream record to link to; the artist name is both title and subtitle. */
+export function buildArtistReport(artistId: string, artistName: string): ReportIssueDescriptor {
+  return descriptor('trackseerr', 'artist', artistId, artistName, artistName);
+}
+
+/** Report descriptor for a music detail view: artists go unlinked, albums link to their discovery id. */
+export function buildMusicDetailReport(detail: {
+  readonly kind: string;
+  readonly id: string;
+  readonly title: string;
+  readonly artist?: string | null | undefined;
+}): ReportIssueDescriptor | null {
+  if (detail.kind === 'artist') return buildArtistReport(detail.id, detail.title);
+  if (detail.kind === 'album') return buildMusicReport('album', detail.id, detail.title, detail.artist);
+  return null;
+}
+
+export const DEFAULT_MESSAGE_LIMIT = 2000;
+
+/** Message length cap for a provider; falls back until its info has loaded. */
+export function messageLimitFor(provider: Pick<IssueProviderInfo, 'maxMessageLength'> | undefined): number {
+  return provider?.maxMessageLength ?? DEFAULT_MESSAGE_LIMIT;
+}
+
+/** The provider's detail fields that apply to this target kind. */
+export function detailFieldsFor(
+  provider: Pick<IssueProviderInfo, 'detailFields'> | undefined,
+  targetKind: string,
+): readonly IssueDetailField[] {
+  return (provider?.detailFields ?? []).filter(
+    (f) => f.appliesTo === undefined || f.appliesTo.includes(targetKind),
+  );
+}
+
+/**
+ * Turns raw form input into the `details` payload: blank values are dropped, numbers must be integers at or
+ * above the field's minimum (invalid entries are dropped rather than sent).
+ */
+export function buildDetails(
+  fields: readonly IssueDetailField[],
+  values: Readonly<Record<string, string>>,
+): Record<string, string | number> | undefined {
+  const out: Record<string, string | number> = {};
+  for (const field of fields) {
+    const raw = (values[field.key] ?? '').trim();
+    if (raw === '') continue;
+    if (field.type === 'number') {
+      const n = Number(raw);
+      if (Number.isInteger(n) && n >= (field.min ?? Number.MIN_SAFE_INTEGER)) out[field.key] = n;
+    } else {
+      out[field.key] = raw.slice(0, 200);
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function toCreateRequest(
+  d: ReportIssueDescriptor,
+  issueType: string,
+  message: string,
+  details?: Record<string, string | number>,
+): CreateIssueRequest {
+  return { target: d.target, issueType, message, ...(details ? { details } : {}) };
+}

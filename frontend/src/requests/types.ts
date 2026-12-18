@@ -1,0 +1,81 @@
+import type { ComponentType } from 'react';
+import type { RequestStatus, SeerrRequestRecord } from '@homelobby/shared';
+import type { ReportIssueDescriptor } from '../components/views/issues/issuesRegistry';
+import type { BookDownloadView } from '../components/views/requests/bookDownload';
+
+export interface SeasonEditTarget {
+  readonly requestId: number;
+  readonly mediaId: number;
+  readonly seasons: readonly number[];
+}
+
+export interface UnifiedRequestItem {
+  readonly key: string;
+  /** Id of the adapter that produced this item (also the filter chip id). */
+  readonly adapterId?: string;
+  readonly domain: string;
+  readonly domainLabel: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly coverUrl: string | null;
+  readonly status: RequestStatus;
+  readonly createdAt: string;
+  readonly sortTime: number;
+  readonly canCancel: boolean;
+  /** Set only for pending Seerr TV requests whose seasons can be edited. */
+  readonly seasonEdit?: SeasonEditTarget | null;
+  /** Called after the season editor saved; lets the owning adapter update its rows. */
+  readonly onSeasonsSaved?: (record: SeerrRequestRecord) => void;
+  readonly onCancel: () => Promise<void>;
+  readonly issueTarget: ReportIssueDescriptor | null;
+  readonly groupId: string | null;
+  readonly groupKind: string | null;
+  readonly groupLabel: string | null;
+  /** Shelfmark download progress for an approved book request, when known. */
+  readonly download?: BookDownloadView | null;
+  /** Raw cancel that throws on failure (used by the group bulk action). Falls back to onCancel. */
+  readonly cancelRequest?: () => Promise<void>;
+  /** Placeholder icon when there is no cover; falls back to the domain presentation. */
+  readonly icon?: ComponentType<{ className?: string }>;
+}
+
+/** What the My Requests view hands every adapter hook. */
+export interface RequestUiContext {
+  readonly userId: number | null;
+  readonly csrfToken: string | null;
+  /** Runs a cancel with the view's busy/error/refresh handling. */
+  readonly runCancel: (key: string, fn: () => Promise<void>) => Promise<void>;
+}
+
+export interface RequestUiRefreshOptions {
+  readonly silent?: boolean;
+}
+
+export interface RequestUiSource {
+  readonly items: readonly UnifiedRequestItem[];
+  readonly loading: boolean;
+  readonly loadingMore: boolean;
+  readonly error: string | null;
+  readonly loadMoreError: string | null;
+  readonly hasMore: boolean;
+  /** null while unknown; false hides nothing today but lets an adapter report "not set up". */
+  readonly configured: boolean | null;
+  loadMore(): Promise<void>;
+  refresh(options?: RequestUiRefreshOptions): Promise<void>;
+}
+
+export interface RequestUiAdapter {
+  /** Lowercase slug, unique per registry; also the filter chip id. */
+  readonly id: string;
+  readonly domain: string;
+  /** Filter chip label. */
+  readonly label: string;
+  readonly icon: ComponentType<{ className?: string }>;
+  /** Ascending; ties keep registration order. */
+  readonly order: number;
+  /**
+   * A React hook. The view calls it for every registered adapter on each render, in
+   * registry order. The registry is static for an app run, so hook order is stable.
+   */
+  useItems(ctx: RequestUiContext): RequestUiSource;
+}

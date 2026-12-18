@@ -1,0 +1,81 @@
+import type { OnboardingCard } from '@homelobby/shared';
+import { navigate, parseRoute } from '../navigation';
+
+export type OnboardingFlowHandler = () => void;
+
+const flows = new Map<string, OnboardingFlowHandler>();
+const listeners = new Set<() => void>();
+let version = 0;
+
+function notify(): void {
+  version += 1;
+  for (const listener of [...listeners]) listener();
+}
+
+/** Views provide handlers for `flow` actions. Returns an unregister function. */
+export function registerOnboardingFlow(id: string, handler: OnboardingFlowHandler): () => void {
+  flows.set(id, handler);
+  notify();
+  return () => {
+    if (flows.get(id) === handler) {
+      flows.delete(id);
+      notify();
+    }
+  };
+}
+
+export function getOnboardingFlow(id: string): OnboardingFlowHandler | undefined {
+  return flows.get(id);
+}
+
+export function subscribeOnboardingFlows(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function getOnboardingFlowsVersion(): number {
+  return version;
+}
+
+let pendingGuide: string | null = null;
+
+/** The Guides view reads this once on mount to preselect a guide. */
+export function consumePendingOnboardingGuide(): string | null {
+  const value = pendingGuide;
+  pendingGuide = null;
+  return value;
+}
+
+/** A runnable action for a card, or null when it cannot run here (unknown flow). */
+export function resolveCardAction(
+  card: OnboardingCard,
+  lookup: (id: string) => OnboardingFlowHandler | undefined = getOnboardingFlow,
+): OnboardingFlowHandler | null {
+  const action = card.action;
+  switch (action.type) {
+    case 'flow':
+      return lookup(action.flow) ?? null;
+    case 'route':
+      return () => navigate(parseRoute(action.route));
+    case 'guide':
+      return () => {
+        pendingGuide = action.guide;
+        navigate({ tab: 'guides', filter: 'all' });
+      };
+    case 'link':
+      return () => {
+        window.open(action.url, '_blank', 'noopener,noreferrer');
+      };
+  }
+}
+
+/** Banner placement for a Discover filter; null when no onboarding surface exists for it. */
+export function placementForDiscoverFilter(
+  filter: string,
+  hasOnboarding: (filterId: string) => boolean = (id) => id === 'music' || id === 'books',
+): string | null {
+  if (filter === 'all') return 'discover';
+  return hasOnboarding(filter) ? `discover:${filter}` : null;
+}

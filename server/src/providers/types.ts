@@ -1,0 +1,431 @@
+import type {
+  MediaAvailabilityStatus,
+  SeerrRequestStatus,
+  ArtistSuggestion,
+  AuthUser,
+  FavoriteArtistsResponse,
+  FavoriteArtistsUpdate,
+  FavoriteRatingStatus,
+  TrackseerrAutoApprove,
+  TrackseerrQuota,
+  BookCollectionKind,
+  BookCollectionsResponse,
+  BookFeed,
+  BookFormat,
+  BookSearchResponse,
+  BookSearchSort,
+  BooksListResponse,
+  CreateBookRequest,
+  CreateMediaRequest,
+  CreateMediaRequestResponse,
+  CreateMusicPlaylistRequest,
+  CreateMusicMixRequest,
+  UpdateMusicMixRequest,
+  MusicMix,
+  MusicMixesResponse,
+  MusicMixPreviewResponse,
+  MusicMixGenerateResponse,
+  MusicMixResultResponse,
+  CreateMusicBatchResponse,
+  CreateMusicRequest,
+  CreateMusicRequestResponse,
+  CreateSeerrIssueRequest,
+  CreateTrackseerrIssue,
+  IssueComment,
+  IssueThreadResponse,
+  MediaFeed,
+  MediaRequestType,
+  MusicAccountResponse,
+  MusicDetailResponse,
+  MusicDiscoverResponse,
+  MusicFeed,
+  MusicForMeResponse,
+  MusicForMeRowPage,
+  MusicItemType,
+  MusicLayoutResponse,
+  MusicPlaylist,
+  MusicPlaylistsResponse,
+  MusicPlaylistTracksResponse,
+  PlexPlaylistItemsResponse,
+  PlexPlaylistsResponse,
+  MusicRequestsListResponse,
+  MusicUnifiedSearchResponse,
+  SeerrDiscoverResponse,
+  SeerrGenresResponse,
+  SeerrNetwork,
+  SeerrNetworkMediaResponse,
+  SeerrStudio,
+  SeerrStudioMediaResponse,
+  SeerrDiscoverPrefs,
+  SeerrHomeResponse,
+  WatchHistoryResponse,
+  SeerrIssuesListResponse,
+  SeerrWatchlistResponse,
+  SeerrCollection,
+  SeerrMediaDetail,
+  SeerrPersonDetail,
+  SeerrRequestRecord,
+  SeerrRequestsListResponse,
+  SeerrUserNotificationSettings,
+  SeerrUserQuotaSummary,
+  ShelfmarkStatusResponse,
+  TrackseerrConcertLocation,
+  TrackseerrConcertsResponse,
+  TrackseerrStoreLinksResponse,
+  TrackseerrIssueItem,
+  TrackseerrIssuesResponse,
+  TrackseerrNotificationChannelItem,
+  TrackseerrNotificationInboxResponse,
+  TrackseerrNotificationPrefItem,
+  TrackseerrPlaceSuggestion,
+  TrackseerrListensResponse,
+  TrackseerrScrobbleConfig,
+  TrackseerrScrobbleConfigUpdate,
+  UpdateMusicLayoutRequest,
+  UserStatsResponse,
+} from '@homelobby/shared';
+
+export type AccountLinkStatus = 'linked' | 'created' | 'missing' | 'unavailable' | 'failed';
+
+export interface AccountLinkResult {
+  readonly service: string;
+  readonly status: AccountLinkStatus;
+  readonly detail?: string;
+  /** Upstream account this user maps to; persisted in the identity map when linked/created. */
+  readonly identity?: {
+    readonly externalId: string;
+    readonly username?: string;
+    readonly email?: string;
+  };
+}
+
+export interface AccountLinker {
+  readonly service: string;
+  ensureAccount(user: AuthUser): Promise<AccountLinkResult>;
+}
+
+export type ProviderCapability =
+  | 'book_library'
+  | 'media_requests'
+  | 'music_requests'
+  | 'book_metadata'
+  | 'stats';
+
+export interface ProviderSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly capability: ProviderCapability;
+  readonly configured: boolean;
+}
+
+export interface ListBooksParams {
+  readonly feed: BookFeed;
+  readonly query?: string;
+  readonly offset?: number;
+}
+
+export interface BookCoverPayload {
+  readonly buffer: Buffer;
+  readonly contentType: string;
+}
+
+export interface BookDownloadPayload {
+  readonly buffer: Buffer;
+  readonly contentType: string;
+  readonly filename: string;
+}
+
+export interface BookLibraryProvider {
+  readonly isConfigured: boolean;
+  listBooks(params: ListBooksParams): Promise<BooksListResponse>;
+  fetchCover(bookId: number): Promise<BookCoverPayload | null>;
+  fetchDownload(bookId: number, format: BookFormat): Promise<BookDownloadPayload | null>;
+  listCollections?(): Promise<BookCollectionsResponse>;
+  listCollectionBooks?(kind: BookCollectionKind, id: string): Promise<BooksListResponse>;
+}
+
+export interface MediaDiscoverParams {
+  readonly feed: MediaFeed;
+  readonly query?: string;
+  readonly page?: number;
+}
+
+/** Admin-scope view of one Seerr request, used by the status watcher. Never sent to clients. */
+export interface SeerrWatchedRequest {
+  readonly requestId: number;
+  /** Null when Seerr's list omits it; call `resolveTitle` (one detail lookup) only when needed. */
+  readonly title: string | null;
+  readonly resolveTitle?: () => Promise<string>;
+  readonly status: SeerrRequestStatus;
+  readonly mediaStatus: MediaAvailabilityStatus;
+  readonly seerrUserId: number | null;
+  readonly plexId: string | null;
+  readonly username: string | null;
+  readonly email: string | null;
+  readonly updatedAt: string;
+}
+
+export interface MediaRequestProvider {
+  readonly isConfigured: boolean;
+  ensureAccount?(user: AuthUser): Promise<AccountLinkResult>;
+  discover(params: MediaDiscoverParams): Promise<SeerrDiscoverResponse>;
+  discoverHome(): Promise<SeerrHomeResponse>;
+  getMediaDetail(mediaType: MediaRequestType, mediaId: number): Promise<SeerrMediaDetail | null>;
+  getPersonDetail(personId: number): Promise<SeerrPersonDetail | null>;
+  getCollection(collectionId: number): Promise<SeerrCollection | null>;
+  createRequest(
+    user: AuthUser,
+    input: CreateMediaRequest,
+  ): Promise<CreateMediaRequestResponse>;
+  listRequests(
+    user: AuthUser,
+    params?: {
+      readonly filter?: string;
+      readonly take?: number;
+      readonly skip?: number;
+      readonly allUsers?: boolean;
+    },
+  ): Promise<SeerrRequestsListResponse>;
+  /** Internal (not an API shape): most recently modified requests across all users, one upstream call. */
+  listRequestsForWatch(take: number): Promise<SeerrWatchedRequest[]>;
+  deleteRequest(user: AuthUser, requestId: number): Promise<{ readonly ok: true }>;
+  updateRequestSeasons(
+    user: AuthUser,
+    requestId: number,
+    seasons: ReadonlyArray<number>,
+  ): Promise<SeerrRequestRecord>;
+  listGenres(mediaType: MediaRequestType): Promise<SeerrGenresResponse>;
+  listNetworks(): Promise<SeerrNetwork[]>;
+  discoverNetwork(id: number, page: number): Promise<SeerrNetworkMediaResponse>;
+  listStudios(): Promise<SeerrStudio[]>;
+  discoverStudio(id: number, page: number): Promise<SeerrStudioMediaResponse>;
+  discoverByGenre(
+    mediaType: MediaRequestType,
+    genreId: number,
+    page?: number,
+  ): Promise<SeerrDiscoverResponse>;
+  /** `allUsers` is honoured for admins only; everyone else always gets their own issues. */
+  listMyIssues(user: AuthUser, opts?: { readonly allUsers?: boolean }): Promise<SeerrIssuesListResponse>;
+  listWatchlist(user: AuthUser): Promise<SeerrWatchlistResponse>;
+  createIssue(
+    user: AuthUser,
+    input: CreateSeerrIssueRequest,
+  ): Promise<{ readonly ok: true; readonly issueId: number | null }>;
+  getIssueThread(user: AuthUser, issueId: number): Promise<IssueThreadResponse>;
+  addIssueComment(user: AuthUser, issueId: number, body: string): Promise<IssueComment>;
+  setIssueStatus(
+    user: AuthUser,
+    issueId: number,
+    status: 'open' | 'resolved',
+  ): Promise<IssueThreadResponse>;
+  getUserQuotaAndNotifications(user: AuthUser): Promise<{
+    readonly quota: SeerrUserQuotaSummary | null;
+    readonly notifications: SeerrUserNotificationSettings | null;
+  }>;
+  updateUserNotifications(
+    user: AuthUser,
+    patch: Partial<SeerrUserNotificationSettings>,
+  ): Promise<SeerrUserNotificationSettings>;
+  /** Returns null when the caller has no Seerr account. */
+  getDiscoverPrefs(user: AuthUser): Promise<SeerrDiscoverPrefs | null>;
+  /** Returns null when the caller has no Seerr account. */
+  updateDiscoverPrefs(
+    user: AuthUser,
+    patch: Partial<SeerrDiscoverPrefs>,
+  ): Promise<SeerrDiscoverPrefs | null>;
+}
+
+export interface MusicDiscoverParams {
+  readonly feed: MusicFeed;
+  readonly query?: string;
+  readonly type?: MusicItemType;
+}
+
+export interface MusicRequestProvider {
+  readonly isConfigured: boolean;
+  ensureAccount?(user: AuthUser): Promise<AccountLinkResult>;
+  discover(user: AuthUser, params: MusicDiscoverParams): Promise<MusicDiscoverResponse>;
+  createRequest(
+    user: AuthUser,
+    input: CreateMusicRequest,
+  ): Promise<CreateMusicRequestResponse>;
+  createBatchRequest(
+    user: AuthUser,
+    items: readonly CreateMusicRequest[],
+  ): Promise<CreateMusicBatchResponse>;
+  discoverForMe(user: AuthUser): Promise<MusicForMeResponse>;
+  getForMeRowPage(
+    user: AuthUser,
+    key: string,
+    offset: number,
+    limit: number,
+  ): Promise<MusicForMeRowPage>;
+  getDetail(user: AuthUser, kind: 'album' | 'artist', id: string): Promise<MusicDetailResponse | null>;
+  listRequests(
+    user: AuthUser,
+    params?: {
+      readonly allUsers?: boolean;
+      readonly page?: number;
+      readonly pageSize?: number;
+    },
+  ): Promise<MusicRequestsListResponse>;
+  deleteRequest(user: AuthUser, requestId: string): Promise<{ readonly ok: true }>;
+  listPlaylists(user: AuthUser): Promise<MusicPlaylistsResponse>;
+  getPlaylistTracks(user: AuthUser, playlistId: string): Promise<MusicPlaylistTracksResponse>;
+  listPlexPlaylists(user: AuthUser): Promise<PlexPlaylistsResponse>;
+  getPlexPlaylistItems(user: AuthUser, ratingKey: string): Promise<PlexPlaylistItemsResponse>;
+  listMixes(user: AuthUser): Promise<MusicMixesResponse>;
+  createMix(user: AuthUser, input: CreateMusicMixRequest): Promise<MusicMix>;
+  updateMix(user: AuthUser, id: string, input: UpdateMusicMixRequest): Promise<MusicMix>;
+  deleteMix(user: AuthUser, id: string): Promise<void>;
+  previewMix(user: AuthUser, id: string): Promise<MusicMixPreviewResponse>;
+  generateMix(user: AuthUser, id: string): Promise<MusicMixGenerateResponse>;
+  getMixResult(user: AuthUser, id: string): Promise<MusicMixResultResponse>;
+  getAccountSummary(user: AuthUser): Promise<MusicAccountResponse>;
+  fetchCover(user: AuthUser, coverPath: string): Promise<BookCoverPayload | null>;
+  searchUnified(user: AuthUser, query: string): Promise<MusicUnifiedSearchResponse>;
+  getLayout(user: AuthUser): Promise<MusicLayoutResponse>;
+  updateLayout(user: AuthUser, input: UpdateMusicLayoutRequest): Promise<MusicLayoutResponse>;
+  refreshForMe(user: AuthUser): Promise<{ readonly ok: true }>;
+  createPlaylist(user: AuthUser, input: CreateMusicPlaylistRequest): Promise<MusicPlaylist>;
+  setPlaylistEnabled(
+    user: AuthUser,
+    playlistId: string,
+    enabled: boolean,
+  ): Promise<{ readonly ok: true; readonly enabled: boolean }>;
+  deletePlaylist(user: AuthUser, playlistId: string): Promise<{ readonly ok: true }>;
+  getScrobbleConfig(
+    user?: AuthUser,
+    opts?: { readonly signal?: AbortSignal | undefined },
+  ): Promise<TrackseerrScrobbleConfig | null>;
+  listListens(
+    user: AuthUser,
+    page: { readonly limit: number; readonly offset: number },
+  ): Promise<TrackseerrListensResponse>;
+  updateScrobbleConfig(
+    patch: TrackseerrScrobbleConfigUpdate,
+    user?: AuthUser,
+  ): Promise<TrackseerrScrobbleConfig>;
+  getAccount(user: AuthUser): Promise<{
+    readonly quota: TrackseerrQuota | null;
+    readonly autoApprove: TrackseerrAutoApprove | null;
+  }>;
+  getFavoriteArtists(
+    user: AuthUser,
+    opts?: { readonly signal?: AbortSignal | undefined },
+  ): Promise<FavoriteArtistsResponse>;
+  putFavoriteArtists(user: AuthUser, update: FavoriteArtistsUpdate): Promise<FavoriteArtistsResponse>;
+  skipOnboarding(user: AuthUser): Promise<FavoriteArtistsResponse>;
+  getArtistSuggestions(
+    user: AuthUser,
+    params: { readonly q?: string; readonly seeds?: readonly string[] },
+  ): Promise<ArtistSuggestion[]>;
+  getFavoriteRatings(user: AuthUser): Promise<FavoriteRatingStatus[]>;
+  getConcertLocation(user?: AuthUser): Promise<TrackseerrConcertLocation | null>;
+  updateConcertLocation(
+    loc: {
+      readonly city: string;
+      readonly region?: string | null;
+      readonly countryCode?: string | null;
+      readonly latitude: number;
+      readonly longitude: number;
+      readonly radiusKm?: number;
+    },
+    user?: AuthUser,
+  ): Promise<TrackseerrConcertLocation>;
+  deleteConcertLocation(user?: AuthUser): Promise<{ readonly ok: true }>;
+  searchConcertLocations(query: string, user?: AuthUser): Promise<TrackseerrPlaceSuggestion[]>;
+  getNotificationInbox(user?: AuthUser): Promise<TrackseerrNotificationInboxResponse>;
+  getNotificationUnreadCount(user?: AuthUser): Promise<{
+    readonly configured: boolean;
+    readonly requiresUserAuth?: boolean;
+    readonly unread: number;
+  }>;
+  markNotificationRead(id: string, user?: AuthUser): Promise<{ readonly ok: true }>;
+  markAllNotificationsRead(user?: AuthUser): Promise<{ readonly ok: true }>;
+  deleteNotification(id: string, user?: AuthUser): Promise<{ readonly ok: true }>;
+  getNotificationPrefs(user?: AuthUser): Promise<{
+    readonly configured: boolean;
+    readonly requiresUserAuth?: boolean;
+    readonly prefs: TrackseerrNotificationPrefItem[];
+  }>;
+  updateNotificationPrefs(
+    prefs: TrackseerrNotificationPrefItem[],
+    user?: AuthUser,
+  ): Promise<{ readonly ok: true; readonly prefs: TrackseerrNotificationPrefItem[] }>;
+  listNotificationChannels(user?: AuthUser): Promise<{
+    readonly configured: boolean;
+    readonly requiresUserAuth?: boolean;
+    readonly channels: TrackseerrNotificationChannelItem[];
+  }>;
+  createNotificationChannel(
+    payload: {
+      readonly name: string;
+      readonly type: string;
+      readonly config: Record<string, string | boolean | number>;
+      readonly events?: string[];
+    },
+    user?: AuthUser,
+  ): Promise<TrackseerrNotificationChannelItem>;
+  deleteNotificationChannel(id: string, user?: AuthUser): Promise<{ readonly ok: true }>;
+  testNotificationChannel(
+    payload: {
+      readonly type: string;
+      readonly config: Record<string, string | boolean | number>;
+    },
+    user?: AuthUser,
+  ): Promise<{ readonly ok: boolean; readonly message?: string }>;
+  getConcertsNearMe(user?: AuthUser): Promise<TrackseerrConcertsResponse>;
+  getSavedConcerts(user?: AuthUser): Promise<TrackseerrConcertsResponse>;
+  listArtistConcerts(name: string, user?: AuthUser): Promise<TrackseerrConcertsResponse>;
+  fetchShowCalendar(
+    eventId: string,
+    user?: AuthUser,
+  ): Promise<{ readonly body: string; readonly filename: string }>;
+  getStoreLinks(
+    params: { readonly artist: string; readonly album?: string },
+    user?: AuthUser,
+  ): Promise<TrackseerrStoreLinksResponse>;
+  saveConcert(eventId: string, user?: AuthUser): Promise<{ readonly ok: true }>;
+  unsaveConcert(eventId: string, user?: AuthUser): Promise<{ readonly ok: true }>;
+  listIssues(user?: AuthUser): Promise<TrackseerrIssuesResponse>;
+  createIssue(payload: CreateTrackseerrIssue, user?: AuthUser): Promise<TrackseerrIssueItem>;
+  getIssueThread(user: AuthUser | undefined, issueId: string): Promise<IssueThreadResponse>;
+  addIssueComment(
+    user: AuthUser | undefined,
+    issueId: string,
+    body: string,
+  ): Promise<IssueComment>;
+  setIssueStatus(
+    user: AuthUser | undefined,
+    issueId: string,
+    status: 'open' | 'resolved',
+  ): Promise<IssueThreadResponse>;
+}
+
+export interface BookMetadataProvider {
+  readonly shelfmarkUrl: string | null;
+  search(query: string, sort?: BookSearchSort): Promise<BookSearchResponse>;
+  fetchCover(coverPath: string): Promise<BookCoverPayload | null>;
+  getStatus(): Promise<ShelfmarkStatusResponse>;
+  submitShelfmarkRequest(
+    user: AuthUser,
+    input: CreateBookRequest,
+  ): Promise<{
+    readonly forwarded: boolean;
+    readonly autoFulfilled?: boolean;
+    readonly shelfmarkRequestId: number | null;
+  }>;
+}
+
+export interface StatsProvider {
+  getHistoryForUser(
+    user: AuthUser,
+    page: { readonly start: number; readonly length: number },
+  ): Promise<WatchHistoryResponse>;
+  getStatsForUser(
+    user: AuthUser,
+    options?: { readonly bypassCache?: boolean },
+  ): Promise<UserStatsResponse>;
+  clearCache(): void;
+}
