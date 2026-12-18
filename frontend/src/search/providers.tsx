@@ -22,6 +22,7 @@ import {
   MusicCoverCard,
   resolveMusicDetailTarget,
 } from '../components/media';
+import { FEATURE_IDS } from '@homelobby/shared';
 import { createSearchRegistry } from './registry';
 import type { SearchGroup, SearchProvider, SearchRegistry, SearchRenderContext } from './types';
 
@@ -54,6 +55,7 @@ function seerrMediaProvider(deps: SearchProviderDeps): SearchProvider {
     label: 'Movies & TV',
     domain: 'media',
     order: 10,
+    requiresAnyFeature: [FEATURE_IDS.moviesTv],
     async search(query, signal) {
       const run = deps.fetchMediaDiscoverFn ?? fetchMediaDiscover;
       const res = await run({ query }, signalFetch(signal));
@@ -94,6 +96,7 @@ function trackseerrMusicProvider(deps: SearchProviderDeps): SearchProvider {
     label: 'Music',
     domain: 'music',
     order: 20,
+    requiresAnyFeature: [FEATURE_IDS.music],
     async search(query, signal) {
       const run = deps.searchMusicUnifiedFn ?? searchMusicUnified;
       const res = await run(query, signalFetch(signal));
@@ -150,6 +153,7 @@ function calibreBooksProvider(deps: SearchProviderDeps): SearchProvider {
     label: 'Books',
     domain: 'books',
     order: 30,
+    requiresAnyFeature: [FEATURE_IDS.books],
     async search(query, signal) {
       const run = deps.fetchBooksFn ?? fetchBooks;
       const res = await run({ feed: 'all', query }, signalFetch(signal));
@@ -191,6 +195,7 @@ function audiobookshelfProvider(deps: SearchProviderDeps): SearchProvider {
     label: 'Audiobooks',
     domain: 'audiobooks',
     order: 40,
+    requiresAnyFeature: [FEATURE_IDS.audiobooks],
     async search(query, signal) {
       const run = deps.fetchAudiobooksFn ?? fetchAudiobooks;
       const res = await run({ q: query, limit: 16 }, signalFetch(signal));
@@ -322,6 +327,7 @@ function bookRequestsProvider(deps: SearchProviderDeps): SearchProvider {
     label: 'Book Requests',
     domain: 'books',
     order: 50,
+    requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks],
     async search(query, signal) {
       const run = deps.searchRequestableBooksFn ?? searchRequestableBooks;
       const res = await run(query, signalFetch(signal));

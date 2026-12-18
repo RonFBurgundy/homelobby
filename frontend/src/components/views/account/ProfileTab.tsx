@@ -163,14 +163,12 @@ export function ProfileTab({ summary }: ProfileTabProps): JSX.Element {
         </div>
       </section>
 
-      <section className="rounded-[4px] border border-line-subtle bg-surface p-4">
-        <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-          <Disc3 className="h-4 w-4 text-amber" aria-hidden="true" />
-          TrackSeerr Music Status
-        </h2>
-        {!trackseerr.configured ? (
-          <p className="text-xs text-ink-muted">TrackSeerr is not configured on this server.</p>
-        ) : (
+      {trackseerr.configured && (
+        <section className="rounded-[4px] border border-line-subtle bg-surface p-4">
+          <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+            <Disc3 className="h-4 w-4 text-amber" aria-hidden="true" />
+            TrackSeerr Music Status
+          </h2>
           <div className="space-y-2 rounded-[4px] border border-line-subtle bg-card p-3">
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-secondary">Account</span>
@@ -188,8 +186,8 @@ export function ProfileTab({ summary }: ProfileTabProps): JSX.Element {
               </p>
             )}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
       <QuotaSections quotas={quotas} />
     </div>

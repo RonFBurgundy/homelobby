@@ -24,7 +24,7 @@ export {
   type TrackseerrSubTab,
   type UseTrackseerrRequestsResult,
 } from './useTrackseerrRequests';
-export { useAccount, type UseAccountResult } from './useAccount';
+export { fetchAccountData, useAccount, type AccountFetchers, type UseAccountOptions, type UseAccountResult } from './useAccount';
 export {
   useFocusedRow,
   type FocusMode,

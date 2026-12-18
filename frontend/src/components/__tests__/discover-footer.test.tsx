@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { SeerrRequestsPanel } from '../views/requests/SeerrRequestsPanel';
 import { DiscoverView } from '../views/DiscoverView';
 import type { DiscoverFilter } from '../../discover/filters';
+import { ALL_FEATURES } from './all-features';
 
 function renderDiscover(initialFilter?: DiscoverFilter): string {
   return renderToStaticMarkup(
     <DiscoverView
+      availableFeatures={ALL_FEATURES}
       active={false}
       isAdmin={true}
       csrfToken="csrf-1"

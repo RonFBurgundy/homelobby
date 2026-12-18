@@ -1,10 +1,12 @@
 import { Bell, BookOpen, Disc3, LayoutGrid, User } from 'lucide-react';
+import { isFeatureMet } from '../features/availability';
 import { ConnectedDisplayTab } from '../components/views/account/DisplayTab';
 import { DiscoveryPrefsFieldset } from '../components/views/account/DiscoveryPrefsFieldset';
 import { EreadersTab } from '../components/views/account/EreadersTab';
 import { MusicConcertsTab } from '../components/views/account/MusicConcertsTab';
 import { NotificationsTab } from '../components/views/account/NotificationsTab';
 import { ProfileTab } from '../components/views/account/ProfileTab';
+import { FEATURE_IDS } from '@homelobby/shared';
 import type { AccountSectionDef, AccountSectionRegistry } from './types';
 
 export const ACCOUNT_SECTION_PROFILE = 'profile';
@@ -22,9 +24,9 @@ export function createAccountSectionRegistry(): AccountSectionRegistry {
       }
       defs.push(def);
     },
-    list: (summary) =>
+    list: (summary, available) =>
       defs
-        .filter((d) => (d.isVisible ? d.isVisible(summary) : true))
+        .filter((d) => isFeatureMet(d, available) && (d.isVisible ? d.isVisible(summary) : true))
         .sort((a, b) => a.order - b.order),
     get: (id) => defs.find((d) => d.id === id),
     ids: () => defs.map((d) => d.id),
@@ -74,6 +76,7 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
     label: 'Music & Concerts',
     icon: Disc3,
     order: 30,
+    requiresAnyFeature: [FEATURE_IDS.music],
     render: ({ summary, account, csrfToken }) => (
       <MusicConcertsTab
         configured={summary?.trackseerr.configured ?? false}
@@ -93,6 +96,7 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
     label: 'e-Readers',
     icon: BookOpen,
     order: 40,
+    requiresAnyFeature: [FEATURE_IDS.ereaderDelivery],
     render: ({ account, onOpenGuides }) => (
       <EreadersTab
         devices={account.ereaderDevices}

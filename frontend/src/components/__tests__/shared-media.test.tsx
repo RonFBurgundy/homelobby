@@ -44,6 +44,7 @@ import { MusicDetailModal } from '../views/requests/MusicDetailModal';
 import { SeerrRequestsPanel } from '../views/requests/SeerrRequestsPanel';
 import { ShelfmarkBooksPanel } from '../views/requests/ShelfmarkBooksPanel';
 import { TrackseerrRequestsPanel } from '../views/requests/TrackseerrRequestsPanel';
+import { ALL_FEATURES } from './all-features';
 
 function makeBooksState(overrides: Partial<UseBooksResult> = {}): UseBooksResult {
   return {
@@ -619,6 +620,7 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
   it('DiscoverView renders Audiobooks filter tab and initialFilter="audiobooks" view', () => {
     const html = renderToStaticMarkup(
       <DiscoverView
+        availableFeatures={ALL_FEATURES}
         active={false}
         isAdmin={true}
         csrfToken="csrf-1"

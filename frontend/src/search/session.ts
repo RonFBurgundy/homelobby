@@ -25,12 +25,13 @@ export async function executeSearch(
   rawQuery: string,
   signal: AbortSignal,
   registry: SearchRegistry,
+  available: ReadonlySet<string>,
 ): Promise<SearchOutcome> {
   const query = rawQuery.trim();
   if (query.length < 2) {
     return EMPTY_SEARCH_OUTCOME;
   }
-  const providers = registry.list();
+  const providers = registry.list(available);
   const settled = await Promise.allSettled(
     providers.map((provider) => provider.search(query, signal)),
   );
@@ -69,7 +70,10 @@ export interface SearchSession {
   readonly cancel: () => void;
 }
 
-export function createSearchSession(registry: SearchRegistry): SearchSession {
+export function createSearchSession(
+  registry: SearchRegistry,
+  available: ReadonlySet<string>,
+): SearchSession {
   let controller: AbortController | null = null;
   const cancel = (): void => {
     controller?.abort();
@@ -81,7 +85,7 @@ export function createSearchSession(registry: SearchRegistry): SearchSession {
       cancel();
       const next = new AbortController();
       controller = next;
-      return executeSearch(query, next.signal, registry);
+      return executeSearch(query, next.signal, registry, available);
     },
   };
 }

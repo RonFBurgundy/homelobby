@@ -1,4 +1,5 @@
 import type { RecentRequestsQuery } from '@homelobby/shared';
+import { isFeatureMet } from '../features/availability';
 import { registerDiscoverFilterId } from '../navigation';
 import { DEFAULT_DISCOVER_PROVIDERS } from './defaultProviders';
 import { DISCOVER_FILTER_ALL, type DiscoverFilter } from './filters';
@@ -72,6 +73,50 @@ export function createDiscoverRegistry(): DiscoverRegistry {
         filterCache = null;
         for (const release of releaseRoutes) release();
       };
+    },
+    providers,
+    filters,
+    getFilter: (id) => filters().find((filter) => filter.id === id),
+    recentScopeFor: (id) => filters().find((filter) => filter.id === id)?.recentScope ?? null,
+  };
+}
+
+/**
+ * A read-only view of `source` without the providers and filters whose feature requirement is
+ * unmet. Lists keep their identity while the source and `available` are unchanged. `register` throws.
+ */
+export function filterDiscoverRegistry(
+  source: DiscoverRegistry,
+  available: ReadonlySet<string>,
+): DiscoverRegistry {
+  let providerSource: ReadonlyArray<DiscoverRowProvider> | null = null;
+  let providerCache: ReadonlyArray<DiscoverRowProvider> = [];
+  let filterSource: ReadonlyArray<DiscoverFilterDescriptor> | null = null;
+  let filterCache: ReadonlyArray<DiscoverFilterDescriptor> = [];
+
+  const providers = (): ReadonlyArray<DiscoverRowProvider> => {
+    const all = source.providers();
+    if (providerSource !== all) {
+      providerSource = all;
+      providerCache = all.filter((provider) => isFeatureMet(provider, available));
+    }
+    return providerCache;
+  };
+  const filters = (): ReadonlyArray<DiscoverFilterDescriptor> => {
+    const all = source.filters();
+    if (filterSource !== all) {
+      filterSource = all;
+      const ownedByVisible = new Set(providers().flatMap((provider) => provider.filters ?? []));
+      filterCache = all.filter(
+        (filter) => ownedByVisible.has(filter) && isFeatureMet(filter, available),
+      );
+    }
+    return filterCache;
+  };
+
+  return {
+    register() {
+      throw new Error('A filtered discover registry is read-only');
     },
     providers,
     filters,

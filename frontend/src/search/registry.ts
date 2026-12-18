@@ -1,3 +1,4 @@
+import { isFeatureMet } from '../features/availability';
 import type { SearchGroup, SearchProvider, SearchRegistry } from './types';
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -21,10 +22,10 @@ export function createSearchRegistry(): SearchRegistry {
       }
       providers.push(provider);
     },
-    list(): readonly SearchProvider[] {
+    list(available: ReadonlySet<string>): readonly SearchProvider[] {
       return providers
         .map((provider, index) => ({ provider, index }))
-        .filter(({ provider }) => provider.isEnabled?.() ?? true)
+        .filter(({ provider }) => isFeatureMet(provider, available) && (provider.isEnabled?.() ?? true))
         .sort((a, b) => a.provider.order - b.provider.order || a.index - b.index)
         .map(({ provider }) => provider);
     },

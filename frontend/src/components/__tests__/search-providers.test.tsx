@@ -10,8 +10,11 @@ import {
   listSearchDomains,
   type SearchGroup,
   type SearchProvider,
+  type SearchProviderDeps,
 } from '../../search';
+import { FEATURE_IDS } from '@homelobby/shared';
 import { DiscoverSearchResults } from '../views/DiscoverSearchResults';
+import { ALL_FEATURES } from './all-features';
 import { buildSearchState } from './search-test-utils';
 
 function provider(
@@ -42,12 +45,12 @@ describe('search registry', () => {
     registry.register(provider('late', 20, async () => []));
     registry.register({ ...provider('off', 5, async () => []), isEnabled: () => false });
     registry.register(provider('early', 10, async () => []));
-    expect(registry.list().map((p) => p.id)).toEqual(['early', 'late']);
+    expect(registry.list(ALL_FEATURES).map((p) => p.id)).toEqual(['early', 'late']);
   });
 
   it('builds domain chips from providers with a label fallback', () => {
     const registry = createDefaultSearchRegistry();
-    expect(listSearchDomains(registry.list()).map((c) => c.label)).toEqual([
+    expect(listSearchDomains(registry.list(ALL_FEATURES)).map((c) => c.label)).toEqual([
       'Movies & TV',
       'Music',
       'Books',
@@ -65,7 +68,7 @@ describe('executeSearch', () => {
       provider('slow', 1, () => new Promise((r) => setTimeout(() => r([group('slow', 'slow', [1])]), 20))),
     );
     registry.register(provider('fast', 2, async () => [group('fast', 'fast', [1])]));
-    const outcome = await executeSearch('query', live, registry);
+    const outcome = await executeSearch('query', live, registry, ALL_FEATURES);
     expect(outcome.groups.map((g) => g.id)).toEqual(['slow', 'fast']);
   });
 
@@ -74,7 +77,7 @@ describe('executeSearch', () => {
     const registry = createSearchRegistry();
     registry.register(provider('bad', 1, async () => Promise.reject(new Error('boom'))));
     registry.register(provider('good', 2, async () => [group('good', 'good', [1, 2])]));
-    const outcome = await executeSearch('query', live, registry);
+    const outcome = await executeSearch('query', live, registry, ALL_FEATURES);
     expect(outcome.error).toBeNull();
     expect(outcome.groups.map((g) => g.id)).toEqual(['good']);
     expect(warn).toHaveBeenCalledTimes(1);
@@ -86,7 +89,7 @@ describe('executeSearch', () => {
     const registry = createSearchRegistry();
     registry.register(provider('a', 1, async () => Promise.reject(new Error('a down'))));
     registry.register(provider('b', 2, async () => Promise.reject(new Error('b down'))));
-    const outcome = await executeSearch('query', live, registry);
+    const outcome = await executeSearch('query', live, registry, ALL_FEATURES);
     expect(outcome.error).toBe('a down');
     expect(outcome.groups).toEqual([]);
     warn.mockRestore();
@@ -96,7 +99,7 @@ describe('executeSearch', () => {
     const search = vi.fn(async () => [] as SearchGroup[]);
     const registry = createSearchRegistry();
     registry.register(provider('a', 1, search));
-    await executeSearch(' a ', live, registry);
+    await executeSearch(' a ', live, registry, ALL_FEATURES);
     expect(search).not.toHaveBeenCalled();
   });
 });
@@ -111,7 +114,7 @@ describe('createSearchSession', () => {
         return new Promise((r) => setTimeout(() => r([group('a', 'a', [1])]), 10));
       }),
     );
-    const session = createSearchSession(registry);
+    const session = createSearchSession(registry, ALL_FEATURES);
     const first = session.run('first');
     const second = session.run('second');
     expect(signals[0]?.aborted).toBe(true);
@@ -172,5 +175,81 @@ describe('extension without core edits (fakeflix)', () => {
 
     const other = renderToStaticMarkup(<DiscoverSearchResults {...props} domainFilter="music" />);
     expect(other).not.toContain('rendered-fakeflix-titles');
+  });
+});
+
+describe('feature-gated search providers', () => {
+  const features = (...ids: string[]): ReadonlySet<string> => new Set(ids);
+  const listed = (available: ReadonlySet<string>): string[] =>
+    createDefaultSearchRegistry()
+      .list(available)
+      .map((p) => p.id);
+
+  it.each([
+    ['no features (Plex only)', features(), []],
+    ['movies_tv', features(FEATURE_IDS.moviesTv), ['seerr-media']],
+    ['music', features(FEATURE_IDS.music), ['trackseerr-music']],
+    ['books', features(FEATURE_IDS.books), ['calibre-web-books', 'book-requests']],
+    ['audiobooks', features(FEATURE_IDS.audiobooks), ['audiobookshelf', 'book-requests']],
+    ['stats only', features(FEATURE_IDS.stats), []],
+  ])('lists the right providers with %s', (_name, available, expected) => {
+    expect(listed(available)).toEqual(expected);
+  });
+
+  it('lists everything when every feature is available', () => {
+    expect(listed(ALL_FEATURES)).toEqual([
+      'seerr-media',
+      'trackseerr-music',
+      'calibre-web-books',
+      'audiobookshelf',
+      'book-requests',
+    ]);
+  });
+
+  it('never calls the search of an unavailable provider', async () => {
+    const fns = {
+      fetchMediaDiscoverFn: vi.fn(),
+      searchMusicUnifiedFn: vi.fn(),
+      fetchBooksFn: vi.fn(),
+      fetchAudiobooksFn: vi.fn(),
+      searchRequestableBooksFn: vi.fn(),
+    };
+    const outcome = await executeSearch(
+      'dune',
+      live,
+      createDefaultSearchRegistry(fns as unknown as SearchProviderDeps),
+      new Set<string>(),
+    );
+    expect(outcome).toEqual({ groups: [], error: null });
+    for (const fn of Object.values(fns)) {
+      expect(fn).not.toHaveBeenCalled();
+    }
+  });
+
+  it('shows a fake provider requiring "comics" only when comics is available', async () => {
+    const search = vi.fn(async () => [group('comics', 'comics', [1])]);
+    const registry = createSearchRegistry();
+    registry.register({ ...provider('comics', 1, search, 'comics'), requiresAnyFeature: ['comics'] });
+    registry.register(provider('always', 2, async () => []));
+    expect(registry.list(new Set<string>()).map((p) => p.id)).toEqual(['always']);
+    expect(registry.list(new Set(['comics'])).map((p) => p.id)).toEqual(['comics', 'always']);
+    await executeSearch('query', live, registry, new Set<string>());
+    expect(search).not.toHaveBeenCalled();
+    const outcome = await executeSearch('query', live, registry, new Set(['comics']));
+    expect(outcome.groups.map((g) => g.id)).toEqual(['comics']);
+    expect(listSearchDomains(registry.list(new Set(['comics']))).map((c) => c.id)).toEqual([
+      'comics',
+      'media',
+    ]);
+  });
+
+  it('keeps isEnabled working alongside the feature requirement', () => {
+    const registry = createSearchRegistry();
+    registry.register({
+      ...provider('off', 1, async () => [], 'comics'),
+      requiresAnyFeature: ['comics'],
+      isEnabled: () => false,
+    });
+    expect(registry.list(new Set(['comics']))).toEqual([]);
   });
 });

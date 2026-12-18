@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { FeatureRequirement } from '../features/availability';
 import type {
   AudiobookItem,
   BookItem,
@@ -39,7 +40,7 @@ export interface SearchGroup {
   readonly render: (ctx: SearchRenderContext) => ReactNode;
 }
 
-export interface SearchProvider {
+export interface SearchProvider extends FeatureRequirement {
   /** Slug: lowercase letters, digits and single dashes. */
   readonly id: string;
   readonly label: string;
@@ -53,6 +54,6 @@ export interface SearchProvider {
 
 export interface SearchRegistry {
   readonly register: (provider: SearchProvider) => void;
-  /** Enabled providers in `order` (ties keep registration order). */
-  readonly list: () => readonly SearchProvider[];
+  /** Enabled providers whose feature requirement is met, in `order` (ties keep registration order). */
+  readonly list: (available: ReadonlySet<string>) => readonly SearchProvider[];
 }

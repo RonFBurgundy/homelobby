@@ -26,7 +26,17 @@ import { AUDIOBOOKS_VIEW, BOOKS_VIEW } from '../../discover/defaultProviders';
 import type { DiscoverFilter } from '../../discover/filters';
 import { defineLoad } from '../../discover/registryTypes';
 import { createPeerContext } from '../../discover/peers';
-import { getDefaultDiscoverRegistry, type DiscoverRegistry } from '../../discover/registry';
+import {
+  filterDiscoverRegistry,
+  getDefaultDiscoverRegistry,
+  type DiscoverRegistry,
+} from '../../discover/registry';
+import {
+  describeDiscoverTopics,
+  discoverEmptyStateText,
+  searchLabelFor,
+  searchPlaceholderFor,
+} from '../../discover/topics';
 import type {
   DiscoverFilterContext,
   DiscoverHostContext,
@@ -34,7 +44,7 @@ import type {
 } from '../../discover/registryTypes';
 import { concatRowGroups } from '../../discover/unifiedRows';
 import type { UnifiedRowEntry } from '../../discover/providers/types';
-import { AUDIOBOOK_FORMAT, EBOOK_FORMAT } from '../../hooks';
+import { AUDIOBOOK_FORMAT, EBOOK_FORMAT, type LibraryFormatsLookup } from '../../hooks';
 import {
   CollectionPageView,
   CollectionUnavailableView,
@@ -54,9 +64,23 @@ export interface DiscoverViewProps {
   /** When set, the browse-collection page for this entity replaces the Discover feed. */
   readonly browse?: BrowseRef;
   readonly onNavigate: (tab: string) => void;
-  /** Providers and filters to show; defaults to the app-wide registry. Must not change while mounted. */
+  /** Feature ids the server has configured; providers and filters needing others are left out. */
+  readonly availableFeatures: ReadonlySet<string>;
+  /**
+   * Providers and filters to show; defaults to the app-wide registry. The set of providers left
+   * after `availableFeatures` must not change while mounted: key the view on it.
+   */
   readonly registry?: DiscoverRegistry;
 }
+
+const NO_LIBRARY_FORMATS: LibraryFormatsLookup = {
+  has: () => false,
+  isPending: () => false,
+  ensure: () => undefined,
+};
+const NO_REQUESTED_BOOKS: ReadonlySet<string> = new Set<string>();
+const noopAsync = (): Promise<void> => Promise.resolve();
+const noop = (): void => undefined;
 
 function mergeDiscoverPrefs(
   available: readonly DiscoverRowOption[],
@@ -92,12 +116,18 @@ export function DiscoverView({
   onFilterChange,
   browse,
   onNavigate,
+  availableFeatures,
   registry: registryProp,
 }: DiscoverViewProps): JSX.Element {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputId = useId();
 
-  const registry = registryProp ?? getDefaultDiscoverRegistry();
+  const sourceRegistry = registryProp ?? getDefaultDiscoverRegistry();
+  const registry = useMemo(
+    () => filterDiscoverRegistry(sourceRegistry, availableFeatures),
+    [sourceRegistry, availableFeatures],
+  );
+  const topics = describeDiscoverTopics(registry.filters());
 
   const [requestedFilter, setLocalFilter] = useState<DiscoverFilter>(initialFilter);
   // A filter id nobody registered shows the unified feed.
@@ -135,6 +165,7 @@ export function DiscoverView({
   const search = useUnifiedSearch({
     query: quickQuery,
     enabled: active,
+    available: availableFeatures,
   });
 
   const [savedLayout, setSavedLayout] = useState<DiscoverLayoutRowPref[]>([]);
@@ -174,9 +205,16 @@ export function DiscoverView({
   }
   const peerCtx = createPeerContext(hostCtx, providers, instances);
 
-  const books = peerCtx.view(BOOKS_VIEW);
-  const { bookDiscoverCanRequest, libraryFormats: ebookFormats } = books;
-  const { libraryFormats: audiobookFormats } = peerCtx.view(AUDIOBOOKS_VIEW);
+  // Without book services neither provider is mounted, so there is no view to read.
+  const books = providers.some((provider) => provider.id === BOOKS_VIEW.id)
+    ? peerCtx.view(BOOKS_VIEW)
+    : null;
+  const audiobooks = providers.some((provider) => provider.id === AUDIOBOOKS_VIEW.id)
+    ? peerCtx.view(AUDIOBOOKS_VIEW)
+    : null;
+  const bookDiscoverCanRequest = books?.bookDiscoverCanRequest ?? false;
+  const ebookFormats = books?.libraryFormats ?? NO_LIBRARY_FORMATS;
+  const audiobookFormats = audiobooks?.libraryFormats ?? NO_LIBRARY_FORMATS;
   const filteredRecent = instances.find((instance) => instance.filteredRecent)?.filteredRecent;
   const showFilteredRecentRow = filteredRecent?.show ?? false;
 
@@ -276,7 +314,7 @@ export function DiscoverView({
     />
   );
 
-  const { clearBookRequestError } = books;
+  const clearBookRequestError = books?.clearBookRequestError ?? noop;
   const handleClearSearch = useCallback((): void => {
     setQuickQuery('');
     setSearchDomainFilter('all');
@@ -485,7 +523,7 @@ export function DiscoverView({
               className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial"
             >
               <label htmlFor={searchInputId} className="sr-only">
-                Search movies, TV, music, and books
+                {searchLabelFor(topics)}
               </label>
               <Search
                 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
@@ -497,7 +535,7 @@ export function DiscoverView({
                 type="search"
                 value={quickQuery}
                 onChange={(e) => setQuickQuery(e.target.value)}
-                placeholder={activeFilter?.searchPlaceholder ?? 'Search movies, TV, music & books...'}
+                placeholder={searchPlaceholderFor(activeFilter, topics)}
                 className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-obsidian pl-8 pr-8 text-xs text-white placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
               />
               {quickQuery.length > 0 && (
@@ -546,10 +584,10 @@ export function DiscoverView({
             musicRequestingId={musicRequestingId}
             onOpenLibraryBook={openBook}
             onOpenAudiobook={openAudiobook}
-            onRequestBook={books.handleRequestBook}
-            requestingBookId={books.requestingBookId}
-            requestedBookIds={books.requestedBookIds}
-            bookRequestError={books.bookRequestError}
+            onRequestBook={books?.handleRequestBook ?? noopAsync}
+            requestingBookId={books?.requestingBookId ?? null}
+            requestedBookIds={books?.requestedBookIds ?? NO_REQUESTED_BOOKS}
+            bookRequestError={books?.bookRequestError ?? null}
             canRequest={csrfToken !== null}
           />
         </div>
@@ -568,8 +606,7 @@ export function DiscoverView({
                   No Media Services Connected
                 </h2>
                 <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                  Connect Seerr (Movies & TV), TrackSeerr (Music), or Calibre-Web (Books) to
-                  populate your unified Discover home screen.
+                  {discoverEmptyStateText(topics)}
                 </p>
                 {isAdmin && (
                   <button
