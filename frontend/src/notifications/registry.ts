@@ -1,3 +1,4 @@
+import { isFeatureMet } from '../features/availability';
 import type { InboxAdapter, InboxRegistry } from './types';
 
 export function createInboxRegistry(initial: readonly InboxAdapter[] = []): InboxRegistry {
@@ -12,9 +13,18 @@ export function createInboxRegistry(initial: readonly InboxAdapter[] = []): Inbo
       }
       adapters.set(adapter.id, adapter);
     },
-    list: () => [...adapters.values()],
+    list: (available) =>
+      [...adapters.values()].filter((adapter) => available === undefined || isFeatureMet(adapter, available)),
     get: (id) => adapters.get(id),
   };
   initial.forEach((adapter) => registry.register(adapter));
   return registry;
+}
+
+/** A registry holding only the adapters whose feature requirement is met. */
+export function filterInboxRegistry(
+  registry: InboxRegistry,
+  available: ReadonlySet<string>,
+): InboxRegistry {
+  return createInboxRegistry(registry.list(available));
 }

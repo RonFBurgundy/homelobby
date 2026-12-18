@@ -1,3 +1,5 @@
+import type { FeatureRequirement } from '../features/availability';
+
 export interface UnifiedInboxItem {
   /** `${adapterId}:${itemId}` */
   readonly key: string;
@@ -11,7 +13,8 @@ export interface UnifiedInboxItem {
   readonly read: boolean;
 }
 
-export interface InboxAdapter {
+/** `requiresAnyFeature` keeps the source out of every fetch and poll until one listed feature is available. */
+export interface InboxAdapter extends FeatureRequirement {
   readonly id: string;
   readonly label: string;
   fetchItems(): Promise<UnifiedInboxItem[]>;
@@ -23,6 +26,7 @@ export interface InboxAdapter {
 
 export interface InboxRegistry {
   register(adapter: InboxAdapter): void;
-  list(): readonly InboxAdapter[];
+  /** Adapters whose feature requirement is met; every adapter when `available` is omitted. */
+  list(available?: ReadonlySet<string>): readonly InboxAdapter[];
   get(id: string): InboxAdapter | undefined;
 }

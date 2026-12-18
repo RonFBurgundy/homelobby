@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import {
+  FEATURE_IDS,
   createDefaultRequestStatusRegistry,
   type MusicRequestRecord,
   type RequestStatus,
@@ -70,6 +71,7 @@ export const trackseerrRequestAdapter: RequestUiAdapter = {
   domain: 'music',
   label: 'Music',
   icon: Disc3,
+  requiresAnyFeature: [FEATURE_IDS.music],
   order: 20,
   useItems: useTrackseerrRequestItems,
 };

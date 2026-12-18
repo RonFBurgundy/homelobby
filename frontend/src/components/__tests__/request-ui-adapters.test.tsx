@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Clapperboard } from 'lucide-react';
 import {
@@ -16,8 +16,10 @@ import {
   type RequestUiSource,
   type UnifiedRequestItem,
 } from '../../requests';
+import { buildBookReport } from '../views/issues/issuesRegistry';
 import { oldestSortTime, sourcesToAdvance } from '../views/requests/requestPaging';
 import { MyRequestsView } from '../views/MyRequestsView';
+import { ALL_FEATURES } from './all-features';
 
 function item(over: Partial<UnifiedRequestItem> & { key: string }): UnifiedRequestItem {
   return {
@@ -167,12 +169,85 @@ describe('MyRequestsView with a fake adapter', () => {
     };
     const registry = createDefaultRequestUiRegistry().register(fakeflix);
     const html = renderToStaticMarkup(
-      <MyRequestsView active={false} csrfToken="t" userId={1} registry={registry} />,
+      <MyRequestsView
+        active={false}
+        csrfToken="t"
+        userId={1}
+        availableFeatures={ALL_FEATURES}
+        registry={registry}
+      />,
     );
     expect(html).toContain('Fakeflix</button>');
     expect(html).toContain('Fakeflix Original');
     expect(html).toContain('Fakeflix Show');
     expect(html).toContain('Cancel');
     expect(seenCtx).not.toBeNull();
+  });
+});
+
+describe('request adapters and feature requirements', () => {
+  const ids = (available: Iterable<string>): string[] =>
+    createDefaultRequestUiRegistry()
+      .list(new Set(available))
+      .map((adapter) => adapter.id);
+
+  it('lists each built-in source only while its feature is available', () => {
+    expect(ids([])).toEqual([]);
+    expect(ids(['movies_tv'])).toEqual(['seerr']);
+    expect(ids(['music'])).toEqual(['trackseerr']);
+    expect(ids(['books'])).toEqual(['books']);
+    expect(ids(['audiobooks'])).toEqual(['books']);
+    expect(ids(['movies_tv', 'music', 'books'])).toEqual(['seerr', 'trackseerr', 'books']);
+    expect(createDefaultRequestUiRegistry().list()).toHaveLength(3);
+  });
+
+  function comicsAdapter(useItems: RequestUiAdapter['useItems']): RequestUiAdapter {
+    return {
+      id: 'comics',
+      domain: 'comics',
+      label: 'Comics',
+      icon: Clapperboard,
+      order: 40,
+      requiresAnyFeature: ['comics'],
+      useItems,
+    };
+  }
+
+  const view = (registry: ReturnType<typeof createRequestUiRegistry>, available: ReadonlySet<string>): string =>
+    renderToStaticMarkup(
+      <MyRequestsView
+        active={false}
+        csrfToken="t"
+        userId={1}
+        availableFeatures={available}
+        registry={registry}
+      />,
+    );
+
+  it('never runs the hook of an adapter whose feature is unavailable', () => {
+    const useItems = vi.fn(() => source([item({ key: 'comics-1', adapterId: 'comics', title: 'Comic One' })]));
+    const registry = createRequestUiRegistry().register(comicsAdapter(useItems));
+    const off = view(registry, new Set<string>());
+    expect(useItems).not.toHaveBeenCalled();
+    expect(off).not.toContain('Comic One');
+    expect(off).not.toContain('Comics</button>');
+  });
+
+  it('shows a fake second integration once its feature is available', () => {
+    const useItems = vi.fn(() => source([item({ key: 'comics-1', adapterId: 'comics', title: 'Comic One' })]));
+    const registry = createRequestUiRegistry().register(comicsAdapter(useItems));
+    const on = view(registry, new Set(['comics']));
+    expect(useItems).toHaveBeenCalled();
+    expect(on).toContain('Comic One');
+    expect(on).toContain('Comics</button>');
+  });
+
+  it('offers Report issue on a request only while the issues feature is available', () => {
+    const reportable = fakeAdapter('reportable', 1, [
+      item({ key: 'r-1', title: 'Reportable', issueTarget: buildBookReport('book', '1', 'Reportable') }),
+    ]);
+    const registry = createRequestUiRegistry().register(reportable);
+    expect(view(registry, new Set(['issues']))).toContain('Report issue');
+    expect(view(registry, new Set<string>())).not.toContain('Report issue');
   });
 });

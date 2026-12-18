@@ -5,7 +5,7 @@ export {
   useLibraryFormats,
   type LibraryFormatsLookup,
 } from './useLibraryFormats';
-export { useBooks, type BooksTabMode, type UseBooksResult } from './useBooks';
+export { useBooks, type BooksTabMode, type UseBooksOptions, type UseBooksResult } from './useBooks';
 export { useRequests, type RequestDomain, type UseRequestsResult } from './useRequests';
 export { useServices, type UseServicesResult } from './useServices';
 export { useStats, type UseStatsResult } from './useStats';

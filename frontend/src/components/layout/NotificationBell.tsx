@@ -4,6 +4,7 @@ import { navigate, parseRoute } from '../../navigation';
 import {
   classifyLink,
   createDefaultInboxRegistry,
+  filterInboxRegistry,
   markItemRead,
   mergeSettled,
   routeAction,
@@ -16,6 +17,8 @@ import { StatusChip } from '../ui';
 export interface NotificationBellProps {
   readonly csrfToken: string | null;
   readonly userId: number | null;
+  /** Only inbox sources whose feature is available are fetched or polled. */
+  readonly availableFeatures: ReadonlySet<string>;
   readonly onOpenNotificationSettings: () => void;
 }
 
@@ -30,6 +33,7 @@ function formatRelativeDate(iso: string): string {
 export function NotificationBell({
   csrfToken,
   userId,
+  availableFeatures,
   onOpenNotificationSettings,
 }: NotificationBellProps): JSX.Element {
   const [open, setOpen] = useState(false);
@@ -46,7 +50,13 @@ export function NotificationBell({
   const csrfRef = useRef<string | null>(csrfToken);
   csrfRef.current = csrfToken;
 
-  const registry = useMemo(() => createDefaultInboxRegistry(() => csrfRef.current), []);
+  const allSources = useMemo(() => createDefaultInboxRegistry(() => csrfRef.current), []);
+  const featureKey = [...availableFeatures].sort().join(',');
+  // Filtered before any fetch or poll runs; the set's identity changes on every refresh, its contents rarely.
+  const registry = useMemo(
+    () => filterInboxRegistry(allSources, new Set(featureKey === '' ? [] : featureKey.split(','))),
+    [allSources, featureKey],
+  );
 
   useEffect(() => {
     mountedRef.current = true;

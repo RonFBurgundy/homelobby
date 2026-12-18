@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { ServiceItem } from '@homelobby/shared';
+import { DEFAULT_USER_PREFERENCES, type ServiceItem } from '@homelobby/shared';
 
 const state: { services: Array<Pick<ServiceItem, 'categories'> & Record<string, unknown>> } = {
   services: [],
@@ -14,6 +14,7 @@ vi.mock('../../hooks', async (importOriginal) => {
   };
 });
 
+import { PreferencesProvider } from '../../hooks';
 import { ServicesView, availableCategoryFilters, resolveActiveCategory } from '../views/ServicesView';
 
 function card(slug: string, categories: ServiceItem['categories']): Record<string, unknown> & Pick<ServiceItem, 'categories'> {
@@ -69,5 +70,40 @@ describe('ServicesView category toolbar', () => {
     expect(html).toContain('aria-label="Service categories"');
     expect(html).toContain('<span>Music</span>');
     expect(html).not.toContain('<span>Books</span>');
+  });
+});
+
+describe('ServicesView status LEDs and preference errors', () => {
+  it('shows a status LED on each card only when status monitoring is available', () => {
+    state.services = [card('plex', ['media'])];
+    const withStatus = renderToStaticMarkup(
+      <ServicesView isAdmin={false} csrfToken={null} userId={1} statusByServiceId={new Map()} />,
+    );
+    expect(withStatus).toContain('aria-label="Unmonitored"');
+    const without = renderToStaticMarkup(<ServicesView isAdmin={false} csrfToken={null} userId={1} />);
+    expect(without).not.toContain('Unmonitored');
+    expect(without).not.toContain('Offline');
+    expect(without).toContain('plex');
+  });
+
+  it('shows a rejected preference change in an alert', () => {
+    state.services = [card('plex', ['media'])];
+    const html = renderToStaticMarkup(
+      <PreferencesProvider
+        value={{
+          preferences: DEFAULT_USER_PREFERENCES,
+          loading: false,
+          error: 'Failed to save preferences',
+          setDensity: () => undefined,
+          hideService: () => undefined,
+          unhideService: () => undefined,
+        }}
+      >
+        <ServicesView isAdmin={false} csrfToken={null} userId={1} />
+      </PreferencesProvider>,
+    );
+    expect(html).toMatch(/role="alert"[^>]*>Failed to save preferences</);
+    const clean = renderToStaticMarkup(<ServicesView isAdmin={false} csrfToken={null} userId={1} />);
+    expect(clean).not.toContain('role="alert"');
   });
 });

@@ -6,6 +6,7 @@ import { BookCover } from './BookCoverCard';
 import { ReportIssueModal } from './ReportIssueModal';
 import { buildBookReport } from '../views/issues/issuesRegistry';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
+import { useFeatureAvailable } from '../../features/FeaturesContext';
 
 export interface BookDetailModalProps {
   readonly book: BookItem | null;
@@ -73,6 +74,7 @@ export function BookDetailModal({
 }: BookDetailModalProps): JSX.Element | null {
   useHistoryLayer(book !== null && book !== undefined, onClose);
   const modalTitleId = useId();
+  const issuesAvailable = useFeatureAvailable('issues');
   const [requestingAudiobook, setRequestingAudiobook] = useState<boolean>(false);
   const [audiobookRequested, setAudiobookRequested] = useState<boolean>(false);
   const [audiobookError, setAudiobookError] = useState<string | null>(null);
@@ -245,7 +247,7 @@ export function BookDetailModal({
                 <span>{saved ? 'Saved' : 'Save Book'}</span>
               </button>
             )}
-            {csrfToken && (
+            {csrfToken && issuesAvailable && (
               <button
                 type="button"
                 onClick={() => setReportIssueOpen((prev) => !prev)}
@@ -329,7 +331,7 @@ export function BookDetailModal({
         </div>
       </div>
       <ReportIssueModal
-        open={reportIssueOpen}
+        open={reportIssueOpen && issuesAvailable}
         descriptor={buildBookReport('book', String(book.id), book.title, book.authors[0])}
         csrfToken={csrfToken}
         onClose={() => setReportIssueOpen(false)}

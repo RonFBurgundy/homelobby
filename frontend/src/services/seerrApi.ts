@@ -33,6 +33,7 @@ import {
   type SeerrRequestsListResponse,
 } from '@homelobby/shared';
 import { ApiError } from './api';
+import { FEATURE_DISABLED_CODE, FEATURE_DISABLED_MESSAGE, detectFeatureDisabled } from './featureGate';
 
 async function extractErrorMessage(response: Response): Promise<string> {
   try {
@@ -66,6 +67,9 @@ async function requestJson(
   });
 
   if (!response.ok) {
+    if (await detectFeatureDisabled(response)) {
+      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
+    }
     const message = await extractErrorMessage(response);
     throw new ApiError(message, response.status);
   }
@@ -84,6 +88,9 @@ async function requestVoid(
   });
 
   if (!response.ok) {
+    if (await detectFeatureDisabled(response)) {
+      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
+    }
     const message = await extractErrorMessage(response);
     throw new ApiError(message, response.status);
   }

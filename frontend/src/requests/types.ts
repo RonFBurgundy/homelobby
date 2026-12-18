@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import type { RequestStatus, SeerrRequestRecord } from '@homelobby/shared';
+import type { FeatureRequirement } from '../features/availability';
 import type { ReportIssueDescriptor } from '../components/views/issues/issuesRegistry';
 import type { BookDownloadView } from '../components/views/requests/bookDownload';
 
@@ -64,7 +65,7 @@ export interface RequestUiSource {
   refresh(options?: RequestUiRefreshOptions): Promise<void>;
 }
 
-export interface RequestUiAdapter {
+export interface RequestUiAdapter extends FeatureRequirement {
   /** Lowercase slug, unique per registry; also the filter chip id. */
   readonly id: string;
   readonly domain: string;
@@ -75,7 +76,8 @@ export interface RequestUiAdapter {
   readonly order: number;
   /**
    * A React hook. The view calls it for every registered adapter on each render, in
-   * registry order. The registry is static for an app run, so hook order is stable.
+   * registry order, after `requiresAnyFeature` filtering. The view is keyed by the available
+   * feature set, so hook order is stable for as long as one view instance lives.
    */
   useItems(ctx: RequestUiContext): RequestUiSource;
 }

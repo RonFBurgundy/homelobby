@@ -66,6 +66,12 @@ Each integration is optional. Leave its variables empty to turn it off. URLs sho
 | `TAUTULLI_CACHE_TTL_MS` | `120000` | How long each user's Tautulli response is cached, 5000-600000 ms. |
 | `UPTIME_KUMA_URL`, `UPTIME_KUMA_SLUG` | empty | Uptime Kuma status page. |
 
+## Features
+
+Settings has a Features tab where an admin can turn off any feature that is set up. A feature that is off disappears from the menus for everyone, and the server refuses its requests, so a bookmarked page or an old browser tab stops working too.
+
+A switch can only turn off something that is already set up. It cannot turn on a feature whose variables are missing; those are listed under "Not set up", with a shortcut to Connections. Turning a feature off keeps its data: requests, issues, history and settings are all still there when you turn it back on.
+
 ## Books and e-readers
 
 These send ebooks to a Kindle or Kobo by email. See [SMTP e-reader delivery](INTEGRATIONS_SETUP.md#smtp-e-reader-delivery-send-to-kindle--kobo).

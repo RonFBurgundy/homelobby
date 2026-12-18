@@ -161,7 +161,12 @@ export function ServicesView({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showHidden, setShowHidden] = useState<boolean>(false);
   const density = useDensity();
-  const { preferences, hideService, unhideService } = usePreferencesContext();
+  const {
+    preferences,
+    error: preferencesError,
+    hideService,
+    unhideService,
+  } = usePreferencesContext();
   const hiddenSlugs = preferences.hiddenServices;
   const hiddenCount = useMemo(() => {
     const known = new Set(services.map((service) => service.slug));
@@ -256,6 +261,15 @@ export function ServicesView({
           </div>
         )}
 
+        {preferencesError && (
+          <div
+            role="alert"
+            className="mb-4 break-words rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          >
+            {preferencesError}
+          </div>
+        )}
+
         {hiddenCount > 0 && (
           <div className="mb-3 flex justify-end">
             <button
@@ -310,7 +324,10 @@ export function ServicesView({
         ) : (
           <div className={cardGridClass(density, 'tile')}>
             {filteredServices.map((service) => {
-              const ledMeta = getServiceLedMeta(statusByServiceId?.get(service.id));
+              // Without status monitoring there is nothing to say about a card, so no LED at all.
+              const ledMeta = statusByServiceId
+                ? getServiceLedMeta(statusByServiceId.get(service.id))
+                : null;
               const isHidden = hiddenSlugs.includes(service.slug);
               return (
                 <article
@@ -340,11 +357,13 @@ export function ServicesView({
                         </div>
                       </div>
 
-                      <span
-                        title={ledMeta.title}
-                        aria-label={ledMeta.title}
-                        className={`mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-full ${ledMeta.ledClass}`}
-                      />
+                      {ledMeta && (
+                        <span
+                          title={ledMeta.title}
+                          aria-label={ledMeta.title}
+                          className={`mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-full ${ledMeta.ledClass}`}
+                        />
+                      )}
                     </div>
 
                     {service.description && (

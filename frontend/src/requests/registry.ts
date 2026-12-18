@@ -1,3 +1,4 @@
+import { isFeatureMet } from '../features/availability';
 import type { RequestUiAdapter } from './types';
 import { seerrRequestAdapter } from './adapters/seerr';
 import { trackseerrRequestAdapter } from './adapters/trackseerr';
@@ -26,9 +27,13 @@ export class RequestUiRegistry {
     return this.adapters.get(id);
   }
 
-  /** Adapters by ascending `order`; ties keep registration order. */
-  list(): readonly RequestUiAdapter[] {
+  /**
+   * Adapters by ascending `order`; ties keep registration order. With `available`, only adapters
+   * whose feature requirement is met, so a switched-off source never runs its hook or fetches.
+   */
+  list(available?: ReadonlySet<string>): readonly RequestUiAdapter[] {
     return [...this.adapters.values()]
+      .filter((adapter) => available === undefined || isFeatureMet(adapter, available))
       .map((adapter, index) => ({ adapter, index }))
       .sort((a, b) => a.adapter.order - b.adapter.order || a.index - b.index)
       .map((entry) => entry.adapter);

@@ -37,6 +37,45 @@ function fake(overrides: Partial<SettingsSectionDef> = {}): SettingsSectionDef {
   };
 }
 
+describe('SettingsView features tab', () => {
+  it('lists Features between Connections and Launchpad with a description tooltip', () => {
+    const html = render();
+    const connections = html.indexOf('>Connections<');
+    const features = html.indexOf('>Features<');
+    const launchpad = html.indexOf('>Launchpad<');
+    expect(features).toBeGreaterThan(connections);
+    expect(launchpad).toBeGreaterThan(features);
+    expect(html).toContain('title="Switch set-up features on or off for everyone."');
+  });
+
+  it('opens the Features section by deep link without a second visible heading', () => {
+    const html = render({ initialSection: 'features' });
+    expect(html).toContain('<h2 class="sr-only">Features</h2>');
+    expect(html).toContain('Loading features...');
+    expect(html).not.toContain('Services are set up with environment variables');
+  });
+
+  it('hands every section the feature-change callback and a section opener', () => {
+    const seen: Array<{ changed: unknown; open: unknown }> = [];
+    const sections = createSettingsSectionRegistry();
+    sections.register(
+      fake({
+        id: 'probe',
+        order: 1,
+        render: (props) => {
+          seen.push({ changed: props.onFeaturesChanged, open: props.openSection });
+          return <p>probe-body</p>;
+        },
+      }),
+    );
+    const onFeaturesChanged = vi.fn();
+    render({ sections, initialSection: 'probe', onFeaturesChanged });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.changed).toBe(onFeaturesChanged);
+    expect(typeof seen[0]?.open).toBe('function');
+  });
+});
+
 describe('SettingsView', () => {
   it('lists tabs for the default sections in order', () => {
     const html = render();

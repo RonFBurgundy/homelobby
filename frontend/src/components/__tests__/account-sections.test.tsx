@@ -234,10 +234,30 @@ describe('account data fetching', () => {
     const [, , , ereader] = await fetchAccountData({ loadEreaders: false }, f);
     expect(f.ereaderSettings).not.toHaveBeenCalled();
     expect(ereader).toEqual({ status: 'fulfilled', value: null });
-    // Shared with the always-visible Notifications section, so these still run.
+    // Music is not switched off here, so the TrackSeerr notification fetches still run.
     expect(f.summary).toHaveBeenCalledTimes(1);
     expect(f.notificationPrefs).toHaveBeenCalledTimes(1);
     expect(f.notificationChannels).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not request the TrackSeerr notification settings while music is unavailable', async () => {
+    const f = fetchers();
+    const [summary, prefs, channels] = await fetchAccountData(
+      { loadEreaders: true, loadMusicNotifications: false },
+      f,
+    );
+    expect(f.notificationPrefs).not.toHaveBeenCalled();
+    expect(f.notificationChannels).not.toHaveBeenCalled();
+    expect(f.summary).toHaveBeenCalledTimes(1);
+    expect(summary?.status).toBe('fulfilled');
+    expect(prefs).toEqual({
+      status: 'fulfilled',
+      value: { configured: false, requiresUserAuth: false, items: [] },
+    });
+    expect(channels).toEqual({
+      status: 'fulfilled',
+      value: { configured: false, requiresUserAuth: false, items: [] },
+    });
   });
 
   it('requests e-reader settings while that section is visible', async () => {

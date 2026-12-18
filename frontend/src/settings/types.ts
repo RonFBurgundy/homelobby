@@ -5,6 +5,10 @@ import type { FeatureRequirement } from '../features/availability';
 export interface SettingsSectionRenderProps {
   readonly csrfToken: string | null;
   readonly userId: number | null;
+  /** Call after a change that alters which features are available, so menus update at once. */
+  readonly onFeaturesChanged: () => void;
+  /** Switch to another settings section by id. */
+  readonly openSection: (id: string) => void;
 }
 
 export interface SettingsSectionDef extends FeatureRequirement {

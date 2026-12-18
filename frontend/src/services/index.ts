@@ -62,3 +62,5 @@ export * from './onboardingApi';
 export * from './libraryIndexApi';
 export * from './connectionsApi';
 export * from './clipboard';
+export * from './featuresApi';
+export * from './featureGate';

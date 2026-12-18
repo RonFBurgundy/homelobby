@@ -1,4 +1,4 @@
-import type { TrackseerrNotificationInboxItem } from '@homelobby/shared';
+import { FEATURE_IDS, type TrackseerrNotificationInboxItem } from '@homelobby/shared';
 import {
   deleteTrackseerrNotification,
   fetchTrackseerrNotificationInbox,
@@ -38,6 +38,7 @@ export function createTrackseerrAdapter(getCsrfToken: () => string | null): Inbo
   return {
     id: TRACKSEERR_ADAPTER_ID,
     label: 'TrackSeerr',
+    requiresAnyFeature: [FEATURE_IDS.music],
     async fetchItems() {
       const res = await fetchTrackseerrNotificationInbox();
       if (!res.configured || res.requiresUserAuth === true) return [];
