@@ -611,7 +611,7 @@ export function DiscoverView({
                 {isAdmin && (
                   <button
                     type="button"
-                    onClick={() => onNavigate('services')}
+                    onClick={() => onNavigate('settings:launchpad')}
                     className="tape-deck-btn mt-4 px-4 py-2 text-xs text-amber"
                   >
                     Configure Services

@@ -1,0 +1,12 @@
+export type {
+  SettingsSectionDef,
+  SettingsSectionRegistry,
+  SettingsSectionRenderProps,
+} from './types';
+export {
+  SETTINGS_SECTION_BRANDING,
+  SETTINGS_SECTION_LAUNCHPAD,
+  SETTINGS_SECTION_ONBOARDING,
+  createDefaultSettingsSections,
+  createSettingsSectionRegistry,
+} from './registry';

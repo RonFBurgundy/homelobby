@@ -113,7 +113,7 @@ An invalid value logs a warning and is treated as unlimited (or as 7 days for th
 
 Admins can change Home Lobby's colours without touching the server.
 
-1. Sign in as an admin and open **Services**, then **Manage**, then **Theme**.
+1. Sign in as an admin, open **Settings**, then **Branding**.
 2. Start from a preset (**Obsidian & Amber**, **Midnight Blue**, or **Forest Green**), or edit individual colours with the pickers. Changes preview live.
 3. Click **Save** to apply the theme for every user, including the sign-in page. Unsaved previews are discarded when you leave the section.
 4. **Reset to Obsidian & Amber** restores the default.

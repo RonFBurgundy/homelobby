@@ -1,0 +1,56 @@
+import { Compass, Palette, Sparkles } from 'lucide-react';
+import { isFeatureMet } from '../features/availability';
+import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
+import { AdminThemeSection } from '../components/views/AdminThemeSection';
+import { LaunchpadSection } from './LaunchpadSection';
+import type { SettingsSectionDef, SettingsSectionRegistry } from './types';
+
+export const SETTINGS_SECTION_LAUNCHPAD = 'launchpad';
+export const SETTINGS_SECTION_ONBOARDING = 'onboarding';
+export const SETTINGS_SECTION_BRANDING = 'branding';
+
+export function createSettingsSectionRegistry(): SettingsSectionRegistry {
+  const defs: SettingsSectionDef[] = [];
+  return {
+    register(def): void {
+      if (defs.some((d) => d.id === def.id)) {
+        throw new Error(`Settings section already registered: ${def.id}`);
+      }
+      defs.push(def);
+    },
+    list: (available) =>
+      defs.filter((d) => isFeatureMet(d, available)).sort((a, b) => a.order - b.order),
+    get: (id) => defs.find((d) => d.id === id),
+    ids: () => defs.map((d) => d.id),
+  };
+}
+
+/** Registry with every built-in settings section. Add new sections here. */
+export function createDefaultSettingsSections(): SettingsSectionRegistry {
+  const registry = createSettingsSectionRegistry();
+  registry.register({
+    id: SETTINGS_SECTION_LAUNCHPAD,
+    label: 'Launchpad',
+    description: 'Cards shown on the Services launchpad.',
+    icon: Compass,
+    order: 20,
+    render: ({ csrfToken, userId }) => <LaunchpadSection csrfToken={csrfToken} userId={userId} />,
+  });
+  registry.register({
+    id: SETTINGS_SECTION_ONBOARDING,
+    label: 'Welcome cards',
+    description: 'Onboarding cards shown to new users.',
+    icon: Sparkles,
+    order: 30,
+    render: ({ csrfToken }) => <AdminOnboardingSection csrfToken={csrfToken} />,
+  });
+  registry.register({
+    id: SETTINGS_SECTION_BRANDING,
+    label: 'Branding',
+    description: 'Theme and look of this Home Lobby.',
+    icon: Palette,
+    order: 40,
+    render: ({ csrfToken }) => <AdminThemeSection csrfToken={csrfToken} />,
+  });
+  return registry;
+}

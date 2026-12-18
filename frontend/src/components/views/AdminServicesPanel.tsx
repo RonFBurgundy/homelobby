@@ -14,8 +14,6 @@ import {
   type UpdateServiceRequest,
 } from '@homelobby/shared';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
-import { AdminOnboardingSection } from './AdminOnboardingSection';
-import { AdminThemeSection } from './AdminThemeSection';
 
 export interface AdminServicesPanelProps {
   readonly services: AdminServiceItem[];
@@ -26,7 +24,6 @@ export interface AdminServicesPanelProps {
   readonly onUpdate: (id: number, input: UpdateServiceRequest) => Promise<AdminServiceItem>;
   readonly onDelete: (id: number) => Promise<void>;
   readonly onSyncFromEnv?: () => Promise<EnvServiceSyncResponse>;
-  readonly csrfToken?: string | null;
 }
 
 interface ExtraLinkDraft {
@@ -133,7 +130,6 @@ export function AdminServicesPanel({
   onUpdate,
   onDelete,
   onSyncFromEnv,
-  csrfToken = null,
 }: AdminServicesPanelProps): JSX.Element {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState<boolean>(false);
@@ -336,7 +332,7 @@ export function AdminServicesPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-            Manage Services
+            Launchpad cards
           </h2>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
             Configure launchpad links, visibility rules, and optional health probe URLs.
@@ -891,9 +887,6 @@ export function AdminServicesPanel({
           </div>
         </div>
       )}
-
-      <AdminOnboardingSection csrfToken={csrfToken} />
-      <AdminThemeSection csrfToken={csrfToken ?? null} />
     </div>
   );
 }

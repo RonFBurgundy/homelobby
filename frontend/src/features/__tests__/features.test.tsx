@@ -17,8 +17,12 @@ vi.mock('../../services', () => ({
 
 const ALL = Object.values(FEATURE_IDS);
 
-function ids(available: Iterable<string>, mediaIds: readonly string[]): string[] {
-  return visibleNavItems(new Set(available), mediaIds).map((item) => item.id);
+function ids(
+  available: Iterable<string>,
+  mediaIds: readonly string[],
+  role: 'admin' | 'user' = 'user',
+): string[] {
+  return visibleNavItems(new Set(available), mediaIds, role).map((item) => item.id);
 }
 
 describe('isFeatureMet', () => {
@@ -85,16 +89,33 @@ describe('landing tab and route guard', () => {
   const media = ['movies_tv'];
 
   it('lands on discover when visible, otherwise services', () => {
-    expect(landingTab(visibleNavItems(new Set(['movies_tv']), media))).toBe('discover');
-    expect(landingTab(visibleNavItems(new Set(), media))).toBe('services');
+    expect(landingTab(visibleNavItems(new Set(['movies_tv']), media, 'user'))).toBe('discover');
+    expect(landingTab(visibleNavItems(new Set(), media, 'user'))).toBe('services');
   });
 
   it('hides gated tabs but always allows account', () => {
-    const items = visibleNavItems(new Set(), media);
+    const items = visibleNavItems(new Set(), media, 'user');
     expect(isTabVisible('books', items)).toBe(false);
     expect(isTabVisible('guides', items)).toBe(false);
     expect(isTabVisible('services', items)).toBe(true);
     expect(isTabVisible('account', items)).toBe(true);
+  });
+});
+
+describe('Settings tab is admin-only', () => {
+  const media = ['movies_tv'];
+
+  it('is shown to admins and absent for users', () => {
+    expect(ids([], media, 'admin')).toEqual(['services', 'status', 'upgrades', 'settings']);
+    expect(ids([], media, 'user')).not.toContain('settings');
+  });
+
+  it('is not a visible tab for a user, so a #/settings deep link redirects to the landing tab', () => {
+    const items = visibleNavItems(new Set(['movies_tv']), media, 'user');
+    expect(isTabVisible('settings', items)).toBe(false);
+    expect(landingTab(items)).toBe('discover');
+    const adminItems = visibleNavItems(new Set(['movies_tv']), media, 'admin');
+    expect(isTabVisible('settings', adminItems)).toBe(true);
   });
 });
 
@@ -133,7 +154,7 @@ describe('loadFeatures', () => {
     const state = await loadFeatures(7, () => Promise.reject(new Error('down')));
     expect(state.status).toBe('error');
     expect(state.available.size).toBe(0);
-    expect(visibleNavItems(state.available, ['movies_tv']).map((item) => item.id)).toEqual([
+    expect(visibleNavItems(state.available, ['movies_tv'], 'user').map((item) => item.id)).toEqual([
       'services', 'status', 'upgrades',
     ]);
     spy.mockRestore();
