@@ -2,6 +2,7 @@
 
 # Home Lobby
 
+[![Status: active development](https://img.shields.io/badge/status-active%20development-e5a00d.svg)](docs/ROADMAP.md)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE.md)
 [![Node 20](https://img.shields.io/badge/node-20-339933.svg)](https://nodejs.org/)
 [![CI](https://github.com/RonFBurgundy/homelobby/actions/workflows/ci.yml/badge.svg)](https://github.com/RonFBurgundy/homelobby/actions/workflows/ci.yml)
