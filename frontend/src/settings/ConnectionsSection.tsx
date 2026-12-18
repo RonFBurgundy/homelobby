@@ -1,0 +1,219 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  BookOpen,
+  Check,
+  Copy,
+  Film,
+  Globe,
+  Headphones,
+  Loader2,
+  Music,
+  Radio,
+  RefreshCw,
+  Search,
+  Server,
+  Sparkles,
+  Tv,
+} from 'lucide-react';
+import type { ConnectionItem, ConnectionState, ServiceIcon } from '@homelobby/shared';
+import { fetchConnections } from '../services/connectionsApi';
+import { ListRow, StatusChip, type StatusTone } from '../components/ui';
+
+const ICONS: Record<ServiceIcon, typeof Tv> = {
+  tv: Tv,
+  music: Music,
+  film: Film,
+  book: BookOpen,
+  headphones: Headphones,
+  search: Search,
+  server: Server,
+  globe: Globe,
+  radio: Radio,
+  sparkles: Sparkles,
+};
+
+const STATE_CHIP: Record<ConnectionState, { readonly label: string; readonly tone: StatusTone }> = {
+  reachable: { label: 'Reachable', tone: 'success' },
+  unreachable: { label: 'Not responding', tone: 'error' },
+  configured: { label: 'Set up', tone: 'neutral' },
+  incomplete: { label: 'Missing settings', tone: 'attention' },
+  not_configured: { label: 'Not set up', tone: 'off' },
+};
+
+function CopyNamesButton({ names }: { readonly names: readonly string[] }): JSX.Element {
+  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const copy = (): void => {
+    navigator.clipboard
+      .writeText(names.join('\n'))
+      .then(() => setStatus('copied'))
+      .catch((err: unknown) => {
+        console.error('Unable to copy variable names', err);
+        setStatus('failed');
+      });
+  };
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      className="tape-deck-btn inline-flex h-7 items-center gap-1.5 px-2 text-micro text-ink-secondary"
+    >
+      {status === 'copied' ? (
+        <Check className="h-3 w-3 text-status-success" aria-hidden="true" />
+      ) : (
+        <Copy className="h-3 w-3" aria-hidden="true" />
+      )}
+      {status === 'copied' ? 'Copied' : status === 'failed' ? 'Copy failed' : 'Copy names'}
+    </button>
+  );
+}
+
+function NameList({ label, names }: { readonly label: string; readonly names: readonly string[] }): JSX.Element {
+  return (
+    <div>
+      <p className="text-micro uppercase tracking-wider text-ink-muted">{label}</p>
+      <ul className="mt-1 flex flex-wrap gap-1.5">
+        {names.map((name) => (
+          <li
+            key={name}
+            className="min-w-0 break-all rounded-[3px] border border-line bg-elevated px-1.5 py-0.5 font-mono text-micro text-ink"
+          >
+            {name}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ConnectionRow({ item }: { readonly item: ConnectionItem }): JSX.Element {
+  const Icon = ICONS[item.icon];
+  const chip = STATE_CHIP[item.state];
+  const showMissing = item.state === 'incomplete' || item.state === 'not_configured';
+  const missingRequired = showMissing ? item.env.filter((v) => v.required && !v.set).map((v) => v.name) : [];
+  const unsetOptional = showMissing ? item.env.filter((v) => !v.required && !v.set).map((v) => v.name) : [];
+  const hasNames = missingRequired.length > 0 || unsetOptional.length > 0;
+  return (
+    <ListRow
+      media={<Icon className="mt-0.5 h-5 w-5 text-amber" aria-hidden="true" />}
+      title={item.name}
+      meta={item.description}
+      status={<StatusChip tone={chip.tone} label={chip.label} />}
+    >
+      {hasNames ? (
+        <div className="mt-1 space-y-2 border-t border-line-subtle pt-2">
+          {missingRequired.length > 0 ? <NameList label="Still needed" names={missingRequired} /> : null}
+          {unsetOptional.length > 0 ? <NameList label="Optional" names={unsetOptional} /> : null}
+          <CopyNamesButton names={[...missingRequired, ...unsetOptional]} />
+        </div>
+      ) : null}
+    </ListRow>
+  );
+}
+
+export interface ConnectionsListProps {
+  readonly connections: readonly ConnectionItem[];
+}
+
+/** Pure presentation of connection status; no fetching. */
+export function ConnectionsList({ connections }: ConnectionsListProps): JSX.Element {
+  if (connections.length === 0) {
+    return (
+      <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
+        This server does not report any connections.
+      </p>
+    );
+  }
+  const setUp = connections.filter((c) => c.state !== 'not_configured');
+  const notSetUp = connections.filter((c) => c.state === 'not_configured');
+  return (
+    <div className="space-y-5">
+      {setUp.length > 0 ? (
+        <ul className="space-y-2" aria-label="Set up services">
+          {setUp.map((item) => (
+            <ConnectionRow key={item.slug} item={item} />
+          ))}
+        </ul>
+      ) : null}
+      {notSetUp.length > 0 ? (
+        <section aria-labelledby="connections-not-set-up" className="space-y-2">
+          <h3
+            id="connections-not-set-up"
+            className="font-mono text-micro font-semibold uppercase tracking-wider text-ink-muted"
+          >
+            Not set up
+          </h3>
+          <ul className="space-y-2">
+            {notSetUp.map((item) => (
+              <ConnectionRow key={item.slug} item={item} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <p className="text-xs text-ink-muted">Reachable means the service answered. It does not check the key.</p>
+    </div>
+  );
+}
+
+/** Admin read-only view of which integrations are set up and which variables are missing. */
+export function ConnectionsSection(): JSX.Element {
+  const [connections, setConnections] = useState<readonly ConnectionItem[] | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback((): void => {
+    setLoading(true);
+    setError(null);
+    fetchConnections()
+      .then(setConnections)
+      .catch((err: unknown) => {
+        console.error('Unable to load connections', err);
+        setError(err instanceof Error ? err.message : 'Unable to load connections.');
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <p className="min-w-0 text-xs text-ink-secondary">
+          Services are set up with environment variables on your server, so their addresses and keys never pass
+          through the browser. Change them there, then restart Home Lobby.
+        </p>
+        <button
+          type="button"
+          onClick={load}
+          disabled={loading}
+          className="tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 self-start px-3 text-micro text-ink-secondary disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+          Refresh
+        </button>
+      </div>
+      {error ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+        >
+          <span className="min-w-0 break-words">{error}</span>
+          <button type="button" onClick={load} className="tape-deck-btn h-7 px-2 text-micro text-ink-secondary">
+            Retry
+          </button>
+        </div>
+      ) : null}
+      {connections === null ? (
+        loading ? (
+          <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
+            <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
+            Loading connections...
+          </div>
+        ) : null
+      ) : (
+        <ConnectionsList connections={connections} />
+      )}
+    </div>
+  );
+}

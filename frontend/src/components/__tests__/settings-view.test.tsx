@@ -41,7 +41,10 @@ describe('SettingsView', () => {
   it('lists tabs for the default sections in order', () => {
     const html = render();
     expect(html).toContain('role="tablist"');
+    const connections = html.indexOf('>Connections<');
     const launchpad = html.indexOf('>Launchpad<');
+    expect(connections).toBeGreaterThan(-1);
+    expect(launchpad).toBeGreaterThan(connections);
     const welcome = html.indexOf('>Welcome cards<');
     const branding = html.indexOf('>Branding<');
     expect(launchpad).toBeGreaterThan(-1);
@@ -49,8 +52,15 @@ describe('SettingsView', () => {
     expect(branding).toBeGreaterThan(welcome);
   });
 
-  it('shows the launchpad section by default with its description', () => {
+  it('shows Connections by default', () => {
     const html = render();
+    expect(html).toContain('<h2 class="sr-only">Connections</h2>');
+    expect(html).toContain('Services are set up with environment variables on your server');
+    expect(html).not.toContain('Launchpad cards');
+  });
+
+  it('opens the launchpad section by deep link with its description', () => {
+    const html = render({ initialSection: 'launchpad' });
     expect(html).toContain('title="Cards shown on the Services launchpad."');
     expect(html).toContain('<h2 class="sr-only">Launchpad</h2>');
     // Static render runs no effects: the panel shell is the proof the launchpad section mounted.
@@ -67,7 +77,7 @@ describe('SettingsView', () => {
 
   it('falls back to the first visible section for an unknown id', () => {
     const html = render({ initialSection: 'nope' });
-    expect(html).toContain('Launchpad cards');
+    expect(html).toContain('<h2 class="sr-only">Connections</h2>');
   });
 
   it('renders a registered fake section through the registry', () => {

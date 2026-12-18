@@ -144,7 +144,7 @@ export function App(): JSX.Element {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
-  const [settingsSection, setSettingsSection] = useState<string>('launchpad');
+  const [settingsSection, setSettingsSection] = useState<string | undefined>(undefined);
   const [accountSection, setAccountSection] = useState<AccountSection>('profile');
   const [initialGuide] = useState<GuideId | undefined>(
     () => parseGuideFromSearch(window.location.search) ?? undefined,
@@ -262,7 +262,7 @@ export function App(): JSX.Element {
     }
     if (normalized.startsWith('settings:')) {
       const sectionRaw = normalized.slice('settings:'.length);
-      openSettingsSection(VALID_SETTINGS_SECTIONS.find((s) => s === sectionRaw) ?? 'launchpad');
+      openSettingsSection(VALID_SETTINGS_SECTIONS.find((s) => s === sectionRaw) ?? VALID_SETTINGS_SECTIONS[0] ?? 'connections');
       return;
     }
     const matchedTab = VALID_TABS.find((tab) => tab === normalized);

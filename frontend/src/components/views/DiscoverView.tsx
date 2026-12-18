@@ -33,7 +33,6 @@ import {
 } from '../../discover/registry';
 import {
   describeDiscoverTopics,
-  discoverEmptyStateText,
   searchLabelFor,
   searchPlaceholderFor,
 } from '../../discover/topics';
@@ -603,18 +602,18 @@ export function DiscoverView({
               <div className="mx-auto my-10 max-w-lg rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 text-center">
                 <Compass className="mx-auto mb-3 h-8 w-8 text-amber" aria-hidden="true" />
                 <h2 className="text-sm font-bold uppercase tracking-wider text-white">
-                  No Media Services Connected
+                  Nothing to show yet
                 </h2>
                 <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                  {discoverEmptyStateText(topics)}
+                  Your media services did not return anything. They may be offline or still starting.
                 </p>
                 {isAdmin && (
                   <button
                     type="button"
-                    onClick={() => onNavigate('settings:launchpad')}
+                    onClick={() => onNavigate('settings:connections')}
                     className="tape-deck-btn mt-4 px-4 py-2 text-xs text-amber"
                   >
-                    Configure Services
+                    Check connections
                   </button>
                 )}
               </div>
