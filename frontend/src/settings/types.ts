@@ -7,6 +7,10 @@ export interface SettingsSectionRenderProps {
   readonly userId: number | null;
   /** Call after a change that alters which features are available, so menus update at once. */
   readonly onFeaturesChanged: () => void;
+  /** Call after the app name or opening page changes, so the header and tab title update at once. */
+  readonly onAppInfoChanged: () => void;
+  /** Feature ids the server has configured. */
+  readonly availableFeatures: ReadonlySet<string>;
   /** Switch to another settings section by id. */
   readonly openSection: (id: string) => void;
 }

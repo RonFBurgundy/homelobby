@@ -1,13 +1,17 @@
-import { Compass, Gauge, Palette, Plug, Sparkles, ToggleRight } from 'lucide-react';
+import { Compass, Gauge, Mail, Palette, Plug, SlidersHorizontal, Sparkles, ToggleRight } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
 import { AdminThemeSection } from '../components/views/AdminThemeSection';
 import { ConnectionsSection } from './ConnectionsSection';
 import { FeaturesSection } from './FeaturesSection';
+import { GeneralSection } from './GeneralSection';
 import { LaunchpadSection } from './LaunchpadSection';
+import { NotificationDefaultsSection } from './NotificationDefaultsSection';
 import { QuotasSection } from './QuotasSection';
 import type { SettingsSectionDef, SettingsSectionRegistry } from './types';
 
+export const SETTINGS_SECTION_GENERAL = 'general';
+export const SETTINGS_SECTION_NOTIFICATIONS = 'notifications';
 export const SETTINGS_SECTION_CONNECTIONS = 'connections';
 export const SETTINGS_SECTION_FEATURES = 'features';
 export const SETTINGS_SECTION_QUOTAS = 'quotas';
@@ -47,6 +51,20 @@ export function getDefaultSettingsSections(): SettingsSectionRegistry {
 export function createDefaultSettingsSections(): SettingsSectionRegistry {
   const registry = createSettingsSectionRegistry();
   registry.register({
+    id: SETTINGS_SECTION_GENERAL,
+    label: 'General',
+    description: 'Name and opening page.',
+    icon: SlidersHorizontal,
+    order: 5,
+    render: ({ csrfToken, availableFeatures, onAppInfoChanged }) => (
+      <GeneralSection
+        csrfToken={csrfToken}
+        availableFeatures={availableFeatures}
+        onAppInfoChanged={onAppInfoChanged}
+      />
+    ),
+  });
+  registry.register({
     id: SETTINGS_SECTION_CONNECTIONS,
     label: 'Connections',
     description: 'Which services are set up and which settings are missing.',
@@ -75,6 +93,14 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
     icon: Gauge,
     order: 17,
     render: ({ csrfToken }) => <QuotasSection csrfToken={csrfToken} />,
+  });
+  registry.register({
+    id: SETTINGS_SECTION_NOTIFICATIONS,
+    label: 'Notifications',
+    description: 'Which notifications are emailed by default.',
+    icon: Mail,
+    order: 18,
+    render: ({ csrfToken }) => <NotificationDefaultsSection csrfToken={csrfToken} />,
   });
   registry.register({
     id: SETTINGS_SECTION_LAUNCHPAD,

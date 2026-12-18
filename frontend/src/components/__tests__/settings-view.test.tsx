@@ -91,11 +91,49 @@ describe('SettingsView', () => {
     expect(branding).toBeGreaterThan(welcome);
   });
 
-  it('shows Connections by default', () => {
+  it('shows General by default, first in the tab strip', () => {
     const html = render();
+    expect(html).toContain('<h2 class="sr-only">General</h2>');
+    expect(html).toContain('Loading general settings...');
+    expect(html).not.toContain('Services are set up with environment variables on your server');
+    expect(html.indexOf('>General<')).toBeLessThan(html.indexOf('>Connections<'));
+    expect(html).toContain('title="Name and opening page."');
+  });
+
+  it('lists Notifications between Features and Launchpad and opens it by deep link', () => {
+    const html = render({ initialSection: 'notifications' });
+    expect(html.indexOf('>Notifications<')).toBeGreaterThan(html.indexOf('>Features<'));
+    expect(html.indexOf('>Notifications<')).toBeLessThan(html.indexOf('>Launchpad<'));
+    expect(html).toContain('title="Which notifications are emailed by default."');
+    expect(html).toContain('<h2 class="sr-only">Notifications</h2>');
+    expect(html).toContain('Loading notification defaults...');
+  });
+
+  it('opens Connections by deep link', () => {
+    const html = render({ initialSection: 'connections' });
     expect(html).toContain('<h2 class="sr-only">Connections</h2>');
     expect(html).toContain('Services are set up with environment variables on your server');
     expect(html).not.toContain('Launchpad cards');
+  });
+
+  it('hands every section the app-info callback and the available features', () => {
+    const seen: Array<{ info: unknown; features: unknown }> = [];
+    const sections = createSettingsSectionRegistry();
+    sections.register(
+      fake({
+        id: 'probe',
+        order: 1,
+        render: (props) => {
+          seen.push({ info: props.onAppInfoChanged, features: props.availableFeatures });
+          return <p>probe-body</p>;
+        },
+      }),
+    );
+    const onAppInfoChanged = vi.fn();
+    const availableFeatures = new Set(['music']);
+    render({ sections, initialSection: 'probe', onAppInfoChanged, availableFeatures });
+    expect(seen[0]?.info).toBe(onAppInfoChanged);
+    expect(seen[0]?.features).toBe(availableFeatures);
   });
 
   it('opens the launchpad section by deep link with its description', () => {
@@ -116,7 +154,7 @@ describe('SettingsView', () => {
 
   it('falls back to the first visible section for an unknown id', () => {
     const html = render({ initialSection: 'nope' });
-    expect(html).toContain('<h2 class="sr-only">Connections</h2>');
+    expect(html).toContain('<h2 class="sr-only">General</h2>');
   });
 
   it('renders a registered fake section through the registry', () => {

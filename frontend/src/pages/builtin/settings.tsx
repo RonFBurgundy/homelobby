@@ -20,6 +20,7 @@ export const settingsPage: PageDef = {
       userId={ctx.user.id}
       initialSection={ctx.section}
       onFeaturesChanged={ctx.refreshFeatures}
+      onAppInfoChanged={ctx.refreshAppInfo}
     />
   ),
 };

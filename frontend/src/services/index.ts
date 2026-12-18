@@ -65,3 +65,5 @@ export * from './clipboard';
 export * from './featuresApi';
 export * from './quotaSettingsApi';
 export * from './featureGate';
+export * from './generalSettingsApi';
+export * from './notificationDefaultsApi';

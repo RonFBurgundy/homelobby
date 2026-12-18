@@ -17,6 +17,8 @@ export interface SettingsViewProps {
   readonly initialSection?: SettingsSection;
   /** Called after an admin change that alters which features are available. */
   readonly onFeaturesChanged?: () => void;
+  /** Called after the app name or opening page changes. */
+  readonly onAppInfoChanged?: () => void;
   /** Override the section registry (tests register extra sections). */
   readonly sections?: SettingsSectionRegistry;
 }
@@ -30,6 +32,7 @@ export function SettingsView({
   availableFeatures,
   initialSection,
   onFeaturesChanged = noop,
+  onAppInfoChanged = noop,
   sections = getDefaultSettingsSections(),
 }: SettingsViewProps): JSX.Element {
   // No initial section opens the first visible one.
@@ -79,7 +82,14 @@ export function SettingsView({
         {activeDef && (
           <>
             <h2 className="sr-only">{activeDef.label}</h2>
-            {activeDef.render({ csrfToken, userId, onFeaturesChanged, openSection: setSection })}
+            {activeDef.render({
+              csrfToken,
+              userId,
+              availableFeatures,
+              onFeaturesChanged,
+              onAppInfoChanged,
+              openSection: setSection,
+            })}
           </>
         )}
       </div>
