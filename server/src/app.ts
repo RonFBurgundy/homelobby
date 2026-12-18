@@ -39,6 +39,8 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerBooksRoutes } from './routes/books.js';
 import { registerFeaturesRoutes } from './routes/features.js';
 import { registerQuotaSettingsRoutes } from './routes/quotaSettings.js';
+import { registerGeneralSettingsRoutes } from './routes/generalSettings.js';
+import { createGeneralSettings } from './services/generalSettings.js';
 import { registerConnectionsRoutes } from './routes/connections.js';
 import { createConnectionService } from './services/connections.js';
 import {
@@ -390,11 +392,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     },
   });
   const { registries } = capabilities;
+  const generalSettings = createGeneralSettings({ db, fallbackAppName: config.appName, logger: app.log });
   const notificationService = createNotificationService({
     db,
     sources: registries.notificationSources,
     channels: [
-      createEmailChannel({ mailer: smtpMailer, appOrigin: config.appOrigin, appName: config.appName }),
+      createEmailChannel({ mailer: smtpMailer, appOrigin: config.appOrigin, appName: () => generalSettings.appName() }),
       createWebhookChannel({ service: webhookService, appOrigin: config.appOrigin }),
     ],
     prefs: (userId) => getUserPreferences(db, userId),
@@ -527,6 +530,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     sessionSecret: config.sessionSecret,
   });
   await registerFeaturesRoutes(app, { db, features, sessionSecret: config.sessionSecret });
+  await registerGeneralSettingsRoutes(app, { db, generalSettings, sessionSecret: config.sessionSecret });
   await registerQuotaSettingsRoutes(app, {
     db,
     quotaSettings,
@@ -621,7 +625,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     const payload: HealthResponse = {
       status: 'ok',
       service: 'homelobby',
-      appName: config.appName,
+      appName: generalSettings.appName(),
+      landingPage: generalSettings.landingPage(),
       appLogoUrl: config.appLogoUrl ?? null,
       version: APP_VERSION,
       timestamp: new Date().toISOString(),

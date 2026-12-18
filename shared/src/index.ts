@@ -9,6 +9,7 @@ export * from './userStats.js';
 export * from './theme.js';
 export * from './features.js';
 export * from './quotaSettings.js';
+export * from './generalSettings.js';
 export * from './serviceIcon.js';
 export * from './connections.js';
 
@@ -1111,6 +1112,7 @@ export const HealthResponseSchema = z.object({
   service: z.literal('homelobby'),
   appName: z.string().min(1).default('Home Lobby'),
   appLogoUrl: z.string().nullable().default(null),
+  landingPage: z.string().nullable().default(null),
   version: z.string(),
   timestamp: z.string(),
 });

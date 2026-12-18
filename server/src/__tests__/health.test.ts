@@ -26,6 +26,7 @@ describe('GET /api/health', () => {
     expect(body.service).toBe('homelobby');
     expect(body.appName).toBe('Home Lobby');
     expect(body.appLogoUrl).toBeNull();
+    expect(body.landingPage).toBeNull();
 
     // Custom branding URL validation
     const customConfig = loadConfig({

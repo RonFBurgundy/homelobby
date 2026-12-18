@@ -6,7 +6,8 @@ export interface EmailChannelOptions {
   readonly mailer: SmtpMailer;
   /** Public origin used to turn in-app links like `#/books` into absolute URLs. */
   readonly appOrigin?: string;
-  readonly appName?: string;
+  /** A getter lets the name change at runtime; it is read at delivery time. */
+  readonly appName?: string | (() => string);
 }
 
 export function absoluteLink(link: string | null, origin: string | undefined): string | null {
@@ -18,6 +19,8 @@ export function absoluteLink(link: string | null, origin: string | undefined): s
 }
 
 export function createEmailChannel(options: EmailChannelOptions): NotificationChannel {
+  const appName = (): string =>
+    typeof options.appName === 'function' ? options.appName() : (options.appName ?? 'Home Lobby');
   return {
     id: 'email',
     label: 'Email',
@@ -38,7 +41,7 @@ export function createEmailChannel(options: EmailChannelOptions): NotificationCh
       if (link) {
         lines.push('', link);
       }
-      lines.push('', `You can turn these emails off in ${options.appName ?? 'Home Lobby'} settings.`);
+      lines.push('', `You can turn these emails off in ${appName()} settings.`);
       await options.mailer.sendText({
         to,
         subject: notification.title,
