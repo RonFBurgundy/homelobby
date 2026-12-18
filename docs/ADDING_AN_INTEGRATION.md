@@ -14,3 +14,34 @@ One file: `server/src/integrations/descriptors.ts` (or your own module passed to
 Home Lobby-owned behaviour that belongs to no upstream (local book requests, issues and quotas, the books notification source and sweep, the library-index refresh after a book becomes available) is registered by the `homelobby` descriptor, which has no blueprint and no client. Still core, by design: the request-status watcher and the request counter stat (registered after every descriptor), the `account` pseudo-source, and the typed provider slots (`mediaRequests`, `musicRequests`, ...) on `ProviderRegistry`. A brand-new provider type still needs a slot and routes. A capability type that does not exist yet needs a registry in `services/<capability>/` and a key in `CapabilityRegistries` (`server/src/integrations/types.ts`) plus a line in `createCapabilityRegistries` (`integrations/registries.ts`).
 
 Security: validate every configured URL against SSRF rules, and keep secrets out of logs and API responses. See [Security](SECURITY.md) and the adapter checklist in [Contributing](../CONTRIBUTING.md#contributing-an-integration).
+
+## Frontend: adding a page
+
+A top-level page (menu entry, route and view) is one `PageDef` in the page registry (`frontend/src/pages/`). The header, the navigation drawer, the mobile bar, the `#/<id>` route and the view switch all read the registry, so a new page edits no core file.
+
+```tsx
+import { Newspaper } from 'lucide-react';
+import { getDefaultPageRegistry } from '../pages';
+
+getDefaultPageRegistry().register({
+  id: 'comics', // lowercase slug: the route (#/comics) and the navigate target
+  label: 'Comics',
+  description: 'Comic library',
+  group: 'media', // 'media' sits in the desktop bar; 'homelab' only in the drawer
+  icon: Newspaper,
+  order: 35, // ascending; built-in pages use 10 to 120
+  mobile: true, // also in the compact mobile bar
+  requiresAnyFeature: ['comics'], // hidden and redirected until the server reports it
+  render: (ctx) => <ComicsView csrfToken={ctx.csrfToken} userId={ctx.user.id} />,
+});
+```
+
+`render` receives a `PageContext`: the user, `isAdmin`, `csrfToken`, `availableFeatures`, `navigate('<page>[:<section>]')`, `refreshFeatures`, and `pageState` (a small store that outlives the page's mount, for things like a chosen feed or search text). A page that needs its own data hook returns a component that calls the hook, so the hook runs only while the page is open. `register` throws on a bad or duplicate id and returns an unregister function. Optional fields: `adminOnly`, `usesDiscoverFeatures`, `hiddenFromMenu`, `defaultSection` and `resolveSection` (for `<page>:<section>` targets).
+
+The other frontend registries follow the same shape; register extra entries at startup:
+
+- Discover rows and filters: `frontend/src/discover/registry.ts` (`getDefaultDiscoverRegistry().register(provider)`).
+- Search: `frontend/src/search/registry.ts` (`createSearchRegistry`, providers in `search/providers.tsx`).
+- Request lists and actions: `frontend/src/requests/registry.ts` (`RequestUiRegistry` adapters).
+- Account sections: `frontend/src/account/registry.tsx` (`createDefaultAccountSections`).
+- Settings sections: `frontend/src/settings/registry.tsx` (`createDefaultSettingsSections`).

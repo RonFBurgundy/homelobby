@@ -1,4 +1,3 @@
-import type { NavTab } from '../components/layout';
 import { BUILTIN_DISCOVER_FILTERS, type DiscoverFilter } from '../discover/filters';
 import {
   beginUnwind,
@@ -15,12 +14,17 @@ export interface BrowseRef {
 }
 
 export interface NavRoute {
-  readonly tab: NavTab;
+  /** A registered page id (`#/<tab>`). */
+  readonly tab: string;
   readonly filter: DiscoverFilter;
   readonly browse?: BrowseRef;
 }
 
-export const NAV_TABS: ReadonlyArray<NavTab> = [
+/**
+ * Ids the built-in pages own. They resolve before the page registry has loaded, so a deep link
+ * works on first load; a test keeps this list equal to the registry's default pages.
+ */
+export const BUILTIN_PAGE_IDS: ReadonlyArray<string> = [
   'discover',
   'music',
   'books',
@@ -34,6 +38,25 @@ export const NAV_TABS: ReadonlyArray<NavTab> = [
   'guides',
   'settings',
 ];
+
+const registeredPages = new Set<string>();
+
+/**
+ * Makes `#/<id>` resolve to a registered page (unknown ids go home). Ids must be lowercase
+ * because routes are lowercased before matching. Built-in ids are always accepted. Called by
+ * the page registry; returns an unregister function.
+ */
+export function registerPageId(id: string): () => void {
+  registeredPages.add(id);
+  return () => {
+    registeredPages.delete(id);
+  };
+}
+
+/** True for a built-in page id or one a registry has registered. */
+export function isPageId(id: string): boolean {
+  return BUILTIN_PAGE_IDS.includes(id) || registeredPages.has(id);
+}
 
 const registeredFilters = new Set<DiscoverFilter>();
 
@@ -96,9 +119,8 @@ export function parseRoute(hash: string): NavRoute {
   const first = segments[0] ?? '';
   if (first === 'movies') return { tab: 'discover', filter: 'movies' };
   if (first === 'tv') return { tab: 'discover', filter: 'tv' };
-  const tab = NAV_TABS.find((candidate) => candidate === first);
-  if (!tab) return HOME_ROUTE;
-  return { tab, filter: tab === 'discover' ? asFilter(segments[1]) : 'all' };
+  if (!isPageId(first)) return HOME_ROUTE;
+  return { tab: first, filter: first === 'discover' ? asFilter(segments[1]) : 'all' };
 }
 
 export function formatRoute(route: NavRoute): string {

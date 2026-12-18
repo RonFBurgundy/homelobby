@@ -1,12 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { parseTabFromHash, VALID_TABS } from '../../App';
-import { Header, NAV_ITEMS, NavHub, visibleNavItems } from '../layout';
+import { parseTabFromHash } from '../../App';
+import { Header, NavHub } from '../layout';
+import { createDefaultPageRegistry, visibleNavItems } from '../../pages';
 import { formatRoute, isHomeRoute, parseRoute } from '../../navigation';
 import { ALL_FEATURES } from './all-features';
 
+// The menu pages: the always-reachable account page is not part of the menu lists.
+const NAV_ITEMS = createDefaultPageRegistry().list().filter((page) => !page.hiddenFromMenu);
+const VALID_TABS = createDefaultPageRegistry().list().map((page) => page.id);
 const ALL_ITEMS = NAV_ITEMS;
-const PLEX_ONLY_ITEMS = visibleNavItems(new Set<string>(), ['movies_tv', 'music', 'books', 'audiobooks'], 'user');
+const PLEX_ONLY_ITEMS = visibleNavItems(NAV_ITEMS, new Set<string>(), ['movies_tv', 'music', 'books', 'audiobooks'], 'user');
 
 describe('Unified media-first navigation', () => {
   it('partitions NAV_ITEMS into 5 media tabs and 6 homelab tabs', () => {

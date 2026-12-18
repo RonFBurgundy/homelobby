@@ -5,12 +5,17 @@ export {
   useLibraryFormats,
   type LibraryFormatsLookup,
 } from './useLibraryFormats';
-export { useBooks, type BooksTabMode, type UseBooksOptions, type UseBooksResult } from './useBooks';
+export {
+  reusableBooksList,
+  useBooks,
+  usableBooksSnapshot,
+  type BooksSnapshot,
+  type BooksTabMode, type UseBooksOptions, type UseBooksResult } from './useBooks';
 export { useRequests, type RequestDomain, type UseRequestsResult } from './useRequests';
 export { useServices, type UseServicesResult } from './useServices';
-export { useStats, type UseStatsResult } from './useStats';
+export { useStats, type UseStatsOptions, type UseStatsResult } from './useStats';
 export { useStatus, type UseStatusResult } from './useStatus';
-export { useUpgrades, type UseUpgradesResult } from './useUpgrades';
+export { useUpgrades, type UpgradesSnapshot, type UseUpgradesOptions, type UseUpgradesResult } from './useUpgrades';
 export {
   useSeerrRequests,
   type SeerrSubView,

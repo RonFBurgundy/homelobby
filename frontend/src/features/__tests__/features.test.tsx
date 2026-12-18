@@ -21,13 +21,33 @@ import {
   type DiscoverRowProvider,
 } from '../../discover';
 import { defineLoad } from '../../discover/registry';
-import { isTabVisible, landingTab, visibleNavItems } from '../../components/layout';
+import {
+  createDefaultPageRegistry,
+  isTabVisible as isTabVisibleIn,
+  landingTab,
+  visibleNavItems as visibleNavItemsIn,
+  type PageDef,
+} from '../../pages';
 
 vi.mock('../../services', () => ({
   fetchFeatures: vi.fn(() => Promise.reject(new Error('boom'))),
 }));
 
 const ALL = Object.values(FEATURE_IDS);
+const pageRegistry = createDefaultPageRegistry();
+const PAGES = pageRegistry.list();
+
+function visibleNavItems(
+  available: ReadonlySet<string>,
+  mediaIds: readonly string[],
+  role: 'admin' | 'user',
+): ReadonlyArray<PageDef> {
+  return visibleNavItemsIn(PAGES, available, mediaIds, role);
+}
+
+function isTabVisible(tab: string, items: ReadonlyArray<PageDef>): boolean {
+  return isTabVisibleIn(tab, items, pageRegistry);
+}
 
 function ids(
   available: Iterable<string>,

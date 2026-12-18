@@ -10,7 +10,7 @@ import {
 import { ThemeEditorPanel } from "../../components/views/AdminThemeSection";
 import { createDefaultSettingsSections } from "../../settings";
 import { createDefaultAccountSections } from "../../account";
-import { visibleNavItems, isTabVisible } from "../../components/layout";
+import { createDefaultPageRegistry, isTabVisible, visibleNavItems } from "../../pages";
 import {
   THEME_CACHE_KEY,
   bootTheme,
@@ -340,10 +340,12 @@ describe("admin gating", () => {
 
   it("keeps the Settings tab, which hosts the Theme editor, away from non-admins", () => {
     const media = ["movies_tv"];
-    const userItems = visibleNavItems(new Set(["movies_tv"]), media, "user");
-    const adminItems = visibleNavItems(new Set(["movies_tv"]), media, "admin");
-    expect(isTabVisible("settings", userItems)).toBe(false);
-    expect(isTabVisible("settings", adminItems)).toBe(true);
+    const registry = createDefaultPageRegistry();
+    const pages = registry.list();
+    const userItems = visibleNavItems(pages, new Set(["movies_tv"]), media, "user");
+    const adminItems = visibleNavItems(pages, new Set(["movies_tv"]), media, "admin");
+    expect(isTabVisible("settings", userItems, registry)).toBe(false);
+    expect(isTabVisible("settings", adminItems, registry)).toBe(true);
     expect(createDefaultAccountSections().ids()).not.toContain("branding");
   });
 });

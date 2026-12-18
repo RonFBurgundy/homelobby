@@ -1,125 +1,21 @@
 import { useEffect, useState } from 'react';
-import {
-  Activity,
-  AlertTriangle,
-  BarChart3,
-  BookOpen,
-  Compass,
-  HeartHandshake,
-  LifeBuoy,
-  Inbox,
-  LogOut,
-  Menu,
-  Music,
-  SlidersHorizontal,
-  Sparkles,
-  User,
-  X,
-} from 'lucide-react';
+import { LogOut, Menu, X } from 'lucide-react';
 import type { AccountSection } from '../views/AccountView';
-import { FEATURE_IDS, type HealthResponse } from '@homelobby/shared';
-import { isFeatureMet, type FeatureRequirement } from '../../features/availability';
+import type { HealthResponse } from '@homelobby/shared';
+import { landingTab } from '../../pages/visibility';
+import type { PageDef, PageGroup } from '../../pages/types';
 import { NotificationBell } from './NotificationBell';
 
-export type NavTab =
-  | 'discover'
-  | 'music'
-  | 'books'
-  | 'requests'
-  | 'issues'
-  | 'account'
-  | 'services'
-  | 'status'
-  | 'stats'
-  | 'upgrades'
-  | 'guides'
-  | 'settings';
+/** A registered page id. */
+export type NavTab = string;
 
-export type NavGroup = 'media' | 'homelab';
+export type NavGroup = PageGroup;
 
-export interface NavItemConfig extends FeatureRequirement {
-  readonly id: NavTab;
-  readonly label: string;
-  readonly description: string;
-  readonly group: NavGroup;
-  /** Shown only while the Discover registry's feature ids (`mediaFeatureIds`) have an available one. */
-  readonly usesDiscoverFeatures?: boolean;
-  /** Shown to admins only. Presentation only; the API enforces admin on its own. */
-  readonly adminOnly?: boolean;
-}
+/** What the menus render: a registered page. */
+export type NavItemConfig = PageDef;
 
-export const NAV_ITEMS: ReadonlyArray<NavItemConfig> = [
-  { id: 'discover', label: 'Discover', description: 'Trending movies, TV, music & books', group: 'media', usesDiscoverFeatures: true },
-  { id: 'music', label: 'Music', description: 'Playlists & concerts', group: 'media', requiresAnyFeature: [FEATURE_IDS.music] },
-  { id: 'books', label: 'Books', description: 'eBooks & audiobooks library', group: 'media', requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks] },
-  { id: 'requests', label: 'My Requests', description: 'All your requests across every service', group: 'media', usesDiscoverFeatures: true },
-  { id: 'issues', label: 'Issues', description: 'Report & track media issues', group: 'media', usesDiscoverFeatures: true, requiresAnyFeature: [FEATURE_IDS.issues] },
-  { id: 'services', label: 'Services', description: 'Service directory & launchpad', group: 'homelab' },
-  { id: 'status', label: 'Status', description: 'Live service health & probes', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.status] },
-  { id: 'stats', label: 'Stats', description: 'Plex watch history & library stats', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.stats] },
-  { id: 'upgrades', label: 'Upgrades', description: 'Hardware goals & support', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.upgrades] },
-  { id: 'guides', label: 'Guides', description: 'Set up Kindle & Kobo delivery', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.ereaderDelivery] },
-  { id: 'settings', label: 'Settings', description: 'Launchpad, branding & server options', group: 'homelab', adminOnly: true },
-];
-
-/**
- * The nav items the server's configured features allow. `mediaFeatureIds` is the Discover
- * registry's feature union (`discoverFeatureIds`), so a newly registered integration unlocks
- * the Discover-backed tabs without editing this list.
- */
-export function visibleNavItems(
-  available: ReadonlySet<string>,
-  mediaFeatureIds: readonly string[],
-  role: 'admin' | 'user',
-): ReadonlyArray<NavItemConfig> {
-  return NAV_ITEMS.filter(
-    (item) =>
-      (!item.adminOnly || role === 'admin') &&
-      isFeatureMet(item, available) &&
-      (!item.usesDiscoverFeatures ||
-        isFeatureMet({ requiresAnyFeature: mediaFeatureIds }, available)),
-  );
-}
-
-/** Where home actions and redirects land: Discover when visible, otherwise Services. */
-export function landingTab(items: ReadonlyArray<NavItemConfig>): NavTab {
-  return items.some((item) => item.id === 'discover') ? 'discover' : 'services';
-}
-
-/** The account tab is always allowed; every other tab must be among the visible items. */
-export function isTabVisible(tab: NavTab, items: ReadonlyArray<NavItemConfig>): boolean {
-  return tab === 'account' || items.some((item) => item.id === tab);
-}
-const MOBILE_TABS: ReadonlySet<NavTab> = new Set<NavTab>(['discover', 'music', 'books', 'requests']);
-
-export function renderNavIcon(id: NavTab): JSX.Element {
-  switch (id) {
-    case 'discover':
-      return <Sparkles className="h-4 w-4" aria-hidden="true" />;
-    case 'music':
-      return <Music className="h-4 w-4" aria-hidden="true" />;
-    case 'books':
-      return <BookOpen className="h-4 w-4" aria-hidden="true" />;
-    case 'requests':
-      return <Inbox className="h-4 w-4" aria-hidden="true" />;
-    case 'issues':
-      return <AlertTriangle className="h-4 w-4" aria-hidden="true" />;
-    case 'account':
-      return <User className="h-4 w-4" aria-hidden="true" />;
-    case 'services':
-      return <Compass className="h-4 w-4" aria-hidden="true" />;
-    case 'status':
-      return <Activity className="h-4 w-4" aria-hidden="true" />;
-    case 'stats':
-      return <BarChart3 className="h-4 w-4" aria-hidden="true" />;
-    case 'upgrades':
-      return <HeartHandshake className="h-4 w-4" aria-hidden="true" />;
-    case 'guides':
-      return <LifeBuoy className="h-4 w-4" aria-hidden="true" />;
-    case 'settings':
-      return <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />;
-  }
-}
+/** Past this many media pages the desktop bar scrolls inside itself instead of overflowing. */
+const DESKTOP_BAR_FIT = 5;
 
 export interface HeaderProps {
   appName: string;
@@ -163,8 +59,9 @@ export function Header({
   onOpenAccountSection,
 }: HeaderProps): JSX.Element {
   const [logoFailed, setLogoFailed] = useState<boolean>(false);
-  const mediaItems = navItems.filter((item) => item.group === 'media');
-  const mobileItems = mediaItems.filter((item) => MOBILE_TABS.has(item.id));
+  const menuItems = navItems.filter((item) => !item.hiddenFromMenu);
+  const mediaItems = menuItems.filter((item) => item.group === 'media');
+  const mobileItems = menuItems.filter((item) => item.mobile === true);
   const homeTab = landingTab(navItems);
 
   useEffect(() => {
@@ -230,9 +127,13 @@ export function Header({
           {brandMark}
         </button>
 
-        {/* Desktop Transport Bay (6 media-first tabs) */}
-        <nav aria-label="Primary navigation" className="hidden items-center md:flex">
-          <div className={`tape-transport-bay items-center gap-1 p-1 ${mediaItems.length > 0 ? 'flex' : 'hidden'}`}>
+        {/* Desktop Transport Bay (media-first pages) */}
+        <nav aria-label="Primary navigation" className="hidden min-w-0 items-center md:flex">
+          <div
+            className={`tape-transport-bay items-center gap-1 p-1 ${mediaItems.length > 0 ? 'flex' : 'hidden'} ${
+              mediaItems.length > DESKTOP_BAR_FIT ? 'max-w-full overflow-x-auto' : ''
+            }`}
+          >
             {mediaItems.map((item) => {
               const engaged = activeTab === item.id;
               return (
@@ -247,7 +148,7 @@ export function Header({
                   className="tape-deck-btn h-9 px-3 text-xs"
                 >
                   {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-                  {renderNavIcon(item.id)}
+                  <item.icon className="h-4 w-4" aria-hidden="true" />
                   <span className="hidden lg:inline">{item.label}</span>
                 </button>
               );
@@ -272,7 +173,7 @@ export function Header({
                   className="tape-deck-btn h-9 w-10 shrink-0 p-0"
                 >
                   {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-                  {renderNavIcon(item.id)}
+                  <item.icon className="h-4 w-4" aria-hidden="true" />
                 </button>
               );
             })}

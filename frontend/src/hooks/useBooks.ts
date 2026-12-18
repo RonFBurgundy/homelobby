@@ -55,11 +55,59 @@ export interface UseBooksResult {
   readonly clearSendFeedback: () => void;
 }
 
+/** What a visit to the books page loaded, kept so a return shows it at once. */
+export interface BooksSnapshot {
+  /** Feature key the data was loaded under; a different one discards the data. */
+  readonly featureKey: string;
+  readonly mode: BooksTabMode;
+  readonly query: string;
+  /** The mode and (trimmed) query the stored list was fetched for. */
+  readonly listMode: BooksTabMode;
+  readonly listQuery: string;
+  readonly configured: boolean | null;
+  readonly books: BookItem[];
+  readonly hasMore: boolean;
+  readonly nextOffset: number | null;
+  readonly bookmarks: BookBookmark[];
+  readonly downloads: BookDownloadRecord[];
+  readonly smtpConfigured: boolean;
+  readonly ereaderDevices: EreaderDevice[];
+}
+
+/** The stored snapshot when it still describes this feature set, else undefined. */
+export function usableBooksSnapshot(
+  snapshot: BooksSnapshot | undefined,
+  featureKey: string,
+): BooksSnapshot | undefined {
+  return snapshot !== undefined && snapshot.featureKey === featureKey ? snapshot : undefined;
+}
+
+/** The stored list when it was fetched for exactly this mode and query, else undefined. */
+export function reusableBooksList(
+  snapshot: BooksSnapshot | undefined,
+  mode: BooksTabMode,
+  query: string,
+): BookItem[] | undefined {
+  return snapshot !== undefined && snapshot.listMode === mode && snapshot.listQuery === query.trim()
+    ? snapshot.books
+    : undefined;
+}
+
 export interface UseBooksOptions {
+  /** Feature key to tag reported data with (see `BooksSnapshot.featureKey`). */
+  readonly featureKey?: string;
+  /** Data kept from an earlier visit; shown at once, then refetched quietly. */
+  readonly initial?: BooksSnapshot;
+  /** Called with the latest data whenever it changes. */
+  readonly onData?: (snapshot: BooksSnapshot) => void;
   /** Fetch the eBook catalogue and the user's saved books and downloads. Default true. */
   readonly loadBooks?: boolean;
   /** Fetch e-reader devices and SMTP status. Default true. */
   readonly loadEreaders?: boolean;
+  /** Feed or tab to start on; default 'new'. Lets a remounted page resume where the user left. */
+  readonly initialMode?: BooksTabMode;
+  /** Search text to start with; default empty. */
+  readonly initialQuery?: string;
 }
 
 export function useBooks(
@@ -68,22 +116,31 @@ export function useBooks(
   userId: number | null,
   options: UseBooksOptions = {},
 ): UseBooksResult {
+  const featureKey = options.featureKey ?? '';
+  const { onData } = options;
+  const initialMode = options.initialMode ?? 'new';
+  const initialQuery = options.initialQuery ?? '';
+  const kept = usableBooksSnapshot(options.initial, featureKey);
+  const keptList = reusableBooksList(kept, initialMode, initialQuery);
   const loadBooks = options.loadBooks ?? true;
   const loadEreaders = options.loadEreaders ?? true;
-  const [configured, setConfigured] = useState<boolean | null>(null);
-  const [mode, setModeState] = useState<BooksTabMode>('new');
-  const [query, setQueryState] = useState<string>('');
-  const [debouncedQuery, setDebouncedQuery] = useState<string>('');
-  const [books, setBooks] = useState<BookItem[]>([]);
-  const [bookmarks, setBookmarks] = useState<BookBookmark[]>([]);
-  const [downloads, setDownloads] = useState<BookDownloadRecord[]>([]);
-  const [smtpConfigured, setSmtpConfigured] = useState<boolean>(false);
-  const [ereaderDevices, setEreaderDevices] = useState<EreaderDevice[]>([]);
+  const [configured, setConfigured] = useState<boolean | null>(keptList ? kept?.configured ?? null : null);
+  const [mode, setModeState] = useState<BooksTabMode>(initialMode);
+  const [query, setQueryState] = useState<string>(initialQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState<string>(initialQuery.trim());
+  const [books, setBooks] = useState<BookItem[]>(keptList ?? []);
+  const [bookmarks, setBookmarks] = useState<BookBookmark[]>(kept?.bookmarks ?? []);
+  const [downloads, setDownloads] = useState<BookDownloadRecord[]>(kept?.downloads ?? []);
+  const [smtpConfigured, setSmtpConfigured] = useState<boolean>(kept?.smtpConfigured ?? false);
+  const [ereaderDevices, setEreaderDevices] = useState<EreaderDevice[]>(kept?.ereaderDevices ?? []);
   const [ereaderMutating, setEreaderMutating] = useState<boolean>(false);
   const [sendingBookId, setSendingBookId] = useState<number | null>(null);
   const [sendFeedback, setSendFeedback] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState<boolean>(false);
-  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [hasMore, setHasMore] = useState<boolean>(keptList ? kept?.hasMore ?? false : false);
+  const [nextOffset, setNextOffset] = useState<number | null>(keptList ? kept?.nextOffset ?? null : null);
+  const [listFor, setListFor] = useState<{ mode: BooksTabMode; query: string } | null>(
+    keptList ? { mode: initialMode, query: initialQuery.trim() } : null,
+  );
   const [loading, setLoading] = useState<boolean>(false);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,6 +217,7 @@ export function useBooks(
           return;
         }
         setConfigured(res.configured);
+        setListFor({ mode, query: debouncedQuery });
         setBooks(res.books);
         setHasMore(res.hasMore);
         setNextOffset(res.nextOffset);
@@ -173,6 +231,43 @@ export function useBooks(
         setLoading(false);
       });
   }, [active, userId, loadBooks, activeFeed, isFeedMode, debouncedQuery, reloadTick]);
+  // `mode` only labels the list (see `listFor`); `activeFeed` and `isFeedMode` already cover its effect.
+
+  useEffect(() => {
+    if (!onData) {
+      return;
+    }
+    onData({
+      featureKey,
+      mode,
+      query,
+      listMode: listFor?.mode ?? mode,
+      listQuery: listFor?.query ?? query.trim(),
+      configured,
+      books,
+      hasMore,
+      nextOffset,
+      bookmarks,
+      downloads,
+      smtpConfigured,
+      ereaderDevices,
+    });
+    // A list not yet fetched for the current mode and query must not be labelled as if it were.
+  }, [
+    onData,
+    featureKey,
+    mode,
+    query,
+    listFor,
+    configured,
+    books,
+    hasMore,
+    nextOffset,
+    bookmarks,
+    downloads,
+    smtpConfigured,
+    ereaderDevices,
+  ]);
 
   const setMode = useCallback((nextMode: BooksTabMode): void => {
     setModeState(nextMode);
