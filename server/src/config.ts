@@ -6,7 +6,7 @@ function emptyToUndefined(v: unknown): unknown {
 
 const COOKIE_DOMAIN_REGEX = /^\.?[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 
-const EnvSchema = z.object({
+export const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   HOST: z.string().min(1).default('0.0.0.0'),
@@ -180,8 +180,12 @@ export interface AppConfig {
   readonly userWebhooksEnabled: boolean;
   /** Lowercase hostnames (and their subdomains) personal webhooks may target. */
   readonly userWebhookAllowedHosts: readonly string[];
-  /** NAMES of known environment variables that hold a non-blank value. Never the values. */
-  readonly setEnvVars: ReadonlySet<string>;
+  /**
+   * Reads one environment variable from the environment this config was loaded from: the trimmed
+   * value, or '' when unset or blank. Integrations reach it only through their declared
+   * `IntegrationEnv`; the values are never copied into an enumerable field of this object.
+   */
+  readonly readEnv: (name: string) => string;
 }
 
 function parseTrustProxy(raw: string): boolean | string {
@@ -202,11 +206,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error('SESSION_SECRET (at least 16 chars) is required in production');
   }
 
-  const setEnvVars = new Set<string>();
-  for (const key of Object.keys(EnvSchema.shape)) {
-    const raw = env[key];
-    if (typeof raw === 'string' && raw.trim() !== '') setEnvVars.add(key);
-  }
+  const readEnv = (name: string): string => {
+    const raw = env[name];
+    return typeof raw === 'string' ? raw.trim() : '';
+  };
 
   return {
     nodeEnv: parsed.NODE_ENV,
@@ -257,6 +260,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     userWebhookAllowedHosts: parsed.USER_WEBHOOK_ALLOWED_HOSTS.split(',')
       .map((h) => h.trim().toLowerCase().replace(/\.+$/, ''))
       .filter((h) => h.length > 0),
-    setEnvVars,
+    readEnv,
   };
 }

@@ -1,3 +1,4 @@
+import type { AppConfig } from '../config.js';
 import type { AccountLinker, ProviderSummary } from '../providers/types.js';
 import type {
   ClientRegistry,
@@ -6,6 +7,7 @@ import type {
   IntegrationInstance,
   ServiceBlueprint,
 } from './types.js';
+import { integrationEnvFor } from './env.js';
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -14,8 +16,8 @@ export interface IntegrationRegistry {
   get(slug: string): IntegrationDescriptor | undefined;
   list(): readonly IntegrationDescriptor[];
   /** Launchpad blueprints in registration order, for descriptors that declare one. */
-  blueprints(): readonly ServiceBlueprint[];
-  instantiate(ctx: IntegrationContext): IntegrationInstances;
+  blueprints(config: AppConfig): readonly ServiceBlueprint[];
+  instantiate(ctx: Omit<IntegrationContext, 'env'>): IntegrationInstances;
 }
 
 export interface IntegrationInstances {
@@ -44,7 +46,7 @@ export function createIntegrationRegistry(
     },
     get: (slug) => descriptors.get(slug),
     list: () => [...descriptors.values()],
-    blueprints() {
+    blueprints(config) {
       const out: ServiceBlueprint[] = [];
       for (const d of descriptors.values()) {
         if (d.blueprint) {
@@ -55,6 +57,7 @@ export function createIntegrationRegistry(
             categories: d.categories,
             icon: d.icon,
             ...d.blueprint,
+            env: integrationEnvFor(d, config),
           });
         }
       }
@@ -63,7 +66,7 @@ export function createIntegrationRegistry(
     instantiate(ctx) {
       const instances = new Map<string, IntegrationInstance>();
       for (const d of descriptors.values()) {
-        instances.set(d.slug, d.create(ctx));
+        instances.set(d.slug, d.create({ ...ctx, env: integrationEnvFor(d, ctx.config) }));
       }
       // Safe: each instance was produced by the descriptor with the same slug, whose `create` is typed to P.
       const providerOf = <P>(descriptor: IntegrationDescriptor<P>): P | undefined =>

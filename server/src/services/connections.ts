@@ -1,6 +1,7 @@
 import type { ConnectionEnvVar, ConnectionItem, ConnectionState } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import type { IntegrationDescriptor } from '../integrations/types.js';
+import { integrationEnvFor } from './integrationEnv.js';
 import { probeUrl } from './probe.js';
 
 /** Results are reused for this long so repeated calls cannot be used to hammer upstream services. */
@@ -44,15 +45,16 @@ export function createConnectionService(options: CreateConnectionServiceOptions)
   let inFlight: Promise<ConnectionItem[]> | null = null;
 
   function envFor(descriptor: IntegrationDescriptor): ConnectionEnvVar[] {
+    const env = integrationEnvFor(descriptor, config);
     const required = descriptor.envKeys.map((name) => ({
       name,
       required: true,
-      set: config.setEnvVars.has(name),
+      set: env.isSet(name),
     }));
     const optional = (descriptor.optionalEnvKeys ?? []).map((name) => ({
       name,
       required: false,
-      set: config.setEnvVars.has(name),
+      set: env.isSet(name),
     }));
     return [...required, ...optional];
   }
@@ -60,7 +62,7 @@ export function createConnectionService(options: CreateConnectionServiceOptions)
   async function probe(descriptor: IntegrationDescriptor): Promise<ProbeOutcome> {
     const checkedAt = now().toISOString();
     const blueprint = descriptor.blueprint;
-    const base = blueprint?.getUrl(config).trim().replace(/\/+$/, '') ?? '';
+    const base = blueprint?.getUrl(config, integrationEnvFor(descriptor, config)).trim().replace(/\/+$/, '') ?? '';
     if (!blueprint || base === '') {
       return { state: 'configured', checkedAt };
     }

@@ -6,6 +6,13 @@ export {
 } from './registry.js';
 export { registerCapability, registerIntegrationRoutes } from './capabilities.js';
 export * from './registries.js';
+export {
+  createIntegrationEnv,
+  integrationEnvFor,
+  parseUrlEnv,
+  validateDeclaredEnv,
+  type IntegrationEnv,
+} from './env.js';
 export type {
   CapabilityDeps,
   CapabilityShared,

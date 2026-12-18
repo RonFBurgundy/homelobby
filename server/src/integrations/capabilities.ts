@@ -5,6 +5,7 @@ import type {
   IntegrationDescriptor,
   RouteDeps,
 } from './types.js';
+import { integrationEnvFor } from './env.js';
 
 /**
  * Runs every descriptor's hook for one registry, in launchpad order unless a descriptor declares
@@ -25,6 +26,7 @@ export function registerCapability<K extends keyof CapabilityRegistries>(
         client: shared.clients.get(descriptor),
         clients: shared.clients,
         core: shared.core,
+        env: integrationEnvFor(descriptor, shared.core.config),
       });
     });
 }
@@ -44,6 +46,7 @@ export async function registerIntegrationRoutes(
       client: shared.clients.get(descriptor),
       clients: shared.clients,
       core: shared.core,
+      env: integrationEnvFor(descriptor, shared.core.config),
       ...extra,
     });
   }
