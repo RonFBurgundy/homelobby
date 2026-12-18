@@ -15,9 +15,8 @@ import {
   User,
   X,
 } from 'lucide-react';
-import type { HealthResponse } from '@homelobby/shared';
 import type { AccountSection } from '../views/AccountView';
-import { FEATURE_IDS } from '@homelobby/shared';
+import { FEATURE_IDS, type HealthResponse } from '@homelobby/shared';
 import { isFeatureMet, type FeatureRequirement } from '../../features/availability';
 import { NotificationBell } from './NotificationBell';
 

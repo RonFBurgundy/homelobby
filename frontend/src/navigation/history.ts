@@ -50,6 +50,16 @@ export function registerDiscoverFilterId(id: DiscoverFilter): () => void {
 
 export const HOME_ROUTE: NavRoute = { tab: 'discover', filter: 'all' };
 
+let homeRoute: NavRoute = HOME_ROUTE;
+
+/**
+ * Sets the route treated as "home" for history purposes (default `HOME_ROUTE`). The app points
+ * it at the landing tab once it knows which tabs the server allows.
+ */
+export function setHomeRoute(route: NavRoute): void {
+  homeRoute = route;
+}
+
 function asFilter(value: string | undefined): DiscoverFilter {
   if (value === undefined) return 'all';
   if (BUILTIN_DISCOVER_FILTERS.includes(value) || registeredFilters.has(value)) return value;
@@ -101,7 +111,7 @@ export function formatRoute(route: NavRoute): string {
 }
 
 export function isHomeRoute(route: NavRoute): boolean {
-  return route.tab === 'discover' && route.filter === 'all' && !route.browse;
+  return route.tab === homeRoute.tab && route.filter === homeRoute.filter && !route.browse;
 }
 
 const listeners = new Set<() => void>();
@@ -181,7 +191,7 @@ export function goBackOrHome(): void {
     window.history.back();
     return;
   }
-  navigate(HOME_ROUTE);
+  navigate(homeRoute);
 }
 
 /** For later sub-pages: pushes an entry above the current page. */
@@ -210,6 +220,6 @@ export function initHistory(initialHash: string): void {
     window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', formatRoute(route));
     return;
   }
-  window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', formatRoute(HOME_ROUTE));
+  window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', formatRoute(homeRoute));
   window.history.pushState({ hl: 'page' } satisfies HistoryEntryState, '', formatRoute(route));
 }

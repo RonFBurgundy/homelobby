@@ -45,10 +45,12 @@ import { DensityProvider } from './components/ui';
 import { fetchHealth } from './services';
 import {
   NAV_TABS,
+  HOME_ROUTE,
   formatRoute,
   initHistory,
   navigate,
   parseRoute,
+  setHomeRoute,
   type BrowseRef,
   subscribe,
 } from './navigation';
@@ -176,8 +178,11 @@ export function App(): JSX.Element {
   useEffect(() => {
     // A hidden tab (deep link, old bookmark) is replaced by the landing tab once features are known.
     if (auth.status !== 'authenticated' || featuresState.status === 'loading') {
+      setHomeRoute(HOME_ROUTE);
       return;
     }
+    // History must treat the landing tab as home, or Back returns to a hidden Discover.
+    setHomeRoute({ tab: homeTab, filter: 'all' });
     if (!isTabVisible(activeTab, navItems)) {
       navigate({ tab: homeTab, filter: 'all' });
     }
