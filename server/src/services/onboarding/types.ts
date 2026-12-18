@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { AuthUser, OnboardingAction } from '@homelobby/shared';
+import type { FeatureScoped } from '../features/visibility.js';
 import type { BookLibraryProvider, MusicRequestProvider } from '../../providers/index.js';
 
 export interface OnboardingProviders {
@@ -19,7 +20,7 @@ export interface OnboardingContext {
  * A built-in onboarding card an integration registers in code. Admins can only
  * toggle templates and override their copy; they cannot author new ones.
  */
-export interface OnboardingTemplate {
+export interface OnboardingTemplate extends FeatureScoped {
   /** Slug, unique, e.g. "trackseerr.discover-picks". */
   readonly id: string;
   readonly serviceSlug: string;

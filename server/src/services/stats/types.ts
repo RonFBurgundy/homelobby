@@ -1,4 +1,5 @@
 import type { AuthUser, UserStat } from '@homelobby/shared';
+import type { FeatureScoped } from '../features/visibility.js';
 
 /** Minimal structured logger; Fastify's logger satisfies it. */
 export interface UserStatLogger {
@@ -10,7 +11,7 @@ export interface UserStatLogger {
  * belonging to `user`; a user the upstream cannot map yields an empty list.
  * Adding an integration means writing one of these and one `register.userStats` hook.
  */
-export interface UserStatProvider {
+export interface UserStatProvider extends FeatureScoped {
   /** Slug, unique across the registry. */
   readonly id: string;
   /** Integration (or `homelobby`) the stats come from. */

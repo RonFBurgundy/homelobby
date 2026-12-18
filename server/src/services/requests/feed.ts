@@ -1,4 +1,5 @@
 import type { AuthUser, RecentRequestItem } from '@homelobby/shared';
+import { filterVisible, isVisible, type FeatureGate } from '../features/visibility.js';
 import { parseTimestampMs } from './time.js';
 import type { RequestSourceLogger, RequestSourceRegistry } from './types.js';
 
@@ -12,6 +13,8 @@ export interface BuildRecentFeedOptions {
   readonly domain?: string;
   readonly mediaType?: string;
   readonly take?: number;
+  /** Hides sources (and, where a source narrows it, single records) whose features are off. */
+  readonly features?: FeatureGate;
   readonly log: RequestSourceLogger;
 }
 
@@ -19,11 +22,10 @@ export async function buildRecentFeed(
   registry: RequestSourceRegistry,
   options: BuildRecentFeedOptions,
 ): Promise<RecentRequestItem[]> {
-  const { viewer, isAdmin, domain, mediaType, log } = options;
+  const { viewer, isAdmin, domain, mediaType, features, log } = options;
   const take = options.take ?? RECENT_FEED_TAKE;
 
-  const sources = registry
-    .list()
+  const sources = filterVisible(features, registry.list(), viewer)
     .filter((s) => domain === undefined || s.domain === domain)
     .filter((s) => mediaType === undefined || s.mediaTypes.includes(mediaType))
     .filter((s) => s.isConfigured());
@@ -45,7 +47,11 @@ export async function buildRecentFeed(
     if (result.status === 'fulfilled') {
       const sourceId = sources[index]?.id;
       if (sourceId !== undefined) {
-        items.push(...result.value.map((item) => ({ ...item, sourceId })));
+        const source = sources[index];
+        const visible = result.value.filter(
+          (item) => !source?.itemFeatureIds || isVisible(features, source.itemFeatureIds(item), viewer),
+        );
+        items.push(...visible.map((item) => ({ ...item, sourceId })));
       }
       return;
     }

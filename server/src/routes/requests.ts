@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { RecentRequestsQuerySchema, RecentRequestsResponseSchema } from '@homelobby/shared';
 import { createAuthPreHandlers } from '../security/sessions.js';
+import type { FeatureGate } from '../services/features/visibility.js';
 import { buildRecentFeed, type RequestSourceRegistry } from '../services/requests/index.js';
 
 /**
@@ -12,6 +13,8 @@ export interface RequestsRoutesOptions {
   readonly db: Database.Database;
   /** Sources feeding GET /api/requests/recent. */
   readonly requestSources: RequestSourceRegistry;
+  /** Switched-off features are left out of the feed at request time. */
+  readonly features?: FeatureGate;
   readonly sessionSecret?: string;
 }
 
@@ -57,6 +60,7 @@ export async function registerRequestsRoutes(
         isAdmin: viewer.role === 'admin',
         domain: domainFilter,
         mediaType: mediaTypeFilter,
+        ...(opts.features ? { features: opts.features } : {}),
         log: request.log,
       });
       return RecentRequestsResponseSchema.parse({ items });

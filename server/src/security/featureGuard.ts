@@ -7,6 +7,7 @@ import type {
 } from 'fastify';
 import type { IntegrationDescriptor } from '../integrations/types.js';
 import type { ExtraFeature, FeatureService } from '../services/features/index.js';
+import { FEATURE_DISABLED_CODE, sendFeatureDisabled } from '../services/features/visibility.js';
 
 /** The route path prefixes one feature owns. */
 export interface FeatureRouteRule {
@@ -20,7 +21,7 @@ export interface FeatureGuardOptions {
   readonly rules: readonly FeatureRouteRule[];
 }
 
-export const FEATURE_DISABLED_CODE = 'feature_disabled';
+export { FEATURE_DISABLED_CODE };
 const ADMIN_PREFIX = ['api', 'admin'];
 
 const segmentsOf = (path: string): string[] => path.split('/').filter((s) => s.length > 0);
@@ -96,9 +97,7 @@ export function installFeatureGuard(app: FastifyInstance, options: FeatureGuardO
     if (ids.length === 0) return;
     const guard = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
       if (options.features().canUse(ids, request.authSession?.user)) return;
-      await reply
-        .code(403)
-        .send({ error: 'This feature is turned off', code: FEATURE_DISABLED_CODE });
+      await sendFeatureDisabled(reply);
     };
     const existing = route.preHandler;
     const list: AnyPreHandler[] = Array.isArray(existing) ? existing : existing ? [existing] : [];

@@ -35,6 +35,7 @@ import {
 import { parseDigits, parseRequestIdParam } from '../../routes/shared.js';
 import type { BookDiscoverProvider, BookMetadataProvider } from '../../providers/index.js';
 import type { RouteDeps } from '../types.js';
+import { sendFeatureDisabled } from '../../services/features/visibility.js';
 
 /** Users with a book request POST currently running (quota guard against parallel submits). */
 const bookPostsInFlight = new Set<number>();
@@ -235,9 +236,7 @@ export async function registerHomelobbyRoutes(
       }
       const kindFeature = parsed.data.kind === 'audiobook' ? 'audiobooks' : 'books';
       if (!core.features.canUse([kindFeature], authSession.user)) {
-        return reply
-          .code(403)
-          .send({ error: 'This feature is turned off', code: 'feature_disabled' });
+        return sendFeatureDisabled(reply);
       }
       const quota = quotas?.check(authSession.user, 'books', parsed.data.kind);
       if (quota && !quota.ok) {

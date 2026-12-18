@@ -5,8 +5,10 @@ import type {
   IssueDetailField,
   IssueProviderCapabilities,
   IssueSummary,
+  IssueTarget,
   IssueThreadResponse,
 } from '@homelobby/shared';
+import type { FeatureScoped } from '../features/visibility.js';
 
 /** Minimal structured logger; Fastify's logger satisfies it. */
 export interface IssueLogger {
@@ -31,7 +33,7 @@ export interface IssueTypeOption {
  * Ownership is the provider's job: every method acts as `viewer` and must refuse (as "not found") any
  * issue the viewer may not see.
  */
-export interface IssueProvider {
+export interface IssueProvider extends FeatureScoped {
   /** Slug, unique across the registry. */
   readonly id: string;
   readonly label: string;
@@ -44,6 +46,10 @@ export interface IssueProvider {
   readonly maxMessageLength: number;
   readonly detailFields?: readonly IssueDetailField[];
   isConfigured(): boolean;
+  /** Narrows `featureIds` per issue (e.g. a local provider holding two kinds); absent keeps every issue. */
+  itemFeatureIds?(issue: IssueSummary): readonly string[];
+  /** Narrows `featureIds` for a create target; absent means the provider-level features rule it. */
+  targetFeatureIds?(target: IssueTarget): readonly string[];
   /** True when `id` has the shape this provider issues; checked before any upstream call. */
   isValidId(id: string): boolean;
   list(viewer: AuthUser, ctx: { readonly allUsers: boolean }): Promise<IssueSummary[]>;

@@ -2,12 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type Database from 'better-sqlite3';
 import {
+  type AuthUser,
   AdminFeaturesResponseSchema,
   FeaturesResponseSchema,
   type AdminFeatureItem,
 } from '@homelobby/shared';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
+import { createBookRequest } from '../db/bookRequests.js';
+import { createMediaIssue } from '../db/mediaIssues.js';
 import { openDatabase, runMigrations, upsertUser } from '../db/index.js';
 import {
   createDefaultIntegrationRegistry,
@@ -502,5 +505,338 @@ describe('a fake integration', () => {
 
     await setEnabled(h, 'fakeflix', true);
     expect((await call(h, 'user', 'GET', '/api/requests/fakeflix/ping')).status).toBe(200);
+  });
+});
+
+describe('shared lists leave switched-off features out', () => {
+  const REFUSAL = { error: 'This feature is turned off', code: 'feature_disabled' };
+
+  /** A fake integration whose four adapters all carry its own feature id and report every call. */
+  function fakeIntegration(): {
+    readonly descriptor: IntegrationDescriptor;
+    readonly calls: Record<string, ReturnType<typeof vi.fn>>;
+  } {
+    const calls = {
+      listRecent: vi.fn(async () => {
+        throw new Error('upstream down');
+      }),
+      issueList: vi.fn(async () => []),
+      issueAction: vi.fn(async () => {
+        throw new Error('upstream down');
+      }),
+      stats: vi.fn(async () => []),
+      applicable: vi.fn(async () => true),
+    };
+    const ok = {
+      listRecent: async () => {
+        calls.listRecent();
+        return [
+          {
+            id: 'ff-1',
+            domain: 'fakeflix',
+            mediaType: 'movie',
+            externalId: 'ff-1',
+            title: 'Fakeflix Title',
+            subtitle: null,
+            imageUrl: null,
+            status: 'pending' as const,
+            requestedBy: 'alice',
+            createdAt: '2026-01-01T00:00:00.000Z',
+            group: null,
+            book: null,
+          },
+        ];
+      },
+    };
+    const descriptor: IntegrationDescriptor = {
+      slug: 'fakeflix',
+      name: 'Fakeflix',
+      description: 'A fake integration with its own feature',
+      categories: ['media'],
+      icon: 'film',
+      envKeys: [],
+      capabilities: [],
+      features: [{ id: 'fakeflix', label: 'Fakeflix', isConfigured: () => true }],
+      register: {
+        requestSources: (registry) =>
+          registry.register({
+            id: 'fakeflix',
+            label: 'Fakeflix',
+            domain: 'fakeflix',
+            featureIds: ['fakeflix'],
+            mediaTypes: ['movie'],
+            nativeInbox: false,
+            isConfigured: () => true,
+            listRecent: ok.listRecent,
+          }),
+        issueProviders: (registry) =>
+          registry.register({
+            id: 'fakeflix',
+            label: 'Fakeflix',
+            domain: 'fakeflix',
+            featureIds: ['fakeflix'],
+            capabilities: { create: true, threads: true, comment: true, setStatus: true, unread: false },
+            issueTypes: [{ id: 'other', label: 'Other' }],
+            maxMessageLength: 500,
+            isConfigured: () => true,
+            isValidId: () => true,
+            async list(): Promise<never[]> {
+              calls.issueList();
+              return [];
+            },
+            create: async () => {
+              calls.issueAction();
+              throw new Error('unreachable');
+            },
+            thread: async () => {
+              calls.issueAction();
+              throw new Error('unreachable');
+            },
+            comment: async () => {
+              calls.issueAction();
+              throw new Error('unreachable');
+            },
+            setStatus: async () => {
+              calls.issueAction();
+              throw new Error('unreachable');
+            },
+          }),
+        userStats: (registry) =>
+          registry.register({
+            id: 'fakeflix',
+            serviceSlug: 'fakeflix',
+            featureIds: ['fakeflix'],
+            isConfigured: () => true,
+            async getStats() {
+              calls.stats();
+              return [{ id: 'titles', label: 'Titles', value: '3', serviceSlug: 'fakeflix' }];
+            },
+          }),
+        onboarding: (registry) =>
+          registry.register({
+            id: 'fakeflix.card',
+            serviceSlug: 'fakeflix',
+            featureIds: ['fakeflix'],
+            placements: ['discover'],
+            defaultTitle: 'Try Fakeflix',
+            defaultBody: 'Pretend streaming.',
+            actionLabel: 'Open',
+            action: { type: 'route', route: '#/fakeflix' },
+            enabledByDefault: true,
+            isApplicable: () => {
+              calls.applicable();
+              return true;
+            },
+          }),
+      },
+      create: () => ({ provider: {} }),
+    };
+    return { descriptor, calls };
+  }
+
+  const ids = (body: Record<string, unknown>, key: string): string[] => {
+    const list = body[key];
+    return Array.isArray(list)
+      ? list.map((entry) => String((entry as { id?: unknown }).id ?? ''))
+      : [];
+  };
+
+  it('request feed: hides the source, never calls it, restores on re-enable, same for admins', async () => {
+    const { descriptor, calls } = fakeIntegration();
+    const h = await setup({}, { descriptors: [descriptor] });
+    for (const who of ['user', 'admin'] as const) {
+      expect(ids((await call(h, who, 'GET', '/api/requests/recent')).body, 'items')).toEqual(['ff-1']);
+    }
+    calls.listRecent?.mockClear();
+    await setEnabled(h, 'fakeflix', false);
+    for (const who of ['user', 'admin'] as const) {
+      const res = await call(h, who, 'GET', '/api/requests/recent');
+      expect(res.status).toBe(200);
+      expect(ids(res.body, 'items')).toEqual([]);
+    }
+    expect(calls.listRecent).not.toHaveBeenCalled();
+    await setEnabled(h, 'fakeflix', true);
+    expect(ids((await call(h, 'user', 'GET', '/api/requests/recent')).body, 'items')).toEqual(['ff-1']);
+  });
+
+  it('issues: hides the provider and refuses every action with the shared 403', async () => {
+    const { descriptor, calls } = fakeIntegration();
+    const h = await setup({}, { descriptors: [descriptor] });
+    for (const who of ['user', 'admin'] as const) {
+      expect(ids((await call(h, who, 'GET', '/api/issues')).body, 'providers')).toContain('fakeflix');
+    }
+    calls.issueList?.mockClear();
+    await setEnabled(h, 'fakeflix', false);
+    for (const who of ['user', 'admin'] as const) {
+      const list = await call(h, who, 'GET', '/api/issues');
+      expect(list.status).toBe(200);
+      expect(ids(list.body, 'providers')).not.toContain('fakeflix');
+      const actions: Array<[string, string, unknown]> = [
+        ['POST', '/api/issues/fakeflix', { target: { kind: 'movie', id: '1' }, issueType: 'other', message: 'broken' }],
+        ['GET', '/api/issues/fakeflix/1/thread', undefined],
+        ['POST', '/api/issues/fakeflix/1/comments', { body: 'hello' }],
+        ['POST', '/api/issues/fakeflix/1/status', { status: 'resolved' }],
+      ];
+      for (const [method, url, payload] of actions) {
+        const res = await call(h, who, method, url, payload);
+        expect(res.status, `${who} ${method} ${url}`).toBe(403);
+        expect(res.body).toEqual(REFUSAL);
+      }
+    }
+    expect(calls.issueList).not.toHaveBeenCalled();
+    expect(calls.issueAction).not.toHaveBeenCalled();
+    // An unknown provider is still a plain 404, not a feature answer.
+    expect((await call(h, 'user', 'GET', '/api/issues/nope/1/thread')).status).toBe(404);
+
+    await setEnabled(h, 'fakeflix', true);
+    expect(ids((await call(h, 'user', 'GET', '/api/issues')).body, 'providers')).toContain('fakeflix');
+    const back = await call(h, 'user', 'GET', '/api/issues/fakeflix/1/thread');
+    expect(back.body.code).not.toBe('feature_disabled');
+    expect(calls.issueAction).toHaveBeenCalled();
+  });
+
+  it('footer stats: hides the provider even from the cache, never calls it, restores', async () => {
+    const { descriptor, calls } = fakeIntegration();
+    const h = await setup({}, { descriptors: [descriptor] });
+    const footer = async (who: 'user' | 'admin'): Promise<string[]> =>
+      ids((await call(h, who, 'GET', '/api/stats/footer')).body, 'stats');
+    expect(await footer('user')).toContain('fakeflix:titles');
+    expect(calls.stats).toHaveBeenCalledTimes(1);
+
+    await setEnabled(h, 'fakeflix', false);
+    expect(await footer('user')).not.toContain('fakeflix:titles');
+    expect(await footer('admin')).not.toContain('fakeflix:titles');
+    expect(calls.stats).toHaveBeenCalledTimes(1);
+
+    await setEnabled(h, 'fakeflix', true);
+    expect(await footer('user')).toContain('fakeflix:titles');
+  });
+
+  it('footer stats: a provider skipped while off appears right after re-enable, not after the cache ttl', async () => {
+    const { descriptor, calls } = fakeIntegration();
+    const h = await setup({}, { descriptors: [descriptor] });
+    await setEnabled(h, 'fakeflix', false);
+    const first = await call(h, 'user', 'GET', '/api/stats/footer');
+    expect(ids(first.body, 'stats')).not.toContain('fakeflix:titles');
+    expect(calls.stats).not.toHaveBeenCalled();
+    await setEnabled(h, 'fakeflix', true);
+    expect(ids((await call(h, 'user', 'GET', '/api/stats/footer')).body, 'stats')).toContain(
+      'fakeflix:titles',
+    );
+  });
+
+  it('onboarding: hides the card for users, never checks it, keeps the admin list whole', async () => {
+    const { descriptor, calls } = fakeIntegration();
+    const h = await setup({}, { descriptors: [descriptor] });
+    const cards = async (who: 'user' | 'admin'): Promise<string[]> =>
+      ids((await call(h, who, 'GET', '/api/onboarding/cards?placement=discover')).body, 'cards');
+    expect(await cards('user')).toContain('fakeflix.card');
+    calls.applicable?.mockClear();
+
+    await setEnabled(h, 'fakeflix', false);
+    expect(await cards('user')).not.toContain('fakeflix.card');
+    expect(await cards('admin')).not.toContain('fakeflix.card');
+    expect(calls.applicable).not.toHaveBeenCalled();
+    const admin = await call(h, 'admin', 'GET', '/api/admin/onboarding');
+    expect(JSON.stringify(admin.body)).toContain('fakeflix.card');
+
+    await setEnabled(h, 'fakeflix', true);
+    expect(await cards('user')).toContain('fakeflix.card');
+  });
+
+  describe('local books by kind', () => {
+    const owner = (h: Harness): AuthUser => {
+      const row = h.db
+        .prepare<[], AuthUser & { id: number }>(
+          "SELECT id, plex_user_id AS plexUserId, username, email, thumb, role FROM users WHERE username = 'alice'",
+        )
+        .get();
+      if (!row) throw new Error('alice missing');
+      return row;
+    };
+
+    function seed(h: Harness): void {
+      const alice = owner(h);
+      for (const kind of ['ebook', 'audiobook'] as const) {
+        createBookRequest(h.db, alice, {
+          kind,
+          title: `A ${kind}`,
+          authors: [],
+          provider: null,
+          coverUrl: null,
+          externalId: null,
+          publishYear: null,
+          isbn: null,
+          seriesName: null,
+          seriesPosition: null,
+          sourceUrl: null,
+          note: '',
+        });
+        createMediaIssue(h.db, alice, {
+          domain: kind === 'ebook' ? 'book' : 'audiobook',
+          mediaId: `media-${kind}`,
+          title: `A ${kind}`,
+          author: null,
+          issueType: 'other',
+          message: 'something is off',
+        });
+      }
+    }
+
+    const titles = (body: Record<string, unknown>, key: string): string[] =>
+      Array.isArray(body[key])
+        ? (body[key] as Array<{ title?: string }>).map((e) => String(e.title))
+        : [];
+
+    it('filters records by kind when only one of books and audiobooks is off', async () => {
+      const h = await setup({});
+      seed(h);
+      const both = ['A audiobook', 'A ebook'];
+      for (const who of ['user', 'admin'] as const) {
+        expect(titles((await call(h, who, 'GET', '/api/requests/recent')).body, 'items').sort()).toEqual(both);
+        expect(titles((await call(h, who, 'GET', '/api/issues')).body, 'items').sort()).toEqual(both);
+      }
+      await setEnabled(h, 'books', false);
+      for (const who of ['user', 'admin'] as const) {
+        expect(titles((await call(h, who, 'GET', '/api/requests/recent')).body, 'items')).toEqual(['A audiobook']);
+        expect(titles((await call(h, who, 'GET', '/api/issues')).body, 'items')).toEqual(['A audiobook']);
+      }
+      const issueBody = (kind: string): unknown => ({
+        target: { kind, id: 'x', title: 'T' },
+        issueType: 'other',
+        message: 'something is off',
+      });
+      const refused = await call(h, 'user', 'POST', '/api/issues/books', issueBody('book'));
+      expect(refused.status).toBe(403);
+      expect(refused.body).toEqual(REFUSAL);
+      expect((await call(h, 'user', 'POST', '/api/issues/books', issueBody('audiobook'))).status).toBe(201);
+
+      await setEnabled(h, 'audiobooks', false);
+      expect(titles((await call(h, 'user', 'GET', '/api/requests/recent')).body, 'items')).toEqual([]);
+      const none = await call(h, 'user', 'GET', '/api/issues');
+      expect(ids(none.body, 'providers')).not.toContain('books');
+      expect((await call(h, 'user', 'POST', '/api/issues/books', issueBody('audiobook'))).status).toBe(403);
+
+      await setEnabled(h, 'books', true);
+      await setEnabled(h, 'audiobooks', true);
+      expect(titles((await call(h, 'user', 'GET', '/api/requests/recent')).body, 'items').sort()).toEqual(both);
+    });
+  });
+
+  it('every built-in adapter that belongs to one feature declares it', async () => {
+    const h = await setup(ALL_ENV);
+    await setEnabled(h, 'music', false);
+    await setEnabled(h, 'movies_tv', false);
+    await setEnabled(h, 'stats', false);
+    // Nothing from a switched-off built-in feature reaches a shared list.
+    const sources = (await call(h, 'user', 'GET', '/api/requests/recent')).body;
+    expect(JSON.stringify(sources)).not.toMatch(/"sourceId":"(seerr|trackseerr)"/);
+    const issues = await call(h, 'user', 'GET', '/api/issues');
+    expect(ids(issues.body, 'providers')).not.toEqual(expect.arrayContaining(['seerr']));
+    expect(ids(issues.body, 'providers')).not.toEqual(expect.arrayContaining(['trackseerr']));
+    const footer = await call(h, 'user', 'GET', '/api/stats/footer');
+    expect(ids(footer.body, 'stats').filter((id) => /^(tautulli|trackseerr):/.test(id))).toEqual([]);
+    const cards = await call(h, 'user', 'GET', '/api/onboarding/cards?placement=music');
+    expect(ids(cards.body, 'cards')).toEqual([]);
   });
 });

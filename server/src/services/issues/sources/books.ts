@@ -55,6 +55,15 @@ export function createBooksIssueProvider(deps: { readonly db: Database.Database 
     id: 'books',
     label: 'Books',
     domain: 'books',
+    featureIds: ['books', 'audiobooks'],
+    // A summary only carries its kind through its target; without one the provider-level rule applies.
+    itemFeatureIds: (issue) =>
+      issue.target?.kind === 'audiobook'
+        ? ['audiobooks']
+        : issue.target?.kind === 'book'
+          ? ['books']
+          : ['books', 'audiobooks'],
+    targetFeatureIds: (target) => [target.kind === 'audiobook' ? 'audiobooks' : 'books'],
     capabilities: { create: true, threads: false, comment: false, setStatus: true, unread: false },
     issueTypes: LocalMediaIssueTypeSchema.options.map((id) => ({ id, label: ISSUE_TYPE_LABELS[id] ?? id })),
     maxMessageLength: 2000,

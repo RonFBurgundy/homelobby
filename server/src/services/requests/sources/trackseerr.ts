@@ -20,6 +20,7 @@ export function createTrackseerrRequestSource(deps: {
     id: 'trackseerr',
     label: 'TrackSeerr',
     domain: 'music',
+    featureIds: ['music'],
     mediaTypes: ['album', 'artist', 'track'],
     nativeInbox: true,
     isConfigured: () => trackseerr.isConfigured,

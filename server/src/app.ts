@@ -446,6 +446,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const userStats = createUserStatsService({
     registry: registries.userStats,
     logger: app.log,
+    features,
     ...(options.userStatsTimeoutMs !== undefined ? { timeoutMs: options.userStatsTimeoutMs } : {}),
   });
   const watcherScheduler = createWatcherScheduler({
@@ -540,6 +541,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerRequestsRoutes(app, {
     db,
     requestSources: registries.requestSources,
+    features,
     sessionSecret: config.sessionSecret,
   });
   await registerIntegrationRoutes(app, descriptors, { clients: instances.clients, core }, {
@@ -554,6 +556,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerIssuesRoutes(app, {
     db,
     issueProviders: registries.issueProviders,
+    features,
     sessionSecret: config.sessionSecret,
   });
   await registerHooksRoutes(app, {
@@ -574,6 +577,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         ...(providers.bookLibrary ? { bookLibrary: providers.bookLibrary } : {}),
       },
       log: app.log,
+      features,
       ...(options.onboardingCacheTtlMs !== undefined ? { cacheTtlMs: options.onboardingCacheTtlMs } : {}),
     }),
     linkHosts: onboardingLinkHosts,

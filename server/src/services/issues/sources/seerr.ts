@@ -42,6 +42,7 @@ export function createSeerrIssueProvider(deps: {
     id: 'seerr',
     label: 'Movies & TV',
     domain: 'media',
+    featureIds: ['movies_tv'],
     capabilities: { create: true, threads: true, comment: true, setStatus: true, unread: false },
     detailFields: DETAIL_FIELDS,
     maxMessageLength: 500,

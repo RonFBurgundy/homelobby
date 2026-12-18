@@ -15,6 +15,7 @@ export function createTautulliStatProvider(deps: {
   return {
     id: 'tautulli',
     serviceSlug: 'tautulli',
+    featureIds: ['stats'],
     isConfigured: () => deps.configured,
     async getStats(user: AuthUser): Promise<UserStat[]> {
       // The Tautulli user is always the session user's Plex id (same mapping as /api/stats/me).
