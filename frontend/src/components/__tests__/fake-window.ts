@@ -70,6 +70,7 @@ export function installFakeWindow(initialHash = '', initialState: unknown = null
       go: goSpy,
     },
     location: {
+      pathname: '/',
       get hash(): string {
         return entries[index]?.hash ?? '';
       },

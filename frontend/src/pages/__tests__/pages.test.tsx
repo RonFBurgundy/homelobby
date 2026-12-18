@@ -41,6 +41,7 @@ function context(overrides: Partial<PageContext> = {}): PageContext {
     featureKey: '',
     navigate: vi.fn(),
     refreshFeatures: vi.fn(),
+    refreshAppInfo: vi.fn(),
     filter: 'all',
     status: {
       available: false,
@@ -78,6 +79,7 @@ function header(items: ReadonlyArray<PageDef>, activeTab = 'services'): string {
       userId={1}
       availableFeatures={new Set<string>()}
       onOpenAccountSection={vi.fn()}
+      homeTab="services"
     />,
   );
 }
@@ -180,6 +182,36 @@ describe('default pages', () => {
     expect(isTabVisible('account', items, registry)).toBe(true);
     expect(isTabVisible('books', items, registry)).toBe(false);
     expect(landingTab(items)).toBe('services');
+  });
+});
+
+describe('landingTab with a preferred page', () => {
+  const registry = createDefaultPageRegistry();
+  const all = new Set<string>(['movies_tv', 'music', 'books', 'audiobooks', 'status', 'plex']);
+  const items = visibleNavItems(registry.list(), all, MEDIA_IDS, 'admin');
+
+  it('returns a preferred page that is in the menu', () => {
+    expect(items.some((item) => item.id === 'books')).toBe(true);
+    expect(landingTab(items, 'books')).toBe('books');
+  });
+
+  it('ignores a preferred page the user cannot see', () => {
+    const plexOnly = visibleNavItems(registry.list(), new Set<string>(), MEDIA_IDS, 'user');
+    expect(landingTab(plexOnly, 'books')).toBe('services');
+  });
+
+  it('ignores an unknown preferred page', () => {
+    expect(landingTab(items, 'nonexistent')).toBe('discover');
+  });
+
+  it('ignores a hidden-from-menu preferred page', () => {
+    expect(registry.get('account')?.hiddenFromMenu).toBe(true);
+    expect(landingTab([...items, ...[registry.get('account')].filter((p): p is PageDef => !!p)], 'account')).toBe('discover');
+  });
+
+  it('falls back to the automatic page for null or undefined', () => {
+    expect(landingTab(items, null)).toBe('discover');
+    expect(landingTab(items, undefined)).toBe('discover');
   });
 });
 

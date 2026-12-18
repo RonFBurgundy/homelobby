@@ -40,7 +40,7 @@ vi.mock('react', () => ({
 }));
 
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
-import { HOME_ROUTE, initHistory, navigate, pushSubRoute, subscribe } from '../../navigation';
+import { HOME_ROUTE, applyLanding, initHistory, navigate, pushSubRoute, subscribe } from '../../navigation';
 import { resetLayersForTests } from '../../navigation/layers';
 
 /** Tiny stand-in for one mounted component calling the hook. */
@@ -71,6 +71,8 @@ let win: FakeWindow;
 const startHistory = (hash: string): void => {
   win = installFakeWindow(hash);
   initHistory(hash);
+  // As App does once the landing page is known; a no-op when the URL names a page.
+  applyLanding(HOME_ROUTE);
 };
 
 beforeEach(() => {
@@ -91,16 +93,19 @@ describe('navigate()', () => {
   it('deep link gets home underneath so Back lands on home', async () => {
     startHistory('#/books');
     expect(win.historyLength()).toBe(2);
-    expect(win.entries[0]?.hash).toBe('#/discover');
+    // The home entry below a deep link is hashless; the landing page fills it in on arrival.
+    expect(win.entries[0]?.hash).toBe('');
     expect(win.currentHash()).toBe('#/books');
     win.backSpy();
     await win.flush();
+    expect(win.currentHash()).toBe('');
+    applyLanding(HOME_ROUTE);
     expect(win.currentHash()).toBe('#/discover');
   });
 
   it('legacy #/movies deep link is canonicalised', () => {
     startHistory('#/movies');
-    expect(win.entries[0]?.hash).toBe('#/discover');
+    expect(win.entries[0]?.hash).toBe('');
     expect(win.currentHash()).toBe('#/discover/movies');
   });
 

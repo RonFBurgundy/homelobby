@@ -167,7 +167,7 @@ describe('studio navigation round-trip', () => {
   beforeEach(() => {
     resetLayersForTests();
     win = installFakeWindow('');
-    initHistory('');
+    initHistory('#/discover');
   });
   afterEach(() => {
     resetLayersForTests();

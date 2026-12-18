@@ -4,6 +4,7 @@ import { createDefaultDiscoverRegistry, filterDiscoverRegistry, unavailableFilte
 import { installFakeWindow, type FakeWindow } from './fake-window';
 import {
   HOME_ROUTE,
+  applyLanding,
   initHistory,
   navigate,
   parseRoute,
@@ -22,6 +23,8 @@ function mountApp(hash: string, available: ReadonlySet<string>): void {
   setHomeRoute(HOME_ROUTE);
   const registry = filterDiscoverRegistry(createDefaultDiscoverRegistry(), available);
   const check = (): void => {
+    // As App does: a hashless home entry gets the landing route.
+    applyLanding(HOME_ROUTE);
     const redirect = unavailableFilterRedirect(parseRoute(win.currentHash()), registry);
     if (redirect) navigate(redirect);
   };

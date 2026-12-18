@@ -18,7 +18,7 @@ import {
 } from '../browse';
 import { EntityLogoCard } from '../media';
 import { installFakeWindow, type FakeWindow } from './fake-window';
-import { HOME_ROUTE, formatRoute, goBackOrHome, initHistory, parseRoute } from '../../navigation';
+import { HOME_ROUTE, applyLanding, formatRoute, goBackOrHome, initHistory, parseRoute } from '../../navigation';
 import { resetLayersForTests } from '../../navigation/layers';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -202,7 +202,7 @@ describe('browse routes and back handling', () => {
   beforeEach(() => {
     resetLayersForTests();
     win = installFakeWindow('');
-    initHistory('');
+    initHistory('#/discover');
   });
   afterEach(() => {
     resetLayersForTests();
@@ -235,6 +235,8 @@ describe('browse routes and back handling', () => {
     expect(win.historyLength()).toBe(2);
     goBackOrHome();
     await win.flush();
+    expect(win.currentHash()).toBe('');
+    applyLanding(HOME_ROUTE);
     expect(win.currentHash()).toBe('#/discover');
   });
 
@@ -303,7 +305,7 @@ describe('adding a second source needs no core edits', () => {
     expect(rowHtml).toContain('aria-label="Acme Pictures"');
 
     const win = installFakeWindow('');
-    initHistory('');
+    initHistory('#/discover');
     openBrowseEntity(source.id, 's1');
     expect(parseRoute(win.currentHash()).browse).toEqual({ sourceId: 'fake-studios', entityId: 's1' });
     vi.unstubAllGlobals();

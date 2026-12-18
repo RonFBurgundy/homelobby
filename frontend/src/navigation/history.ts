@@ -234,15 +234,36 @@ export function initHistory(initialHash: string): void {
   if (existing) {
     if (existing.hl === 'layer') {
       // Reloaded on a modal entry: the modal is gone, keep the entry as a plain page.
-      const kind: HistoryEntryState = { hl: isHomeRoute(route) ? 'home' : 'page' };
-      window.history.replaceState(kind, '', formatRoute(route));
+      const kind: HistoryEntryState = { hl: isHomeRoute(route) || !initialHash ? 'home' : 'page' };
+      window.history.replaceState(kind, '', initialHash ? formatRoute(route) : hashlessUrl());
     }
+    return;
+  }
+  if (!initialHash) {
+    // No page named: the entry is home, but the URL stays hashless until `applyLanding`.
+    window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', hashlessUrl());
     return;
   }
   if (isHomeRoute(route)) {
     window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', formatRoute(route));
     return;
   }
-  window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', formatRoute(homeRoute));
+  // The entry below a deep link is hashless, so Back resolves to the landing page.
+  window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', hashlessUrl());
   window.history.pushState({ hl: 'page' } satisfies HistoryEntryState, '', formatRoute(route));
+}
+
+/** The current page address without its hash (pathname and query kept). */
+function hashlessUrl(): string {
+  return `${window.location.pathname}${window.location.search}`;
+}
+
+/**
+ * Gives a hashless home entry its landing route: replaces the current entry (never pushes)
+ * and notifies. Does nothing when the URL already names a page.
+ */
+export function applyLanding(route: NavRoute): void {
+  if (window.location.hash !== '') return;
+  window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', formatRoute(route));
+  notify();
 }

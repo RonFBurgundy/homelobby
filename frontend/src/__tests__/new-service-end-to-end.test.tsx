@@ -135,6 +135,7 @@ function pageContext(): PageContext {
     featureKey: '',
     navigate: vi.fn(),
     refreshFeatures: vi.fn(),
+    refreshAppInfo: vi.fn(),
     filter: 'all',
     status: {
       available: false,
@@ -171,6 +172,7 @@ function header(items: ReadonlyArray<PageDef>): string {
       userId={1}
       availableFeatures={new Set<string>()}
       onOpenAccountSection={vi.fn()}
+      homeTab="services"
     />,
   );
 }

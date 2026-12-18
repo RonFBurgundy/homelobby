@@ -26,8 +26,14 @@ export function visibleNavItems(
   );
 }
 
-/** Where home actions and redirects land: Discover when visible, otherwise Services. */
-export function landingTab(items: ReadonlyArray<PageDef>): string {
+/**
+ * Where home actions and redirects land: the admin's chosen page when it is in the menu,
+ * otherwise Discover when visible, otherwise Services.
+ */
+export function landingTab(items: ReadonlyArray<PageDef>, preferred?: string | null): string {
+  if (preferred && items.some((item) => item.id === preferred && !item.hiddenFromMenu)) {
+    return preferred;
+  }
   return items.some((item) => item.id === LANDING_ID) ? LANDING_ID : FALLBACK_LANDING_ID;
 }
 

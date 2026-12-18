@@ -1,5 +1,6 @@
 export {
   HOME_ROUTE,
+  applyLanding,
   BUILTIN_PAGE_IDS,
   formatRoute,
   goBackOrHome,

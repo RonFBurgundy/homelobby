@@ -36,6 +36,8 @@ export interface PageContext {
   /** Moves to a page id, or `<page>:<section>`; unknown or hidden targets land on the landing page. */
   navigate(target: string): void;
   refreshFeatures(): void;
+  /** Reloads the public app info (name, logo, landing page) after a settings change. */
+  refreshAppInfo(): void;
   /** The part after `:` in a target such as `account:music`, resolved by the page. */
   readonly section?: string;
   /** Discover route state: the active filter and the generic browse collection, if any. */

@@ -86,6 +86,7 @@ describe('Unified media-first navigation', () => {
         userId={1}
         availableFeatures={ALL_FEATURES}
         onOpenAccountSection={vi.fn()}
+        homeTab="services"
       />,
     );
 
@@ -118,6 +119,7 @@ describe('Unified media-first navigation', () => {
       userId: 1,
       availableFeatures: ALL_FEATURES,
       onOpenAccountSection: vi.fn(),
+      homeTab: 'discover',
     };
     const fallback = renderToStaticMarkup(<Header {...base} appLogoUrl={null} />);
     expect(fallback).toContain('src="/logo-mark.svg"');
@@ -172,6 +174,7 @@ describe('Unified media-first navigation', () => {
         userId={1}
         availableFeatures={new Set<string>()}
         onOpenAccountSection={vi.fn()}
+        homeTab="services"
       />,
     );
     for (const label of ['Discover', 'Music', 'Books', 'My Requests', 'Issues']) {

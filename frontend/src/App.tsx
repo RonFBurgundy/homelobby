@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Radio } from 'lucide-react';
 import type { HealthResponse } from '@homelobby/shared';
 import { Header, NavHub, PageFrame } from './components/layout';
@@ -22,6 +22,7 @@ import { DensityProvider } from './components/ui';
 import { fetchHealth } from './services';
 import {
   HOME_ROUTE,
+  applyLanding,
   formatRoute,
   initHistory,
   navigate,
@@ -48,6 +49,9 @@ export function parseTabFromHash(hash: string): string {
   return parseRoute(hash).tab;
 }
 
+/** How long the landing page waits for the health answer before opening on the automatic page. */
+const APP_INFO_WAIT_MS = 3000;
+
 export function App(): JSX.Element {
   const auth = useAuth();
   const userId = auth.user?.id ?? null;
@@ -62,6 +66,10 @@ export function App(): JSX.Element {
     userId,
   );
   const featuresLoading = auth.status === 'authenticated' && featuresState.status === 'loading';
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  // Health has answered, failed, or timed out: the landing page is as known as it will get.
+  const [appInfoSettled, setAppInfoSettled] = useState<boolean>(false);
   const pageRegistry = getDefaultPageRegistry();
   const pages = pageRegistry.list();
   const navItems = useMemo(
@@ -74,7 +82,7 @@ export function App(): JSX.Element {
       ),
     [pages, featuresState.available, auth.user?.role],
   );
-  const homeTab = landingTab(navItems);
+  const homeTab = landingTab(navItems, health?.landingPage);
   const discoverRegistry = useMemo(
     () => filterDiscoverRegistry(getDefaultDiscoverRegistry(), featuresState.available),
     [featuresState.available],
@@ -94,8 +102,8 @@ export function App(): JSX.Element {
   const [browseRef, setBrowseRef] = useState<BrowseRef | undefined>(
     () => parseRoute(window.location.hash).browse,
   );
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
+  // True while the URL names no page (sign-in screen, post sign-in, Back to the first entry).
+  const [hashless, setHashless] = useState<boolean>(() => window.location.hash === '');
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   // The section each page was last sent to (`account:music`); a page keeps it across tab switches.
   const [pageSections, setPageSections] = useState<Readonly<Record<string, string | undefined>>>({});
@@ -117,6 +125,7 @@ export function App(): JSX.Element {
   useEffect(() => {
     const syncFromLocation = (): void => {
       const route = parseRoute(window.location.hash);
+      setHashless(window.location.hash === '');
       setActiveTab(route.tab);
       setDiscoverFilter(route.filter);
       setBrowseRef((prev) =>
@@ -131,9 +140,10 @@ export function App(): JSX.Element {
       }
     };
 
+    // With no hash and no `?guide=` deep link the URL stays hashless until the landing page is known.
     initHistory(
       window.location.hash ||
-        `#/${resolveInitialTab(window.location.hash, window.location.search)}`,
+        (parseGuideFromSearch(window.location.search) !== null ? '#/guides' : ''),
     );
     syncFromLocation();
 
@@ -153,6 +163,13 @@ export function App(): JSX.Element {
       setHomeRoute(HOME_ROUTE);
       return;
     }
+    // The URL names no page: wait for the landing page, then give the entry its route.
+    if (hashless) {
+      if (!appInfoSettled) return;
+      setHomeRoute({ tab: homeTab, filter: 'all' });
+      applyLanding({ tab: homeTab, filter: 'all' });
+      return;
+    }
     // History must treat the landing tab as home, or Back returns to a hidden Discover.
     setHomeRoute({ tab: homeTab, filter: 'all' });
     if (!isTabVisible(activeTab, navItems, pageRegistry)) {
@@ -170,6 +187,8 @@ export function App(): JSX.Element {
   }, [
     auth.status,
     featuresState.status,
+    hashless,
+    appInfoSettled,
     activeTab,
     navItems,
     homeTab,
@@ -220,27 +239,46 @@ export function App(): JSX.Element {
     selectTab(page ? page.id : homeTab);
   };
 
-  useEffect(() => {
-    let cancelled = false;
+  const latestRequestRef = useRef<number>(0);
+  const appliedRequestRef = useRef<number>(0);
+  const healthLoadedRef = useRef<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
+
+  /** Reloads the public app info; a failure keeps the last good values and an older answer never wins. */
+  const refreshAppInfo = useCallback((): void => {
+    latestRequestRef.current += 1;
+    const requestId = latestRequestRef.current;
     fetchHealth()
       .then((parsed) => {
-        if (!cancelled) {
-          setHealth(parsed);
-          setHealthError(null);
-        }
+        if (!mountedRef.current || requestId < appliedRequestRef.current) return;
+        appliedRequestRef.current = requestId;
+        healthLoadedRef.current = true;
+        setHealth(parsed);
+        setHealthError(null);
+        setAppInfoSettled(true);
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
+        if (!mountedRef.current) return;
+        if (!healthLoadedRef.current) {
           setHealthError(err instanceof Error ? err.message : 'Unavailable');
         }
+        setAppInfoSettled(true);
       });
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
-  if (auth.status === 'loading' || featuresLoading) {
+  useEffect(() => {
+    mountedRef.current = true;
+    refreshAppInfo();
+    // Do not hold the landing page hostage to a slow health endpoint.
+    const timer = window.setTimeout(() => setAppInfoSettled(true), APP_INFO_WAIT_MS);
+    return () => {
+      mountedRef.current = false;
+      window.clearTimeout(timer);
+    };
+  }, [refreshAppInfo]);
+
+  const awaitingLanding = auth.status === 'authenticated' && hashless && !appInfoSettled;
+  if (auth.status === 'loading' || featuresLoading || awaitingLanding) {
     return (
       <div className="flex h-dvh items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-primary)]">
         <div className="flex items-center gap-2.5 text-xs uppercase tracking-wider text-amber">
@@ -292,6 +330,7 @@ export function App(): JSX.Element {
     featureKey: discoverKey,
     navigate: navigateFromView,
     refreshFeatures: featuresState.refresh,
+    refreshAppInfo,
     section: pageSections[activeTab] ?? activePage?.defaultSection,
     filter: discoverFilter,
     browse: browseRef,
@@ -326,6 +365,7 @@ export function App(): JSX.Element {
         userId={auth.user.id}
         availableFeatures={featuresState.available}
         onOpenAccountSection={openAccountSection}
+        homeTab={homeTab}
       />
 
       <NavHub

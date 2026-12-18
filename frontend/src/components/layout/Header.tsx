@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { LogOut, Menu, X } from 'lucide-react';
 import type { AccountSection } from '../views/AccountView';
 import type { HealthResponse } from '@homelobby/shared';
-import { landingTab } from '../../pages/visibility';
 import type { PageDef, PageGroup } from '../../pages/types';
 import { NotificationBell } from './NotificationBell';
 
@@ -35,6 +34,8 @@ export interface HeaderProps {
   /** Features the server reports as available; the inbox only polls sources that need one of these. */
   availableFeatures: ReadonlySet<string>;
   onOpenAccountSection: (section: AccountSection) => void;
+  /** The landing tab the app opens on; the logo and home shortcut go here. */
+  homeTab: string;
 }
 
 /**
@@ -57,12 +58,12 @@ export function Header({
   userId,
   availableFeatures,
   onOpenAccountSection,
+  homeTab,
 }: HeaderProps): JSX.Element {
   const [logoFailed, setLogoFailed] = useState<boolean>(false);
   const menuItems = navItems.filter((item) => !item.hiddenFromMenu);
   const mediaItems = menuItems.filter((item) => item.group === 'media');
   const mobileItems = menuItems.filter((item) => item.mobile === true);
-  const homeTab = landingTab(navItems);
 
   useEffect(() => {
     setLogoFailed(false);
