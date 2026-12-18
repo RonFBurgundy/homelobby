@@ -28,7 +28,7 @@ Variables are checked when the server starts. An invalid value (for example a po
 | `APP_NAME` | No | `Home Lobby` | Name shown in the header, login screen, and page title (1-64 characters). |
 | `APP_LOGO_URL` | No | unset | Custom logo: an `http(s)` URL or a root-relative path such as `/logo.svg` (max 500 characters). |
 | `APP_ORIGIN` | Yes in practice | `http://localhost:5173` | The exact public URL users visit, for example `https://home.example.com`. Used for CSRF and origin checks, so sign-in fails if it does not match. Must be a valid URL. |
-| `TRUST_PROXY` | No | unset (off) | Which proxies to trust for `X-Forwarded-For` and `X-Forwarded-Proto`. Empty or `false` trusts none, `true` trusts all, anything else is passed through as an IP or CIDR such as `172.17.0.1`. Set it when Home Lobby is behind a reverse proxy or tunnel, so rate limits and secure cookies see the real client. |
+| `TRUST_PROXY` | No | unset (off) | Which proxies to trust for `X-Forwarded-For` and `X-Forwarded-Proto`. Empty or `false` trusts none, `true` trusts all, anything else is passed through as an IP or CIDR such as `172.17.0.1`. Set it when Home Lobby is behind a reverse proxy or tunnel, so rate limits and secure cookies see the real client. Signed-in users are limited to 600 requests per minute each; signed-out visitors and sign-in are limited to 120 per minute per IP. Without it behind a proxy, all signed-out visitors share one limit. |
 
 ## Sessions and cookies
 

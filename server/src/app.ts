@@ -9,6 +9,7 @@ import type Database from 'better-sqlite3';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { FEATURE_IDS, HealthResponseSchema, type HealthResponse } from '@homelobby/shared';
 import type { AppConfig } from './config.js';
+import { createRateLimitOptions } from './security/rateLimit.js';
 import { getUserPreferences, openDatabase } from './db/index.js';
 import { createQuotaService, resolveQuotaLimits, type NativeQuotaSource, type QuotaRegistry } from './services/quotas/index.js';
 import {
@@ -244,13 +245,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     secret: config.sessionSecret,
   });
 
-  await app.register(rateLimit, {
-    max: 120,
-    timeWindow: '1 minute',
-  });
-
   const ownsDb = options.db === undefined;
   const db = options.db ?? openDatabase(path.join(config.dataDir, 'homelobby.db'));
+
+  await app.register(rateLimit, createRateLimitOptions(db, config.sessionSecret));
 
   const integrations = options.integrations ?? createDefaultIntegrationRegistry();
   const descriptors = integrations.list();

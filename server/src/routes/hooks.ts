@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { RequestSourceRegistry, RequestStatusWatcher } from '../services/requests/index.js';
 import { isWebhookSlug, type WebhookAdapterRegistry } from '../services/webhooks/index.js';
+import { ipOnlyRateLimit } from '../security/rateLimit.js';
 
 export const INBOUND_WEBHOOK_BODY_LIMIT = 32 * 1024;
 export const INBOUND_WEBHOOK_RATE_LIMIT = 60;
@@ -93,7 +94,7 @@ export async function registerHooksRoutes(
       '/api/hooks/:integration',
       {
         bodyLimit: INBOUND_WEBHOOK_BODY_LIMIT,
-        config: { rateLimit: { max: INBOUND_WEBHOOK_RATE_LIMIT, timeWindow: '1 minute' } },
+        config: { rateLimit: ipOnlyRateLimit(INBOUND_WEBHOOK_RATE_LIMIT, '1 minute') },
         onRequest: authenticate,
       },
       async (req, reply) => {

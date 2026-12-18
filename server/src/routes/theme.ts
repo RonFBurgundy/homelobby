@@ -8,6 +8,7 @@ import {
   type ThemeColors,
 } from '@homelobby/shared';
 import { createAuthPreHandlers } from '../security/sessions.js';
+import { ipOnlyRateLimit } from '../security/rateLimit.js';
 
 interface ThemeRow {
   readonly colors_json: string;
@@ -63,7 +64,7 @@ export async function registerThemeRoutes(
   // Public: the sign-in page needs the theme before any session exists.
   app.get(
     '/api/theme',
-    { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    { config: { rateLimit: ipOnlyRateLimit(120, '1 minute') } },
     async (_request, reply) => {
       reply.header('Cache-Control', 'public, max-age=60');
       return ThemeSchema.parse(load());

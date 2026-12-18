@@ -23,6 +23,7 @@ import {
   setSessionCookie,
 } from '../security/sessions.js';
 import type { PlexAuthClient } from '../services/plexAuth.js';
+import { ipOnlyRateLimit } from '../security/rateLimit.js';
 
 export const PLEX_PIN_COOKIE_NAME = 'homelobby_plex_pin';
 const PLEX_PIN_TTL_MS = 10 * 60 * 1000;
@@ -183,10 +184,7 @@ export async function registerAuthRoutes(
     '/api/auth/plex/pin',
     {
       config: {
-        rateLimit: {
-          max: 20,
-          timeWindow: '15 minutes',
-        },
+        rateLimit: ipOnlyRateLimit(20, '15 minutes'),
       },
     },
     async (request, reply) => {
@@ -285,10 +283,7 @@ export async function registerAuthRoutes(
     '/api/auth/plex/poll',
     {
       config: {
-        rateLimit: {
-          max: 180,
-          timeWindow: '15 minutes',
-        },
+        rateLimit: ipOnlyRateLimit(180, '15 minutes'),
       },
     },
     async (request, reply) => {
