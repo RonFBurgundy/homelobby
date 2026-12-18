@@ -203,12 +203,12 @@ export interface IntegrationDescriptor<P = unknown> {
    * Runs once per descriptor, in launchpad order, once every registry is filled.
    */
   readonly registerRoutes?: RouteHook<P>;
+  /** Features this integration provides when configured (see `GET /api/features`). */
+  readonly features?: readonly FeatureContribution<P>[];
   /**
    * Per-registry position override (default: index in the integration registry). Only needed to
    * keep a registry's historical order where it differs from launchpad order.
    */
-  /** Features this integration provides when configured (see `GET /api/features`). */
-  readonly features?: readonly FeatureContribution<P>[];
   readonly registrationOrder?: Partial<Record<keyof CapabilityRegistries, number>>;
   create(ctx: IntegrationContext): IntegrationInstance<P>;
 }

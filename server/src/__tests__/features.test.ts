@@ -38,7 +38,8 @@ describe('GET /api/features', () => {
     const config = loadConfig({
       NODE_ENV: 'test',
       COOKIE_SECURE: 'false',
-      PLEX_URL: 'http://plex.test:32400',
+      PLEX_SERVER_URL: 'http://plex.test:32400',
+      PLEX_SERVER_TOKEN: 'plex-token',
       ...env,
     });
     const db = openDatabase(':memory:');
