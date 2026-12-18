@@ -32,9 +32,3 @@ export function searchPlaceholderFor(
 export function searchLabelFor(topics: readonly string[]): string {
   return topics.length > 0 ? `Search ${joinTopics(topics)}` : 'Search';
 }
-
-export function discoverEmptyStateText(topics: readonly string[]): string {
-  return topics.length > 0
-    ? `Connect a service for ${joinTopics(topics)} to populate your unified Discover home screen.`
-    : 'No media services are set up on this server.';
-}

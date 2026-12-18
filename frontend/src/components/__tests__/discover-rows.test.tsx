@@ -85,8 +85,8 @@ describe('DiscoverView & TrackseerrConcertsTab SSR smoke', () => {
     expect(html).toContain('h-8 whitespace-nowrap px-3 text-micro sm:text-xs');
     expect(html).toContain('Customize');
     expect(html).toContain('aria-label="Refresh discover feed"');
-    expect(html).toContain('No Media Services Connected');
-    expect(html).toContain('Configure Services');
+    expect(html).toContain('Nothing to show yet');
+    expect(html).toContain('Check connections');
   });
 
   it('renders DiscoverView with initialFilter="tv" without stacked second toolbar', () => {

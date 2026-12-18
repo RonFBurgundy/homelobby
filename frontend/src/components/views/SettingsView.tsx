@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  SETTINGS_SECTION_LAUNCHPAD,
   createDefaultSettingsSections,
   type SettingsSectionRegistry,
 } from '../../settings';
@@ -26,10 +25,11 @@ export function SettingsView({
   csrfToken,
   userId,
   availableFeatures,
-  initialSection = SETTINGS_SECTION_LAUNCHPAD,
+  initialSection,
   sections = DEFAULT_SECTIONS,
 }: SettingsViewProps): JSX.Element {
-  const [section, setSection] = useState<SettingsSection>(initialSection);
+  // No initial section opens the first visible one.
+  const [section, setSection] = useState<SettingsSection | undefined>(initialSection);
 
   useEffect(() => {
     setSection(initialSection);

@@ -60,3 +60,5 @@ export * from './issuesApi';
 export * from './mixesApi';
 export * from './onboardingApi';
 export * from './libraryIndexApi';
+export * from './connectionsApi';
+export * from './clipboard';

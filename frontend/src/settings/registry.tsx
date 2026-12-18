@@ -1,10 +1,12 @@
-import { Compass, Palette, Sparkles } from 'lucide-react';
+import { Compass, Palette, Plug, Sparkles } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
 import { AdminThemeSection } from '../components/views/AdminThemeSection';
+import { ConnectionsSection } from './ConnectionsSection';
 import { LaunchpadSection } from './LaunchpadSection';
 import type { SettingsSectionDef, SettingsSectionRegistry } from './types';
 
+export const SETTINGS_SECTION_CONNECTIONS = 'connections';
 export const SETTINGS_SECTION_LAUNCHPAD = 'launchpad';
 export const SETTINGS_SECTION_ONBOARDING = 'onboarding';
 export const SETTINGS_SECTION_BRANDING = 'branding';
@@ -28,6 +30,14 @@ export function createSettingsSectionRegistry(): SettingsSectionRegistry {
 /** Registry with every built-in settings section. Add new sections here. */
 export function createDefaultSettingsSections(): SettingsSectionRegistry {
   const registry = createSettingsSectionRegistry();
+  registry.register({
+    id: SETTINGS_SECTION_CONNECTIONS,
+    label: 'Connections',
+    description: 'Which services are set up and which settings are missing.',
+    icon: Plug,
+    order: 10,
+    render: () => <ConnectionsSection />,
+  });
   registry.register({
     id: SETTINGS_SECTION_LAUNCHPAD,
     label: 'Launchpad',
