@@ -1,15 +1,26 @@
+import { useCallback, useState } from 'react';
 import { HeartHandshake } from 'lucide-react';
 import { FEATURE_IDS } from '@homelobby/shared';
 import { UpgradesView } from '../../components/views';
-import { useUpgrades } from '../../hooks';
+import { useUpgrades, type UpgradesSnapshot } from '../../hooks';
+import { createPageMemory } from '../memory';
 import type { PageContext, PageDef } from '../types';
 
+const upgradesMemory = createPageMemory<UpgradesSnapshot>('upgrades');
+
 function UpgradesPage({ ctx }: { readonly ctx: PageContext }): JSX.Element {
+  const { pageState } = ctx;
+  const [kept] = useState<UpgradesSnapshot | undefined>(() => upgradesMemory.read(pageState));
+  const onData = useCallback(
+    (snapshot: UpgradesSnapshot) => upgradesMemory.write(pageState, snapshot),
+    [pageState],
+  );
   const state = useUpgrades(
     ctx.availableFeatures.has(FEATURE_IDS.upgrades),
     ctx.isAdmin,
     ctx.csrfToken,
     ctx.user.id,
+    { initial: kept, onData },
   );
   return (
     <UpgradesView

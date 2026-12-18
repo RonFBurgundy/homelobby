@@ -42,21 +42,41 @@ const EMPTY_OVERVIEW: UpgradesOverviewResponse = {
   donationLinks: [],
 };
 
+/** The lists a visit loaded, kept so a return shows them at once. */
+export interface UpgradesSnapshot {
+  readonly goals: UpgradeGoal[];
+  readonly donationLinks: DonationLink[];
+  readonly adminGoals: UpgradeGoal[];
+  readonly adminDonationLinks: DonationLink[];
+}
+
+export interface UseUpgradesOptions {
+  /** Lists kept from an earlier visit; the public lists still refetch quietly. */
+  readonly initial?: UpgradesSnapshot;
+  /** Called with the latest lists whenever any of them changes. */
+  readonly onData?: (snapshot: UpgradesSnapshot) => void;
+}
+
 export function useUpgrades(
   enabled: boolean,
   isAdmin: boolean,
   csrfToken: string | null,
   userId: number | null,
+  options: UseUpgradesOptions = {},
 ): UseUpgradesResult {
-  const [goals, setGoals] = useState<UpgradeGoal[]>([]);
-  const [donationLinks, setDonationLinks] = useState<DonationLink[]>([]);
-  const [adminGoals, setAdminGoals] = useState<UpgradeGoal[]>([]);
-  const [adminDonationLinks, setAdminDonationLinks] = useState<DonationLink[]>([]);
+  const { initial, onData } = options;
+  const [goals, setGoals] = useState<UpgradeGoal[]>(initial?.goals ?? []);
+  const [donationLinks, setDonationLinks] = useState<DonationLink[]>(initial?.donationLinks ?? []);
+  const [adminGoals, setAdminGoals] = useState<UpgradeGoal[]>(initial?.adminGoals ?? []);
+  const [adminDonationLinks, setAdminDonationLinks] = useState<DonationLink[]>(
+    initial?.adminDonationLinks ?? [],
+  );
   const [loading, setLoading] = useState<boolean>(false);
   const [mutating, setMutating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
+  const lastUserRef = useRef<number | null>(userId);
   const publicSeqRef = useRef(0);
   const adminSeqRef = useRef(0);
 
@@ -68,6 +88,11 @@ export function useUpgrades(
   }, []);
 
   useEffect(() => {
+    // Kept data survives the first run; only a different user clears it.
+    if (lastUserRef.current === userId) {
+      return;
+    }
+    lastUserRef.current = userId;
     publicSeqRef.current += 1;
     adminSeqRef.current += 1;
     setGoals([]);
@@ -114,6 +139,10 @@ export function useUpgrades(
       cancelled = true;
     };
   }, [enabled, userId]);
+
+  useEffect(() => {
+    onData?.({ goals, donationLinks, adminGoals, adminDonationLinks });
+  }, [goals, donationLinks, adminGoals, adminDonationLinks, onData]);
 
   const reload = useCallback(async () => {
     if (!mountedRef.current || userId === null) {

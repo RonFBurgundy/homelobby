@@ -10,14 +10,29 @@ export interface UseStatsResult {
   readonly refresh: () => Promise<void>;
 }
 
-export function useStats(enabled: boolean, userId: number | null): UseStatsResult {
-  const [stats, setStats] = useState<UserStatsResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(enabled && userId !== null);
+export interface UseStatsOptions {
+  /** Stats kept from an earlier visit: shown at once, and not requested again until Refresh. */
+  readonly initial?: UserStatsResponse;
+  /** Called with the latest stats whenever they change. */
+  readonly onData?: (stats: UserStatsResponse) => void;
+}
+
+export function useStats(
+  enabled: boolean,
+  userId: number | null,
+  options: UseStatsOptions = {},
+): UseStatsResult {
+  const { initial, onData } = options;
+  const [stats, setStats] = useState<UserStatsResponse | null>(initial ?? null);
+  const [loading, setLoading] = useState<boolean>(
+    initial === undefined && enabled && userId !== null,
+  );
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
-  const hasLoadedRef = useRef(false);
+  const hasLoadedRef = useRef(initial !== undefined);
+  const lastUserRef = useRef<number | null>(userId);
   const refreshingRef = useRef(false);
   const requestSeqRef = useRef(0);
 
@@ -29,6 +44,11 @@ export function useStats(enabled: boolean, userId: number | null): UseStatsResul
   }, []);
 
   useEffect(() => {
+    // Kept data survives the first run; only a different user clears it.
+    if (lastUserRef.current === userId) {
+      return;
+    }
+    lastUserRef.current = userId;
     requestSeqRef.current += 1;
     hasLoadedRef.current = false;
     refreshingRef.current = false;
@@ -78,6 +98,12 @@ export function useStats(enabled: boolean, userId: number | null): UseStatsResul
       cancelled = true;
     };
   }, [enabled, userId]);
+
+  useEffect(() => {
+    if (stats !== null) {
+      onData?.(stats);
+    }
+  }, [stats, onData]);
 
   const refresh = useCallback(async (): Promise<void> => {
     if (!enabled || userId === null || !mountedRef.current || refreshingRef.current) {

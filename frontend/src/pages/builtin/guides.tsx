@@ -1,7 +1,10 @@
+import { useCallback, useState } from 'react';
 import { LifeBuoy } from 'lucide-react';
+import type { GuidesConfigResponse } from '@homelobby/shared';
 import { FEATURE_IDS } from '@homelobby/shared';
 import { GuidesView, type GuideId } from '../../components/views';
 import { useGuidesConfig } from '../../hooks/useGuidesConfig';
+import { createPageMemory } from '../memory';
 import type { PageContext, PageDef } from '../types';
 
 export function parseGuideFromSearch(search: string): GuideId | null {
@@ -9,8 +12,16 @@ export function parseGuideFromSearch(search: string): GuideId | null {
   return value === 'kindle' || value === 'kobo' ? value : null;
 }
 
+const guidesMemory = createPageMemory<GuidesConfigResponse>('guides');
+
 function GuidesPage({ ctx }: { readonly ctx: PageContext }): JSX.Element {
-  const state = useGuidesConfig(true);
+  const { pageState } = ctx;
+  const [kept] = useState<GuidesConfigResponse | undefined>(() => guidesMemory.read(pageState));
+  const onData = useCallback(
+    (config: GuidesConfigResponse) => guidesMemory.write(pageState, config),
+    [pageState],
+  );
+  const state = useGuidesConfig(true, { initial: kept, onData });
   return (
     <GuidesView
       config={state.config}

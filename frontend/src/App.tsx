@@ -31,7 +31,7 @@ import {
   subscribe,
 } from './navigation';
 import { getDefaultPageRegistry, isTabVisible, landingTab, visibleNavItems } from './pages';
-import type { PageContext, PageStateStore } from './pages';
+import { createUserPageState, type PageContext } from './pages';
 import { parseGuideFromSearch } from './pages/builtin';
 
 export { parseGuideFromSearch };
@@ -101,22 +101,9 @@ export function App(): JSX.Element {
   const [pageSections, setPageSections] = useState<Readonly<Record<string, string | undefined>>>({});
   const [initialSearch] = useState<string>(() => window.location.search);
   // Per-user, outlives a page's mount: what a page wants back when the user returns to it.
-  const pageStateRef = useRef<{ userId: number | null; values: Map<string, unknown> }>({
-    userId,
-    values: new Map(),
-  });
-  if (pageStateRef.current.userId !== userId) {
-    pageStateRef.current = { userId, values: new Map() };
-  }
-  const pageState = useMemo<PageStateStore>(
-    () => ({
-      get: (key) => pageStateRef.current.values.get(key),
-      set: (key, value) => {
-        pageStateRef.current.values.set(key, value);
-      },
-    }),
-    [],
-  );
+  const userPageStateRef = useRef(createUserPageState(userId));
+  userPageStateRef.current.setUser(userId);
+  const pageState = userPageStateRef.current.store;
   const appName = health?.appName ?? 'Home Lobby';
   const appLogoUrl = health?.appLogoUrl ?? null;
 

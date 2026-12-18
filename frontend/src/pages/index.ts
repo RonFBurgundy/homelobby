@@ -9,3 +9,5 @@ export type {
   PageStatus,
   PageUser,
 } from './types';
+export { createPageMemory, type PageMemory } from './memory';
+export { createUserPageState, type UserPageState } from './pageState';

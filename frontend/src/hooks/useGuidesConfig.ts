@@ -8,8 +8,19 @@ export interface UseGuidesConfigResult {
   readonly error: string | null;
 }
 
-export function useGuidesConfig(enabled: boolean): UseGuidesConfigResult {
-  const [config, setConfig] = useState<GuidesConfigResponse | null>(null);
+export interface UseGuidesConfigOptions {
+  /** Config kept from an earlier visit: shown at once while a fresh one loads quietly. */
+  readonly initial?: GuidesConfigResponse;
+  /** Called with the latest config whenever it changes. */
+  readonly onData?: (config: GuidesConfigResponse) => void;
+}
+
+export function useGuidesConfig(
+  enabled: boolean,
+  options: UseGuidesConfigOptions = {},
+): UseGuidesConfigResult {
+  const { initial, onData } = options;
+  const [config, setConfig] = useState<GuidesConfigResponse | null>(initial ?? null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,6 +51,12 @@ export function useGuidesConfig(enabled: boolean): UseGuidesConfigResult {
       cancelled = true;
     };
   }, [enabled]);
+
+  useEffect(() => {
+    if (config !== null) {
+      onData?.(config);
+    }
+  }, [config, onData]);
 
   return { config, loading, error };
 }
