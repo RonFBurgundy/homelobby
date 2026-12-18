@@ -12,7 +12,7 @@ import type { AppConfig } from './config.js';
 import { createRateLimitOptions } from './security/rateLimit.js';
 import { getUserPreferences, openDatabase } from './db/index.js';
 import type { AccountDataProvider } from './services/accountData/index.js';
-import { createQuotaService, resolveQuotaLimits, type NativeQuotaSource, type QuotaRegistry } from './services/quotas/index.js';
+import { createQuotaService, createQuotaSettings, resolveQuotaLimits, type NativeQuotaSource, type QuotaRegistry } from './services/quotas/index.js';
 import {
   createOnboardingService,
   resolveOnboardingLinkHosts,
@@ -38,6 +38,7 @@ import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBooksRoutes } from './routes/books.js';
 import { registerFeaturesRoutes } from './routes/features.js';
+import { registerQuotaSettingsRoutes } from './routes/quotaSettings.js';
 import { registerConnectionsRoutes } from './routes/connections.js';
 import { createConnectionService } from './services/connections.js';
 import {
@@ -446,9 +447,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     registries.accountData.register(provider);
   }
 
+  const quotaSettings = createQuotaSettings({
+    registry: registries.quotas,
+    envLimits: resolveQuotaLimits(registries.quotas, options.quotaEnv ?? process.env, app.log),
+    db,
+    logger: app.log,
+  });
   const quotaService = createQuotaService({
     registry: registries.quotas,
-    limits: resolveQuotaLimits(registries.quotas, options.quotaEnv ?? process.env, app.log),
+    limits: quotaSettings,
     db,
   });
   const userStats = createUserStatsService({
@@ -520,6 +527,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     sessionSecret: config.sessionSecret,
   });
   await registerFeaturesRoutes(app, { db, features, sessionSecret: config.sessionSecret });
+  await registerQuotaSettingsRoutes(app, {
+    db,
+    quotaSettings,
+    features,
+    sessionSecret: config.sessionSecret,
+  });
   await registerConnectionsRoutes(app, {
     db,
     connections: createConnectionService({

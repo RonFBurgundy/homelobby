@@ -18,3 +18,11 @@ export {
   type NativeQuotaRegistry,
   type NativeQuotaSource,
 } from './native.js';
+
+export {
+  createQuotaSettings,
+  QUOTA_OVERRIDES_KEY,
+  UnknownQuotaError,
+  type CreateQuotaSettingsOptions,
+  type QuotaSettingsService,
+} from './settings.js';

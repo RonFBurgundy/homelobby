@@ -36,6 +36,7 @@ GET /api/account/trackseerr/scrobbles
 GET /api/admin/connections
 GET /api/admin/features
 GET /api/admin/onboarding
+GET /api/admin/quotas
 GET /api/admin/services
 GET /api/admin/upgrades
 GET /api/audiobooks
@@ -166,6 +167,7 @@ PUT /api/account/trackseerr/notifications/prefs
 PUT /api/account/trackseerr/scrobbles
 PUT /api/admin/features/:id
 PUT /api/admin/onboarding/:templateId
+PUT /api/admin/quotas/:integration
 PUT /api/admin/theme
 PUT /api/requests/media/requests/:id/seasons
 PUT /api/requests/music/concerts/saved/:eventId

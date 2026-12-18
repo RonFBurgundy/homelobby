@@ -8,6 +8,7 @@ export * from './libraryIndex.js';
 export * from './userStats.js';
 export * from './theme.js';
 export * from './features.js';
+export * from './quotaSettings.js';
 export * from './serviceIcon.js';
 export * from './connections.js';
 

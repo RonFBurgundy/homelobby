@@ -10,8 +10,10 @@ import {
   ServicesListResponseSchema,
   UserStatsFooterResponseSchema,
   AccountSummaryResponseSchema,
+  AdminQuotasResponseSchema,
   LocalNotificationSourcesResponseSchema,
   type AccountSummaryResponse,
+  type AdminQuotaIntegration,
 } from '@homelobby/shared';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
@@ -457,6 +459,33 @@ describe('request quota for a new service', () => {
     for (let i = 0; i < 3; i += 1) {
       expect((await unlimited.send('POST', '/api/requests/comics', unlimited.alice, { externalId: 'c1', title: 'Saga' })).status).toBe(201);
     }
+  });
+
+  it('lists the service for admins, enforces an admin override, and drops it while its feature is off', async () => {
+    const h = await boot(CONFIGURED_ENV, { quotaEnv: { REQUEST_LIMIT_COMICS_COMIC: '5' } });
+    const listed = async (): Promise<AdminQuotaIntegration | undefined> =>
+      AdminQuotasResponseSchema.parse((await h.get('/api/admin/quotas', h.admin)).json).integrations.find(
+        (i) => i.integration === 'comics',
+      );
+    expect((await listed())?.kinds).toEqual([
+      expect.objectContaining({ kind: 'comic', limit: 5, fallback: 5, overridden: false }),
+    ]);
+
+    const put = await h.send('PUT', '/api/admin/quotas/comics', h.admin, {
+      limits: { comic: { source: 'custom', value: 0 } },
+    });
+    expect(put.status).toBe(200);
+    expect((await listed())?.kinds[0]).toMatchObject({ limit: 0, fallback: 5, overridden: true });
+
+    const postsBefore = h.upstream.requests.filter((r) => r.method === 'POST').length;
+    const refused = await h.send('POST', '/api/requests/comics', h.alice, { externalId: 'c1', title: 'Saga' });
+    expect(refused).toMatchObject({ status: 429, json: { error: 'Comic requests requests are currently disabled' } });
+    expect(h.upstream.requests.filter((r) => r.method === 'POST')).toHaveLength(postsBefore);
+
+    expect((await h.send('PUT', '/api/admin/features/comics', h.admin, { enabled: false })).status).toBe(200);
+    expect(await listed()).toBeUndefined();
+    expect((await h.send('PUT', '/api/admin/features/comics', h.admin, { enabled: true })).status).toBe(200);
+    expect((await listed())?.kinds[0]).toMatchObject({ limit: 0, overridden: true });
   });
 });
 

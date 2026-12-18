@@ -108,6 +108,8 @@ Seerr and TrackSeerr enforce their own quotas. Home Lobby enforces limits for eb
 
 An invalid value logs a warning and is treated as unlimited (or as 7 days for the window). These variables are read straight from the environment, not through the startup check.
 
+An admin can also change these limits and the window while the app runs. A saved value wins over the variable. Going back to the server default restores the variable.
+
 Admins can see what is connected and which variables are still missing under **Settings** > **Connections**. It shows variable names only, never values.
 
 ## Status probes
