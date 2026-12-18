@@ -94,5 +94,4 @@ A complete invented service (comics) lives in the test fixtures and is exercised
 
 It covers env vars, connection status, the on/off switch, a page, a Discover row, search, requests, issues, quota, notifications, and Account and Settings panels, with no core edits.
 
-Known gaps (skipped tests name each one) are listed in `docs/notes/new-service-end-to-end.notes.md`: the admin "sync from environment" action, the Account quota group of a switched-off service, and the frontend shell registries for My Requests, Account, Settings, search and the notification bell, which a contributor cannot yet register into.
-
+Known gaps, each named by a skipped test: the admin "sync from environment" action does not know a new service, a switched-off service keeps its quota group on the Account page, and the frontend shell builds its own registries for My Requests, Account, Settings, search and the notification bell, so a contributor cannot yet register into those.
