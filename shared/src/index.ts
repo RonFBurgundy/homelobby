@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { ServiceIconSchema } from './serviceIcon.js';
 import { RequestStatusSchema, type RequestStatus } from './requestStatus.js';
 
 export * from './requestStatus.js';
@@ -7,6 +8,8 @@ export * from './libraryIndex.js';
 export * from './userStats.js';
 export * from './theme.js';
 export * from './features.js';
+export * from './serviceIcon.js';
+export * from './connections.js';
 
 export const HttpUrlSchema = z
   .string()
@@ -1166,20 +1169,6 @@ export type PlexPinPollResponse = z.infer<typeof PlexPinPollResponseSchema>;
 
 export const ServiceVisibilitySchema = z.enum(['all_users', 'admin_only', 'allowlist']);
 export type ServiceVisibility = z.infer<typeof ServiceVisibilitySchema>;
-
-export const ServiceIconSchema = z.enum([
-  'tv',
-  'music',
-  'film',
-  'book',
-  'headphones',
-  'search',
-  'server',
-  'globe',
-  'radio',
-  'sparkles',
-]);
-export type ServiceIcon = z.infer<typeof ServiceIconSchema>;
 
 export const ServiceExtraLinkSchema = z.object({
   label: z.string().trim().min(1).max(32),

@@ -182,7 +182,8 @@ export type CapabilityRegistrations<P = unknown> = {
 
 /**
  * Single registration point for an integration. Public data only: secrets stay in
- * `AppConfig`; `envKeys` lists variable NAMES for docs and validation hints.
+ * `AppConfig`; `envKeys` and `optionalEnvKeys` list variable NAMES for docs, validation hints and
+ * the admin connection status.
  */
 export interface IntegrationDescriptor<P = unknown> {
   readonly slug: string;
@@ -192,7 +193,10 @@ export interface IntegrationDescriptor<P = unknown> {
   readonly icon: ServiceIcon;
   /** Omit for integrations that have no launchpad service card. */
   readonly blueprint?: IntegrationBlueprint;
+  /** Variables the integration cannot work without: all must be set for it to count as configured. */
   readonly envKeys: readonly string[];
+  /** Variables that refine behaviour but never make the integration incomplete when unset. */
+  readonly optionalEnvKeys?: readonly string[];
   readonly capabilities: readonly ProviderCapability[];
   /** Position of this integration's summaries in `listSummaries()`; unset sorts last. */
   readonly summaryOrder?: number;

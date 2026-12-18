@@ -180,6 +180,8 @@ export interface AppConfig {
   readonly userWebhooksEnabled: boolean;
   /** Lowercase hostnames (and their subdomains) personal webhooks may target. */
   readonly userWebhookAllowedHosts: readonly string[];
+  /** NAMES of known environment variables that hold a non-blank value. Never the values. */
+  readonly setEnvVars: ReadonlySet<string>;
 }
 
 function parseTrustProxy(raw: string): boolean | string {
@@ -198,6 +200,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   if (parsed.NODE_ENV === 'production' && !parsed.SESSION_SECRET) {
     throw new Error('SESSION_SECRET (at least 16 chars) is required in production');
+  }
+
+  const setEnvVars = new Set<string>();
+  for (const key of Object.keys(EnvSchema.shape)) {
+    const raw = env[key];
+    if (typeof raw === 'string' && raw.trim() !== '') setEnvVars.add(key);
   }
 
   return {
@@ -249,5 +257,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     userWebhookAllowedHosts: parsed.USER_WEBHOOK_ALLOWED_HOSTS.split(',')
       .map((h) => h.trim().toLowerCase().replace(/\.+$/, ''))
       .filter((h) => h.length > 0),
+    setEnvVars,
   };
 }
