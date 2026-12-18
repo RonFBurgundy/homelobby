@@ -22,6 +22,7 @@ import { registerIssuesRoutes } from './routes/issues.js';
 import { registerOnboardingRoutes } from './routes/onboarding.js';
 import {
   createEmailChannel,
+  createNotificationDefaults,
   createWebhookChannel,
   createWebhookService,
   createNotificationService,
@@ -38,6 +39,7 @@ import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBooksRoutes } from './routes/books.js';
 import { registerFeaturesRoutes } from './routes/features.js';
+import { registerNotificationDefaultsRoutes } from './routes/notificationDefaults.js';
 import { registerQuotaSettingsRoutes } from './routes/quotaSettings.js';
 import { registerGeneralSettingsRoutes } from './routes/generalSettings.js';
 import { createGeneralSettings } from './services/generalSettings.js';
@@ -393,11 +395,21 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
   const { registries } = capabilities;
   const generalSettings = createGeneralSettings({ db, fallbackAppName: config.appName, logger: app.log });
+  const notificationDefaults = createNotificationDefaults({
+    db,
+    sources: registries.notificationSources,
+    logger: app.log,
+  });
   const notificationService = createNotificationService({
     db,
     sources: registries.notificationSources,
     channels: [
-      createEmailChannel({ mailer: smtpMailer, appOrigin: config.appOrigin, appName: () => generalSettings.appName() }),
+      createEmailChannel({
+        mailer: smtpMailer,
+        appOrigin: config.appOrigin,
+        appName: () => generalSettings.appName(),
+        emailDefaultFor: notificationDefaults.emailDefaultFor,
+      }),
       createWebhookChannel({ service: webhookService, appOrigin: config.appOrigin }),
     ],
     prefs: (userId) => getUserPreferences(db, userId),
@@ -537,6 +549,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     features,
     sessionSecret: config.sessionSecret,
   });
+  await registerNotificationDefaultsRoutes(app, {
+    db,
+    defaults: notificationDefaults,
+    features,
+    emailConfigured: () => smtpMailer.isConfigured,
+    sessionSecret: config.sessionSecret,
+  });
   await registerConnectionsRoutes(app, {
     db,
     connections: createConnectionService({
@@ -616,6 +635,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     features,
     ...(options.accountDataTimeoutMs !== undefined ? { accountDataTimeoutMs: options.accountDataTimeoutMs } : {}),
     notifications: notificationService,
+    emailDefaultFor: notificationDefaults.emailDefaultFor,
     webhooks: webhookService,
     accountLinking,
     sessionSecret: config.sessionSecret,

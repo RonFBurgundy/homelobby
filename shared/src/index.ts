@@ -10,6 +10,7 @@ export * from './theme.js';
 export * from './features.js';
 export * from './quotaSettings.js';
 export * from './generalSettings.js';
+export * from './notificationDefaults.js';
 export * from './serviceIcon.js';
 export * from './connections.js';
 

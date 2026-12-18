@@ -36,6 +36,7 @@ GET /api/account/trackseerr/scrobbles
 GET /api/admin/connections
 GET /api/admin/features
 GET /api/admin/general
+GET /api/admin/notifications/defaults
 GET /api/admin/onboarding
 GET /api/admin/quotas
 GET /api/admin/services
@@ -168,6 +169,7 @@ PUT /api/account/trackseerr/notifications/prefs
 PUT /api/account/trackseerr/scrobbles
 PUT /api/admin/features/:id
 PUT /api/admin/general
+PUT /api/admin/notifications/defaults/:source
 PUT /api/admin/onboarding/:templateId
 PUT /api/admin/quotas/:integration
 PUT /api/admin/theme

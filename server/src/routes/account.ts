@@ -40,6 +40,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   resolveEmailPreference,
+  type NotificationSourceDefinition,
   WebhookRequestError,
   type NotificationService,
   type WebhookService,
@@ -55,6 +56,8 @@ export interface AccountRoutesOptions {
   readonly features?: AvailabilityGate;
   readonly accountDataTimeoutMs?: number;
   readonly notifications?: NotificationService;
+  /** Admin email default per source, so the page shows what delivery will use. */
+  readonly emailDefaultFor?: (def: NotificationSourceDefinition) => boolean;
   readonly webhooks?: WebhookService;
   readonly sessionSecret?: string;
 }
@@ -309,8 +312,8 @@ export async function registerAccountRoutes(
           .map((def) => ({
           source: def.source,
           label: def.label,
-          emailDefault: def.emailByDefault,
-          emailEnabled: resolveEmailPreference(prefs, def),
+          emailDefault: opts.emailDefaultFor?.(def) ?? def.emailByDefault,
+          emailEnabled: resolveEmailPreference(prefs, def, opts.emailDefaultFor),
           channels: Object.fromEntries(
             channels.map((c) => [c.id, c.resolvePreference?.(prefs, def) ?? false]),
           ),

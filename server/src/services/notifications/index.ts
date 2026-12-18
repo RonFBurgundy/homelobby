@@ -4,6 +4,13 @@ export {
   isNotificationSourceSlug,
   resolveEmailPreference,
 } from './sources.js';
+export {
+  createNotificationDefaults,
+  UnknownNotificationSourceError,
+  NOTIFICATION_EMAIL_DEFAULTS_KEY,
+  type NotificationDefaults,
+  type CreateNotificationDefaultsOptions,
+} from './defaults.js';
 export { createEmailChannel, type EmailChannelOptions } from './channels.js';
 export { createWebhookChannel, type WebhookChannelOptions } from './webhookChannel.js';
 export {

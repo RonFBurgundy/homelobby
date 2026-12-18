@@ -1,6 +1,11 @@
 import type { SmtpMailer } from '../smtpClient.js';
 import { resolveEmailPreference } from './sources.js';
-import type { ChannelContext, NotificationChannel, StoredNotification } from './types.js';
+import type {
+  ChannelContext,
+  NotificationChannel,
+  NotificationSourceDefinition,
+  StoredNotification,
+} from './types.js';
 
 export interface EmailChannelOptions {
   readonly mailer: SmtpMailer;
@@ -8,6 +13,8 @@ export interface EmailChannelOptions {
   readonly appOrigin?: string;
   /** A getter lets the name change at runtime; it is read at delivery time. */
   readonly appName?: string | (() => string);
+  /** Admin default for a source; applies only where the user made no choice. */
+  readonly emailDefaultFor?: (def: NotificationSourceDefinition) => boolean;
 }
 
 export function absoluteLink(link: string | null, origin: string | undefined): string | null {
@@ -25,12 +32,12 @@ export function createEmailChannel(options: EmailChannelOptions): NotificationCh
     id: 'email',
     label: 'Email',
     preferenceKey: 'notificationEmail',
-    resolvePreference: (prefs, def) => resolveEmailPreference(prefs, def),
+    resolvePreference: (prefs, def) => resolveEmailPreference(prefs, def, options.emailDefaultFor),
     isAvailable: () => options.mailer.isConfigured,
     isEnabled: (ctx: ChannelContext) =>
       ctx.recipient.email !== null &&
       ctx.recipient.email.trim().length > 0 &&
-      resolveEmailPreference(ctx.prefs, ctx.source),
+      resolveEmailPreference(ctx.prefs, ctx.source, options.emailDefaultFor),
     async deliver(ctx: ChannelContext, notification: StoredNotification): Promise<void> {
       const to = ctx.recipient.email;
       if (to === null) {

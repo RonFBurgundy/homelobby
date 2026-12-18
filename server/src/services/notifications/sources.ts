@@ -31,10 +31,11 @@ export function createNotificationSourceRegistry(): NotificationSourceRegistry {
   };
 }
 
-/** The user's override when set, else the source's default. */
+/** The user's choice when set, else the admin default (when given), else the source's default. */
 export function resolveEmailPreference(
   prefs: Pick<UserPreferences, 'notificationEmail'>,
   def: NotificationSourceDefinition,
+  emailDefaultFor?: (def: NotificationSourceDefinition) => boolean,
 ): boolean {
-  return prefs.notificationEmail[def.source] ?? def.emailByDefault;
+  return prefs.notificationEmail[def.source] ?? emailDefaultFor?.(def) ?? def.emailByDefault;
 }

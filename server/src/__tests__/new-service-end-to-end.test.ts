@@ -11,6 +11,7 @@ import {
   UserStatsFooterResponseSchema,
   AccountSummaryResponseSchema,
   AdminQuotasResponseSchema,
+  AdminNotificationDefaultsSchema,
   LocalNotificationSourcesResponseSchema,
   type AccountSummaryResponse,
   type AdminQuotaIntegration,
@@ -486,6 +487,28 @@ describe('request quota for a new service', () => {
     expect(await listed()).toBeUndefined();
     expect((await h.send('PUT', '/api/admin/features/comics', h.admin, { enabled: true })).status).toBe(200);
     expect((await listed())?.kinds[0]).toMatchObject({ limit: 0, overridden: true });
+  });
+});
+
+describe('email defaults for a new service', () => {
+  it('lists the source for admins, can be overridden, and drops it while its feature is off', async () => {
+    const h = await boot(CONFIGURED_ENV);
+    const listed = async () =>
+      AdminNotificationDefaultsSchema.parse((await h.get('/api/admin/notifications/defaults', h.admin)).json).sources.find(
+        (s) => s.source === 'comics',
+      );
+    expect(await listed()).toEqual({ source: 'comics', label: 'Comics', email: false, fallback: false, overridden: false });
+
+    const put = await h.send('PUT', '/api/admin/notifications/defaults/comics', h.admin, { email: true });
+    expect(put.status).toBe(200);
+    expect(await listed()).toMatchObject({ email: true, fallback: false, overridden: true });
+    const account = LocalNotificationSourcesResponseSchema.parse((await h.get('/api/account/notifications/sources', h.alice)).json);
+    expect(account.sources.find((s) => s.source === 'comics')).toMatchObject({ emailDefault: true, emailEnabled: true });
+
+    expect((await h.send('PUT', '/api/admin/features/comics', h.admin, { enabled: false })).status).toBe(200);
+    expect(await listed()).toBeUndefined();
+    expect((await h.send('PUT', '/api/admin/features/comics', h.admin, { enabled: true })).status).toBe(200);
+    expect(await listed()).toMatchObject({ email: true, overridden: true });
   });
 });
 
