@@ -49,6 +49,7 @@ GET /api/books/activity
 GET /api/books/collections
 GET /api/books/collections/:kind/:id
 GET /api/books/ereaders
+GET /api/features
 GET /api/guides/config
 GET /api/health
 GET /api/issues

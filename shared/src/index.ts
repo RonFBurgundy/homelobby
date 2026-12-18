@@ -6,6 +6,7 @@ export * from './requestStatus.js';
 export * from './libraryIndex.js';
 export * from './userStats.js';
 export * from './theme.js';
+export * from './features.js';
 
 export const HttpUrlSchema = z
   .string()
@@ -992,6 +993,8 @@ export const BookSearchResponseSchema = z.object({
   query: z.string(),
   source: z.enum(['shelfmark', 'openlibrary']),
   results: z.array(BookSearchResultSchema),
+  /** False when no book service is configured, so search is disabled. Absent means available. */
+  configured: z.boolean().optional(),
 });
 export type BookSearchResponse = z.infer<typeof BookSearchResponseSchema>;
 

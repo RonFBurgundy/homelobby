@@ -35,6 +35,8 @@ import { registerAudiobooksRoutes } from './routes/audiobooks.js';
 import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBooksRoutes } from './routes/books.js';
+import { registerFeaturesRoutes } from './routes/features.js';
+import { createFeatureService } from './services/features/index.js';
 import { registerGuidesRoutes } from './routes/guides.js';
 import type { IssueProviderRegistry } from './services/issues/index.js';
 import {
@@ -360,6 +362,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     resolveUser,
     log: app.log,
   });
+  const features = createFeatureService({
+    descriptors,
+    clients: instances.clients,
+    config,
+    extra: [{ id: 'ereader_delivery', isConfigured: () => smtpMailer.isConfigured }],
+  });
   const core: CoreServices = {
     config,
     db,
@@ -369,6 +377,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     notifications: notificationService,
     requestSources: registries.requestSources,
     requestStatusWatcher,
+    features,
   };
   capabilities.populate(descriptors, { clients: instances.clients, core });
   for (const source of options.extraNativeQuotaSources ?? []) {
@@ -447,6 +456,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     smtpMailer,
     sessionSecret: config.sessionSecret,
   });
+  await registerFeaturesRoutes(app, { db, features, sessionSecret: config.sessionSecret });
   await registerGuidesRoutes(app, {
     db,
     smtpMailer,

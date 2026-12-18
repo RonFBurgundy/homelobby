@@ -19,6 +19,7 @@ import {
   type BookReconciler,
   type CreateBookReconcilerOptions,
 } from '../../services/bookReconcile.js';
+import { createFeatureService } from '../../services/features/index.js';
 import { createRequestSourceRegistry } from '../../services/requests/registry.js';
 import type { LibraryIndexService } from '../../services/libraryIndex/service.js';
 import type { NotificationService } from '../../services/notifications/types.js';
@@ -46,6 +47,11 @@ export function createTestShared(options: TestSharedOptions = {}): CapabilitySha
     config,
     overrides: options.overrides ?? {},
   }).clients;
+  const featureService = createFeatureService({
+    descriptors: integrations.list(),
+    clients,
+    config,
+  });
   const core: CoreServices = {
     config,
     db: openDatabase(':memory:'),
@@ -55,6 +61,7 @@ export function createTestShared(options: TestSharedOptions = {}): CapabilitySha
     notifications: stubOf<NotificationService>({ notify: vi.fn() }),
     requestSources: createRequestSourceRegistry(),
     requestStatusWatcher: { id: 'request-status', intervalMs: 180_000, run: async () => undefined },
+    features: featureService,
     ...options.core,
   };
   return { clients, core };

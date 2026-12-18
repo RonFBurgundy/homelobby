@@ -58,6 +58,8 @@ export async function registerHomelobbyRoutes(
   const { db, bookReconciler } = core;
   const { bookMetadata, bookDiscover } = deps.books;
   const { requireAuth, requireAdmin, requireCsrf } = guards;
+  const booksAvailable = (): boolean =>
+    core.features.isAvailable('books') || core.features.isAvailable('audiobooks');
 
   // --- Books & Audiobooks (Home Lobby Approval Gate + Optional Shelfmark) ---
 
@@ -67,6 +69,15 @@ export async function registerHomelobbyRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
+      if (!booksAvailable()) {
+        return BookDiscoverResponseSchema.parse({
+          configured: false,
+          provider: 'openlibrary',
+          canRequest: false,
+          rows: [],
+          audiobookRows: [],
+        });
+      }
       try {
         const result = await bookDiscover.getDiscoverRows();
         return BookDiscoverResponseSchema.parse(result);
@@ -92,6 +103,14 @@ export async function registerHomelobbyRoutes(
           ? BookSearchSortSchema.safeParse(request.query.sort)
           : null;
       const sort = sortParsed?.success ? sortParsed.data : undefined;
+      if (!booksAvailable()) {
+        return BookSearchResponseSchema.parse({
+          query,
+          source: 'openlibrary',
+          results: [],
+          configured: false,
+        });
+      }
       try {
         const result = await bookMetadata.search(query, sort);
         return BookSearchResponseSchema.parse(result);
