@@ -63,4 +63,5 @@ export * from './libraryIndexApi';
 export * from './connectionsApi';
 export * from './clipboard';
 export * from './featuresApi';
+export * from './quotaSettingsApi';
 export * from './featureGate';

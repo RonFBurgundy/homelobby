@@ -9,6 +9,7 @@ export {
   SETTINGS_SECTION_FEATURES,
   SETTINGS_SECTION_LAUNCHPAD,
   SETTINGS_SECTION_ONBOARDING,
+  SETTINGS_SECTION_QUOTAS,
   createDefaultSettingsSections,
   getDefaultSettingsSections,
   createSettingsSectionRegistry,

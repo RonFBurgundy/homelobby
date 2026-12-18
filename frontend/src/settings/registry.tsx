@@ -1,14 +1,16 @@
-import { Compass, Palette, Plug, Sparkles, ToggleRight } from 'lucide-react';
+import { Compass, Gauge, Palette, Plug, Sparkles, ToggleRight } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
 import { AdminThemeSection } from '../components/views/AdminThemeSection';
 import { ConnectionsSection } from './ConnectionsSection';
 import { FeaturesSection } from './FeaturesSection';
 import { LaunchpadSection } from './LaunchpadSection';
+import { QuotasSection } from './QuotasSection';
 import type { SettingsSectionDef, SettingsSectionRegistry } from './types';
 
 export const SETTINGS_SECTION_CONNECTIONS = 'connections';
 export const SETTINGS_SECTION_FEATURES = 'features';
+export const SETTINGS_SECTION_QUOTAS = 'quotas';
 export const SETTINGS_SECTION_LAUNCHPAD = 'launchpad';
 export const SETTINGS_SECTION_ONBOARDING = 'onboarding';
 export const SETTINGS_SECTION_BRANDING = 'branding';
@@ -65,6 +67,14 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
         openSection={openSection}
       />
     ),
+  });
+  registry.register({
+    id: SETTINGS_SECTION_QUOTAS,
+    label: 'Request limits',
+    description: 'How many requests each user can make.',
+    icon: Gauge,
+    order: 17,
+    render: ({ csrfToken }) => <QuotasSection csrfToken={csrfToken} />,
   });
   registry.register({
     id: SETTINGS_SECTION_LAUNCHPAD,
