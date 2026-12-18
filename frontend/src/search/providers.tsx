@@ -360,6 +360,14 @@ function bookRequestsProvider(deps: SearchProviderDeps): SearchProvider {
   };
 }
 
+let defaultRegistry: SearchRegistry | null = null;
+
+/** The app-wide registry unified search runs against. Register extra providers at startup. */
+export function getDefaultSearchRegistry(): SearchRegistry {
+  defaultRegistry ??= createDefaultSearchRegistry();
+  return defaultRegistry;
+}
+
 /** The built-in providers, in today's render order. */
 export function createDefaultSearchRegistry(deps: SearchProviderDeps = {}): SearchRegistry {
   const registry = createSearchRegistry();

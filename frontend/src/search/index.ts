@@ -22,4 +22,4 @@ export {
   type SearchOutcome,
   type SearchSession,
 } from './session';
-export { createDefaultSearchRegistry, type SearchProviderDeps } from './providers';
+export { createDefaultSearchRegistry, getDefaultSearchRegistry, type SearchProviderDeps } from './providers';

@@ -359,7 +359,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       void accountLinking.ensureAll(user);
     },
   });
-  await registerServiceRoutes(app, { db, config, sessionSecret: config.sessionSecret });
+  await registerServiceRoutes(app, { db, config, sessionSecret: config.sessionSecret, integrations });
 
   const smtpMailer = options.smtpMailer ?? createSmtpMailer(config);
   const webhookService = createWebhookService({

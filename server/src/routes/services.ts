@@ -20,12 +20,15 @@ import {
 } from '../db/services.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { validateServiceUrl } from '../security/ssrf.js';
+import type { IntegrationRegistry } from '../integrations/registry.js';
 import { syncServicesFromEnv } from '../services/envServiceSync.js';
 
 export interface ServiceRoutesOptions {
   readonly db: Database.Database;
   readonly config?: AppConfig;
   readonly sessionSecret?: string;
+  /** Lets "sync from environment" seed cards for integrations beyond the built-in ones. */
+  readonly integrations?: IntegrationRegistry;
 }
 
 function parseIdParam(raw: unknown): number | null {
@@ -214,7 +217,7 @@ export async function registerServiceRoutes(
           }),
         );
       }
-      const result = syncServicesFromEnv(opts.db, opts.config);
+      const result = syncServicesFromEnv(opts.db, opts.config, opts.integrations);
       return reply.code(200).send(EnvServiceSyncResponseSchema.parse(result));
     },
   );

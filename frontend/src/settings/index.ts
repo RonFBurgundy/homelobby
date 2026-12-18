@@ -10,5 +10,6 @@ export {
   SETTINGS_SECTION_LAUNCHPAD,
   SETTINGS_SECTION_ONBOARDING,
   createDefaultSettingsSections,
+  getDefaultSettingsSections,
   createSettingsSectionRegistry,
 } from './registry';

@@ -42,8 +42,8 @@ export interface AccountPanelDef extends FeatureRequirement {
 }
 
 export interface AccountPanelRegistry {
-  /** Throws on a duplicate id. */
-  register(def: AccountPanelDef): void;
+  /** Throws on a duplicate id. Returns an unregister function. */
+  register(def: AccountPanelDef): () => void;
   /** Panels for a placement whose feature requirement is met, sorted by `order`. */
   list(placement: AccountPanelPlacement, available: ReadonlySet<string>): readonly AccountPanelDef[];
 }
@@ -51,11 +51,15 @@ export interface AccountPanelRegistry {
 export function createAccountPanelRegistry(): AccountPanelRegistry {
   const defs: AccountPanelDef[] = [];
   return {
-    register(def): void {
+    register(def): () => void {
       if (defs.some((d) => d.id === def.id)) {
         throw new Error(`Account panel already registered: ${def.id}`);
       }
       defs.push(def);
+      return () => {
+        const at = defs.indexOf(def);
+        if (at !== -1) defs.splice(at, 1);
+      };
     },
     list: (placement, available) =>
       defs

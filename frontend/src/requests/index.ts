@@ -9,6 +9,7 @@ export type {
 export {
   RequestUiRegistry,
   createDefaultRequestUiRegistry,
+  getDefaultRequestUiRegistry,
   createRequestUiRegistry,
 } from './registry';
 export {

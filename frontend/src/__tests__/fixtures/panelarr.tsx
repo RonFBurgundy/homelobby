@@ -150,9 +150,8 @@ function inboxAdapter(api: PanelarrApi): InboxAdapter {
 }
 
 /**
- * Adds every Panelarr part to the given registries. Returns one function that undoes what can be
- * undone: pages and Discover providers unregister (and release their routes); the other registries
- * have no unregister, so a test builds a fresh one each time.
+ * Adds every Panelarr part to the given registries. Returns one function that removes them all
+ * again, so a test can register into the app-wide default registries and leave nothing behind.
  */
 export function registerPanelarr(registries: PanelarrRegistries, api: PanelarrApi): () => void {
   const releases: Array<() => void> = [];
@@ -173,7 +172,7 @@ export function registerPanelarr(registries: PanelarrRegistries, api: PanelarrAp
 
   releases.push(registries.discover.register(discoverProvider(api)));
 
-  registries.search.register({
+  releases.push(registries.search.register({
     id: 'comics',
     label: 'Comics',
     domain: 'comics',
@@ -191,12 +190,14 @@ export function registerPanelarr(registries: PanelarrRegistries, api: PanelarrAp
         },
       ];
     },
-  });
+  }));
 
-  registries.requests.register(requestAdapter(api));
-  registries.inbox.register(inboxAdapter(api));
+  const adapter = requestAdapter(api);
+  registries.requests.register(adapter);
+  releases.push(() => registries.requests.unregister(adapter.id));
+  releases.push(registries.inbox.register(inboxAdapter(api)));
 
-  registries.accountSections.register({
+  releases.push(registries.accountSections.register({
     id: 'comics',
     label: 'Comics',
     icon: BookOpen,
@@ -204,9 +205,9 @@ export function registerPanelarr(registries: PanelarrRegistries, api: PanelarrAp
     standalone: true,
     requiresAnyFeature: FEATURE,
     render: () => <p>Comics reading list</p>,
-  });
+  }));
 
-  registries.accountPanels.register({
+  releases.push(registries.accountPanels.register({
     id: 'panelarr.reading',
     integration: 'panelarr',
     placement: 'profile',
@@ -216,9 +217,9 @@ export function registerPanelarr(registries: PanelarrRegistries, api: PanelarrAp
       const parsed = parsePanelData('panelarr.reading', READING_SCHEMA, data);
       return parsed ? <p>{`Unread comics: ${parsed.unread}`}</p> : null;
     },
-  });
+  }));
 
-  registries.settingsSections.register({
+  releases.push(registries.settingsSections.register({
     id: 'comics',
     label: 'Comics',
     description: 'Comics library options.',
@@ -226,7 +227,7 @@ export function registerPanelarr(registries: PanelarrRegistries, api: PanelarrAp
     order: 50,
     requiresAnyFeature: FEATURE,
     render: () => <p>Comics settings body</p>,
-  });
+  }));
 
   return () => {
     for (const release of releases.splice(0).reverse()) release();

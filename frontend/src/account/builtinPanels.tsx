@@ -5,7 +5,15 @@ import { TrackseerrNotificationsPanel } from '../components/views/account/Tracks
 import { TrackseerrStatusPanel } from '../components/views/account/TrackseerrStatusPanel';
 import { createAccountPanelRegistry, type AccountPanelRegistry } from './panels';
 
-/** Registry with every built-in account panel. Add a new integration's panels here. */
+let defaultPanels: AccountPanelRegistry | null = null;
+
+/** The app-wide registry the Account page renders panels from. Register extra panels at startup. */
+export function getDefaultAccountPanels(): AccountPanelRegistry {
+  defaultPanels ??= createDefaultAccountPanels();
+  return defaultPanels;
+}
+
+/** Registry with every built-in account panel. */
 export function createDefaultAccountPanels(): AccountPanelRegistry {
   const registry = createAccountPanelRegistry();
   registry.register({

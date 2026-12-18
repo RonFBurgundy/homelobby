@@ -53,7 +53,8 @@ export interface SearchProvider extends FeatureRequirement {
 }
 
 export interface SearchRegistry {
-  readonly register: (provider: SearchProvider) => void;
+  /** Throws on a bad or duplicate id. Returns an unregister function. */
+  readonly register: (provider: SearchProvider) => () => void;
   /** Enabled providers whose feature requirement is met, in `order` (ties keep registration order). */
   readonly list: (available: ReadonlySet<string>) => readonly SearchProvider[];
 }

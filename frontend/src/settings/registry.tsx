@@ -16,11 +16,15 @@ export const SETTINGS_SECTION_BRANDING = 'branding';
 export function createSettingsSectionRegistry(): SettingsSectionRegistry {
   const defs: SettingsSectionDef[] = [];
   return {
-    register(def): void {
+    register(def): () => void {
       if (defs.some((d) => d.id === def.id)) {
         throw new Error(`Settings section already registered: ${def.id}`);
       }
       defs.push(def);
+      return () => {
+        const at = defs.indexOf(def);
+        if (at !== -1) defs.splice(at, 1);
+      };
     },
     list: (available) =>
       defs.filter((d) => isFeatureMet(d, available)).sort((a, b) => a.order - b.order),
@@ -29,7 +33,15 @@ export function createSettingsSectionRegistry(): SettingsSectionRegistry {
   };
 }
 
-/** Registry with every built-in settings section. Add new sections here. */
+let defaultSections: SettingsSectionRegistry | null = null;
+
+/** The app-wide registry the Settings page renders from. Register extra sections at startup. */
+export function getDefaultSettingsSections(): SettingsSectionRegistry {
+  defaultSections ??= createDefaultSettingsSections();
+  return defaultSections;
+}
+
+/** Registry with every built-in settings section. */
 export function createDefaultSettingsSections(): SettingsSectionRegistry {
   const registry = createSettingsSectionRegistry();
   registry.register({

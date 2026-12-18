@@ -12,6 +12,9 @@ export function createInboxRegistry(initial: readonly InboxAdapter[] = []): Inbo
         throw new Error(`Invalid inbox adapter id: ${adapter.id}`);
       }
       adapters.set(adapter.id, adapter);
+      return () => {
+        if (adapters.get(adapter.id) === adapter) adapters.delete(adapter.id);
+      };
     },
     list: (available) =>
       [...adapters.values()].filter((adapter) => available === undefined || isFeatureMet(adapter, available)),

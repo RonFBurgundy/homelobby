@@ -31,7 +31,8 @@ export interface AccountSectionDef extends FeatureRequirement {
 }
 
 export interface AccountSectionRegistry {
-  register(def: AccountSectionDef): void;
+  /** Throws on a duplicate id. Returns an unregister function. */
+  register(def: AccountSectionDef): () => void;
   /** Sections visible for the summary whose feature requirement is met, sorted by `order`. */
   list(
     summary: AccountSummaryResponse | null,

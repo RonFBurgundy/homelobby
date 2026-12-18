@@ -1,9 +1,8 @@
 import { User } from 'lucide-react';
-import { createDefaultAccountSections } from '../../account';
+import { getDefaultAccountSections } from '../../account';
 import { AccountView } from '../../components/views';
 import type { PageDef } from '../types';
 
-const SECTION_IDS: ReadonlyArray<string> = createDefaultAccountSections().ids();
 const DEFAULT_SECTION = 'profile';
 
 export const accountPage: PageDef = {
@@ -15,7 +14,7 @@ export const accountPage: PageDef = {
   order: 120,
   hiddenFromMenu: true,
   defaultSection: DEFAULT_SECTION,
-  resolveSection: (raw) => SECTION_IDS.find((id) => id === raw) ?? DEFAULT_SECTION,
+  resolveSection: (raw) => getDefaultAccountSections().ids().find((id) => id === raw) ?? DEFAULT_SECTION,
   render: (ctx) => (
     <AccountView
       availableFeatures={ctx.availableFeatures}

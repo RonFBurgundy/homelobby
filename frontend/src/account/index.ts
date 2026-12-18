@@ -11,8 +11,9 @@ export {
   ACCOUNT_SECTION_PROFILE,
   createAccountSectionRegistry,
   createDefaultAccountSections,
+  getDefaultAccountSections,
 } from './registry';
-export { createDefaultAccountPanels } from './builtinPanels';
+export { createDefaultAccountPanels, getDefaultAccountPanels } from './builtinPanels';
 export {
   createAccountPanelRegistry,
   panelsWithData,

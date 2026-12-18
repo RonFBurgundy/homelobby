@@ -25,7 +25,8 @@ export interface InboxAdapter extends FeatureRequirement {
 }
 
 export interface InboxRegistry {
-  register(adapter: InboxAdapter): void;
+  /** Throws on a bad or duplicate id. Returns an unregister function. */
+  register(adapter: InboxAdapter): () => void;
   /** Adapters whose feature requirement is met; every adapter when `available` is omitted. */
   list(available?: ReadonlySet<string>): readonly InboxAdapter[];
   get(id: string): InboxAdapter | undefined;

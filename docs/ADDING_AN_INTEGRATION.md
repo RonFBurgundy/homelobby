@@ -77,13 +77,16 @@ getDefaultPageRegistry().register({
 
 `render` receives a `PageContext`: the user, `isAdmin`, `csrfToken`, `availableFeatures`, `navigate('<page>[:<section>]')`, `refreshFeatures`, and `pageState` (a small store that outlives the page's mount, for things like a chosen feed or search text). A page that needs its own data hook returns a component that calls the hook, so the hook runs only while the page is open. `register` throws on a bad or duplicate id and returns an unregister function. Optional fields: `adminOnly`, `usesDiscoverFeatures`, `hiddenFromMenu`, `defaultSection` and `resolveSection` (for `<page>:<section>` targets).
 
-The other frontend registries follow the same shape; register extra entries at startup:
+The other frontend registries follow the same shape. Register extra entries at startup into the app-wide default; each `register` returns an unregister function (the request registry has `unregister(id)`):
 
-- Discover rows and filters: `frontend/src/discover/registry.ts` (`getDefaultDiscoverRegistry().register(provider)`).
-- Search: `frontend/src/search/registry.ts` (`createSearchRegistry`, providers in `search/providers.tsx`).
-- Request lists and actions: `frontend/src/requests/registry.ts` (`RequestUiRegistry` adapters).
-- Account sections: `frontend/src/account/registry.tsx` (`createDefaultAccountSections`).
-- Settings sections: `frontend/src/settings/registry.tsx` (`createDefaultSettingsSections`).
+- Discover rows and filters: `getDefaultDiscoverRegistry().register(provider)` (`frontend/src/discover/registry.ts`).
+- Search: `getDefaultSearchRegistry().register(provider)` (`frontend/src/search/`).
+- My Requests adapters: `getDefaultRequestUiRegistry().register(adapter)` (`frontend/src/requests/registry.ts`).
+- Notification bell: `getContributedInboxRegistry().register(adapter)` (`frontend/src/notifications/`). The adapter owns its own fetch and CSRF handling.
+- Account sections and panels: `getDefaultAccountSections()` and `getDefaultAccountPanels()` (`frontend/src/account/`).
+- Settings sections: `getDefaultSettingsSections()` (`frontend/src/settings/registry.tsx`).
+
+On the server, a local quota definition takes `featureIds` so its Account page group is hidden while the feature is switched off.
 
 ## Worked example: Panelarr
 
@@ -94,4 +97,4 @@ A complete invented service (comics) lives in the test fixtures and is exercised
 
 It covers env vars, connection status, the on/off switch, a page, a Discover row, search, requests, issues, quota, notifications, and Account and Settings panels, with no core edits.
 
-Known gaps, each named by a skipped test: the admin "sync from environment" action does not know a new service, a switched-off service keeps its quota group on the Account page, and the frontend shell builds its own registries for My Requests, Account, Settings, search and the notification bell, so a contributor cannot yet register into those.
+No core edit is needed for any of it.

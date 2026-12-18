@@ -23,6 +23,11 @@ export class RequestUiRegistry {
     return this;
   }
 
+  /** Removes an adapter a service registered at startup; a no-op for an unknown id. */
+  unregister(id: string): void {
+    this.adapters.delete(id);
+  }
+
   get(id: string): RequestUiAdapter | undefined {
     return this.adapters.get(id);
   }
@@ -49,4 +54,12 @@ export function createDefaultRequestUiRegistry(): RequestUiRegistry {
     .register(seerrRequestAdapter)
     .register(trackseerrRequestAdapter)
     .register(booksRequestAdapter);
+}
+
+let defaultRegistry: RequestUiRegistry | null = null;
+
+/** The app-wide registry My Requests renders from. Register extra adapters at startup. */
+export function getDefaultRequestUiRegistry(): RequestUiRegistry {
+  defaultRegistry ??= createDefaultRequestUiRegistry();
+  return defaultRegistry;
 }

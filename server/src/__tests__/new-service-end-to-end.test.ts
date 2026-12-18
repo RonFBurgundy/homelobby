@@ -407,18 +407,11 @@ describe('re-seeding the launchpad from the environment', () => {
     return { created: (synced.json as { created: Array<{ slug: string }> }).created.map((c) => c.slug) };
   }
 
-  // GAP: the sync-env route calls syncServicesFromEnv(opts.db, opts.config) without the app's
-  // integration registry (routes/services.ts, in the POST /api/admin/services/sync-env handler),
-  // so it only knows the built-in descriptors. Boot-time seeding does use the registry.
-  it.skip('brings back a deleted card when an admin runs "sync from environment"', async () => {
+  it('brings back a deleted card when an admin runs "sync from environment"', async () => {
     const h = await boot(CONFIGURED_ENV);
     expect((await deleteCardThenSync(h)).created).toContain('panelarr');
   });
 
-  it('seeds the card at startup but the admin sync action does not know a new service (the gap the skipped test names)', async () => {
-    const h = await boot(CONFIGURED_ENV);
-    expect((await deleteCardThenSync(h)).created).not.toContain('panelarr');
-  });
 });
 
 describe('request quota for a new service', () => {
@@ -522,22 +515,13 @@ describe('an admin switching a new service off', () => {
     expect((await h.get('/api/requests/comics/search?q=saga', h.alice)).status).toBe(200);
   });
 
-  // GAP: LocalQuotaDefinition has no featureIds or isConfigured, and GET /api/account/summary lists
-  // every registered local quota (routes/account.ts, `localSummary = opts.quotas?.summary(user)`),
-  // so a switched-off service keeps its quota group on the Account page.
-  it.skip('removes its quota group from the Account page while switched off', async () => {
+  it('removes its quota group from the Account page while switched off', async () => {
     const h = await boot(CONFIGURED_ENV, { quotaEnv: { REQUEST_LIMIT_COMICS_COMIC: '5' } });
     await switchComics(h, false);
     const off = await readSharedLists(h, h.alice);
     expect(off.account.quotas.map((q) => q.integration)).not.toContain('comics');
   });
 
-  it('keeps the quota group on the Account page while switched off (the gap the skipped test names)', async () => {
-    const h = await boot(CONFIGURED_ENV, { quotaEnv: { REQUEST_LIMIT_COMICS_COMIC: '5' } });
-    await switchComics(h, false);
-    const off = await readSharedLists(h, h.alice);
-    expect(off.account.quotas.map((q) => q.integration)).toContain('comics');
-  });
 
   it('leaves the launchpad card alone: it is an admin-managed link, not a feature', async () => {
     const h = await boot(CONFIGURED_ENV);

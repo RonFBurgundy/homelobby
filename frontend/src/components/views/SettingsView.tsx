@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  createDefaultSettingsSections,
+  getDefaultSettingsSections,
   type SettingsSectionRegistry,
 } from '../../settings';
 import { PageFrame } from '../layout';
@@ -21,7 +21,6 @@ export interface SettingsViewProps {
   readonly sections?: SettingsSectionRegistry;
 }
 
-const DEFAULT_SECTIONS = createDefaultSettingsSections();
 
 function noop(): void {}
 
@@ -31,7 +30,7 @@ export function SettingsView({
   availableFeatures,
   initialSection,
   onFeaturesChanged = noop,
-  sections = DEFAULT_SECTIONS,
+  sections = getDefaultSettingsSections(),
 }: SettingsViewProps): JSX.Element {
   // No initial section opens the first visible one.
   const [section, setSection] = useState<SettingsSection | undefined>(initialSection);

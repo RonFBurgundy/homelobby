@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   countGroupItems,
-  createDefaultSearchRegistry,
+  getDefaultSearchRegistry,
   createSearchSession,
   EMPTY_SEARCH_OUTCOME,
   isAbortError,
@@ -42,11 +42,7 @@ export function useUnifiedSearch({
   const trimmed = query.trim();
   const active = enabled && trimmed.length >= 2;
 
-  const defaultRegistry = useRef<SearchRegistry | null>(null);
-  if (registry === undefined && defaultRegistry.current === null) {
-    defaultRegistry.current = createDefaultSearchRegistry();
-  }
-  const activeRegistry = registry ?? (defaultRegistry.current as SearchRegistry);
+  const activeRegistry = registry ?? getDefaultSearchRegistry();
   const session = useMemo(() => createSearchSession(activeRegistry, available), [activeRegistry, available]);
   const providers = useMemo(() => activeRegistry.list(available), [activeRegistry, available]);
 

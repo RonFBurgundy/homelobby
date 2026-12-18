@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { AuthUser, QuotaBucket, ServiceIcon } from '@homelobby/shared';
+import type { AvailabilityGate } from '../features/visibility.js';
 
 export interface QuotaCountContext {
   readonly db: Database.Database;
@@ -22,6 +23,8 @@ export interface LocalQuotaDefinition {
   readonly kind: string;
   readonly kindLabel: string;
   readonly countUsed: (ctx: QuotaCountContext) => number;
+  /** Absent means always shown. Hidden from the account summary while EVERY listed feature is switched off. */
+  readonly featureIds?: readonly string[];
 }
 
 export interface QuotaRegistry {
@@ -55,7 +58,7 @@ export interface LocalQuotaIntegrationSummary {
 
 export interface QuotaService {
   getBucket(user: AuthUser, integration: string, kind: string): QuotaBucket;
-  summary(user: AuthUser): LocalQuotaIntegrationSummary[];
+  summary(user: AuthUser, features?: AvailabilityGate): LocalQuotaIntegrationSummary[];
   check(user: AuthUser, integration: string, kind: string): QuotaCheckResult;
 }
 

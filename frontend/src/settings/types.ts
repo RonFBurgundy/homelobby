@@ -23,7 +23,8 @@ export interface SettingsSectionDef extends FeatureRequirement {
 }
 
 export interface SettingsSectionRegistry {
-  register(def: SettingsSectionDef): void;
+  /** Throws on a duplicate id. Returns an unregister function. */
+  register(def: SettingsSectionDef): () => void;
   /** Sections whose feature requirement is met, sorted by `order`. */
   list(available: ReadonlySet<string>): readonly SettingsSectionDef[];
   get(id: string): SettingsSectionDef | undefined;

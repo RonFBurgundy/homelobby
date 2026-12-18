@@ -10,7 +10,7 @@ export function isSearchSlug(value: string): boolean {
 export function createSearchRegistry(): SearchRegistry {
   const providers: SearchProvider[] = [];
   return {
-    register(provider: SearchProvider): void {
+    register(provider: SearchProvider): () => void {
       if (!isSearchSlug(provider.id)) {
         throw new Error(`Invalid search provider id "${provider.id}": use a lowercase slug.`);
       }
@@ -21,6 +21,10 @@ export function createSearchRegistry(): SearchRegistry {
         throw new Error(`Search provider "${provider.id}" is already registered.`);
       }
       providers.push(provider);
+      return () => {
+        const at = providers.indexOf(provider);
+        if (at !== -1) providers.splice(at, 1);
+      };
     },
     list(available: ReadonlySet<string>): readonly SearchProvider[] {
       return providers

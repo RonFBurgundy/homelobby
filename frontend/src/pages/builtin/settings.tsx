@@ -1,9 +1,8 @@
 import { SlidersHorizontal } from 'lucide-react';
-import { createDefaultSettingsSections } from '../../settings';
+import { getDefaultSettingsSections } from '../../settings';
 import { SettingsView } from '../../components/views';
 import type { PageDef } from '../types';
 
-const SECTION_IDS: ReadonlyArray<string> = createDefaultSettingsSections().ids();
 
 export const settingsPage: PageDef = {
   id: 'settings',
@@ -13,7 +12,7 @@ export const settingsPage: PageDef = {
   icon: SlidersHorizontal,
   order: 110,
   adminOnly: true,
-  resolveSection: (raw) => SECTION_IDS.find((id) => id === raw),
+  resolveSection: (raw) => getDefaultSettingsSections().ids().find((id) => id === raw),
   render: (ctx) => (
     <SettingsView
       availableFeatures={ctx.availableFeatures}

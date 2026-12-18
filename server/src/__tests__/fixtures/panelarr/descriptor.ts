@@ -136,6 +136,7 @@ const quotaDefinition: LocalQuotaDefinition = {
   kind: PANELARR_QUOTA_KIND,
   kindLabel: 'Comic requests',
   countUsed: ledgerCounter(PANELARR_QUOTA_INTEGRATION, PANELARR_QUOTA_KIND),
+  featureIds: [PANELARR_FEATURE],
 };
 
 const notificationSource: NotificationSourceDefinition = {

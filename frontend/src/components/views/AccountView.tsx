@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import {
   ACCOUNT_SECTION_EREADERS,
   ACCOUNT_SECTION_PROFILE,
-  createDefaultAccountSections,
+  getDefaultAccountSections,
   type AccountSectionRegistry,
 } from '../../account';
-import { createDefaultAccountPanels } from '../../account/builtinPanels';
+import { getDefaultAccountPanels } from '../../account/builtinPanels';
 import type { AccountPanelRegistry } from '../../account/panels';
 import { isFeatureMet } from '../../features';
 import { useAccount } from '../../hooks';
@@ -29,8 +29,6 @@ export interface AccountViewProps {
   readonly panels?: AccountPanelRegistry;
 }
 
-const DEFAULT_SECTIONS = createDefaultAccountSections();
-const DEFAULT_PANELS = createDefaultAccountPanels();
 
 export function AccountView({
   active,
@@ -39,8 +37,8 @@ export function AccountView({
   availableFeatures,
   initialSection = ACCOUNT_SECTION_PROFILE,
   onOpenGuides,
-  sections = DEFAULT_SECTIONS,
-  panels = DEFAULT_PANELS,
+  sections = getDefaultAccountSections(),
+  panels = getDefaultAccountPanels(),
 }: AccountViewProps): JSX.Element {
   const [section, setSection] = useState<AccountSection>(initialSection);
 

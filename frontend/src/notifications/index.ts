@@ -1,4 +1,4 @@
-export { createDefaultInboxRegistry } from './defaultRegistry';
+export { createDefaultInboxRegistry, getContributedInboxRegistry } from './defaultRegistry';
 export { createInboxRegistry, filterInboxRegistry } from './registry';
 export {
   HOMELOBBY_ADAPTER_ID,

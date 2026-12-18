@@ -27,7 +27,7 @@ import {
   ALL_FILTER,
   buildFilterChips,
   buildRequestCursors,
-  createDefaultRequestUiRegistry,
+  getDefaultRequestUiRegistry,
   domainPresentation,
   hasInFlightItems,
   mergeRequestItems,
@@ -55,7 +55,6 @@ export interface MyRequestsViewProps {
   readonly registry?: RequestUiRegistry;
 }
 
-const defaultRegistry = createDefaultRequestUiRegistry();
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -287,7 +286,7 @@ export function MyRequestsView({
   userId,
   availableFeatures,
   onNavigate,
-  registry = defaultRegistry,
+  registry = getDefaultRequestUiRegistry(),
 }: MyRequestsViewProps): JSX.Element {
   const [filter, setFilter] = useState<string>(ALL_FILTER);
   const [cancellingKey, setCancellingKey] = useState<string | null>(null);

@@ -18,11 +18,15 @@ export const ACCOUNT_SECTION_DISPLAY = 'display';
 export function createAccountSectionRegistry(): AccountSectionRegistry {
   const defs: AccountSectionDef[] = [];
   return {
-    register(def): void {
+    register(def): () => void {
       if (defs.some((d) => d.id === def.id)) {
         throw new Error(`Account section already registered: ${def.id}`);
       }
       defs.push(def);
+      return () => {
+        const at = defs.indexOf(def);
+        if (at !== -1) defs.splice(at, 1);
+      };
     },
     list: (summary, available) =>
       defs
@@ -33,7 +37,15 @@ export function createAccountSectionRegistry(): AccountSectionRegistry {
   };
 }
 
-/** Registry with every built-in account section. Add new sections here. */
+let defaultSections: AccountSectionRegistry | null = null;
+
+/** The app-wide registry the Account page renders from. Register extra sections at startup. */
+export function getDefaultAccountSections(): AccountSectionRegistry {
+  defaultSections ??= createDefaultAccountSections();
+  return defaultSections;
+}
+
+/** Registry with every built-in account section. */
 export function createDefaultAccountSections(): AccountSectionRegistry {
   const registry = createAccountSectionRegistry();
   registry.register({

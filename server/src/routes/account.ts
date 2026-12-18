@@ -102,7 +102,7 @@ export async function registerAccountRoutes(
             })
           : Promise.resolve({}),
       ]);
-      const localSummary = opts.quotas?.summary(user) ?? [];
+      const localSummary = opts.quotas?.summary(user, opts.features) ?? [];
 
       return AccountSummaryResponseSchema.parse({
         user: {

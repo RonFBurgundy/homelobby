@@ -6,6 +6,8 @@ import {
   createAccountPanelRegistry,
   createDefaultAccountPanels,
   createDefaultAccountSections,
+  getDefaultAccountPanels,
+  getDefaultAccountSections,
 } from '../account';
 import { AccountView } from '../components/views/AccountView';
 import { AccountPanels } from '../components/views/account/AccountPanels';
@@ -24,6 +26,7 @@ import {
   createDefaultInboxRegistry,
   createInboxRegistry,
   filterInboxRegistry,
+  getContributedInboxRegistry,
   mergeInbox,
   type UnifiedInboxItem,
 } from '../notifications';
@@ -33,15 +36,18 @@ import {
   type PageContext,
   type PageDef,
 } from '../pages';
-import { createDefaultRequestUiRegistry } from '../requests';
+import { createDefaultRequestUiRegistry, getDefaultRequestUiRegistry } from '../requests';
 import {
   countGroupItems,
   createDefaultSearchRegistry,
   executeSearch,
+  getDefaultSearchRegistry,
   listSearchDomains,
   type SearchRegistry,
 } from '../search';
-import { createDefaultSettingsSections } from '../settings';
+import { createDefaultSettingsSections, getDefaultSettingsSections } from '../settings';
+import { accountPage } from '../pages/builtin/account';
+import { settingsPage } from '../pages/builtin/settings';
 import { registerPanelarr, type PanelarrApi, type PanelarrRegistries } from './fixtures/panelarr';
 
 /**
@@ -459,7 +465,10 @@ describe('unregistering', () => {
     const r = rig();
     expect(r.registries.pages.get('comics')?.id).toBe('comics');
     r.cleanup();
-    expect(() => registerPanelarr(r.registries, r.api)).toThrow(/already/i);
+    // Every registry released its part, so registering again is not a duplicate.
+    const again = registerPanelarr(r.registries, r.api);
+    expect(r.registries.pages.get('comics')?.id).toBe('comics');
+    again();
   });
 
   it('a registry built fresh has none of the parts', () => {
@@ -473,13 +482,31 @@ describe('unregistering', () => {
 });
 
 /*
- * GAPS. Each test below asks the app's own default registry for the part. It fails today because
- * the shell builds that registry privately and offers no way to register into it, so a contributor
- * must edit the named core file. They are skipped, not weakened.
+ * The shell's own views read the app-wide default registries, so a service registers into those
+ * (getDefault*Registry, getContributedInboxRegistry) without editing a core file. Each part is
+ * released again so one test does not see the previous one's service.
  */
-describe.skip('the shell registries a new service has to reach without a core edit', () => {
-  it('My Requests: MyRequestsView builds its own registry (components/views/MyRequestsView.tsx:58)', () => {
-    const r = rig();
+function sharedRig(): Rig {
+  const base = rig();
+  const api = base.api;
+  const registries: PanelarrRegistries = {
+    pages: createDefaultPageRegistry(),
+    discover: createDefaultDiscoverRegistry(),
+    search: getDefaultSearchRegistry(),
+    requests: getDefaultRequestUiRegistry(),
+    inbox: getContributedInboxRegistry(),
+    accountSections: getDefaultAccountSections(),
+    accountPanels: getDefaultAccountPanels(),
+    settingsSections: getDefaultSettingsSections(),
+  };
+  const cleanup = registerPanelarr(registries, api);
+  live.push(cleanup);
+  return { registries, api, cleanup };
+}
+
+describe('the shell registries a new service reaches without a core edit', () => {
+  it('My Requests: MyRequestsView lists adapters from the default registry', () => {
+    const r = sharedRig();
     const html = renderToStaticMarkup(
       <MyRequestsView active={false} csrfToken="t" userId={1} availableFeatures={WITH_COMICS} />,
     );
@@ -487,37 +514,41 @@ describe.skip('the shell registries a new service has to reach without a core ed
     expect(r.api.onHook).toHaveBeenCalledWith('requests');
   });
 
-  it('Account: AccountView builds its own sections and panels (components/views/AccountView.tsx:32-33)', () => {
-    rig();
+  it('Account: AccountView renders sections and panels from the default registries', () => {
+    sharedRig();
     const html = renderToStaticMarkup(
       <AccountView active={false} csrfToken="t" userId={1} availableFeatures={WITH_COMICS} initialSection="comics" />,
     );
     expect(html).toContain('Comics reading list');
   });
 
-  it('Settings: SettingsView builds its own sections (components/views/SettingsView.tsx:24)', () => {
-    rig();
+  it('Settings: SettingsView renders sections from the default registry', () => {
+    sharedRig();
     const html = renderToStaticMarkup(
       <SettingsView csrfToken="t" userId={1} availableFeatures={WITH_COMICS} initialSection="comics" />,
     );
     expect(html).toContain('Comics settings body');
   });
 
-  it('Account and Settings deep links: SECTION_IDS are read from a throwaway default registry (pages/builtin/account.tsx:6, settings.tsx:6)', () => {
-    const r = rig();
-    expect(r.registries.pages.get('account')?.resolveSection?.('comics')).toBe('comics');
-    expect(r.registries.pages.get('settings')?.resolveSection?.('comics')).toBe('comics');
+  it('Account and Settings deep links resolve a new section', () => {
+    const r = sharedRig();
+    const pages = createDefaultPageRegistry();
+    expect(accountPage.resolveSection?.('comics')).toBe('comics');
+    expect(settingsPage.resolveSection?.('comics')).toBe('comics');
+    expect(pages.get('account')).toBeDefined();
+    r.cleanup();
+    expect(accountPage.resolveSection?.('comics')).toBe('profile');
   });
 
-  it('Search: useUnifiedSearch builds its own registry (hooks/useUnifiedSearch.ts:47)', async () => {
-    const r = rig();
-    const outcome = await searchOutcome(createDefaultSearchRegistry(), WITH_COMICS);
+  it('Search: the unified search registry is the default registry', async () => {
+    const r = sharedRig();
+    const outcome = await searchOutcome(getDefaultSearchRegistry(), WITH_COMICS);
     expect(outcome.groups.map((g) => g.id)).toContain('comics-results');
     expect(r.api.search).toHaveBeenCalled();
   });
 
-  it('Notification bell: NotificationBell builds createDefaultInboxRegistry (components/layout/NotificationBell.tsx:53, notifications/defaultRegistry.ts)', () => {
-    rig();
+  it('Notification bell: the default inbox registry includes contributed adapters', () => {
+    sharedRig();
     expect(createDefaultInboxRegistry(() => 'csrf').get('comics')).toBeDefined();
   });
 });
