@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Radio } from 'lucide-react';
 import type { HealthResponse } from '@homelobby/shared';
 import { createDefaultAccountSections } from './account';
+import { createDefaultSettingsSections } from './settings';
 import {
   Header,
   NavHub,
@@ -27,6 +28,7 @@ import {
   LoginView,
   MyRequestsView,
   ServicesView,
+  SettingsView,
   StatsView,
   StatusView,
   TrackseerrRequestsPanel,
@@ -61,6 +63,8 @@ import {
 } from './navigation';
 
 export const VALID_TABS: ReadonlyArray<NavTab> = NAV_TABS;
+
+const VALID_SETTINGS_SECTIONS: ReadonlyArray<string> = createDefaultSettingsSections().ids();
 
 const VALID_ACCOUNT_SECTIONS: ReadonlyArray<AccountSection> = createDefaultAccountSections().ids();
 
@@ -98,8 +102,9 @@ export function App(): JSX.Element {
       visibleNavItems(
         featuresState.available,
         discoverFeatureIds(getDefaultDiscoverRegistry()),
+        auth.user?.role ?? 'user',
       ),
-    [featuresState.available],
+    [featuresState.available, auth.user?.role],
   );
   const homeTab = landingTab(navItems);
   const discoverRegistry = useMemo(
@@ -139,6 +144,7 @@ export function App(): JSX.Element {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
+  const [settingsSection, setSettingsSection] = useState<string>('launchpad');
   const [accountSection, setAccountSection] = useState<AccountSection>('profile');
   const [initialGuide] = useState<GuideId | undefined>(
     () => parseGuideFromSearch(window.location.search) ?? undefined,
@@ -230,6 +236,11 @@ export function App(): JSX.Element {
     selectTab('account');
   };
 
+  const openSettingsSection = (section: string): void => {
+    setSettingsSection(section);
+    selectTab('settings');
+  };
+
   const navigateFromView = (target: string): void => {
     const normalized = target.trim().toLowerCase();
     if (normalized === 'movies') {
@@ -247,6 +258,11 @@ export function App(): JSX.Element {
       const sectionRaw = normalized.slice('account:'.length);
       const section = VALID_ACCOUNT_SECTIONS.find((s) => s === sectionRaw) ?? 'profile';
       openAccountSection(section);
+      return;
+    }
+    if (normalized.startsWith('settings:')) {
+      const sectionRaw = normalized.slice('settings:'.length);
+      openSettingsSection(VALID_SETTINGS_SECTIONS.find((s) => s === sectionRaw) ?? 'launchpad');
       return;
     }
     const matchedTab = VALID_TABS.find((tab) => tab === normalized);
@@ -432,12 +448,20 @@ export function App(): JSX.Element {
               initialGuide={initialGuide}
               onOpenAccountSection={openAccountSection}
             />
+          ) : activeTab === 'settings' ? (
+            <SettingsView
+              availableFeatures={featuresState.available}
+              csrfToken={auth.csrfToken}
+              userId={auth.user.id}
+              initialSection={settingsSection}
+            />
           ) : activeTab === 'services' ? (
             <ServicesView
               isAdmin={auth.user.role === 'admin'}
               csrfToken={auth.csrfToken}
               userId={auth.user.id}
               statusByServiceId={statusState.statusByServiceId}
+              onOpenSettings={() => openSettingsSection('launchpad')}
             />
           ) : activeTab === 'status' ? (
             <StatusView

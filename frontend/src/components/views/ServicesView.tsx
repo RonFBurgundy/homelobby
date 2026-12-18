@@ -18,13 +18,14 @@ import {
 import type { ServiceCategory, ServiceIcon, ServiceItem, ServiceStatusEntry } from '@homelobby/shared';
 import { usePreferencesContext, useServices } from '../../hooks';
 import { ToolButton, cardGridClass, useDensity } from '../ui';
-import { AdminServicesPanel } from './AdminServicesPanel';
 
 export interface ServicesViewProps {
   readonly isAdmin: boolean;
   readonly csrfToken: string | null;
   readonly userId?: number | null;
   readonly statusByServiceId?: ReadonlyMap<number, ServiceStatusEntry>;
+  /** Opens the admin Settings launchpad section. */
+  readonly onOpenSettings?: () => void;
 }
 
 type CategoryFilter = 'all' | ServiceCategory;
@@ -125,23 +126,12 @@ export function ServicesView({
   csrfToken,
   userId = null,
   statusByServiceId,
+  onOpenSettings,
 }: ServicesViewProps): JSX.Element {
-  const {
-    services,
-    adminServices,
-    loading,
-    error,
-    mutating,
-    loadAdminServices,
-    create,
-    update,
-    remove,
-    syncFromEnv,
-  } = useServices(isAdmin, csrfToken, userId);
+  const { services, loading, error } = useServices(isAdmin, csrfToken, userId);
 
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [managing, setManaging] = useState<boolean>(false);
   const [showHidden, setShowHidden] = useState<boolean>(false);
   const density = useDensity();
   const { preferences, hideService, unhideService } = usePreferencesContext();
@@ -172,14 +162,6 @@ export function ServicesView({
       );
     });
   }, [activeCategory, hiddenSlugs, searchQuery, services, showHidden]);
-
-  const handleToggleManage = (): void => {
-    const nextManaging = !managing;
-    setManaging(nextManaging);
-    if (nextManaging && isAdmin) {
-      void loadAdminServices();
-    }
-  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -227,35 +209,9 @@ export function ServicesView({
             })}
           </div>
         </div>
-
-        {isAdmin && (
-          <button
-            type="button"
-            data-active={managing}
-            onClick={handleToggleManage}
-            className="tape-deck-btn h-9 shrink-0 px-3 text-xs"
-          >
-            {managing && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <Settings className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-            <span>{managing ? 'Back to Launchpad' : 'Manage'}</span>
-          </button>
-        )}
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto pt-4">
-        {managing && isAdmin ? (
-          <AdminServicesPanel
-            services={adminServices}
-            loading={loading}
-            mutating={mutating}
-            error={error}
-            onCreate={create}
-            onUpdate={update}
-            onDelete={remove}
-            onSyncFromEnv={syncFromEnv}
-            csrfToken={csrfToken}
-          />
-        ) : (
           <>
             {error && (
               <div
@@ -292,13 +248,15 @@ export function ServicesView({
               <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
                 <p className="text-sm font-medium text-[var(--text-primary)]">
                   {services.length === 0
-                    ? 'No services available yet'
+                    ? isAdmin
+                      ? 'No launchpad cards yet'
+                      : 'No services available yet'
                     : 'No services match your current filter'}
                 </p>
                 <p className="mt-1 text-xs text-[var(--text-secondary)]">
                   {services.length === 0
                     ? isAdmin
-                      ? 'Open Manage Services to add your first launchpad link.'
+                      ? 'Add your first launchpad link in Settings.'
                       : 'Check back once an administrator publishes services.'
                     : 'Try clearing the search box or switching categories.'}
                 </p>
@@ -306,11 +264,11 @@ export function ServicesView({
                   <div className="mt-4">
                     <button
                       type="button"
-                      onClick={handleToggleManage}
+                      onClick={onOpenSettings}
                       className="tape-deck-btn h-9 px-4 text-xs text-amber"
                     >
                       <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Manage Services</span>
+                      <span>Set up launchpad</span>
                     </button>
                   </div>
                 )}
@@ -406,7 +364,6 @@ export function ServicesView({
               </div>
             )}
           </>
-        )}
       </div>
     </div>
   );

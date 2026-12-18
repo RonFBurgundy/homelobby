@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   Music,
+  SlidersHorizontal,
   Sparkles,
   User,
   X,
@@ -31,7 +32,8 @@ export type NavTab =
   | 'status'
   | 'stats'
   | 'upgrades'
-  | 'guides';
+  | 'guides'
+  | 'settings';
 
 export type NavGroup = 'media' | 'homelab';
 
@@ -42,6 +44,8 @@ export interface NavItemConfig extends FeatureRequirement {
   readonly group: NavGroup;
   /** Shown only while the Discover registry's feature ids (`mediaFeatureIds`) have an available one. */
   readonly usesDiscoverFeatures?: boolean;
+  /** Shown to admins only. Presentation only; the API enforces admin on its own. */
+  readonly adminOnly?: boolean;
 }
 
 export const NAV_ITEMS: ReadonlyArray<NavItemConfig> = [
@@ -55,6 +59,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItemConfig> = [
   { id: 'stats', label: 'Stats', description: 'Plex watch history & library stats', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.stats] },
   { id: 'upgrades', label: 'Upgrades', description: 'Hardware goals & support', group: 'homelab' },
   { id: 'guides', label: 'Guides', description: 'Set up Kindle & Kobo delivery', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.ereaderDelivery] },
+  { id: 'settings', label: 'Settings', description: 'Launchpad, branding & server options', group: 'homelab', adminOnly: true },
 ];
 
 /**
@@ -65,9 +70,11 @@ export const NAV_ITEMS: ReadonlyArray<NavItemConfig> = [
 export function visibleNavItems(
   available: ReadonlySet<string>,
   mediaFeatureIds: readonly string[],
+  role: 'admin' | 'user',
 ): ReadonlyArray<NavItemConfig> {
   return NAV_ITEMS.filter(
     (item) =>
+      (!item.adminOnly || role === 'admin') &&
       isFeatureMet(item, available) &&
       (!item.usesDiscoverFeatures ||
         isFeatureMet({ requiresAnyFeature: mediaFeatureIds }, available)),
@@ -109,6 +116,8 @@ export function renderNavIcon(id: NavTab): JSX.Element {
       return <HeartHandshake className="h-4 w-4" aria-hidden="true" />;
     case 'guides':
       return <LifeBuoy className="h-4 w-4" aria-hidden="true" />;
+    case 'settings':
+      return <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />;
   }
 }
 

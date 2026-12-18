@@ -32,6 +32,7 @@ export const NAV_TABS: ReadonlyArray<NavTab> = [
   'stats',
   'upgrades',
   'guides',
+  'settings',
 ];
 
 const registeredFilters = new Set<DiscoverFilter>();

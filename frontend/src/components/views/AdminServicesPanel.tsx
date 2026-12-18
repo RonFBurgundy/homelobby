@@ -14,8 +14,6 @@ import {
   type UpdateServiceRequest,
 } from '@homelobby/shared';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
-import { AdminOnboardingSection } from './AdminOnboardingSection';
-import { AdminThemeSection } from './AdminThemeSection';
 
 export interface AdminServicesPanelProps {
   readonly services: AdminServiceItem[];
@@ -26,7 +24,6 @@ export interface AdminServicesPanelProps {
   readonly onUpdate: (id: number, input: UpdateServiceRequest) => Promise<AdminServiceItem>;
   readonly onDelete: (id: number) => Promise<void>;
   readonly onSyncFromEnv?: () => Promise<EnvServiceSyncResponse>;
-  readonly csrfToken?: string | null;
 }
 
 interface ExtraLinkDraft {
@@ -133,7 +130,6 @@ export function AdminServicesPanel({
   onUpdate,
   onDelete,
   onSyncFromEnv,
-  csrfToken = null,
 }: AdminServicesPanelProps): JSX.Element {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState<boolean>(false);
@@ -891,9 +887,6 @@ export function AdminServicesPanel({
           </div>
         </div>
       )}
-
-      <AdminOnboardingSection csrfToken={csrfToken} />
-      <AdminThemeSection csrfToken={csrfToken ?? null} />
     </div>
   );
 }

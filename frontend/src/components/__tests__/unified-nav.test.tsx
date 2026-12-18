@@ -5,15 +5,15 @@ import { Header, NAV_ITEMS, NavHub, visibleNavItems } from '../layout';
 import { formatRoute, isHomeRoute, parseRoute } from '../../navigation';
 
 const ALL_ITEMS = NAV_ITEMS;
-const PLEX_ONLY_ITEMS = visibleNavItems(new Set<string>(), ['movies_tv', 'music', 'books', 'audiobooks']);
+const PLEX_ONLY_ITEMS = visibleNavItems(new Set<string>(), ['movies_tv', 'music', 'books', 'audiobooks'], 'user');
 
 describe('Unified media-first navigation', () => {
-  it('partitions NAV_ITEMS into 5 media tabs and 5 homelab tabs', () => {
+  it('partitions NAV_ITEMS into 5 media tabs and 6 homelab tabs', () => {
     const mediaIds = NAV_ITEMS.filter((item) => item.group === 'media').map((item) => item.id);
     const homelabIds = NAV_ITEMS.filter((item) => item.group === 'homelab').map((item) => item.id);
 
     expect(mediaIds).toEqual(['discover', 'music', 'books', 'requests', 'issues']);
-    expect(homelabIds).toEqual(['services', 'status', 'stats', 'upgrades', 'guides']);
+    expect(homelabIds).toEqual(['services', 'status', 'stats', 'upgrades', 'guides', 'settings']);
   });
 
   it('parseTabFromHash defaults to discover, aliases #/movies to discover, and supports all 11 tabs', () => {

@@ -24,6 +24,7 @@ export {
   TrackseerrRequestsPanel,
   type TrackseerrRequestsPanelProps,
 } from './requests';
+export { SettingsView, type SettingsSection, type SettingsViewProps } from './SettingsView';
 export { ServicesView, type ServicesViewProps } from './ServicesView';
 export { StatsView, type StatsViewProps } from './StatsView';
 export { StatusView, type StatusViewProps } from './StatusView';

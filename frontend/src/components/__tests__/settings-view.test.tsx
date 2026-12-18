@@ -1,0 +1,108 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Puzzle } from 'lucide-react';
+import { describe, expect, it, vi } from 'vitest';
+import { SettingsView, ServicesView } from '../views';
+import {
+  createDefaultSettingsSections,
+  createSettingsSectionRegistry,
+  type SettingsSectionDef,
+} from '../../settings';
+
+vi.mock('../../services', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    fetchServices: vi.fn(() => Promise.resolve([])),
+    fetchAdminServices: vi.fn(() => Promise.resolve([])),
+  };
+});
+
+const NONE: ReadonlySet<string> = new Set<string>();
+
+function render(props: Partial<React.ComponentProps<typeof SettingsView>> = {}): string {
+  return renderToStaticMarkup(
+    <SettingsView csrfToken="t" userId={1} availableFeatures={NONE} {...props} />,
+  );
+}
+
+function fake(overrides: Partial<SettingsSectionDef> = {}): SettingsSectionDef {
+  return {
+    id: 'fake',
+    label: 'Fake Integration',
+    description: 'A second registered section.',
+    icon: Puzzle,
+    order: 50,
+    render: () => <p>fake-body</p>,
+    ...overrides,
+  };
+}
+
+describe('SettingsView', () => {
+  it('lists tabs for the default sections in order', () => {
+    const html = render();
+    expect(html).toContain('role="tablist"');
+    const launchpad = html.indexOf('>Launchpad<');
+    const welcome = html.indexOf('>Welcome cards<');
+    const branding = html.indexOf('>Branding<');
+    expect(launchpad).toBeGreaterThan(-1);
+    expect(welcome).toBeGreaterThan(launchpad);
+    expect(branding).toBeGreaterThan(welcome);
+  });
+
+  it('shows the launchpad section by default with its description', () => {
+    const html = render();
+    expect(html).toContain('Cards shown on the Services launchpad.');
+    // Static render runs no effects: the panel shell is the proof the launchpad section mounted.
+    expect(html).toContain('Manage Services');
+    expect(html).toContain('Add Service');
+  });
+
+  it('honours initialSection', () => {
+    const html = render({ initialSection: 'branding' });
+    expect(html).toContain('Theme and look of this Home Lobby.');
+    expect(html).toContain('aria-label="Theme"');
+    expect(html).not.toContain('Cards shown on the Services launchpad.');
+  });
+
+  it('falls back to the first visible section for an unknown id', () => {
+    const html = render({ initialSection: 'nope' });
+    expect(html).toContain('Cards shown on the Services launchpad.');
+  });
+
+  it('renders a registered fake section through the registry', () => {
+    const sections = createDefaultSettingsSections();
+    sections.register(fake());
+    const html = render({ sections, initialSection: 'fake' });
+    expect(html).toContain('Fake Integration');
+    expect(html).toContain('fake-body');
+  });
+
+  it('rejects a duplicate section id', () => {
+    const registry = createSettingsSectionRegistry();
+    registry.register(fake());
+    expect(() => registry.register(fake())).toThrow(/already registered/);
+  });
+
+  it('hides a section whose feature is unmet and falls back', () => {
+    const sections = createSettingsSectionRegistry();
+    sections.register(fake({ id: 'a', label: 'Always', order: 10, render: () => <p>always-body</p> }));
+    sections.register(
+      fake({ id: 'gated', label: 'Gated', order: 20, requiresAnyFeature: ['music'], render: () => <p>gated-body</p> }),
+    );
+    const hidden = render({ sections, initialSection: 'gated' });
+    expect(hidden).not.toContain('>Gated<');
+    expect(hidden).toContain('always-body');
+    const shown = render({ sections, initialSection: 'gated', availableFeatures: new Set(['music']) });
+    expect(shown).toContain('>Gated<');
+    expect(shown).toContain('gated-body');
+  });
+});
+
+describe('ServicesView for an admin', () => {
+  it('has no Manage button', () => {
+    const html = renderToStaticMarkup(<ServicesView isAdmin csrfToken="t" userId={1} />);
+    expect(html).toContain('aria-label="Service categories"');
+    expect(html).not.toContain('Manage');
+    expect(html).not.toContain('Back to Launchpad');
+  });
+});

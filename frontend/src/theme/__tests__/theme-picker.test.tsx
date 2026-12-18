@@ -8,7 +8,9 @@ import {
   type ThemeColors,
 } from "@homelobby/shared";
 import { ThemeEditorPanel } from "../../components/views/AdminThemeSection";
-import { AdminServicesPanel } from "../../components/views/AdminServicesPanel";
+import { createDefaultSettingsSections } from "../../settings";
+import { createDefaultAccountSections } from "../../account";
+import { visibleNavItems, isTabVisible } from "../../components/layout";
 import {
   THEME_CACHE_KEY,
   bootTheme,
@@ -314,30 +316,34 @@ describe("picker markup", () => {
 });
 
 describe("admin gating", () => {
-  const panelProps = {
-    services: [],
-    loading: false,
-    mutating: false,
-    error: null,
-    onCreate: vi.fn(),
-    onUpdate: vi.fn(),
-    onDelete: vi.fn(),
-  };
-
-  it("renders the Theme section inside the admin panel", () => {
-    const html = renderToStaticMarkup(
-      <AdminServicesPanel {...panelProps} csrfToken="t" />,
-    );
+  it("renders the Theme editor from the Branding settings section", () => {
+    const branding = createDefaultSettingsSections().get("branding");
+    expect(branding).toBeDefined();
+    const html = renderToStaticMarkup(<>{branding?.render({ csrfToken: "t", userId: 1 })}</>);
     expect(html).toContain('aria-label="Theme"');
   });
 
-  it("keeps the admin panel out of ServicesView for non-admins", async () => {
+  it("does not render the Theme editor on the Services launchpad or in the admin panel", async () => {
     const { readFileSync } = await import("node:fs");
-    const source = readFileSync(
+    const servicesSource = readFileSync(
       new URL("../../components/views/ServicesView.tsx", import.meta.url),
       "utf8",
     );
-    expect(source).toContain("managing && isAdmin ? (");
-    expect(source).toContain("<AdminServicesPanel");
+    expect(servicesSource).not.toContain("AdminServicesPanel");
+    expect(servicesSource).not.toContain("AdminThemeSection");
+    const panelSource = readFileSync(
+      new URL("../../components/views/AdminServicesPanel.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(panelSource).not.toContain("AdminThemeSection");
+  });
+
+  it("keeps the Settings tab, which hosts the Theme editor, away from non-admins", () => {
+    const media = ["movies_tv"];
+    const userItems = visibleNavItems(new Set(["movies_tv"]), media, "user");
+    const adminItems = visibleNavItems(new Set(["movies_tv"]), media, "admin");
+    expect(isTabVisible("settings", userItems)).toBe(false);
+    expect(isTabVisible("settings", adminItems)).toBe(true);
+    expect(createDefaultAccountSections().ids()).not.toContain("branding");
   });
 });
