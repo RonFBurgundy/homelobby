@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { AccountSummaryResponse } from '@homelobby/shared';
+import type { FeatureRequirement } from '../features/availability';
 import type { UseAccountResult } from '../hooks';
 
 export interface AccountSectionRenderProps {
@@ -11,7 +12,7 @@ export interface AccountSectionRenderProps {
   readonly onOpenGuides?: () => void;
 }
 
-export interface AccountSectionDef {
+export interface AccountSectionDef extends FeatureRequirement {
   /** Deep-link id: `account:<id>`. */
   readonly id: string;
   readonly label: string;
@@ -26,8 +27,11 @@ export interface AccountSectionDef {
 
 export interface AccountSectionRegistry {
   register(def: AccountSectionDef): void;
-  /** Visible sections for the summary, sorted by `order`. */
-  list(summary: AccountSummaryResponse | null): readonly AccountSectionDef[];
+  /** Sections visible for the summary whose feature requirement is met, sorted by `order`. */
+  list(
+    summary: AccountSummaryResponse | null,
+    available: ReadonlySet<string>,
+  ): readonly AccountSectionDef[];
   get(id: string): AccountSectionDef | undefined;
   ids(): readonly string[];
 }

@@ -12,6 +12,7 @@ import { createDefaultSearchRegistry, executeSearch, type SearchProviderDeps } f
 import { DiscoverSearchResults } from '../views/DiscoverSearchResults';
 import { DiscoverView } from '../views/DiscoverView';
 import { buildSearchState } from './search-test-utils';
+import { ALL_FEATURES } from './all-features';
 
 function makeSeerrItem(overrides: Partial<SeerrMediaItem> = {}): SeerrMediaItem {
   return {
@@ -140,7 +141,12 @@ function fakeDeps(data: FakeData): SearchProviderDeps {
 }
 
 async function run(query: string, deps: SearchProviderDeps) {
-  return executeSearch(query, new AbortController().signal, createDefaultSearchRegistry(deps));
+  return executeSearch(
+    query,
+    new AbortController().signal,
+    createDefaultSearchRegistry(deps),
+    ALL_FEATURES,
+  );
 }
 
 function groupItems(result: Awaited<ReturnType<typeof run>>, id: string): readonly unknown[] {
@@ -311,6 +317,7 @@ describe('DiscoverView & DiscoverSearchResults unified search UI', () => {
   it('renders unified search form with updated placeholder and Discover rails when inactive', () => {
     const html = renderToStaticMarkup(
       <DiscoverView
+        availableFeatures={ALL_FEATURES}
         active={false}
         isAdmin={false}
         csrfToken="csrf-1"

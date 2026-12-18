@@ -99,7 +99,7 @@ export interface DiscoverProviderInstance {
   readonly onboardingRefreshKey?: number;
 }
 
-export interface DiscoverFilterDescriptor {
+export interface DiscoverFilterDescriptor extends FeatureRequirement {
   /** Lowercase `[a-z0-9_-]`, unique across providers, never `all`. Doubles as the route segment. */
   readonly id: DiscoverFilter;
   readonly label: string;
@@ -110,6 +110,8 @@ export interface DiscoverFilterDescriptor {
   activeRowKeys?(ctx: DiscoverPeerContext): string[];
   /** Scope for the filter's own "Recently Requested" row. */
   readonly recentScope?: RecentRequestsQuery;
+  /** Short noun for the unified search copy ("movies"); omit to leave it out of the list. */
+  readonly searchTopic?: string;
   /** Search box placeholder while this filter is active. */
   readonly searchPlaceholder?: string;
   /** Domain the unified search is narrowed to while this filter is active. */

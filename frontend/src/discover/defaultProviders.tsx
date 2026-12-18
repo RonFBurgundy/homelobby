@@ -179,7 +179,9 @@ const seerrProvider: DiscoverRowProvider = {
   filters: [
     {
       id: DISCOVER_FILTER_MOVIES,
+      requiresAnyFeature: [FEATURE_IDS.moviesTv],
       label: 'Movies',
+      searchTopic: 'movies',
       order: 10,
       recentScope: { domain: 'media', mediaType: 'movie' },
       searchPlaceholder: 'Search movies...',
@@ -188,7 +190,9 @@ const seerrProvider: DiscoverRowProvider = {
     },
     {
       id: DISCOVER_FILTER_TV,
+      requiresAnyFeature: [FEATURE_IDS.moviesTv],
       label: 'TV',
+      searchTopic: 'TV',
       order: 20,
       recentScope: { domain: 'media', mediaType: 'tv' },
       searchPlaceholder: 'Search TV shows...',
@@ -247,7 +251,9 @@ const musicProvider: DiscoverRowProvider = {
   filters: [
     {
       id: DISCOVER_FILTER_MUSIC,
+      requiresAnyFeature: [FEATURE_IDS.music],
       label: 'Music',
+      searchTopic: 'music',
       order: 30,
       recentScope: { domain: 'music' },
       searchPlaceholder: 'Search music...',
@@ -305,7 +311,9 @@ const booksProvider: DiscoverRowProvider = {
   filters: [
     {
       id: DISCOVER_FILTER_BOOKS,
+      requiresAnyFeature: [FEATURE_IDS.books],
       label: 'Books',
+      searchTopic: 'books',
       order: 40,
       recentScope: { domain: 'books' },
       searchPlaceholder: 'Search books...',
@@ -360,6 +368,7 @@ const audiobooksProvider: DiscoverRowProvider = {
   filters: [
     {
       id: DISCOVER_FILTER_AUDIOBOOKS,
+      requiresAnyFeature: [FEATURE_IDS.audiobooks],
       label: 'Audiobooks',
       order: 50,
       recentScope: { domain: 'books', mediaType: 'audiobook' },

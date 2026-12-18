@@ -6,6 +6,7 @@ import { DiscoverView } from '../views/DiscoverView';
 import { AddPlaylistModal } from '../views/requests/AddPlaylistModal';
 import { TrackseerrConcertsTab } from '../views/requests/TrackseerrConcertsTab';
 import { TrackseerrRequestsPanel } from '../views/requests/TrackseerrRequestsPanel';
+import { ALL_FEATURES } from './all-features';
 
 describe('FeedRowFrame focus-behind-title behavior', () => {
   it('renders focused row with title behind cards (z-0 text-white/10) and full card opacity', () => {
@@ -64,6 +65,7 @@ describe('DiscoverView & TrackseerrConcertsTab SSR smoke', () => {
   it('renders DiscoverView empty/initial state with quick-filter input', () => {
     const html = renderToStaticMarkup(
       <DiscoverView
+        availableFeatures={ALL_FEATURES}
         active={false}
         isAdmin={true}
         csrfToken="csrf-1"
@@ -90,6 +92,7 @@ describe('DiscoverView & TrackseerrConcertsTab SSR smoke', () => {
   it('renders DiscoverView with initialFilter="tv" without stacked second toolbar', () => {
     const html = renderToStaticMarkup(
       <DiscoverView
+        availableFeatures={ALL_FEATURES}
         active={false}
         isAdmin={true}
         csrfToken="csrf-1"

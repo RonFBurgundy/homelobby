@@ -8,8 +8,10 @@ export {
   DISCOVER_FILTER_TV,
   type DiscoverFilter,
 } from './filters';
+export { unavailableFilterRedirect } from './routes';
 export {
   createDefaultDiscoverRegistry,
+  filterDiscoverRegistry,
   createDiscoverRegistry,
   discoverFeatureIds,
   defineLoad,

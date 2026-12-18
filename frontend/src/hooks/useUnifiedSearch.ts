@@ -14,6 +14,8 @@ import {
 export interface UseUnifiedSearchOptions {
   readonly query: string;
   readonly enabled: boolean;
+  /** Feature ids the server has configured; providers needing others are never listed or called. */
+  readonly available: ReadonlySet<string>;
   readonly debounceMs?: number;
   /** Providers to search; defaults to the built-in registry. Tests inject their own. */
   readonly registry?: SearchRegistry;
@@ -33,6 +35,7 @@ export interface UseUnifiedSearchResult {
 export function useUnifiedSearch({
   query,
   enabled,
+  available,
   debounceMs = 350,
   registry,
 }: UseUnifiedSearchOptions): UseUnifiedSearchResult {
@@ -44,8 +47,8 @@ export function useUnifiedSearch({
     defaultRegistry.current = createDefaultSearchRegistry();
   }
   const activeRegistry = registry ?? (defaultRegistry.current as SearchRegistry);
-  const session = useMemo(() => createSearchSession(activeRegistry), [activeRegistry]);
-  const providers = useMemo(() => activeRegistry.list(), [activeRegistry]);
+  const session = useMemo(() => createSearchSession(activeRegistry, available), [activeRegistry, available]);
+  const providers = useMemo(() => activeRegistry.list(available), [activeRegistry, available]);
 
   const [data, setData] = useState<SearchOutcome>(EMPTY_SEARCH_OUTCOME);
   const [loading, setLoading] = useState<boolean>(false);

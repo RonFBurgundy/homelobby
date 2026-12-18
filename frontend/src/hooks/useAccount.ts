@@ -60,11 +60,49 @@ export interface UseAccountResult {
   readonly removeEreaderDevice: (id: number) => Promise<boolean>;
 }
 
+export interface AccountFetchers {
+  readonly summary: typeof fetchAccountSummary;
+  readonly notificationPrefs: typeof fetchTrackseerrNotificationPrefs;
+  readonly notificationChannels: typeof fetchTrackseerrNotificationChannels;
+  readonly ereaderSettings: typeof fetchEreaderSettings;
+}
+
+const defaultFetchers = (): AccountFetchers => ({
+  summary: fetchAccountSummary,
+  notificationPrefs: fetchTrackseerrNotificationPrefs,
+  notificationChannels: fetchTrackseerrNotificationChannels,
+  ereaderSettings: fetchEreaderSettings,
+});
+
+/**
+ * Loads everything the account sections show, in parallel. The e-reader settings are skipped
+ * (resolved to null, no request) when no visible section needs them. The notification fetches
+ * feed the always-visible Notifications section, so they always run.
+ */
+export function fetchAccountData(
+  options: { readonly loadEreaders: boolean },
+  fetchers: AccountFetchers = defaultFetchers(),
+) {
+  return Promise.allSettled([
+    fetchers.summary(),
+    fetchers.notificationPrefs(),
+    fetchers.notificationChannels(),
+    options.loadEreaders ? fetchers.ereaderSettings() : Promise.resolve(null),
+  ]);
+}
+
+export interface UseAccountOptions {
+  /** Fetch the e-reader settings; false when no visible section shows them. Default true. */
+  readonly loadEreaders?: boolean;
+}
+
 export function useAccount(
   csrfToken: string | null,
   userId: number | null,
   active = true,
+  options: UseAccountOptions = {},
 ): UseAccountResult {
+  const loadEreaders = options.loadEreaders ?? true;
   const [summary, setSummary] = useState<AccountSummaryResponse | null>(null);
   const [notificationPrefs, setNotificationPrefs] = useState<TrackseerrNotificationPrefItem[]>([]);
   const [notificationPrefsConfigured, setNotificationPrefsConfigured] = useState<boolean>(false);
@@ -124,12 +162,7 @@ export function useAccount(
     setLoading(true);
     setError(null);
 
-    const [summaryRes, prefsRes, channelsRes, ereaderRes] = await Promise.allSettled([
-      fetchAccountSummary(),
-      fetchTrackseerrNotificationPrefs(),
-      fetchTrackseerrNotificationChannels(),
-      fetchEreaderSettings(),
-    ]);
+    const [summaryRes, prefsRes, channelsRes, ereaderRes] = await fetchAccountData({ loadEreaders });
 
     if (!mountedRef.current || seq !== loadSeqRef.current) {
       return;
@@ -157,13 +190,13 @@ export function useAccount(
       setNotificationChannelsRequiresAuth(channelsRes.value.requiresUserAuth === true);
     }
 
-    if (ereaderRes.status === 'fulfilled') {
+    if (ereaderRes.status === 'fulfilled' && ereaderRes.value !== null) {
       setEreaderDevices(ereaderRes.value.devices);
       setSmtpConfigured(ereaderRes.value.smtpConfigured);
     }
 
     setLoading(false);
-  }, [userId]);
+  }, [userId, loadEreaders]);
 
   useEffect(() => {
     if (!active || userId === null) {

@@ -11,7 +11,12 @@ import {
   visibleNavItems,
   type NavTab,
 } from './components/layout';
-import { discoverFeatureIds, getDefaultDiscoverRegistry } from './discover';
+import {
+  discoverFeatureIds,
+  filterDiscoverRegistry,
+  getDefaultDiscoverRegistry,
+  unavailableFilterRedirect,
+} from './discover';
 import { useFeatures } from './features';
 import {
   AccountView,
@@ -97,6 +102,15 @@ export function App(): JSX.Element {
     [featuresState.available],
   );
   const homeTab = landingTab(navItems);
+  const discoverRegistry = useMemo(
+    () => filterDiscoverRegistry(getDefaultDiscoverRegistry(), featuresState.available),
+    [featuresState.available],
+  );
+  // The view's provider list must not change while mounted, so a new feature set remounts it.
+  const discoverKey = useMemo(
+    () => [...featuresState.available].sort().join(','),
+    [featuresState.available],
+  );
   const [activeTab, setActiveTab] = useState<NavTab>(() =>
     resolveInitialTab(window.location.hash, window.location.search),
   );
@@ -185,8 +199,26 @@ export function App(): JSX.Element {
     setHomeRoute({ tab: homeTab, filter: 'all' });
     if (!isTabVisible(activeTab, navItems)) {
       navigate({ tab: homeTab, filter: 'all' });
+      return;
     }
-  }, [auth.status, featuresState.status, activeTab, navItems, homeTab]);
+    // A Discover filter the server has no service for ends on plain Discover, without a new entry.
+    const redirect = unavailableFilterRedirect(
+      { tab: activeTab, filter: discoverFilter, browse: browseRef },
+      discoverRegistry,
+    );
+    if (redirect) {
+      navigate(redirect);
+    }
+  }, [
+    auth.status,
+    featuresState.status,
+    activeTab,
+    navItems,
+    homeTab,
+    discoverFilter,
+    browseRef,
+    discoverRegistry,
+  ]);
 
   const selectTab = (tab: NavTab): void => {
     navigate({ tab: isTabVisible(tab, navItems) ? tab : homeTab, filter: 'all' });
@@ -340,6 +372,8 @@ export function App(): JSX.Element {
         <PageFrame scroll={false} className="pt-2.5 pb-2.5 sm:pt-4 sm:pb-4">
           {!tabAllowed ? null : activeTab === 'discover' ? (
             <DiscoverView
+              key={discoverKey}
+              availableFeatures={featuresState.available}
               active={activeTab === 'discover'}
               isAdmin={auth.user.role === 'admin'}
               csrfToken={auth.csrfToken}
@@ -383,6 +417,7 @@ export function App(): JSX.Element {
             />
           ) : activeTab === 'account' ? (
             <AccountView
+              availableFeatures={featuresState.available}
               active={activeTab === 'account'}
               csrfToken={auth.csrfToken}
               userId={auth.user.id}

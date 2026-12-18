@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import {
+  ACCOUNT_SECTION_EREADERS,
   ACCOUNT_SECTION_PROFILE,
   createDefaultAccountSections,
   type AccountSectionRegistry,
 } from '../../account';
+import { isFeatureMet } from '../../features';
 import { useAccount } from '../../hooks';
 import { PageFrame } from '../layout';
 import { ViewToolbar } from '../ui';
@@ -15,6 +17,8 @@ export interface AccountViewProps {
   readonly active: boolean;
   readonly csrfToken: string | null;
   readonly userId: number | null;
+  /** Feature ids the server has configured; sections needing others are hidden. */
+  readonly availableFeatures: ReadonlySet<string>;
   readonly initialSection?: AccountSection;
   readonly onOpenGuides?: () => void;
   /** Override the section registry (tests register extra sections). */
@@ -27,6 +31,7 @@ export function AccountView({
   active,
   csrfToken,
   userId,
+  availableFeatures,
   initialSection = ACCOUNT_SECTION_PROFILE,
   onOpenGuides,
   sections = DEFAULT_SECTIONS,
@@ -37,10 +42,16 @@ export function AccountView({
     setSection(initialSection);
   }, [initialSection]);
 
-  const account = useAccount(csrfToken, userId, active);
+  // The e-reader settings feed only the e-reader section, so skip them while it is hidden.
+  const ereadersDef = sections.get(ACCOUNT_SECTION_EREADERS);
+  const loadEreaders = ereadersDef !== undefined && isFeatureMet(ereadersDef, availableFeatures);
+  const account = useAccount(csrfToken, userId, active, { loadEreaders });
 
-  const visibleSections = sections.list(account.summary);
-  const activeDef = sections.get(section) ?? sections.get(ACCOUNT_SECTION_PROFILE);
+  const visibleSections = sections.list(account.summary, availableFeatures);
+  // A deep link to a hidden section opens Profile.
+  const activeDef =
+    visibleSections.find((def) => def.id === section) ??
+    visibleSections.find((def) => def.id === ACCOUNT_SECTION_PROFILE);
   const activeId = activeDef?.id ?? section;
 
   const nav = (
