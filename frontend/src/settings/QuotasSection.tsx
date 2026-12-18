@@ -8,6 +8,8 @@ import {
   isDraftChanged,
   isDraftValid,
   validateDraft,
+  withLimitMode,
+  withWindowMode,
   type LimitDraft,
   type LimitMode,
   type QuotaDraft,
@@ -25,6 +27,10 @@ export const IDLE_QUOTA_STATUS: QuotaCardStatus = { saving: false, saved: false,
 const CONTROL_CLASS =
   'h-11 w-full rounded-[3px] border border-line bg-elevated px-3 text-xs text-ink focus:border-amber focus:outline-none';
 
+const DISABLED_CLASS = 'disabled:cursor-not-allowed disabled:opacity-50';
+const ROW_GRID_CLASS =
+  'grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_14rem_minmax(0,1fr)] sm:items-start';
+
 function describeDays(days: number): string {
   return days === 1 ? '1 day' : `${days} days`;
 }
@@ -38,18 +44,20 @@ interface LimitRowProps {
   readonly kind: AdminQuotaKind;
   readonly draft: LimitDraft;
   readonly error: string | undefined;
+  readonly disabled: boolean;
   readonly onChange: (next: LimitDraft) => void;
 }
 
-function LimitRow({ idBase, kind, draft, error, onChange }: LimitRowProps): JSX.Element {
+function LimitRow({ idBase, kind, draft, error, disabled, onChange }: LimitRowProps): JSX.Element {
   const modeId = `${idBase}-mode`;
   const valueId = `${idBase}-value`;
   const errorId = `${idBase}-error`;
   const zeroId = `${idBase}-zero`;
+  const blank = draft.mode === 'custom' && draft.text.trim() === '';
   const isZero = draft.mode === 'custom' && !error && draft.text.trim() !== '' && Number(draft.text.trim()) === 0;
   const describedBy = error ? errorId : isZero ? zeroId : undefined;
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
+    <div className={ROW_GRID_CLASS}>
       <label htmlFor={modeId} className="text-xs text-ink-secondary sm:pt-3">
         {kind.label}
       </label>
@@ -57,8 +65,9 @@ function LimitRow({ idBase, kind, draft, error, onChange }: LimitRowProps): JSX.
         id={modeId}
         name={modeId}
         value={draft.mode}
-        onChange={(event) => onChange({ ...draft, mode: event.target.value as LimitMode })}
-        className={CONTROL_CLASS}
+        onChange={(event) => onChange(withLimitMode(draft, event.target.value as LimitMode, kind.fallback))}
+        disabled={disabled}
+        className={`${CONTROL_CLASS} ${DISABLED_CLASS}`}
       >
         <option value="default">{`Server default (${describeLimit(kind.fallback)})`}</option>
         <option value="unlimited">Unlimited</option>
@@ -76,13 +85,14 @@ function LimitRow({ idBase, kind, draft, error, onChange }: LimitRowProps): JSX.
             inputMode="numeric"
             autoComplete="off"
             value={draft.text}
-            aria-invalid={error ? 'true' : undefined}
+            aria-invalid={error && !blank ? 'true' : undefined}
             aria-describedby={describedBy}
             onChange={(event) => onChange({ ...draft, text: event.target.value })}
-            className={CONTROL_CLASS}
+            disabled={disabled}
+            className={`${CONTROL_CLASS} ${DISABLED_CLASS}`}
           />
           {error ? (
-            <p id={errorId} className="mt-1 text-micro text-status-error">
+            <p id={errorId} className={`mt-1 text-micro ${blank ? 'text-ink-secondary' : 'text-status-error'}`}>
               {error}
             </p>
           ) : null}
@@ -116,6 +126,7 @@ export function QuotaCard({ item, draft, status, canSave, onChange, onSave }: Qu
   const windowModeId = `${idBase}-window-mode`;
   const windowValueId = `${idBase}-window-value`;
   const windowErrorId = `${idBase}-window-error`;
+  const windowBlank = draft.window.mode === 'custom' && draft.window.text.trim() === '';
   return (
     <section aria-labelledby={`${idBase}-title`} className="space-y-3 rounded-[4px] border border-line-subtle bg-card p-3">
       <h3 id={`${idBase}-title`} className="text-sm font-semibold text-ink">
@@ -131,11 +142,12 @@ export function QuotaCard({ item, draft, status, canSave, onChange, onSave }: Qu
             kind={kind}
             draft={limit}
             error={errors.limits[kind.kind]}
+            disabled={status.saving}
             onChange={(next) => onChange({ ...draft, limits: { ...draft.limits, [kind.kind]: next } })}
           />
         );
       })}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
+      <div className={ROW_GRID_CLASS}>
         <label htmlFor={windowModeId} className="text-xs text-ink-secondary sm:pt-3">
           Window
         </label>
@@ -144,9 +156,13 @@ export function QuotaCard({ item, draft, status, canSave, onChange, onSave }: Qu
           name={windowModeId}
           value={draft.window.mode}
           onChange={(event) =>
-            onChange({ ...draft, window: { ...draft.window, mode: event.target.value as WindowMode } })
+            onChange({
+              ...draft,
+              window: withWindowMode(draft.window, event.target.value as WindowMode, item.fallbackDays),
+            })
           }
-          className={CONTROL_CLASS}
+          disabled={status.saving}
+          className={`${CONTROL_CLASS} ${DISABLED_CLASS}`}
         >
           <option value="default">{`Server default (${describeDays(item.fallbackDays)})`}</option>
           <option value="custom">Custom</option>
@@ -163,13 +179,17 @@ export function QuotaCard({ item, draft, status, canSave, onChange, onSave }: Qu
               inputMode="numeric"
               autoComplete="off"
               value={draft.window.text}
-              aria-invalid={errors.window ? 'true' : undefined}
+              aria-invalid={errors.window && !windowBlank ? 'true' : undefined}
               aria-describedby={errors.window ? windowErrorId : undefined}
               onChange={(event) => onChange({ ...draft, window: { ...draft.window, text: event.target.value } })}
-              className={CONTROL_CLASS}
+              disabled={status.saving}
+              className={`${CONTROL_CLASS} ${DISABLED_CLASS}`}
             />
             {errors.window ? (
-              <p id={windowErrorId} className="mt-1 text-micro text-status-error">
+              <p
+                id={windowErrorId}
+                className={`mt-1 text-micro ${windowBlank ? 'text-ink-secondary' : 'text-status-error'}`}
+              >
                 {errors.window}
               </p>
             ) : null}
@@ -254,6 +274,7 @@ export function QuotasSection({ csrfToken }: QuotasSectionProps): JSX.Element {
   const [statuses, setStatuses] = useState<Record<string, QuotaCardStatus>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const mountedRef = useRef<boolean>(true);
+  const inFlightRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     mountedRef.current = true;
@@ -290,14 +311,17 @@ export function QuotasSection({ csrfToken }: QuotasSectionProps): JSX.Element {
   const save = useCallback(
     (integration: string): void => {
       if (!csrfToken || !integrations) return;
+      if (inFlightRef.current.has(integration)) return;
       const current = integrations.find((item) => item.integration === integration);
       const draft = drafts[integration];
       if (!current || !draft) return;
       const patch = buildQuotaPatch(draft, draftFromIntegration(current));
       if (!patch) return;
+      inFlightRef.current.add(integration);
       setStatuses((prev) => ({ ...prev, [integration]: { saving: true, saved: false, error: null } }));
       updateQuota(integration, patch, csrfToken)
         .then((list) => {
+          inFlightRef.current.delete(integration);
           if (!mountedRef.current) return;
           const fresh = list.find((item) => item.integration === integration);
           if (fresh) {
@@ -310,6 +334,7 @@ export function QuotasSection({ csrfToken }: QuotasSectionProps): JSX.Element {
           setStatuses((prev) => ({ ...prev, [integration]: { saving: false, saved: true, error: null } }));
         })
         .catch((err: unknown) => {
+          inFlightRef.current.delete(integration);
           console.error('Unable to save request limits', { integration, err });
           if (!mountedRef.current) return;
           const reason = err instanceof Error && err.message ? ` ${err.message}` : '';

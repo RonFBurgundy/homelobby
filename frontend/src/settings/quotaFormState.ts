@@ -51,6 +51,24 @@ function parseWhole(text: string, min: number, max: number): number | null {
   return Number.isSafeInteger(value) && value >= min && value <= max ? value : null;
 }
 
+/** Switch a limit's mode; entering `custom` with blank text prefills a valid server default, else stays blank. */
+export function withLimitMode(draft: LimitDraft, mode: LimitMode, fallback: number | null): LimitDraft {
+  if (mode === 'custom' && draft.text.trim() === '') {
+    const usable =
+      fallback !== null && Number.isFinite(fallback) && parseWhole(String(fallback), 0, MAX_QUOTA_LIMIT) !== null;
+    return { mode, text: usable ? String(fallback) : '' };
+  }
+  return { ...draft, mode };
+}
+
+export function withWindowMode(draft: WindowDraft, mode: WindowMode, fallbackDays: number): WindowDraft {
+  if (mode === 'custom' && draft.text.trim() === '') {
+    const usable = Number.isFinite(fallbackDays) && parseWhole(String(fallbackDays), 1, MAX_QUOTA_DAYS) !== null;
+    return { mode, text: usable ? String(fallbackDays) : '' };
+  }
+  return { ...draft, mode };
+}
+
 export function validateLimitText(text: string): string | null {
   return parseWhole(text, 0, MAX_QUOTA_LIMIT) === null
     ? `Enter a whole number from 0 to ${MAX_QUOTA_LIMIT}.`

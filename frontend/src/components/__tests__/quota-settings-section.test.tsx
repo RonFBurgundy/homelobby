@@ -9,6 +9,8 @@ import {
   isDraftValid,
   validateLimitText,
   validateWindowText,
+  withLimitMode,
+  withWindowMode,
   type QuotaDraft,
 } from '../../settings/quotaFormState';
 import { fetchAdminQuotas, updateQuota } from '../../services/quotaSettingsApi';
@@ -270,5 +272,62 @@ describe('quota API', () => {
       .fn<typeof fetch>()
       .mockResolvedValue(new Response(JSON.stringify({ error: 'Unknown quota' }), { status: 404, headers: { 'Content-Type': 'application/json' } }));
     await expect(updateQuota('x', { days: { source: 'env' } }, 't', fetchImpl)).rejects.toThrow('Unknown quota');
+  });
+});
+
+describe('mode helpers', () => {
+  it('prefills a numeric default when switching to custom', () => {
+    expect(withLimitMode({ mode: 'default', text: '' }, 'custom', 5)).toEqual({ mode: 'custom', text: '5' });
+    expect(withWindowMode({ mode: 'default', text: '' }, 'custom', 7)).toEqual({ mode: 'custom', text: '7' });
+  });
+  it('leaves text blank for unlimited or out-of-range fallbacks', () => {
+    expect(withLimitMode({ mode: 'default', text: ' ' }, 'custom', null)).toEqual({ mode: 'custom', text: '' });
+    expect(withLimitMode({ mode: 'default', text: '' }, 'custom', 10001)).toEqual({ mode: 'custom', text: '' });
+    expect(withWindowMode({ mode: 'default', text: '' }, 'custom', 366)).toEqual({ mode: 'custom', text: '' });
+    expect(withWindowMode({ mode: 'default', text: '' }, 'custom', 0)).toEqual({ mode: 'custom', text: '' });
+  });
+  it('keeps existing text and non-custom switches', () => {
+    expect(withLimitMode({ mode: 'default', text: '3' }, 'custom', 5)).toEqual({ mode: 'custom', text: '3' });
+    expect(withWindowMode({ mode: 'default', text: '9' }, 'custom', 7)).toEqual({ mode: 'custom', text: '9' });
+    expect(withLimitMode({ mode: 'custom', text: '4' }, 'unlimited', 5)).toEqual({ mode: 'unlimited', text: '4' });
+  });
+});
+
+describe('saving lock and blank custom', () => {
+  const controls = (html: string): string[] => html.match(/<(?:select|input)\b[^>]*>/g) ?? [];
+  it('disables every control of a saving card only', () => {
+    const a = integration();
+    const b = integration({ integration: 'beta', label: 'Beta' });
+    const custom: QuotaDraft = {
+      ...draftFromIntegration(a),
+      limits: { movie: { mode: 'custom', text: '1' }, show: { mode: 'custom', text: '2' } },
+      window: { mode: 'custom', text: '3' },
+    };
+    const html = render([a, b], {
+      drafts: { alpha: custom, beta: custom },
+      statuses: { alpha: { saving: true, saved: false, error: null } },
+    });
+    const alpha = controls(html).filter((c) => c.includes('quota-alpha-'));
+    const beta = controls(html).filter((c) => c.includes('quota-beta-'));
+    expect(alpha).toHaveLength(6);
+    expect(beta).toHaveLength(6);
+    expect(alpha.every((c) => c.includes('disabled=""'))).toBe(true);
+    expect(beta.some((c) => c.includes('disabled=""'))).toBe(false);
+  });
+  it('shows blank custom as a neutral hint, Save disabled', () => {
+    const item = integration();
+    const d = edit(draftFromIntegration(item), 'movie', { mode: 'custom', text: '' });
+    const html = render([item], { drafts: { alpha: d } });
+    expect(html).toContain('aria-describedby="quota-alpha-movie-error"');
+    expect(html).not.toContain('aria-invalid');
+    expect(html).toMatch(/id="quota-alpha-movie-error" class="mt-1 text-micro text-ink-secondary"/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save</);
+  });
+  it('still shows -1 as an error with aria-invalid', () => {
+    const item = integration();
+    const d = edit(draftFromIntegration(item), 'movie', { mode: 'custom', text: '-1' });
+    const html = render([item], { drafts: { alpha: d } });
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toMatch(/id="quota-alpha-movie-error" class="mt-1 text-micro text-status-error"/);
   });
 });
