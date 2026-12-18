@@ -95,6 +95,11 @@ A complete invented service (comics) lives in the test fixtures and is exercised
 - Server descriptor, client and routes: `server/src/__tests__/fixtures/panelarr/`; test: `server/src/__tests__/new-service-end-to-end.test.ts`.
 - Frontend page, Discover row, search, requests, inbox, Account and Settings parts: `frontend/src/__tests__/fixtures/panelarr.tsx`; test: `frontend/src/__tests__/new-service-end-to-end.test.tsx`.
 
-It covers env vars, connection status, the on/off switch, a page, a Discover row, search, requests, issues, quota, notifications, and Account and Settings panels, with no core edits.
+It covers env vars, connection status, the on/off switch, a page, a Discover row, search, requests, issues, quota, notifications, and Account and Settings panels.
 
-No core edit is needed for any of it.
+A real service needs two one-line additions to connect it; everything else stays in its own files:
+
+- Server: add the descriptor to `createDefaultIntegrationRegistry()` (`server/src/integrations/descriptors.ts`).
+- Frontend: put the `getDefault*().register(...)` calls in one module and import it in `frontend/src/main.tsx`, so it runs before the app renders.
+
+The Panelarr tests do both steps themselves, by passing the descriptor to `buildApp({ integrations })` and registering the frontend parts directly.
