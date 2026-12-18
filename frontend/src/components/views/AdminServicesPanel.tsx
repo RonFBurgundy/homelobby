@@ -332,7 +332,7 @@ export function AdminServicesPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-            Manage Services
+            Launchpad cards
           </h2>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
             Configure launchpad links, visibility rules, and optional health probe URLs.

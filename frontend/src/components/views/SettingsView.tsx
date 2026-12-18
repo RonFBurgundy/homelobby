@@ -53,6 +53,7 @@ export function SettingsView({
                 role="tab"
                 aria-selected={isSelected}
                 data-active={isSelected ? 'true' : 'false'}
+                title={tab.description}
                 onClick={() => setSection(tab.id)}
                 className="tape-deck-btn relative inline-flex h-8 items-center gap-1.5 whitespace-nowrap px-3 text-micro text-ink-secondary sm:text-xs"
               >
@@ -73,10 +74,7 @@ export function SettingsView({
       <div className="space-y-4 pb-6">
         {activeDef && (
           <>
-            <header>
-              <h2 className="text-sm font-semibold text-ink-primary">{activeDef.label}</h2>
-              <p className="mt-0.5 text-xs text-ink-secondary">{activeDef.description}</p>
-            </header>
+            <h2 className="sr-only">{activeDef.label}</h2>
             {activeDef.render({ csrfToken, userId })}
           </>
         )}

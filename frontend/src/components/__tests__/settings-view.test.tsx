@@ -51,22 +51,23 @@ describe('SettingsView', () => {
 
   it('shows the launchpad section by default with its description', () => {
     const html = render();
-    expect(html).toContain('Cards shown on the Services launchpad.');
+    expect(html).toContain('title="Cards shown on the Services launchpad."');
+    expect(html).toContain('<h2 class="sr-only">Launchpad</h2>');
     // Static render runs no effects: the panel shell is the proof the launchpad section mounted.
-    expect(html).toContain('Manage Services');
+    expect(html).toContain('Launchpad cards');
     expect(html).toContain('Add Service');
   });
 
   it('honours initialSection', () => {
     const html = render({ initialSection: 'branding' });
-    expect(html).toContain('Theme and look of this Home Lobby.');
+    expect(html).toContain('<h2 class="sr-only">Branding</h2>');
     expect(html).toContain('aria-label="Theme"');
-    expect(html).not.toContain('Cards shown on the Services launchpad.');
+    expect(html).not.toContain('Launchpad cards');
   });
 
   it('falls back to the first visible section for an unknown id', () => {
     const html = render({ initialSection: 'nope' });
-    expect(html).toContain('Cards shown on the Services launchpad.');
+    expect(html).toContain('Launchpad cards');
   });
 
   it('renders a registered fake section through the registry', () => {
@@ -101,7 +102,7 @@ describe('SettingsView', () => {
 describe('ServicesView for an admin', () => {
   it('has no Manage button', () => {
     const html = renderToStaticMarkup(<ServicesView isAdmin csrfToken="t" userId={1} />);
-    expect(html).toContain('aria-label="Service categories"');
+    expect(html).toContain('aria-label="Filter services"');
     expect(html).not.toContain('Manage');
     expect(html).not.toContain('Back to Launchpad');
   });
