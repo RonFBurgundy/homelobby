@@ -398,8 +398,9 @@ describe('quota routes', () => {
     });
     expect(res.statusCode).toBe(200);
     const parsed = AccountSummaryResponseSchema.parse(res.json());
-    expect(parsed.localQuotas.map((q) => q.integration)).toEqual(['books', 'comics']);
-    const comics = parsed.localQuotas.find((q) => q.integration === 'comics');
+    const local = parsed.quotas.filter((q) => q.source === 'local');
+    expect(local.map((q) => q.integration)).toEqual(['books', 'comics']);
+    const comics = local.find((q) => q.integration === 'comics');
     expect(comics?.label).toBe('Comics');
     expect(comics?.buckets[0]?.bucket).toEqual({
       limit: 3,
@@ -408,7 +409,8 @@ describe('quota routes', () => {
       remaining: 0,
       restricted: true,
     });
-    const books = parsed.localQuotas.find((q) => q.integration === 'books');
+    const books = local.find((q) => q.integration === 'books');
+    expect(books?.icon).toBe('book');
     expect(books?.buckets.map((b) => b.kind)).toEqual(['ebook', 'audiobook']);
   });
 });

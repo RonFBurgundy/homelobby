@@ -50,6 +50,12 @@ export interface FeatureService {
    * `user` is the hook for per-user access and is not consulted yet.
    */
   canUse(ids: readonly string[], user?: AuthUser): boolean;
+  /**
+   * Stricter than `canUse`, for lists a user reads rather than routes a guard protects: true when
+   * the list is empty or at least one id is available, meaning configured AND switched on.
+   * `canUse` only asks "is it switched off?", so an unconfigured integration still passes it.
+   */
+  anyAvailable(ids: readonly string[]): boolean;
 }
 
 export interface FeatureLogger {
@@ -153,6 +159,9 @@ export function createFeatureService(options: CreateFeatureServiceOptions): Feat
     },
     canUse(ids) {
       return ids.length === 0 || ids.some((id) => !disabled.has(id));
+    },
+    anyAvailable(ids) {
+      return ids.length === 0 || ids.some((id) => isAvailable(id));
     },
   };
 }

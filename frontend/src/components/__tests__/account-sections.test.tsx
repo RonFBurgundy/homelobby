@@ -14,25 +14,15 @@ import {
 import { FEATURE_IDS } from '@homelobby/shared';
 import { fetchAccountData, type AccountFetchers } from '../../hooks/useAccount';
 import { AccountView } from '../views/AccountView';
+import { createDefaultAccountPanels } from '../../account/builtinPanels';
+import { AccountPanels } from '../views/account/AccountPanels';
 import { NotificationsTab } from '../views/account/NotificationsTab';
 import { ALL_FEATURES } from './all-features';
 import { ProfileTab } from '../views/account/ProfileTab';
 
 const SUMMARY: AccountSummaryResponse = {
   user: { id: 1, plexId: 'p', username: 'alice', email: null, thumb: null, role: 'user' },
-  seerr: { configured: false, quota: null, notifications: null },
-  trackseerr: {
-    configured: false,
-    requiresUserAuth: false,
-    accountLinked: false,
-    quota: null,
-    autoApprove: null,
-    username: null,
-    role: null,
-    scrobbles: null,
-    location: null,
-  },
-  localQuotas: [],
+  integrations: {},
   quotas: [],
 };
 
@@ -162,58 +152,63 @@ describe('feature-gated account sections', () => {
 });
 
 describe('account tabs hide unconfigured integrations', () => {
-  const noop = (): Promise<boolean> => Promise.resolve(true);
-  const notificationsProps = {
-    seerrConfigured: false,
-    seerrNotifications: null,
-    trackseerrConfigured: false,
-    trackseerrRequiresAuth: false,
-    notificationPrefs: [],
-    notificationPrefsRequiresAuth: false,
-    notificationChannels: [],
-    notificationChannelsRequiresAuth: false,
-    saving: false,
+  const panels = createDefaultAccountPanels();
+  const noopPanelProps = {
     csrfToken: null,
-    onSaveSeerr: noop,
-    onSaveTrackseerrPrefs: noop,
-    onAddChannel: noop,
-    onRemoveChannel: noop,
-    onTestChannel: () => Promise.resolve(null),
+    userId: 1,
+    reload: () => undefined,
+    notify: () => undefined,
+  };
+  const renderTab = (placement: 'profile' | 'notifications', integrations: Record<string, unknown>): string => {
+    const slot = (
+      <AccountPanels
+        registry={panels}
+        placement={placement}
+        available={ALL_FEATURES}
+        integrations={integrations}
+        updateIntegrationData={() => undefined}
+        {...noopPanelProps}
+      />
+    );
+    return placement === 'notifications'
+      ? renderToStaticMarkup(<NotificationsTab csrfToken={null} panels={slot} />)
+      : renderToStaticMarkup(
+          <ProfileTab summary={{ ...SUMMARY, integrations }} panels={slot} />,
+        );
+  };
+  const trackseerrData = {
+    requiresUserAuth: true,
+    accountLinked: false,
+    quota: null,
+    autoApprove: null,
+    username: null,
+    role: null,
+    scrobbles: null,
+    location: null,
   };
 
   it('renders no "not configured" block in Notifications', () => {
-    const html = renderToStaticMarkup(<NotificationsTab {...notificationsProps} />);
+    const html = renderTab('notifications', {});
     expect(html).not.toContain('not configured');
     expect(html).not.toContain('Seerr');
     expect(html).not.toContain('TrackSeerr');
   });
 
   it('still explains a configured integration that needs the user to act', () => {
-    const html = renderToStaticMarkup(
-      <NotificationsTab
-        {...notificationsProps}
-        trackseerrConfigured={true}
-        trackseerrRequiresAuth={true}
-        seerrConfigured={true}
-      />,
-    );
+    const html = renderTab('notifications', {
+      seerr: { quota: null, notifications: null },
+      trackseerr: trackseerrData,
+    });
     expect(html).toContain('Music (TrackSeerr)');
     expect(html).toContain('Movies &amp; TV (Seerr)');
     expect(html).toContain('Seerr notification settings are unavailable for your account.');
   });
 
   it('renders no TrackSeerr status block in Profile when unconfigured', () => {
-    const html = renderToStaticMarkup(<ProfileTab summary={SUMMARY} />);
+    const html = renderTab('profile', {});
     expect(html).not.toContain('not configured');
     expect(html).not.toContain('TrackSeerr Music Status');
-    const linked = renderToStaticMarkup(
-      <ProfileTab
-        summary={{
-          ...SUMMARY,
-          trackseerr: { ...SUMMARY.trackseerr, configured: true, requiresUserAuth: true },
-        }}
-      />,
-    );
+    const linked = renderTab('profile', { trackseerr: trackseerrData });
     expect(linked).toContain('TrackSeerr Music Status');
     expect(linked).toContain('require a non-admin Plex gateway user');
   });
@@ -223,41 +218,20 @@ describe('account data fetching', () => {
   function fetchers(): AccountFetchers & Record<keyof AccountFetchers, ReturnType<typeof vi.fn>> {
     return {
       summary: vi.fn(async () => SUMMARY),
-      notificationPrefs: vi.fn(async () => ({ configured: false, items: [] })),
-      notificationChannels: vi.fn(async () => ({ configured: false, items: [] })),
       ereaderSettings: vi.fn(async () => ({ devices: [], smtpConfigured: false })),
     } as never;
   }
 
   it('does not request e-reader settings while that section is hidden', async () => {
     const f = fetchers();
-    const [, , , ereader] = await fetchAccountData({ loadEreaders: false }, f);
+    const [, ereader] = await fetchAccountData({ loadEreaders: false }, f);
     expect(f.ereaderSettings).not.toHaveBeenCalled();
     expect(ereader).toEqual({ status: 'fulfilled', value: null });
-    // Music is not switched off here, so the TrackSeerr notification fetches still run.
     expect(f.summary).toHaveBeenCalledTimes(1);
-    expect(f.notificationPrefs).toHaveBeenCalledTimes(1);
-    expect(f.notificationChannels).toHaveBeenCalledTimes(1);
   });
 
-  it('does not request the TrackSeerr notification settings while music is unavailable', async () => {
-    const f = fetchers();
-    const [summary, prefs, channels] = await fetchAccountData(
-      { loadEreaders: true, loadMusicNotifications: false },
-      f,
-    );
-    expect(f.notificationPrefs).not.toHaveBeenCalled();
-    expect(f.notificationChannels).not.toHaveBeenCalled();
-    expect(f.summary).toHaveBeenCalledTimes(1);
-    expect(summary?.status).toBe('fulfilled');
-    expect(prefs).toEqual({
-      status: 'fulfilled',
-      value: { configured: false, requiresUserAuth: false, items: [] },
-    });
-    expect(channels).toEqual({
-      status: 'fulfilled',
-      value: { configured: false, requiresUserAuth: false, items: [] },
-    });
+  it('asks only for the summary and the e-reader settings: integration settings belong to their panels', () => {
+    expect(Object.keys(fetchers()).sort()).toEqual(['ereaderSettings', 'summary']);
   });
 
   it('requests e-reader settings while that section is visible', async () => {

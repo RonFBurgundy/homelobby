@@ -6,7 +6,7 @@ One file: `server/src/integrations/descriptors.ts` (or your own module passed to
 2. Write an `IntegrationDescriptor`: `slug` (kebab-case, unique), `name`, `description`, `categories`, `icon`, `envKeys` (names of the variables it cannot work without), `optionalEnvKeys` (names of variables that only refine it; unset never makes it incomplete), `capabilities`. Both lists appear, as names and set/unset flags only, in the admin connection status (`GET /api/admin/connections`).
 3. `blueprint` (optional): health probe path, visibility, sort order, action label and `getUrl(config, env)`. This seeds the launchpad service card via `syncServicesFromEnv`; existing services are never overwritten.
 4. `create({ config, env, logger, overrides })` returns an instance: `provider` (typed via the descriptor's `P`), `linker` (an `AccountLinker`, collected into `providers.accountLinkers` and run on sign-in) and `summaries()` (rows for `providers.listSummaries()`; set `summaryOrder` to position them).
-5. `register` (optional): one hook per capability registry, each `(registry, { client, clients, core, env }) => void`. Every hook gets the same shape: `client` is this descriptor's own client (what its `create` returned as `provider`; undefined if it has none), `clients` looks any other integration's client up by descriptor (`clients.get(seerrDescriptor)`, typed, keyed by slug), and `core` is Home Lobby's own services (`config`, `db`, `logger`, `bookReconciler`, `libraryIndex`, `notifications`, `requestSources`, `requestStatusWatcher`). Keys: `requestSources`, `issueProviders`, `nativeQuotas`, `quotas`, `notificationSources`, `onboarding`, `webhookAdapters`, `watchers`, `availabilityCheckers`, `libraryTitleSources`, `availabilityListeners` (runs when a book request becomes available), `userStats` (per-user Discover footer stats, see `services/stats/`). Write only the ones your integration has; `buildApp` fills every registry from every descriptor, so there is no core edit and no per-integration dependency bag. Registration follows launchpad order; set `registrationOrder: { <key>: n }` only to pin a different position in one registry.
+5. `register` (optional): one hook per capability registry, each `(registry, { client, clients, core, env }) => void`. Every hook gets the same shape: `client` is this descriptor's own client (what its `create` returned as `provider`; undefined if it has none), `clients` looks any other integration's client up by descriptor (`clients.get(seerrDescriptor)`, typed, keyed by slug), and `core` is Home Lobby's own services (`config`, `db`, `logger`, `bookReconciler`, `libraryIndex`, `notifications`, `requestSources`, `requestStatusWatcher`). Keys: `requestSources`, `issueProviders`, `nativeQuotas`, `quotas`, `notificationSources`, `onboarding`, `webhookAdapters`, `watchers`, `availabilityCheckers`, `libraryTitleSources`, `availabilityListeners` (runs when a book request becomes available), `userStats` (per-user Discover footer stats, see `services/stats/`), `accountData` (this integration's block of the account summary, see below). Write only the ones your integration has; `buildApp` fills every registry from every descriptor, so there is no core edit and no per-integration dependency bag. Registration follows launchpad order; set `registrationOrder: { <key>: n }` only to pin a different position in one registry.
 6. `registerRoutes` (optional): `(app, { client, clients, core, guards, quotas, issueProviders }) => void | Promise<void>` adds this integration's own HTTP routes (for example `/api/requests/<slug>/*`). `guards` are the same `requireAuth` / `requireAdmin` / `requireCsrf` preHandlers the core routes use: put `requireAuth` on every route and `requireCsrf` on every mutation, exactly as the existing modules do. `buildApp` calls it for each descriptor in launchpad order, after the core routes and once every registry is filled, so no core edit is needed. Put the handlers in `server/src/integrations/<slug>/routes.ts` (`seerr`, `trackseerr` and `homelobby` are the examples) and share small helpers through `server/src/routes/shared.ts`. Generic, registry-driven routes (`/api/requests/recent`, `/api/issues`) stay in `routes/`. The fake `fakeflix` route test in `server/src/__tests__/route-inventory.test.ts` shows the shape, and `fixtures/route-inventory.baseline.txt` is the full sorted method + URL list of the app: a new route belongs in it (regenerate by adding the new lines in sorted order).
 7. Add the descriptor to `createDefaultIntegrationRegistry()`. Tests pass extra descriptors via `buildApp({ integrations })`; see `server/src/__tests__/integration-core-deps.test.ts` (`fakeflix` has its own client and contributes a request source, a user stat provider and an availability listener from one descriptor) and `integration-descriptors.test.ts` (request source, issue provider, notification source, onboarding card).
 8. Test helpers: `createDefault<Capability>Registry(shared, descriptors?)` live in `server/src/integrations/registries.ts` (not in `services/*`, so services never import descriptors). Build `shared` in tests with `createTestShared()` from `server/src/__tests__/helpers/capabilityShared.ts`.
@@ -14,6 +14,45 @@ One file: `server/src/integrations/descriptors.ts` (or your own module passed to
 Home Lobby-owned behaviour that belongs to no upstream (local book requests, issues and quotas, the books notification source and sweep, the library-index refresh after a book becomes available) is registered by the `homelobby` descriptor, which has no blueprint and no client. Still core, by design: the request-status watcher and the request counter stat (registered after every descriptor), the `account` pseudo-source, and the typed provider slots (`mediaRequests`, `musicRequests`, ...) on `ProviderRegistry`. A brand-new provider type still needs a slot and routes. A capability type that does not exist yet needs a registry in `services/<capability>/` and a key in `CapabilityRegistries` (`server/src/integrations/types.ts`) plus a line in `createCapabilityRegistries` (`integrations/registries.ts`).
 
 Security: validate every configured URL against SSRF rules, and keep secrets out of logs and API responses. See [Security](SECURITY.md) and the adapter checklist in [Contributing](../CONTRIBUTING.md#contributing-an-integration).
+
+## Account page data and panels
+
+`GET /api/account/summary` returns `{ user, quotas, integrations }`. `integrations` maps an integration slug to that integration's own payload; a slug that is absent means the integration is not configured or an admin switched its feature off. Nothing in the route or the shared response schema names an integration.
+
+Server: write an `AccountDataProvider` (`services/accountData/types.ts`) and register it from `register.accountData`.
+
+```ts
+const comicsAccountData = (comics: ComicsClient): AccountDataProvider => ({
+  id: 'comics', // the slug the payload is published under
+  featureIds: ['comics'], // hidden while an admin has the feature off
+  schema: ComicsAccountDataSchema, // every payload is parsed with it; unknown fields are stripped
+  isConfigured: () => comics.isConfigured,
+  async load({ user, quotaCtx, log }) {
+    // quotaCtx.once(key, fn) shares an upstream call with a native quota source.
+    return { unread: await comics.unreadFor(user) };
+  },
+});
+// descriptor: register: { accountData: (registry, { client }) => { if (client) registry.register(comicsAccountData(client)); } }
+```
+
+`load` runs for every signed-in user, in parallel with the other providers and under a time limit. Return only the user's own data and never a secret. `schema` is required: `loadAccountData` parses every result with it, so a field you did not declare never reaches the response (use a Zod object, which strips unknown keys). A provider that throws, times out or fails its schema is logged by id and left out; it never fails the summary. Put the schema in `shared/` next to the others (`SeerrAccountDataSchema` and `TrackseerrAccountDataSchema` are the examples). To show an icon on the integration's quota group, set `icon` on the native quota source (or `integrationIcon` on a local quota definition).
+
+Frontend: register an `AccountPanelDef` (`frontend/src/account/panels.ts`). The Profile and Notifications sections render every panel whose feature requirement is met and whose integration sent data.
+
+```tsx
+registry.register({
+  id: 'comics.reading', // unique across panels
+  integration: 'comics', // key into summary.integrations
+  placement: 'notifications', // or 'profile'
+  order: 40, // ascending within the placement
+  requiresAnyFeature: ['comics'],
+  render: (props) => <ComicsPanel {...props} />,
+});
+```
+
+`props` is `{ data, csrfToken, userId, reload, notify, updateData }`. The panel parses `data` with its own schema (`parsePanelData(id, schema, data)` returns null and logs once on a mismatch, so the panel renders nothing), owns its state, fetches and saves, reports outcomes with `notify({ kind: 'success' | 'error', message })`, and after a successful save calls `updateData(confirmedPayload)` so the page keeps the saved value when the user leaves and returns (a failed save must not call it). Derive displayed values from `data`, not from a copy, so two panels of one integration stay in step. `runPanelSave` in `account/panelActions.ts` handles the session token, the saving flag, the banner and storing the confirmed value for one save. Built-in panels are registered in `frontend/src/account/builtinPanels.tsx`; a whole new tab is an account section (`account/registry.tsx`). `server/src/__tests__/account-summary.test.ts` and `frontend/src/components/__tests__/account-panels.test.tsx` show a fake integration end to end.
+
+A notification source (`register.notificationSources`) should declare `featureIds`. The account page lists the source only while one of those features is available (configured and switched on, `FeatureService.anyAvailable`), unlike `canUse`, which only asks whether an admin switched it off. Delivering notifications for existing requests does not depend on it.
 
 ## Frontend: adding a page
 

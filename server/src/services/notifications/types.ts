@@ -37,6 +37,11 @@ export interface NotificationSourceDefinition {
   readonly label: string;
   /** Whether users receive email for this source until they choose otherwise. */
   readonly emailByDefault: boolean;
+  /**
+   * Features this source belongs to. The account page lists the source only while one of them is
+   * available (configured and on). Absent means always listed. Delivery is not affected.
+   */
+  readonly featureIds?: readonly string[];
 }
 
 export interface NotificationSourceRegistry {

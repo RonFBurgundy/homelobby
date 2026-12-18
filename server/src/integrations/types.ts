@@ -30,6 +30,7 @@ import type {
   NotificationSourceRegistry,
   WatcherRegistry,
 } from '../services/notifications/types.js';
+import type { AccountDataRegistry } from '../services/accountData/types.js';
 import type { OnboardingRegistry } from '../services/onboarding/types.js';
 import type { NativeQuotaRegistry } from '../services/quotas/native.js';
 import type { QuotaService } from '../services/quotas/index.js';
@@ -91,6 +92,7 @@ export interface CapabilityRegistries {
   readonly webhookAdapters: WebhookAdapterRegistry;
   readonly userStats: UserStatProviderRegistry;
   readonly availabilityListeners: AvailabilityListenerRegistry;
+  readonly accountData: AccountDataRegistry;
 }
 
 /** Minimal logger the capability hooks may use; every service logger in the app satisfies it. */

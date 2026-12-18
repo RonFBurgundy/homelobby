@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { FEATURE_IDS } from '@homelobby/shared';
 import {
   ACCOUNT_SECTION_EREADERS,
   ACCOUNT_SECTION_PROFILE,
   createDefaultAccountSections,
   type AccountSectionRegistry,
 } from '../../account';
+import { createDefaultAccountPanels } from '../../account/builtinPanels';
+import type { AccountPanelRegistry } from '../../account/panels';
 import { isFeatureMet } from '../../features';
 import { useAccount } from '../../hooks';
 import { PageFrame } from '../layout';
@@ -24,9 +25,12 @@ export interface AccountViewProps {
   readonly onOpenGuides?: () => void;
   /** Override the section registry (tests register extra sections). */
   readonly sections?: AccountSectionRegistry;
+  /** Override the panel registry (tests register extra panels). */
+  readonly panels?: AccountPanelRegistry;
 }
 
 const DEFAULT_SECTIONS = createDefaultAccountSections();
+const DEFAULT_PANELS = createDefaultAccountPanels();
 
 export function AccountView({
   active,
@@ -36,6 +40,7 @@ export function AccountView({
   initialSection = ACCOUNT_SECTION_PROFILE,
   onOpenGuides,
   sections = DEFAULT_SECTIONS,
+  panels = DEFAULT_PANELS,
 }: AccountViewProps): JSX.Element {
   const [section, setSection] = useState<AccountSection>(initialSection);
 
@@ -46,10 +51,7 @@ export function AccountView({
   // The e-reader settings feed only the e-reader section, so skip them while it is hidden.
   const ereadersDef = sections.get(ACCOUNT_SECTION_EREADERS);
   const loadEreaders = ereadersDef !== undefined && isFeatureMet(ereadersDef, availableFeatures);
-  const account = useAccount(csrfToken, userId, active, {
-    loadEreaders,
-    loadMusicNotifications: availableFeatures.has(FEATURE_IDS.music),
-  });
+  const account = useAccount(csrfToken, userId, active, { loadEreaders });
 
   const visibleSections = sections.list(account.summary, availableFeatures);
   // A deep link to a hidden section opens Profile.
@@ -123,6 +125,8 @@ export function AccountView({
             account,
             csrfToken,
             userId,
+            availableFeatures,
+            panels,
             onOpenGuides,
           })
         )}

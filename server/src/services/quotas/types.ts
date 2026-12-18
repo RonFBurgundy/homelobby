@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import type { AuthUser, QuotaBucket } from '@homelobby/shared';
+import type { AuthUser, QuotaBucket, ServiceIcon } from '@homelobby/shared';
 
 export interface QuotaCountContext {
   readonly db: Database.Database;
@@ -16,6 +16,8 @@ export interface LocalQuotaDefinition {
   /** Slug, [a-z0-9_]+ */
   readonly integration: string;
   readonly integrationLabel: string;
+  /** Heading icon on the account page; the first definition of an integration that sets one wins. */
+  readonly integrationIcon?: ServiceIcon;
   /** Slug, [a-z0-9_]+ */
   readonly kind: string;
   readonly kindLabel: string;
@@ -47,6 +49,7 @@ export interface LocalQuotaBucketSummary {
 export interface LocalQuotaIntegrationSummary {
   readonly integration: string;
   readonly label: string;
+  readonly icon?: ServiceIcon;
   readonly buckets: readonly LocalQuotaBucketSummary[];
 }
 
