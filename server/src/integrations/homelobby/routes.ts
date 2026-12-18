@@ -233,6 +233,12 @@ export async function registerHomelobbyRoutes(
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid book request payload' });
       }
+      const kindFeature = parsed.data.kind === 'audiobook' ? 'audiobooks' : 'books';
+      if (!core.features.canUse([kindFeature], authSession.user)) {
+        return reply
+          .code(403)
+          .send({ error: 'This feature is turned off', code: 'feature_disabled' });
+      }
       const quota = quotas?.check(authSession.user, 'books', parsed.data.kind);
       if (quota && !quota.ok) {
         return reply.code(429).send({ error: quota.message });

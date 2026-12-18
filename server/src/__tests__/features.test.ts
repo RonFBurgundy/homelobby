@@ -17,7 +17,8 @@ import type { BookDiscoverProvider } from '../providers/bookDiscover.js';
 import type { BookMetadataProvider } from '../providers/types.js';
 import { createSession, SESSION_COOKIE_NAME } from '../security/sessions.js';
 
-const BUILT_IN = Object.values(FEATURE_IDS);
+const ALWAYS_ON = ['issues', 'status', 'upgrades'];
+const BUILT_IN = Object.values(FEATURE_IDS).filter((id) => !ALWAYS_ON.includes(id));
 
 describe('GET /api/features', () => {
   let app: FastifyInstance | undefined;
@@ -87,7 +88,7 @@ describe('GET /api/features', () => {
     for (const id of BUILT_IN) {
       expect(body.features.find((f) => f.id === id)).toEqual({ id, available: false });
     }
-    expect(body.features.every((f) => !f.available)).toBe(true);
+    expect(body.features.filter((f) => f.available).map((f) => f.id).sort()).toEqual(ALWAYS_ON);
   });
 
   it.each([
@@ -120,7 +121,7 @@ describe('GET /api/features', () => {
     ['Tautulli URL only', { TAUTULLI_URL: 'http://tautulli.test' }, []],
     ['Hardcover token alone', { HARDCOVER_API_TOKEN: 'hc-token' }, []],
   ])('%s enables exactly its features', async (_name, env, expected) => {
-    expect(await availableIds(env)).toEqual([...expected].sort());
+    expect(await availableIds(env)).toEqual([...expected, ...ALWAYS_ON].sort());
   });
 
   it('reports e-reader delivery from the mailer', async () => {

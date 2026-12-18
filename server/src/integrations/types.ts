@@ -172,6 +172,14 @@ type FeatureConfiguredCheck<P> = {
 /** A feature id an integration provides once it is configured. */
 export interface FeatureContribution<P = unknown> {
   readonly id: string;
+  /** Admin-facing name; the first contribution given for an id wins, the id is the fallback. */
+  readonly label?: string;
+  readonly description?: string;
+  /**
+   * Route path prefixes (whole segments) this feature owns. The feature guard refuses them with
+   * 403 `feature_disabled` while an admin has the feature switched off. `/api/admin/*` is never guarded.
+   */
+  readonly routePrefixes?: readonly string[];
   isConfigured: FeatureConfiguredCheck<P>;
 }
 

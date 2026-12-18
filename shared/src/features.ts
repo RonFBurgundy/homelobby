@@ -8,14 +8,20 @@ export const FEATURE_IDS = {
   audiobooks: 'audiobooks',
   stats: 'stats',
   ereaderDelivery: 'ereader_delivery',
+  status: 'status',
+  upgrades: 'upgrades',
+  issues: 'issues',
 } as const;
 
+const FeatureIdSchema = z
+  .string()
+  .min(1)
+  .max(40)
+  .regex(/^[a-z0-9][a-z0-9_-]*$/);
+
+/** `available` means the feature is configured AND an admin has not switched it off. */
 export const FeatureItemSchema = z.object({
-  id: z
-    .string()
-    .min(1)
-    .max(40)
-    .regex(/^[a-z0-9][a-z0-9_-]*$/),
+  id: FeatureIdSchema,
   available: z.boolean(),
 });
 export type FeatureItem = z.infer<typeof FeatureItemSchema>;
@@ -24,3 +30,20 @@ export const FeaturesResponseSchema = z.object({
   features: z.array(FeatureItemSchema),
 });
 export type FeaturesResponse = z.infer<typeof FeaturesResponseSchema>;
+
+export const AdminFeatureItemSchema = z.object({
+  id: FeatureIdSchema,
+  label: z.string().min(1).max(80),
+  description: z.string().max(300),
+  configured: z.boolean(),
+  enabled: z.boolean(),
+});
+export type AdminFeatureItem = z.infer<typeof AdminFeatureItemSchema>;
+
+export const AdminFeaturesResponseSchema = z.object({
+  features: z.array(AdminFeatureItemSchema),
+});
+export type AdminFeaturesResponse = z.infer<typeof AdminFeaturesResponseSchema>;
+
+export const UpdateFeatureRequestSchema = z.object({ enabled: z.boolean() }).strict();
+export type UpdateFeatureRequest = z.infer<typeof UpdateFeatureRequestSchema>;

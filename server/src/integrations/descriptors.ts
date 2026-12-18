@@ -110,7 +110,15 @@ export const seerrDescriptor: IntegrationDescriptor<MediaRequestProvider> = {
     webhookAdapters: (registry) => registry.register(seerrWebhookAdapter),
   },
   registerRoutes: registerSeerrRoutes,
-  features: [{ id: 'movies_tv', isConfigured: ({ client }) => client?.isConfigured === true }],
+  features: [
+    {
+      id: 'movies_tv',
+      label: 'Movies and TV',
+      description: 'Browse, request and track movies and shows.',
+      routePrefixes: ['/api/requests/media', '/api/account/seerr'],
+      isConfigured: ({ client }) => client?.isConfigured === true,
+    },
+  ],
   create({ config, logger, overrides }) {
     const provider = overrides.mediaRequests ?? createSeerrClient({ config, logger });
     return {
@@ -170,7 +178,15 @@ export const trackseerrDescriptor: IntegrationDescriptor<MusicRequestProvider> =
   registerRoutes: registerTrackseerrRoutes,
   // Onboarding cards have always listed TrackSeerr's before Plex's.
   registrationOrder: { onboarding: -1 },
-  features: [{ id: 'music', isConfigured: ({ client }) => client?.isConfigured === true }],
+  features: [
+    {
+      id: 'music',
+      label: 'Music',
+      description: 'Discover, request and track music, playlists and concerts.',
+      routePrefixes: ['/api/requests/music', '/api/account/music', '/api/account/trackseerr'],
+      isConfigured: ({ client }) => client?.isConfigured === true,
+    },
+  ],
   create({ config, logger, overrides }) {
     const provider = overrides.musicRequests ?? createTrackseerrClient({ config, logger });
     return {
@@ -216,7 +232,15 @@ export const calibreWebDescriptor: IntegrationDescriptor<BookLibraryProvider> = 
     },
     onboarding: (registry) => registry.register(calibreWebEreaderTemplate),
   },
-  features: [{ id: 'books', isConfigured: ({ client }) => client?.isConfigured === true }],
+  features: [
+    {
+      id: 'books',
+      label: 'Books',
+      description: 'Browse, download and request ebooks.',
+      routePrefixes: ['/api/books', '/api/requests/books'],
+      isConfigured: ({ client }) => client?.isConfigured === true,
+    },
+  ],
   create({ config, overrides }) {
     const provider = overrides.bookLibrary ?? createCalibreWebClient({ config });
     return {
@@ -257,7 +281,13 @@ export const audiobookshelfDescriptor: IntegrationDescriptor<AudiobookshelfClien
     },
   },
   features: [
-    { id: 'audiobooks', isConfigured: ({ client }) => client?.isConfigured() === true },
+    {
+      id: 'audiobooks',
+      label: 'Audiobooks',
+      description: 'Browse, download and request audiobooks.',
+      routePrefixes: ['/api/audiobooks', '/api/requests/books'],
+      isConfigured: ({ client }) => client?.isConfigured() === true,
+    },
   ],
   create({ config, logger, overrides }) {
     return { provider: overrides.audiobookshelf ?? createAudiobookshelfClient({ config, logger }) };
@@ -283,8 +313,18 @@ export const shelfmarkDescriptor: IntegrationDescriptor<BookToolsProvider> = {
   capabilities: ['book_metadata'],
   summaryOrder: 4,
   features: [
-    { id: 'books', isConfigured: ({ config }) => config.shelfmarkUrl.trim() !== '' },
-    { id: 'audiobooks', isConfigured: ({ config }) => config.shelfmarkUrl.trim() !== '' },
+    {
+      id: 'books',
+      label: 'Books',
+      description: 'Browse, download and request ebooks.',
+      isConfigured: ({ config }) => config.shelfmarkUrl.trim() !== '',
+    },
+    {
+      id: 'audiobooks',
+      label: 'Audiobooks',
+      description: 'Browse, download and request audiobooks.',
+      isConfigured: ({ config }) => config.shelfmarkUrl.trim() !== '',
+    },
   ],
   create({ config, overrides }) {
     const bookMetadata = overrides.bookMetadata ?? createBookMetadataClient({ config });
@@ -336,6 +376,9 @@ export const tautulliDescriptor: IntegrationDescriptor<StatsProvider> = {
   features: [
     {
       id: 'stats',
+      label: 'Watch stats',
+      description: 'Personal viewing statistics and watch history.',
+      routePrefixes: ['/api/stats/me'],
       isConfigured: ({ config }) =>
         config.tautulliUrl.trim().length > 0 && config.tautulliApiKey.trim().length > 0,
     },

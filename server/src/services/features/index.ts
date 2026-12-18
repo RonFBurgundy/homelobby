@@ -1,56 +1,153 @@
-import type { FeatureItem } from '@homelobby/shared';
+import type Database from 'better-sqlite3';
+import { z } from 'zod';
+import type { AdminFeatureItem, AuthUser, FeatureItem } from '@homelobby/shared';
 import type { AppConfig } from '../../config.js';
+import { readSetting, writeSetting } from '../../db/appSettings.js';
 import type { ClientRegistry, IntegrationDescriptor } from '../../integrations/types.js';
+
+/** Setting key holding the sorted ids of every feature an admin switched off. */
+export const DISABLED_FEATURES_KEY = 'features.disabled';
+
+const DisabledFeaturesSchema = z.array(z.string().min(1).max(40));
 
 /** An app-owned feature that no integration descriptor provides. */
 export interface ExtraFeature {
   readonly id: string;
+  readonly label?: string;
+  readonly description?: string;
+  /** Route path prefixes (whole segments) that belong to this feature; see the feature guard. */
+  readonly routePrefixes?: readonly string[];
   isConfigured(): boolean;
 }
 
+/** Thrown by `setEnabled` for an id no integration or app feature declares. */
+export class UnknownFeatureError extends Error {
+  readonly featureId: string;
+  constructor(featureId: string) {
+    super(`Unknown feature: ${featureId}`);
+    this.name = 'UnknownFeatureError';
+    this.featureId = featureId;
+  }
+}
+
 export interface FeatureService {
-  /** Every declared feature id once, in first-declared order. Evaluated on each call. */
+  /** Every declared feature id once, in first-declared order. `available` = configured AND enabled. */
   list(): FeatureItem[];
+  /** Same features with their label, description and both halves of availability, for admins. */
+  adminList(): AdminFeatureItem[];
+  /** Some contribution for this id is configured (ignores switches). */
+  isConfigured(id: string): boolean;
+  /** An admin has not switched this id off (ignores configuration). */
+  isEnabled(id: string): boolean;
+  /** Configured and enabled. */
   isAvailable(id: string): boolean;
+  /** Switch a declared feature on or off for everyone. Throws `UnknownFeatureError`. */
+  setEnabled(id: string, enabled: boolean): void;
+  /**
+   * The single decision point for the route guard: true unless EVERY id in the list is switched
+   * off. Looks at switches only; unconfigured integrations keep answering as they always did.
+   * `user` is the hook for per-user access and is not consulted yet.
+   */
+  canUse(ids: readonly string[], user?: AuthUser): boolean;
+}
+
+export interface FeatureLogger {
+  warn(obj: Record<string, unknown>, msg: string): void;
 }
 
 export interface CreateFeatureServiceOptions {
   readonly descriptors: readonly IntegrationDescriptor[];
   readonly clients: ClientRegistry;
   readonly config: AppConfig;
+  readonly db: Database.Database;
+  readonly logger?: FeatureLogger;
   readonly extra?: readonly ExtraFeature[];
 }
 
-export function createFeatureService(options: CreateFeatureServiceOptions): FeatureService {
-  const { descriptors, clients, config, extra = [] } = options;
+interface FeatureEntry {
+  readonly checks: Array<() => boolean>;
+  label: string | undefined;
+  description: string | undefined;
+}
 
-  type Check = () => boolean;
+export function createFeatureService(options: CreateFeatureServiceOptions): FeatureService {
+  const { descriptors, clients, config, db, logger, extra = [] } = options;
+
   const order: string[] = [];
-  const checks = new Map<string, Check[]>();
-  const declare = (id: string, check: Check): void => {
-    const existing = checks.get(id);
+  const entries = new Map<string, FeatureEntry>();
+  const declare = (
+    id: string,
+    check: () => boolean,
+    label: string | undefined,
+    description: string | undefined,
+  ): void => {
+    const existing = entries.get(id);
     if (existing) {
-      existing.push(check);
+      existing.checks.push(check);
+      existing.label ??= label;
+      existing.description ??= description;
       return;
     }
     order.push(id);
-    checks.set(id, [check]);
+    entries.set(id, { checks: [check], label, description });
   };
 
   for (const descriptor of descriptors) {
     for (const contribution of descriptor.features ?? []) {
-      declare(contribution.id, () =>
-        contribution.isConfigured({ client: clients.get(descriptor), config }),
+      declare(
+        contribution.id,
+        () => contribution.isConfigured({ client: clients.get(descriptor), config }),
+        contribution.label,
+        contribution.description,
       );
     }
   }
-  for (const feature of extra) declare(feature.id, () => feature.isConfigured());
+  for (const feature of extra) {
+    declare(feature.id, () => feature.isConfigured(), feature.label, feature.description);
+  }
 
-  const isAvailable = (id: string): boolean =>
-    (checks.get(id) ?? []).some((check) => check());
+  // Loaded once; ids unknown to the registry stay so a removed integration keeps its switch.
+  const disabled = new Set<string>(
+    readSetting(db, DISABLED_FEATURES_KEY, DisabledFeaturesSchema, (err) => {
+      logger?.warn(
+        { err: err.message, key: DISABLED_FEATURES_KEY },
+        'Stored feature switches are invalid; treating every feature as on',
+      );
+    }) ?? [],
+  );
+
+  const isConfigured = (id: string): boolean =>
+    (entries.get(id)?.checks ?? []).some((check) => check());
+  const isEnabled = (id: string): boolean => !disabled.has(id);
+  const isAvailable = (id: string): boolean => isConfigured(id) && isEnabled(id);
 
   return {
     list: () => order.map((id) => ({ id, available: isAvailable(id) })),
+    adminList: () =>
+      order.map((id) => {
+        const entry = entries.get(id);
+        return {
+          id,
+          label: entry?.label ?? id,
+          description: entry?.description ?? '',
+          configured: isConfigured(id),
+          enabled: isEnabled(id),
+        };
+      }),
+    isConfigured,
+    isEnabled,
     isAvailable,
+    setEnabled(id, enabled) {
+      if (!entries.has(id)) throw new UnknownFeatureError(id);
+      const next = new Set(disabled);
+      if (enabled) next.delete(id);
+      else next.add(id);
+      writeSetting(db, DISABLED_FEATURES_KEY, [...next].sort());
+      disabled.clear();
+      for (const value of next) disabled.add(value);
+    },
+    canUse(ids) {
+      return ids.length === 0 || ids.some((id) => !disabled.has(id));
+    },
   };
 }

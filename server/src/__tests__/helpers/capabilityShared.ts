@@ -51,6 +51,7 @@ export function createTestShared(options: TestSharedOptions = {}): CapabilitySha
     descriptors: integrations.list(),
     clients,
     config,
+    db: openDatabase(':memory:'),
   });
   const core: CoreServices = {
     config,
