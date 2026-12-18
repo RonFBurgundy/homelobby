@@ -1973,26 +1973,13 @@ export const LocalMediaIssuesResponseSchema = z.object({
 });
 export type LocalMediaIssuesResponse = z.infer<typeof LocalMediaIssuesResponseSchema>;
 
-export const LocalQuotaSummarySchema = z.array(
-  z.object({
-    integration: z.string().min(1),
-    label: z.string().min(1),
-    buckets: z.array(
-      z.object({
-        kind: z.string().min(1),
-        label: z.string().min(1),
-        bucket: QuotaBucketSchema,
-      }),
-    ),
-  }),
-);
-export type LocalQuotaSummary = z.infer<typeof LocalQuotaSummarySchema>;
-
 /** One integration's quota buckets, native (upstream-owned) or local (Home Lobby-enforced). */
 export const QuotaGroupSchema = z.object({
   integration: z.string().min(1),
   label: z.string().min(1),
   source: z.enum(['native', 'local']),
+  /** Icon for the group's heading; the client falls back to a generic gauge. */
+  icon: ServiceIconSchema.optional(),
   buckets: z.array(
     z.object({
       kind: z.string().min(1),
@@ -2004,6 +1991,26 @@ export const QuotaGroupSchema = z.object({
 });
 export type QuotaGroup = z.infer<typeof QuotaGroupSchema>;
 
+/** What Seerr contributes to the account summary (`integrations.seerr`). */
+export const SeerrAccountDataSchema = z.object({
+  quota: SeerrUserQuotaSummarySchema.nullable(),
+  notifications: SeerrUserNotificationSettingsSchema.nullable(),
+});
+export type SeerrAccountData = z.infer<typeof SeerrAccountDataSchema>;
+
+/** What TrackSeerr contributes to the account summary (`integrations.trackseerr`). */
+export const TrackseerrAccountDataSchema = z.object({
+  requiresUserAuth: z.boolean(),
+  accountLinked: z.boolean(),
+  username: z.string().nullable(),
+  role: z.string().nullable(),
+  quota: TrackseerrQuotaSchema.nullable(),
+  autoApprove: TrackseerrAutoApproveSchema.nullable(),
+  scrobbles: TrackseerrScrobbleConfigSchema.nullable(),
+  location: TrackseerrConcertLocationSchema.nullable(),
+});
+export type TrackseerrAccountData = z.infer<typeof TrackseerrAccountDataSchema>;
+
 export const AccountSummaryResponseSchema = z.object({
   user: z.object({
     id: z.number().int().positive(),
@@ -2013,26 +2020,14 @@ export const AccountSummaryResponseSchema = z.object({
     thumb: z.string().nullable(),
     role: UserRoleSchema,
   }),
-  seerr: z.object({
-    configured: z.boolean(),
-    quota: SeerrUserQuotaSummarySchema.nullable(),
-    notifications: SeerrUserNotificationSettingsSchema.nullable(),
-  }),
-  trackseerr: z.object({
-    configured: z.boolean(),
-    requiresUserAuth: z.boolean(),
-    accountLinked: z.boolean(),
-    username: z.string().nullable(),
-    role: z.string().nullable(),
-    quota: TrackseerrQuotaSchema.nullable(),
-    autoApprove: TrackseerrAutoApproveSchema.nullable(),
-    scrobbles: TrackseerrScrobbleConfigSchema.nullable(),
-    location: TrackseerrConcertLocationSchema.nullable(),
-  }),
-  /** Deprecated: superseded by `quotas`; kept for one release. */
-  localQuotas: LocalQuotaSummarySchema,
   /** Native groups first, then local groups. */
   quotas: z.array(QuotaGroupSchema).default([]),
+  /**
+   * Each configured, visible integration's own account data, keyed by its slug. An absent slug
+   * means the integration is not configured (or is switched off). The payload shape belongs to
+   * the integration; its panel parses it with its own schema.
+   */
+  integrations: z.record(z.string().min(1), z.unknown()).default({}),
 });
 export type AccountSummaryResponse = z.infer<typeof AccountSummaryResponseSchema>;
 

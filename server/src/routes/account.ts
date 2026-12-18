@@ -23,19 +23,14 @@ import {
   setUserDiscoverLayout,
   updateUserPreferences,
 } from '../db/index.js';
-import type { MediaRequestProvider, MusicRequestProvider } from '../providers/index.js';
-import {
-  TrackseerrAccountMissingError,
-  TrackseerrAuthRequiredError,
-} from '../providers/trackseerr.js';
 import type { AccountLinking } from '../services/accountLinking.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 
+import { loadAccountData, type AccountDataRegistry } from '../services/accountData/index.js';
+import type { FeatureGate } from '../services/features/visibility.js';
 import {
   createNativeQuotaContext,
   loadNativeQuotaGroups,
-  SEERR_QUOTA_KEY,
-  TRACKSEERR_ACCOUNT_KEY,
   type NativeQuotaRegistry,
   type QuotaService,
 } from '../services/quotas/index.js';
@@ -52,11 +47,13 @@ import {
 
 export interface AccountRoutesOptions {
   readonly db: Database.Database;
-  readonly seerr: MediaRequestProvider;
-  readonly trackseerr: MusicRequestProvider;
   readonly accountLinking: Pick<AccountLinking, 'ensureAll'>;
   readonly quotas?: QuotaService;
   readonly nativeQuotas?: NativeQuotaRegistry;
+  readonly accountData?: AccountDataRegistry;
+  /** Hides account data providers whose features an admin switched off. */
+  readonly features?: FeatureGate;
+  readonly accountDataTimeoutMs?: number;
   readonly notifications?: NotificationService;
   readonly webhooks?: WebhookService;
   readonly sessionSecret?: string;
@@ -90,49 +87,22 @@ export async function registerAccountRoutes(
       }
 
       const quotaCtx = createNativeQuotaContext();
-      const nativeGroupsPromise = opts.nativeQuotas
-        ? loadNativeQuotaGroups(opts.nativeQuotas, user, request.log, quotaCtx)
-        : Promise.resolve([]);
-
-      const [seerrResult, scrobbleResult, locationResult, accountResult] = await Promise.allSettled([
-        opts.seerr.isConfigured
-          ? quotaCtx.once(SEERR_QUOTA_KEY, () => opts.seerr.getUserQuotaAndNotifications(user))
-          : Promise.resolve({ quota: null, notifications: null }),
-        opts.trackseerr.isConfigured
-          ? opts.trackseerr.getScrobbleConfig(user)
-          : Promise.resolve(null),
-        opts.trackseerr.isConfigured
-          ? opts.trackseerr.getConcertLocation(user)
-          : Promise.resolve(null),
-        opts.trackseerr.isConfigured
-          ? quotaCtx.once(TRACKSEERR_ACCOUNT_KEY, () => opts.trackseerr.getAccount(user))
-          : Promise.resolve({ quota: null, autoApprove: null }),
+      const [nativeGroups, integrations] = await Promise.all([
+        opts.nativeQuotas
+          ? loadNativeQuotaGroups(opts.nativeQuotas, user, request.log, quotaCtx)
+          : Promise.resolve([]),
+        opts.accountData
+          ? loadAccountData({
+              registry: opts.accountData,
+              user,
+              quotaCtx,
+              log: request.log,
+              ...(opts.features ? { features: opts.features } : {}),
+              ...(opts.accountDataTimeoutMs !== undefined ? { timeoutMs: opts.accountDataTimeoutMs } : {}),
+            })
+          : Promise.resolve({}),
       ]);
-      const nativeGroups = await nativeGroupsPromise;
       const localSummary = opts.quotas?.summary(user) ?? [];
-
-      const seerrData =
-        seerrResult.status === 'fulfilled'
-          ? seerrResult.value
-          : { quota: null, notifications: null };
-
-      const trackseerrResults = [scrobbleResult, locationResult, accountResult];
-      const accountMissing = trackseerrResults.some(
-        (r) => r.status === 'rejected' && r.reason instanceof TrackseerrAccountMissingError,
-      );
-      const trackseerrRequiresAuth = trackseerrResults.some(
-        (r) =>
-          r.status === 'rejected' &&
-          r.reason instanceof TrackseerrAuthRequiredError &&
-          !(r.reason instanceof TrackseerrAccountMissingError),
-      );
-      const accountData =
-        accountResult.status === 'fulfilled'
-          ? accountResult.value
-          : { quota: null, autoApprove: null };
-
-      const scrobbles = scrobbleResult.status === 'fulfilled' ? scrobbleResult.value : null;
-      const location = locationResult.status === 'fulfilled' ? locationResult.value : null;
 
       return AccountSummaryResponseSchema.parse({
         user: {
@@ -143,27 +113,11 @@ export async function registerAccountRoutes(
           thumb: user.thumb,
           role: user.role,
         },
-        seerr: {
-          configured: opts.seerr.isConfigured,
-          quota: seerrData.quota,
-          notifications: seerrData.notifications,
-        },
-        trackseerr: {
-          configured: opts.trackseerr.isConfigured,
-          requiresUserAuth: trackseerrRequiresAuth,
-          accountLinked: opts.trackseerr.isConfigured && !accountMissing,
-          quota: accountData.quota,
-          autoApprove: accountData.autoApprove,
-          username: opts.trackseerr.isConfigured ? user.username : null,
-          role: opts.trackseerr.isConfigured ? user.role : null,
-          scrobbles,
-          location,
-        },
-        localQuotas: localSummary,
         quotas: [
           ...nativeGroups,
           ...localSummary.map((g) => ({ ...g, source: 'local' as const })),
         ],
+        integrations,
       });
     },
   );

@@ -1,42 +1,44 @@
-import { useEffect, useId, useState } from 'react';
-import type {
-  TrackseerrConcertLocation,
-  TrackseerrPlaceSuggestion,
-  TrackseerrScrobbleConfig,
-  TrackseerrScrobbleConfigUpdate,
-  UpdateTrackseerrConcertLocation,
+import { useEffect, useId, useMemo, useState } from 'react';
+import {
+  TrackseerrAccountDataSchema,
+  type TrackseerrConcertLocation,
+  type TrackseerrPlaceSuggestion,
+  type TrackseerrScrobbleConfig,
+  type TrackseerrScrobbleConfigUpdate,
+  type UpdateTrackseerrConcertLocation,
 } from '@homelobby/shared';
 import { CheckCircle2, MapPin, Radio, Search, Trash2 } from 'lucide-react';
-import { searchTrackseerrLocations } from '../../../services';
+import { runPanelAction, useMounted } from '../../../account/panelActions';
+import { parsePanelData, type PanelNotice } from '../../../account/panels';
+import {
+  deleteTrackseerrLocation,
+  searchTrackseerrLocations,
+  updateTrackseerrLocation,
+  updateTrackseerrScrobbles,
+} from '../../../services/accountApi';
 import { FavoriteArtistsSection, ListeningHistorySection } from '../../music';
 
 export interface MusicConcertsTabProps {
-  readonly configured: boolean;
-  readonly requiresUserAuth: boolean;
-  readonly scrobbles: TrackseerrScrobbleConfig | null;
-  readonly location: TrackseerrConcertLocation | null;
+  /** `summary.integrations.trackseerr`; undefined when the integration is not configured. */
+  readonly data: unknown;
   readonly csrfToken: string | null;
-  readonly saving: boolean;
-  readonly onSaveScrobbles: (patch: TrackseerrScrobbleConfigUpdate) => Promise<boolean>;
-  readonly onSaveLocation: (loc: UpdateTrackseerrConcertLocation) => Promise<boolean>;
-  readonly onClearLocation: () => Promise<boolean>;
+  readonly notify: (notice: PanelNotice) => void;
 }
 
 const RADIUS_OPTIONS = [25, 50, 100, 250] as const;
+export const MUSIC_TAB_DATA_ID = 'trackseerr.music';
 
-export function MusicConcertsTab({
-  configured,
-  requiresUserAuth,
-  scrobbles,
-  location,
-  csrfToken,
-  saving,
-  onSaveScrobbles,
-  onSaveLocation,
-  onClearLocation,
-}: MusicConcertsTabProps): JSX.Element {
+export function MusicConcertsTab({ data, csrfToken, notify }: MusicConcertsTabProps): JSX.Element {
   const formId = useId();
-  const [scrobblingOn, setScrobblingOn] = useState(false);
+  const parsed = useMemo(
+    () => (data === undefined ? null : parsePanelData(MUSIC_TAB_DATA_ID, TrackseerrAccountDataSchema, data)),
+    [data],
+  );
+  const [scrobbles, setScrobbles] = useState<TrackseerrScrobbleConfig | null>(parsed?.scrobbles ?? null);
+  const [location, setLocation] = useState<TrackseerrConcertLocation | null>(parsed?.location ?? null);
+  const [saving, setSaving] = useState(false);
+  const isMounted = useMounted();
+  const [scrobblingOn, setScrobblingOn] = useState(parsed?.scrobbles?.scrobblingEnabled ?? false);
   const [lbToken, setLbToken] = useState('');
 
   const [query, setQuery] = useState('');
@@ -44,7 +46,12 @@ export function MusicConcertsTab({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<TrackseerrPlaceSuggestion[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<TrackseerrPlaceSuggestion | null>(null);
-  const [radiusKm, setRadiusKm] = useState<number>(50);
+  const [radiusKm, setRadiusKm] = useState<number>(parsed?.location?.radiusKm ?? 50);
+
+  useEffect(() => {
+    setScrobbles(parsed?.scrobbles ?? null);
+    setLocation(parsed?.location ?? null);
+  }, [parsed]);
 
   useEffect(() => {
     if (scrobbles) {
@@ -58,7 +65,7 @@ export function MusicConcertsTab({
     }
   }, [location]);
 
-  if (!configured) {
+  if (data === undefined) {
     return (
       <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-sm text-ink-muted">
         TrackSeerr is not configured on this server.
@@ -66,13 +73,69 @@ export function MusicConcertsTab({
     );
   }
 
-  if (requiresUserAuth) {
+  if (!parsed) {
+    return (
+      <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-sm text-ink-muted">
+        Music settings are unavailable right now.
+      </div>
+    );
+  }
+
+  if (parsed.requiresUserAuth) {
     return (
       <div className="rounded-[4px] border border-amber/40 bg-amber/10 p-4 text-xs text-amber">
         Per-user TrackSeerr scrobbling and concert location settings require a non-admin Plex gateway user.
       </div>
     );
   }
+
+  const saveScrobbles = async (patch: TrackseerrScrobbleConfigUpdate): Promise<boolean> => {
+    const updated = await runPanelAction({
+      csrfToken,
+      notify,
+      setSaving,
+      isMounted,
+      run: (token) => updateTrackseerrScrobbles(patch, token),
+      done: () => ({ kind: 'success', message: 'Scrobble settings saved.' }),
+      failure: 'Failed to save scrobble settings.',
+    });
+    if (updated === null) return false;
+    if (isMounted()) setScrobbles(updated);
+    return true;
+  };
+
+  const saveLocation = async (loc: UpdateTrackseerrConcertLocation): Promise<boolean> => {
+    const updated = await runPanelAction({
+      csrfToken,
+      notify,
+      setSaving,
+      isMounted,
+      run: (token) => updateTrackseerrLocation(loc, token),
+      done: () => ({ kind: 'success', message: 'Concert location saved.' }),
+      failure: 'Failed to save concert location.',
+    });
+    if (updated === null) return false;
+    if (isMounted()) setLocation(updated);
+    return true;
+  };
+
+  const clearLocation = async (): Promise<boolean> => {
+    const cleared = await runPanelAction({
+      csrfToken,
+      notify,
+      setSaving,
+      isMounted,
+      run: async (token) => {
+        await deleteTrackseerrLocation(token);
+        return true;
+      },
+      done: () => ({ kind: 'success', message: 'Concert location cleared.' }),
+      failure: 'Failed to clear concert location.',
+    });
+    if (cleared === null) return false;
+    if (isMounted()) setLocation(null);
+    return true;
+  };
 
   const handleSaveScrobbles = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
@@ -82,14 +145,14 @@ export function MusicConcertsTab({
     if (lbToken.trim().length > 0) {
       patch.listenbrainzToken = lbToken.trim();
     }
-    const ok = await onSaveScrobbles(patch);
+    const ok = await saveScrobbles(patch);
     if (ok) {
       setLbToken('');
     }
   };
 
   const handleUnlinkLastfm = async (): Promise<void> => {
-    await onSaveScrobbles({ unlinkLastfm: true });
+    await saveScrobbles({ unlinkLastfm: true });
   };
 
   const handleSearchPlaces = async (e: React.FormEvent): Promise<void> => {
@@ -109,7 +172,7 @@ export function MusicConcertsTab({
 
   const handleSaveLocation = async (): Promise<void> => {
     if (!selectedPlace) return;
-    const ok = await onSaveLocation({
+    const ok = await saveLocation({
       city: selectedPlace.city,
       region: selectedPlace.region,
       countryCode: selectedPlace.countryCode,
@@ -229,7 +292,7 @@ export function MusicConcertsTab({
             <button
               type="button"
               disabled={saving}
-              onClick={() => void onClearLocation()}
+              onClick={() => void clearLocation()}
               className="inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-[11px] text-status-error hover:bg-elevated disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

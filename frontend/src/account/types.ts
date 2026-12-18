@@ -3,12 +3,17 @@ import type { LucideIcon } from 'lucide-react';
 import type { AccountSummaryResponse } from '@homelobby/shared';
 import type { FeatureRequirement } from '../features/availability';
 import type { UseAccountResult } from '../hooks';
+import type { AccountPanelRegistry } from './panels';
 
 export interface AccountSectionRenderProps {
   readonly summary: AccountSummaryResponse | null;
   readonly account: UseAccountResult;
   readonly csrfToken: string | null;
   readonly userId: number | null;
+  /** Feature ids the server has available; panels and sections needing others are hidden. */
+  readonly availableFeatures: ReadonlySet<string>;
+  /** Per-integration panels the Profile and Notifications sections render. */
+  readonly panels: AccountPanelRegistry;
   readonly onOpenGuides?: () => void;
 }
 

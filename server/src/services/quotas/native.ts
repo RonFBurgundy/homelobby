@@ -1,4 +1,4 @@
-import type { AuthUser, QuotaGroup, QuotaBucket } from '@homelobby/shared';
+import type { AuthUser, QuotaGroup, QuotaBucket, ServiceIcon } from '@homelobby/shared';
 import type { MediaRequestProvider, MusicRequestProvider } from '../../providers/index.js';
 import type { QuotaLogger } from './types.js';
 
@@ -38,6 +38,8 @@ export interface NativeQuotaSource {
   /** Slug, [a-z0-9_]+ */
   readonly integration: string;
   readonly label: string;
+  /** Heading icon on the account page; omit for the generic one. */
+  readonly icon?: ServiceIcon;
   isConfigured(): boolean;
   load(user: AuthUser, ctx?: NativeQuotaContext): Promise<readonly NativeQuotaBucket[] | null>;
 }
@@ -72,6 +74,7 @@ export function createSeerrQuotaSource(seerr: MediaRequestProvider): NativeQuota
   return {
     integration: 'seerr',
     label: 'Movies & TV',
+    icon: 'film',
     isConfigured: () => seerr.isConfigured,
     async load(user, ctx) {
       const fetchQuota = () => seerr.getUserQuotaAndNotifications(user);
@@ -101,6 +104,7 @@ export function createTrackseerrQuotaSource(trackseerr: MusicRequestProvider): N
   return {
     integration: 'trackseerr',
     label: 'Music',
+    icon: 'music',
     isConfigured: () => trackseerr.isConfigured,
     async load(user, ctx) {
       const fetchAccount = () => trackseerr.getAccount(user);
@@ -160,6 +164,7 @@ export async function loadNativeQuotaGroups(
       integration: source.integration,
       label: source.label,
       source: 'native',
+      ...(source.icon === undefined ? {} : { icon: source.icon }),
       buckets: result.value.map((b) => ({
         kind: b.kind,
         label: b.label,

@@ -11,6 +11,7 @@ export const bookQuotaDefinitions: readonly LocalQuotaDefinition[] = [
   {
     integration: BOOKS_INTEGRATION,
     integrationLabel: 'Books',
+    integrationIcon: 'book',
     kind: 'ebook',
     kindLabel: 'Ebooks',
     countUsed: ledgerCounter(BOOKS_INTEGRATION, 'ebook'),
@@ -18,6 +19,7 @@ export const bookQuotaDefinitions: readonly LocalQuotaDefinition[] = [
   {
     integration: BOOKS_INTEGRATION,
     integrationLabel: 'Books',
+    integrationIcon: 'book',
     kind: 'audiobook',
     kindLabel: 'Audiobooks',
     countUsed: ledgerCounter(BOOKS_INTEGRATION, 'audiobook'),

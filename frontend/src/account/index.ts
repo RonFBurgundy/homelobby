@@ -12,3 +12,16 @@ export {
   createAccountSectionRegistry,
   createDefaultAccountSections,
 } from './registry';
+export { createDefaultAccountPanels } from './builtinPanels';
+export {
+  createAccountPanelRegistry,
+  panelsWithData,
+  parsePanelData,
+  type AccountPanelDef,
+  type AccountPanelPlacement,
+  type AccountPanelProps,
+  type AccountPanelRegistry,
+  type PanelEntry,
+  type PanelNotice,
+  type PanelSchema,
+} from './panels';

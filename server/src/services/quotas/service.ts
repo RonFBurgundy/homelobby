@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import type { AuthUser, QuotaBucket } from '@homelobby/shared';
+import type { AuthUser, QuotaBucket, ServiceIcon } from '@homelobby/shared';
 import type {
   LocalQuotaDefinition,
   LocalQuotaIntegrationSummary,
@@ -57,18 +57,22 @@ export function createQuotaService(opts: CreateQuotaServiceOptions): QuotaServic
       return bucketFor(user, requireDef(integration, kind));
     },
     summary(user): LocalQuotaIntegrationSummary[] {
-      const grouped = new Map<string, { label: string; buckets: LocalQuotaIntegrationSummary['buckets'][number][] }>();
+      const grouped = new Map<string, { label: string; icon?: ServiceIcon; buckets: LocalQuotaIntegrationSummary['buckets'][number][] }>();
       for (const def of opts.registry.list()) {
         let group = grouped.get(def.integration);
         if (!group) {
           group = { label: def.integrationLabel, buckets: [] };
           grouped.set(def.integration, group);
         }
+        if (group.icon === undefined && def.integrationIcon !== undefined) {
+          group.icon = def.integrationIcon;
+        }
         group.buckets.push({ kind: def.kind, label: def.kindLabel, bucket: bucketFor(user, def) });
       }
       return [...grouped.entries()].map(([integration, g]) => ({
         integration,
         label: g.label,
+        ...(g.icon === undefined ? {} : { icon: g.icon }),
         buckets: g.buckets,
       }));
     },

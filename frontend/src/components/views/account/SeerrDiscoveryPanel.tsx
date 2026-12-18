@@ -1,10 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Globe } from 'lucide-react';
+import type { AccountPanelProps } from '../../../account/panels';
 import { fetchSeerrDiscoverPrefs, updateSeerrDiscoverPrefs } from '../../../services/accountApi';
-
-export interface DiscoveryPrefsFieldsetProps {
-  readonly csrfToken: string | null;
-}
 
 const REGIONS: readonly string[] = [
   'US', 'GB', 'CA', 'AU', 'DE', 'FR', 'ES', 'IT', 'NL', 'SE', 'JP', 'KR', 'IN', 'BR', 'MX',
@@ -16,7 +13,8 @@ const LANGUAGES: readonly string[] = [
 const SELECT_CLASS =
   'w-full rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none';
 
-export function DiscoveryPrefsFieldset({ csrfToken }: DiscoveryPrefsFieldsetProps): JSX.Element {
+/** Region and language for the movies and shows discovery rows; loads and saves its own settings. */
+export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Element {
   const formId = useId();
   const [region, setRegion] = useState('');
   const [language, setLanguage] = useState('');
@@ -66,7 +64,7 @@ export function DiscoveryPrefsFieldset({ csrfToken }: DiscoveryPrefsFieldsetProp
   };
 
   return (
-    <section className="mt-4 rounded-[4px] border border-line-subtle bg-surface p-4">
+    <section className="rounded-[4px] border border-line-subtle bg-surface p-4 xl:col-span-2">
       <form onSubmit={(e) => void handleSave(e)}>
         <fieldset className="space-y-3" disabled={!loaded || saving}>
           <legend className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">

@@ -1,13 +1,19 @@
-import type { AccountSummaryResponse, QuotaGroup, SeerrQuotaBucket } from '@homelobby/shared';
+import type { ReactNode } from 'react';
+import type { AccountSummaryResponse, QuotaGroup, QuotaBucket, ServiceIcon } from '@homelobby/shared';
 import {
   BookOpen,
   Disc3,
   Film,
   Gauge,
+  Globe,
   Headphones,
   Library,
   Music,
+  Radio,
+  Search,
+  Server,
   Shield,
+  Sparkles,
   Tv,
   User,
   type LucideIcon,
@@ -15,6 +21,8 @@ import {
 
 export interface ProfileTabProps {
   readonly summary: AccountSummaryResponse | null;
+  /** Registered account panels for this tab; they sit between the identity block and the quotas. */
+  readonly panels?: ReactNode;
 }
 
 export function QuotaCard({
@@ -24,7 +32,7 @@ export function QuotaCard({
 }: {
   readonly label: string;
   readonly icon: JSX.Element;
-  readonly bucket: SeerrQuotaBucket;
+  readonly bucket: QuotaBucket;
 }): JSX.Element {
   const { limit, days, used, restricted } = bucket;
   const windowLabel = days === null ? '' : ` ${days}d`;
@@ -66,10 +74,18 @@ export function QuotaCard({
   );
 }
 
-const INTEGRATION_ICONS: Readonly<Record<string, LucideIcon>> = {
-  books: BookOpen,
-  seerr: Film,
-  trackseerr: Music,
+/** The icon a quota group asks for; the server sends one of the service icons. */
+const GROUP_ICONS: Readonly<Record<ServiceIcon, LucideIcon>> = {
+  tv: Tv,
+  music: Music,
+  film: Film,
+  book: BookOpen,
+  headphones: Headphones,
+  search: Search,
+  server: Server,
+  globe: Globe,
+  radio: Radio,
+  sparkles: Sparkles,
 };
 const KIND_ICONS: Readonly<Record<string, LucideIcon>> = {
   audiobook: Headphones,
@@ -80,8 +96,8 @@ const KIND_ICONS: Readonly<Record<string, LucideIcon>> = {
   discographies: Library,
 };
 
-function quotaIcon(integration: string, kind: string, className: string): JSX.Element {
-  const Icon = KIND_ICONS[kind] ?? INTEGRATION_ICONS[integration] ?? Gauge;
+function quotaIcon(group: QuotaGroup, kind: string, className: string): JSX.Element {
+  const Icon = KIND_ICONS[kind] ?? (group.icon ? GROUP_ICONS[group.icon] : undefined) ?? Gauge;
   return <Icon className={className} aria-hidden="true" />;
 }
 
@@ -96,7 +112,7 @@ function QuotaSections({ quotas }: { readonly quotas: readonly QuotaGroup[] }): 
           className="rounded-[4px] border border-line-subtle bg-surface p-4 xl:col-span-2"
         >
           <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-            {quotaIcon(group.integration, '', 'h-3.5 w-3.5 text-amber')}
+            {quotaIcon(group, '', 'h-3.5 w-3.5 text-amber')}
             {group.label} Quotas
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -104,7 +120,7 @@ function QuotaSections({ quotas }: { readonly quotas: readonly QuotaGroup[] }): 
               <div key={b.kind}>
                 <QuotaCard
                   label={b.label}
-                  icon={quotaIcon(group.integration, b.kind, 'h-3.5 w-3.5 text-amber')}
+                  icon={quotaIcon(group, b.kind, 'h-3.5 w-3.5 text-amber')}
                   bucket={b.bucket}
                 />
                 {b.note && <p className="mt-1 text-xs text-ink-muted">{b.note}</p>}
@@ -117,7 +133,7 @@ function QuotaSections({ quotas }: { readonly quotas: readonly QuotaGroup[] }): 
   );
 }
 
-export function ProfileTab({ summary }: ProfileTabProps): JSX.Element {
+export function ProfileTab({ summary, panels }: ProfileTabProps): JSX.Element {
   if (!summary) {
     return (
       <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-sm text-ink-secondary">
@@ -126,7 +142,7 @@ export function ProfileTab({ summary }: ProfileTabProps): JSX.Element {
     );
   }
 
-  const { user, trackseerr, quotas } = summary;
+  const { user, quotas } = summary;
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -163,31 +179,7 @@ export function ProfileTab({ summary }: ProfileTabProps): JSX.Element {
         </div>
       </section>
 
-      {trackseerr.configured && (
-        <section className="rounded-[4px] border border-line-subtle bg-surface p-4">
-          <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-            <Disc3 className="h-4 w-4 text-amber" aria-hidden="true" />
-            TrackSeerr Music Status
-          </h2>
-          <div className="space-y-2 rounded-[4px] border border-line-subtle bg-card p-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-ink-secondary">Account</span>
-              <span className="font-medium text-white">{trackseerr.username ?? user.username}</span>
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-ink-secondary">Role</span>
-              <span className="rounded-[3px] border border-line bg-elevated px-2 py-0.5 uppercase text-ink-secondary">
-                {trackseerr.role ?? user.role}
-              </span>
-            </div>
-            {trackseerr.requiresUserAuth && (
-              <p className="mt-2 rounded-[3px] border border-amber/40 bg-amber/10 px-2.5 py-2 text-xs text-amber">
-                Per-user TrackSeerr settings require a non-admin Plex gateway user.
-              </p>
-            )}
-          </div>
-        </section>
-      )}
+      {panels}
 
       <QuotaSections quotas={quotas} />
     </div>

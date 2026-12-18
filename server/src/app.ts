@@ -11,6 +11,7 @@ import { FEATURE_IDS, HealthResponseSchema, type HealthResponse } from '@homelob
 import type { AppConfig } from './config.js';
 import { createRateLimitOptions } from './security/rateLimit.js';
 import { getUserPreferences, openDatabase } from './db/index.js';
+import type { AccountDataProvider } from './services/accountData/index.js';
 import { createQuotaService, resolveQuotaLimits, type NativeQuotaSource, type QuotaRegistry } from './services/quotas/index.js';
 import {
   createOnboardingService,
@@ -122,6 +123,10 @@ export interface BuildAppOptions {
   readonly quotaRegistry?: QuotaRegistry;
   /** Extra native quota sources registered after the built-ins (tests register fakes). */
   readonly extraNativeQuotaSources?: readonly NativeQuotaSource[];
+  /** Account data providers added after the descriptors' own (tests, embedding). */
+  readonly extraAccountDataProviders?: readonly AccountDataProvider[];
+  /** Per-provider time limit for `GET /api/account/summary`, in milliseconds. */
+  readonly accountDataTimeoutMs?: number;
   /** Override the onboarding template registry (tests register extra templates). */
   readonly onboardingRegistry?: OnboardingRegistry;
   /** Override the onboarding check cache TTL (tests pass 0 to observe upstream changes immediately). */
@@ -437,6 +442,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   for (const source of options.extraNativeQuotaSources ?? []) {
     registries.nativeQuotas.register(source);
   }
+  for (const provider of options.extraAccountDataProviders ?? []) {
+    registries.accountData.register(provider);
+  }
 
   const quotaService = createQuotaService({
     registry: registries.quotas,
@@ -587,10 +595,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     quotas: quotaService,
     nativeQuotas: registries.nativeQuotas,
+    accountData: registries.accountData,
+    features,
+    ...(options.accountDataTimeoutMs !== undefined ? { accountDataTimeoutMs: options.accountDataTimeoutMs } : {}),
     notifications: notificationService,
     webhooks: webhookService,
-    seerr: providers.mediaRequests,
-    trackseerr: providers.musicRequests,
     accountLinking,
     sessionSecret: config.sessionSecret,
   });

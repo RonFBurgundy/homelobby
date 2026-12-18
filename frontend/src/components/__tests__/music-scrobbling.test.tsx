@@ -6,15 +6,18 @@ import { MusicConcertsTab } from '../views/account/MusicConcertsTab';
 function render(scrobbles: TrackseerrScrobbleConfig | null): string {
   return renderToStaticMarkup(
     <MusicConcertsTab
-      configured
-      requiresUserAuth={false}
-      scrobbles={scrobbles}
-      location={null}
+      data={{
+        requiresUserAuth: false,
+        accountLinked: true,
+        username: 'alice',
+        role: 'user',
+        quota: null,
+        autoApprove: null,
+        scrobbles,
+        location: null,
+      }}
       csrfToken={null}
-      saving={false}
-      onSaveScrobbles={vi.fn().mockResolvedValue(true)}
-      onSaveLocation={vi.fn().mockResolvedValue(true)}
-      onClearLocation={vi.fn().mockResolvedValue(true)}
+      notify={vi.fn()}
     />,
   );
 }

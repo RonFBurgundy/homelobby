@@ -1,3 +1,4 @@
+import { createAccountDataRegistry } from '../services/accountData/registry.js';
 import { createAvailabilityCheckerRegistry, createAvailabilityListenerRegistry } from '../services/availability/registry.js';
 import { createIssueProviderRegistry } from '../services/issues/registry.js';
 import { createLibraryTitleSourceRegistry } from '../services/libraryIndex/registry.js';
@@ -109,6 +110,7 @@ const fillers: Fillers = {
     registerCoreUserStats(r, s);
   },
   availabilityListeners: (r, d, s) => registerCapability(d, 'availabilityListeners', r, s),
+  accountData: (r, d, s) => registerCapability(d, 'accountData', r, s),
 };
 
 /** Registries a caller supplies instead of the built ones; an undefined entry means "build it". */
@@ -149,6 +151,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     webhookAdapters: provided.webhookAdapters ?? createWebhookAdapterRegistry(),
     userStats: provided.userStats ?? createUserStatProviderRegistry(),
     availabilityListeners: provided.availabilityListeners ?? createAvailabilityListenerRegistry(),
+    accountData: provided.accountData ?? createAccountDataRegistry(),
   };
   return {
     registries,
@@ -174,6 +177,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
       if (!provided.availabilityListeners) {
         fillers.availabilityListeners(registries.availabilityListeners, descriptors, shared, o);
       }
+      if (!provided.accountData) fillers.accountData(registries.accountData, descriptors, shared, o);
     },
   };
 }
@@ -288,5 +292,14 @@ export function createDefaultAvailabilityListenerRegistry(
 ): CapabilityRegistries['availabilityListeners'] {
   const registry = createAvailabilityListenerRegistry();
   fillers.availabilityListeners(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultAccountDataRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['accountData'] {
+  const registry = createAccountDataRegistry();
+  fillers.accountData(registry, descriptors, shared, {});
   return registry;
 }

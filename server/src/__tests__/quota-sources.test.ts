@@ -158,6 +158,6 @@ describe('GET /api/account/summary quotas', () => {
       'local:books',
     ]);
     expect(parsed.quotas[0]?.buckets[0]).toMatchObject({ kind: 'episodes', note: 'Auto-approved' });
-    expect(parsed.localQuotas.map((q) => q.integration)).toEqual(['books']);
+    expect(parsed.quotas.filter((q) => q.source === 'local').map((q) => q.integration)).toEqual(['books']);
   });
 });

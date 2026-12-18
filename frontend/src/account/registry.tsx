@@ -1,7 +1,7 @@
 import { Bell, BookOpen, Disc3, LayoutGrid, User } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { ConnectedDisplayTab } from '../components/views/account/DisplayTab';
-import { DiscoveryPrefsFieldset } from '../components/views/account/DiscoveryPrefsFieldset';
+import { AccountPanels } from '../components/views/account/AccountPanels';
 import { EreadersTab } from '../components/views/account/EreadersTab';
 import { MusicConcertsTab } from '../components/views/account/MusicConcertsTab';
 import { NotificationsTab } from '../components/views/account/NotificationsTab';
@@ -41,34 +41,45 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
     label: 'Profile & Quotas',
     icon: User,
     order: 10,
-    render: ({ summary }) => <ProfileTab summary={summary} />,
+    render: ({ summary, account, csrfToken, userId, availableFeatures, panels }) => (
+      <ProfileTab
+        summary={summary}
+        panels={
+          <AccountPanels
+            registry={panels}
+            placement="profile"
+            available={availableFeatures}
+            integrations={summary?.integrations ?? {}}
+            csrfToken={csrfToken}
+            userId={userId}
+            reload={account.reload}
+            notify={account.notify}
+          />
+        }
+      />
+    ),
   });
   registry.register({
     id: ACCOUNT_SECTION_NOTIFICATIONS,
     label: 'Notifications',
     icon: Bell,
     order: 20,
-    render: ({ summary, account, csrfToken }) => (
-      <>
-        <NotificationsTab
-          seerrConfigured={summary?.seerr.configured ?? false}
-          seerrNotifications={summary?.seerr.notifications ?? null}
-          trackseerrConfigured={summary?.trackseerr.configured ?? false}
-          trackseerrRequiresAuth={summary?.trackseerr.requiresUserAuth ?? false}
-          notificationPrefs={account.notificationPrefs}
-          notificationPrefsRequiresAuth={account.notificationPrefsRequiresAuth}
-          notificationChannels={account.notificationChannels}
-          notificationChannelsRequiresAuth={account.notificationChannelsRequiresAuth}
-          saving={account.saving}
-          csrfToken={csrfToken}
-          onSaveSeerr={account.saveSeerrNotifications}
-          onSaveTrackseerrPrefs={account.saveTrackseerrNotificationPrefs}
-          onAddChannel={account.addTrackseerrNotificationChannel}
-          onRemoveChannel={account.removeTrackseerrNotificationChannel}
-          onTestChannel={account.testNotificationChannel}
-        />
-        {(summary?.seerr.configured ?? false) && <DiscoveryPrefsFieldset csrfToken={csrfToken} />}
-      </>
+    render: ({ summary, account, csrfToken, userId, availableFeatures, panels }) => (
+      <NotificationsTab
+        csrfToken={csrfToken}
+        panels={
+          <AccountPanels
+            registry={panels}
+            placement="notifications"
+            available={availableFeatures}
+            integrations={summary?.integrations ?? {}}
+            csrfToken={csrfToken}
+            userId={userId}
+            reload={account.reload}
+            notify={account.notify}
+          />
+        }
+      />
     ),
   });
   registry.register({
@@ -78,17 +89,7 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
     order: 30,
     requiresAnyFeature: [FEATURE_IDS.music],
     render: ({ summary, account, csrfToken }) => (
-      <MusicConcertsTab
-        configured={summary?.trackseerr.configured ?? false}
-        requiresUserAuth={summary?.trackseerr.requiresUserAuth ?? false}
-        scrobbles={summary?.trackseerr.scrobbles ?? null}
-        location={summary?.trackseerr.location ?? null}
-        csrfToken={csrfToken}
-        saving={account.saving}
-        onSaveScrobbles={account.saveTrackseerrScrobbles}
-        onSaveLocation={account.saveTrackseerrLocation}
-        onClearLocation={account.clearTrackseerrLocation}
-      />
+      <MusicConcertsTab data={summary?.integrations.trackseerr} csrfToken={csrfToken} notify={account.notify} />
     ),
   });
   registry.register({

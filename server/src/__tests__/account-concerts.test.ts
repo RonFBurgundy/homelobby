@@ -3,7 +3,9 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import {
   AccountSummaryResponseSchema,
+  SeerrAccountDataSchema,
   SeerrUserNotificationSettingsSchema,
+  TrackseerrAccountDataSchema,
   TrackseerrConcertLocationSchema,
   TrackseerrConcertsResponseSchema,
   TrackseerrIssueItemSchema,
@@ -186,30 +188,32 @@ describe('Unified Account, Concerts & TrackSeerr Issues routes', () => {
     expect(res.statusCode).toBe(200);
     const parsed = AccountSummaryResponseSchema.parse(res.json());
     expect(parsed.user.username).toBe('alice');
-    expect(parsed.seerr.configured).toBe(true);
-    expect(parsed.seerr.quota?.seerrUserId).toBe(42);
-    expect(parsed.seerr.quota?.requestCount).toBe(5);
-    expect(parsed.seerr.quota?.movie.limit).toBe(10);
-    expect(parsed.seerr.quota?.movie.used).toBe(3);
-    expect(parsed.seerr.quota?.movie.remaining).toBe(7);
-    expect(parsed.seerr.quota?.tv.limit).toBeNull();
-    expect(parsed.seerr.quota?.tv.used).toBe(2);
-    expect(parsed.seerr.notifications?.emailEnabled).toBe(true);
-    expect(parsed.trackseerr.configured).toBe(true);
-    expect(parsed.trackseerr.requiresUserAuth).toBe(false);
-    expect(parsed.trackseerr.scrobbles?.scrobblingEnabled).toBe(true);
-    expect(parsed.trackseerr.scrobbles?.listenbrainzConnected).toBe(true);
-    expect(parsed.trackseerr.scrobbles?.listenbrainzUsername).toBe('alice-lb');
-    expect(parsed.trackseerr.location?.city).toBe('Austin');
-    expect(parsed.trackseerr.accountLinked).toBe(true);
-    expect(parsed.trackseerr.quota).toEqual({
+    expect(parsed.integrations.seerr).toBeDefined();
+    const seerr = SeerrAccountDataSchema.parse(parsed.integrations.seerr);
+    expect(seerr.quota?.seerrUserId).toBe(42);
+    expect(seerr.quota?.requestCount).toBe(5);
+    expect(seerr.quota?.movie.limit).toBe(10);
+    expect(seerr.quota?.movie.used).toBe(3);
+    expect(seerr.quota?.movie.remaining).toBe(7);
+    expect(seerr.quota?.tv.limit).toBeNull();
+    expect(seerr.quota?.tv.used).toBe(2);
+    expect(seerr.notifications?.emailEnabled).toBe(true);
+    expect(parsed.integrations.trackseerr).toBeDefined();
+    const trackseerr = TrackseerrAccountDataSchema.parse(parsed.integrations.trackseerr);
+    expect(trackseerr.requiresUserAuth).toBe(false);
+    expect(trackseerr.scrobbles?.scrobblingEnabled).toBe(true);
+    expect(trackseerr.scrobbles?.listenbrainzConnected).toBe(true);
+    expect(trackseerr.scrobbles?.listenbrainzUsername).toBe('alice-lb');
+    expect(trackseerr.location?.city).toBe('Austin');
+    expect(trackseerr.accountLinked).toBe(true);
+    expect(trackseerr.quota).toEqual({
       tracks: 10,
       albums: null,
       discographies: 2,
       windowDays: 7,
       used: { tracks: 3, albums: 1, discographies: 0 },
     });
-    expect(parsed.trackseerr.autoApprove).toEqual({
+    expect(trackseerr.autoApprove).toEqual({
       tracks: true,
       albums: false,
       discographies: false,
@@ -238,11 +242,12 @@ describe('Unified Account, Concerts & TrackSeerr Issues routes', () => {
 
     expect(res.statusCode).toBe(200);
     const parsed = AccountSummaryResponseSchema.parse(res.json());
-    expect(parsed.trackseerr.configured).toBe(true);
-    expect(parsed.trackseerr.accountLinked).toBe(false);
-    expect(parsed.trackseerr.requiresUserAuth).toBe(false);
-    expect(parsed.trackseerr.quota).toBeNull();
-    expect(parsed.trackseerr.autoApprove).toBeNull();
+    expect(parsed.integrations.trackseerr).toBeDefined();
+    const trackseerr = TrackseerrAccountDataSchema.parse(parsed.integrations.trackseerr);
+    expect(trackseerr.accountLinked).toBe(false);
+    expect(trackseerr.requiresUserAuth).toBe(false);
+    expect(trackseerr.quota).toBeNull();
+    expect(trackseerr.autoApprove).toBeNull();
   });
 
   it('GET /api/account/summary returns quota null when Seerr /quota fails', async () => {
@@ -280,7 +285,8 @@ describe('Unified Account, Concerts & TrackSeerr Issues routes', () => {
 
     expect(res.statusCode).toBe(200);
     const parsed = AccountSummaryResponseSchema.parse(res.json());
-    expect(parsed.seerr.quota).toBeNull();
+    const seerr = SeerrAccountDataSchema.parse(parsed.integrations.seerr);
+    expect(seerr.quota).toBeNull();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
@@ -308,10 +314,11 @@ describe('Unified Account, Concerts & TrackSeerr Issues routes', () => {
 
     expect(res.statusCode).toBe(200);
     const parsed = AccountSummaryResponseSchema.parse(res.json());
-    expect(parsed.trackseerr.configured).toBe(true);
-    expect(parsed.trackseerr.requiresUserAuth).toBe(true);
-    expect(parsed.trackseerr.scrobbles).toBeNull();
-    expect(parsed.trackseerr.location).toBeNull();
+    expect(parsed.integrations.trackseerr).toBeDefined();
+    const trackseerr = TrackseerrAccountDataSchema.parse(parsed.integrations.trackseerr);
+    expect(trackseerr.requiresUserAuth).toBe(true);
+    expect(trackseerr.scrobbles).toBeNull();
+    expect(trackseerr.location).toBeNull();
   });
 
   it('PUT /api/account/seerr/notifications enforces CSRF and proxies user notification updates', async () => {

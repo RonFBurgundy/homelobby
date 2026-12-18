@@ -13,34 +13,13 @@ function buildSummary(): AccountSummaryResponse {
       thumb: null,
       role: 'user',
     },
-    seerr: {
-      configured: true,
-      quota: {
-        seerrUserId: 10,
-        email: 'alice@example.com',
-        requestCount: 5,
-        movie: { limit: 10, days: 7, used: 3, remaining: 7, restricted: false },
-        tv: { limit: null, days: 7, used: 2, remaining: null, restricted: false },
-      },
-      notifications: null,
-    },
-    trackseerr: {
-      configured: false,
-      requiresUserAuth: false,
-      accountLinked: false,
-      quota: null,
-      autoApprove: null,
-      username: null,
-      role: null,
-      scrobbles: null,
-      location: null,
-    },
-    localQuotas: [],
+    integrations: {},
     quotas: [
       {
         integration: 'seerr',
         label: 'Movies & TV',
         source: 'native',
+        icon: 'film',
         buckets: [
           {
             kind: 'movie',
@@ -154,5 +133,30 @@ describe('ProfileTab quota cards', () => {
   it('renders no local quota section when none are registered', () => {
     const html = renderToStaticMarkup(<ProfileTab summary={buildSummary()} />);
     expect(html).not.toContain('Books Quotas');
+  });
+
+  it('draws each group heading with the icon the server sent, and a gauge when it sent none', () => {
+    const summary = buildSummary();
+    const bucket = { limit: 1, days: 7, used: 0, remaining: 1, restricted: false };
+    const group = (integration: string, icon?: 'music' | 'book' | 'film') => ({
+      integration,
+      label: integration,
+      source: 'native' as const,
+      ...(icon ? { icon } : {}),
+      buckets: [{ kind: 'custom', label: 'Custom', bucket }],
+    });
+    const heading = (html: string, label: string): string =>
+      html.match(new RegExp(`<h2[^>]*>(?:(?!</h2>).)*${label} Quotas`))?.[0] ?? '';
+    const html = renderToStaticMarkup(
+      <ProfileTab
+        summary={{
+          ...summary,
+          quotas: [group('alpha', 'music'), group('beta', 'book'), group('gamma')],
+        }}
+      />,
+    );
+    expect(heading(html, 'alpha')).toContain('lucide-music');
+    expect(heading(html, 'beta')).toContain('lucide-book-open');
+    expect(heading(html, 'gamma')).toContain('lucide-gauge');
   });
 });

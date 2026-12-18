@@ -46,6 +46,8 @@ import { createSeerrRequestSource } from '../services/requests/sources/seerr.js'
 import { createTrackseerrRequestSource } from '../services/requests/sources/trackseerr.js';
 import { createTautulliStatProvider } from '../services/stats/sources/tautulli.js';
 import { createTrackseerrStatProvider } from '../services/stats/sources/trackseerr.js';
+import { createSeerrAccountDataProvider } from './seerr/accountData.js';
+import { createTrackseerrAccountDataProvider } from './trackseerr/accountData.js';
 import { seerrWebhookAdapter } from '../services/webhooks/adapters/seerr.js';
 import { registerHomelobbyRoutes } from './homelobby/routes.js';
 import { registerSeerrRoutes } from './seerr/routes.js';
@@ -106,6 +108,9 @@ export const seerrDescriptor: IntegrationDescriptor<MediaRequestProvider> = {
     nativeQuotas: (registry, { client }) => {
       if (client) registry.register(createSeerrQuotaSource(client));
     },
+    accountData: (registry, { client }) => {
+      if (client) registry.register(createSeerrAccountDataProvider(client));
+    },
     notificationSources: (registry) => registry.register(seerrNotificationSource),
     webhookAdapters: (registry) => registry.register(seerrWebhookAdapter),
   },
@@ -159,6 +164,9 @@ export const trackseerrDescriptor: IntegrationDescriptor<MusicRequestProvider> =
     },
     nativeQuotas: (registry, { client }) => {
       if (client) registry.register(createTrackseerrQuotaSource(client));
+    },
+    accountData: (registry, { client }) => {
+      if (client) registry.register(createTrackseerrAccountDataProvider(client));
     },
     onboarding: (registry) => {
       registry.register(trackseerrPicksTemplate);
