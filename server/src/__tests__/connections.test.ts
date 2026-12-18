@@ -321,10 +321,9 @@ describe('GET /api/admin/connections', () => {
     });
 
     // A descriptor with all required variables but no blueprint is `configured` without any fetch.
-    const base = loadConfig({ NODE_ENV: 'test' });
     const service = createConnectionService({
       descriptors: [fake],
-      config: { ...base, setEnvVars: new Set(['FAKEFLIX_URL', 'FAKEFLIX_KEY']) },
+      config: loadConfig({ NODE_ENV: 'test', FAKEFLIX_URL: 'http://fakeflix.test', FAKEFLIX_KEY: 'k' }),
       fetchImpl: fetchMock,
     });
     const [configured] = await service.list();

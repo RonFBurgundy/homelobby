@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AdminFeatureItem, AuthUser, FeatureItem } from '@homelobby/shared';
 import type { AppConfig } from '../../config.js';
 import { readSetting, writeSetting } from '../../db/appSettings.js';
+import { integrationEnvFor } from '../integrationEnv.js';
 import type { ClientRegistry, IntegrationDescriptor } from '../../integrations/types.js';
 
 /** Setting key holding the sorted ids of every feature an admin switched off. */
@@ -96,7 +97,11 @@ export function createFeatureService(options: CreateFeatureServiceOptions): Feat
     for (const contribution of descriptor.features ?? []) {
       declare(
         contribution.id,
-        () => contribution.isConfigured({ client: clients.get(descriptor), config }),
+        () => contribution.isConfigured({
+            client: clients.get(descriptor),
+            config,
+            env: integrationEnvFor(descriptor, config),
+          }),
         contribution.label,
         contribution.description,
       );

@@ -18,8 +18,8 @@ export function syncServicesFromEnv(
   const created: AdminServiceItem[] = [];
   const skippedSlugs: string[] = [];
 
-  for (const blueprint of integrations.blueprints()) {
-    const trimmedUrl = blueprint.getUrl(config).trim();
+  for (const blueprint of integrations.blueprints(config)) {
+    const trimmedUrl = blueprint.getUrl(config, blueprint.env).trim();
     if (trimmedUrl === '') {
       continue;
     }

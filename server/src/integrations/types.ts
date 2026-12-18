@@ -6,6 +6,7 @@ import type {
   ServiceVisibility,
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
+import type { IntegrationEnv } from './env.js';
 import type {
   AccountLinker,
   ProviderCapability,
@@ -48,17 +49,21 @@ export interface ServiceBlueprint {
   readonly visibility: ServiceVisibility;
   readonly sortOrder: number;
   readonly actionLabel: string;
-  readonly getUrl: (config: AppConfig) => string;
+  readonly getUrl: (config: AppConfig, env: IntegrationEnv) => string;
+  /** This integration's declared environment, for `getUrl`. Bound where the config is known. */
+  readonly env: IntegrationEnv;
 }
 
 /** The descriptor-specific part of a blueprint (identity fields live on the descriptor). */
 export type IntegrationBlueprint = Omit<
   ServiceBlueprint,
-  'slug' | 'name' | 'description' | 'categories' | 'icon'
+  'slug' | 'name' | 'description' | 'categories' | 'icon' | 'env'
 >;
 
 export interface IntegrationContext {
   readonly config: AppConfig;
+  /** Only the variables this descriptor declared in `envKeys` / `optionalEnvKeys`. */
+  readonly env: IntegrationEnv;
   readonly logger?: ProviderRegistryLogger;
   /** Test/embedding overrides for the typed provider slots; a descriptor reads only its own. */
   readonly overrides: ProviderOverrides;
@@ -131,6 +136,8 @@ export interface CapabilityShared {
 export interface CapabilityDeps<P = unknown> extends CapabilityShared {
   /** This descriptor's own client, as built by its `create`; undefined for client-less integrations. */
   readonly client: P | undefined;
+  /** Only the variables this descriptor declared in `envKeys` / `optionalEnvKeys`. */
+  readonly env: IntegrationEnv;
 }
 
 /** Shared auth, admin and CSRF preHandlers every route must use (same ones the core routes use). */
@@ -166,7 +173,11 @@ type RegisterHook<R, P> = {
 
 /** Same bivariance reason as `RegisterHook`. */
 type FeatureConfiguredCheck<P> = {
-  bivarianceHack(deps: { readonly client: P | undefined; readonly config: AppConfig }): boolean;
+  bivarianceHack(deps: {
+    readonly client: P | undefined;
+    readonly config: AppConfig;
+    readonly env: IntegrationEnv;
+  }): boolean;
 }['bivarianceHack'];
 
 /** A feature id an integration provides once it is configured. */

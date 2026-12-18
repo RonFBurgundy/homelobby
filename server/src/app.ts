@@ -81,6 +81,7 @@ import {
   createCapabilityRegistries,
   createDefaultIntegrationRegistry,
   registerIntegrationRoutes,
+  validateDeclaredEnv,
   type CoreServices,
   type IntegrationRegistry,
 } from './integrations/index.js';
@@ -253,6 +254,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   const integrations = options.integrations ?? createDefaultIntegrationRegistry();
   const descriptors = integrations.list();
+  validateDeclaredEnv(descriptors);
 
   // App-owned features no integration provides; the three always-configured ones are core pages.
   const extraFeatures: readonly ExtraFeature[] = [
