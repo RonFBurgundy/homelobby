@@ -31,7 +31,8 @@ import {
 } from '../media';
 import { buildSearchState } from './search-test-utils';
 import { createEscapeKeyHandler } from '../media/AudiobookDetailModal';
-import { BooksView } from '../views/BooksView';
+import { BooksView, bookSectionFor } from '../views/BooksView';
+import { FeaturesProvider } from '../../features';
 import { createDefaultSearchRegistry } from '../../search';
 import { DiscoverSearchResults } from '../views/DiscoverSearchResults';
 import { DiscoverView } from '../views/DiscoverView';
@@ -462,7 +463,13 @@ describe('Cleaned-up service panels (zero duplicate sub-tabs)', () => {
 
   it('BooksView renders eBooks and Audiobooks tabs with uniform sizing and omits Request Books and e-Readers', () => {
     const html = renderToStaticMarkup(
-      <BooksView state={makeBooksState()} isAdmin={true} csrfToken="csrf-1" userId={1} />,
+      <BooksView
+        state={makeBooksState()}
+        availableFeatures={ALL_FEATURES}
+        isAdmin={true}
+        csrfToken="csrf-1"
+        userId={1}
+      />,
     );
     expect(html).toContain('eBooks');
     expect(html).toContain('Audiobooks');
@@ -768,6 +775,122 @@ describe('Unified hybrid issues UI', () => {
     expect(musicHtml).toContain('value="wrong_release"');
     expect(musicHtml).toContain('value="audio_quality"');
     expect(musicHtml).toContain('value="corrupted_file"');
+  });
+
+  it('hides every Report Issue entry point while the issues feature is off', () => {
+    const off = new Set<string>(['music', 'movies_tv']);
+    const wrap = (node: JSX.Element): string =>
+      renderToStaticMarkup(<FeaturesProvider available={off}>{node}</FeaturesProvider>);
+    expect(wrap(<BookDetailModal book={sampleBook} onClose={vi.fn()} csrfToken="csrf-1" />)).not.toContain(
+      'Report Issue',
+    );
+    expect(
+      wrap(<AudiobookDetailModal item={sampleAudiobook} onClose={vi.fn()} csrfToken="csrf-1" />),
+    ).not.toContain('Report Issue');
+    const withIssues = new Set<string>(['issues']);
+    expect(
+      renderToStaticMarkup(
+        <FeaturesProvider available={withIssues}>
+          <BookDetailModal book={sampleBook} onClose={vi.fn()} csrfToken="csrf-1" />
+        </FeaturesProvider>,
+      ),
+    ).toContain('Report Issue');
+  });
+
+  it('hides the music Report Issue block while the issues feature is off', () => {
+    const detail: MusicDetailResponse = {
+      kind: 'artist',
+      id: 'art-1',
+      title: 'Radiohead',
+      artist: null,
+      coverUrl: null,
+      releaseDate: null,
+      status: 'not_requested',
+      tracks: [],
+      albums: [],
+    };
+    const html = renderToStaticMarkup(
+      <FeaturesProvider available={new Set<string>(['music'])}>
+        <MusicDetailModal
+          open={true}
+          detail={detail}
+          loading={false}
+          error={null}
+          requestingId={null}
+          csrfToken="csrf-1"
+          onClose={vi.fn()}
+          onOpenAlbum={vi.fn()}
+          onRequestDiscoveryItem={vi.fn()}
+          onRequestCustom={vi.fn()}
+        />
+      </FeaturesProvider>,
+    );
+    expect(html).toContain('Radiohead');
+    expect(html).not.toContain('Report Issue');
+  });
+
+  it('BooksView shows only the halves whose feature is available', () => {
+    const render = (features: readonly string[]): string =>
+      renderToStaticMarkup(
+        <BooksView
+          state={makeBooksState()}
+          availableFeatures={new Set(features)}
+          csrfToken="csrf-1"
+          userId={1}
+        />,
+      );
+    const both = render(['books', 'audiobooks']);
+    expect(both).toContain('aria-label="Books section"');
+    expect(both).toContain('Search eBooks...');
+
+    const booksOnly = render(['books']);
+    expect(booksOnly).not.toContain('aria-label="Books section"');
+    expect(booksOnly).toContain('Search eBooks...');
+    expect(booksOnly).not.toContain('Search audiobooks...');
+
+    const audioOnly = render(['audiobooks']);
+    expect(audioOnly).not.toContain('aria-label="Books section"');
+    expect(audioOnly).toContain('Search audiobooks...');
+    expect(audioOnly).not.toContain('Search eBooks...');
+  });
+
+  it('bookSectionFor falls back to the half that is available', () => {
+    expect(bookSectionFor('library', true, true)).toBe('library');
+    expect(bookSectionFor('library', false, true)).toBe('audiobooks');
+    expect(bookSectionFor('audiobooks', true, false)).toBe('library');
+    expect(bookSectionFor('audiobooks', true, true)).toBe('audiobooks');
+  });
+
+  it('BooksView offers sending to an e-reader only with the ereader_delivery feature', () => {
+    const state = makeBooksState({
+      books: [
+        {
+          id: 7,
+          title: 'Sendable',
+          authors: ['A'],
+          published: null,
+          summary: '',
+          categories: [],
+          hasCover: false,
+          formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
+        },
+      ],
+      ereaderDevices: [
+        { id: 1, label: 'Kindle', email: 'k@example.com', isDefault: true, createdAt: '2026-01-01T00:00:00Z' },
+        { id: 2, label: 'Kobo', email: 'o@example.com', isDefault: false, createdAt: '2026-01-01T00:00:00Z' },
+      ] as unknown as UseBooksResult['ereaderDevices'],
+    });
+    const render = (features: readonly string[]): string =>
+      renderToStaticMarkup(
+        <BooksView state={state} availableFeatures={new Set(features)} csrfToken="csrf-1" userId={1} />,
+      );
+    const withDelivery = render(['books', 'ereader_delivery']);
+    expect(withDelivery).toContain('Send Sendable to e-reader');
+    expect(withDelivery).toContain('Target e-reader device');
+    const without = render(['books']);
+    expect(without).toContain('Sendable');
+    expect(without).not.toContain('to e-reader');
+    expect(without).not.toContain('Target e-reader device');
   });
 
   it('BookDetailModal and AudiobookDetailModal include Report Issue only when csrfToken is provided', () => {

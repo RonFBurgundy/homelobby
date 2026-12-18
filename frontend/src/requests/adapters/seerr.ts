@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  FEATURE_IDS,
   createDefaultRequestStatusRegistry,
   type RequestStatus,
   type SeerrRequestRecord,
@@ -81,6 +82,7 @@ export const seerrRequestAdapter: RequestUiAdapter = {
   domain: 'media',
   label: 'Movies & TV',
   icon: Film,
+  requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 10,
   useItems: useSeerrRequestItems,
 };

@@ -15,6 +15,8 @@ export function createBooksRequestSource(deps: {
     id: 'books',
     label: 'Books',
     domain: 'books',
+    featureIds: ['books', 'audiobooks'],
+    itemFeatureIds: (item) => [item.mediaType === 'audiobook' ? 'audiobooks' : 'books'],
     mediaTypes: ['book', 'audiobook'],
     nativeInbox: false,
     selfNotifies: true,

@@ -1,12 +1,14 @@
-import { Compass, Palette, Plug, Sparkles } from 'lucide-react';
+import { Compass, Palette, Plug, Sparkles, ToggleRight } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
 import { AdminThemeSection } from '../components/views/AdminThemeSection';
 import { ConnectionsSection } from './ConnectionsSection';
+import { FeaturesSection } from './FeaturesSection';
 import { LaunchpadSection } from './LaunchpadSection';
 import type { SettingsSectionDef, SettingsSectionRegistry } from './types';
 
 export const SETTINGS_SECTION_CONNECTIONS = 'connections';
+export const SETTINGS_SECTION_FEATURES = 'features';
 export const SETTINGS_SECTION_LAUNCHPAD = 'launchpad';
 export const SETTINGS_SECTION_ONBOARDING = 'onboarding';
 export const SETTINGS_SECTION_BRANDING = 'branding';
@@ -37,6 +39,20 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
     icon: Plug,
     order: 10,
     render: () => <ConnectionsSection />,
+  });
+  registry.register({
+    id: SETTINGS_SECTION_FEATURES,
+    label: 'Features',
+    description: 'Switch set-up features on or off for everyone.',
+    icon: ToggleRight,
+    order: 15,
+    render: ({ csrfToken, onFeaturesChanged, openSection }) => (
+      <FeaturesSection
+        csrfToken={csrfToken}
+        onFeaturesChanged={onFeaturesChanged}
+        openSection={openSection}
+      />
+    ),
   });
   registry.register({
     id: SETTINGS_SECTION_LAUNCHPAD,

@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { AuthUser } from '@homelobby/shared';
 import {
   AddIssueCommentRequestSchema,
   CreateIssueRequestSchema,
@@ -10,6 +11,7 @@ import {
   UpdateIssueStatusRequestSchema,
 } from '@homelobby/shared';
 import { createAuthPreHandlers } from '../security/sessions.js';
+import { isVisible, sendFeatureDisabled, type FeatureGate } from '../services/features/visibility.js';
 import {
   listIssues,
   IssueProviderError,
@@ -21,6 +23,8 @@ import {
 export interface IssuesRoutesOptions {
   readonly db: Database.Database;
   readonly issueProviders: IssueProviderRegistry;
+  /** Switched-off providers are left out of lists and refuse every action with 403. */
+  readonly features?: FeatureGate;
   readonly sessionSecret?: string;
 }
 
@@ -40,10 +44,16 @@ function resolveProvider(
   slug: string,
   action: Action,
   reply: FastifyReply,
+  features: FeatureGate | undefined,
+  user: AuthUser,
 ): IssueProvider | null {
   const provider = registry.get(slug);
   if (!provider || !provider.isConfigured()) {
     void reply.code(404).send({ error: 'Unknown issue provider' });
+    return null;
+  }
+  if (!isVisible(features, provider.featureIds, user)) {
+    void sendFeatureDisabled(reply);
     return null;
   }
   const supported =
@@ -76,6 +86,7 @@ export async function registerIssuesRoutes(
       viewer: authSession.user,
       allUsers: authSession.user.role === 'admin',
       log: request.log,
+      ...(opts.features ? { features: opts.features } : {}),
     });
     return IssueListResponseSchema.parse(result);
   });
@@ -88,11 +99,17 @@ export async function registerIssuesRoutes(
       if (!authSession) {
         return reply.code(401).send({ error: 'Authentication required' });
       }
-      const provider = resolveProvider(opts.issueProviders, request.params.provider, 'create', reply);
+      const provider = resolveProvider(opts.issueProviders, request.params.provider, 'create', reply, opts.features, authSession.user);
       if (!provider?.create) return reply;
       const parsed = CreateIssueRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid issue payload' });
+      }
+      if (
+        provider.targetFeatureIds &&
+        !isVisible(opts.features, provider.targetFeatureIds(parsed.data.target), authSession.user)
+      ) {
+        return sendFeatureDisabled(reply);
       }
       if (parsed.data.message.length > provider.maxMessageLength) {
         return reply
@@ -123,7 +140,7 @@ export async function registerIssuesRoutes(
       if (!authSession) {
         return reply.code(401).send({ error: 'Authentication required' });
       }
-      const provider = resolveProvider(opts.issueProviders, request.params.provider, 'threads', reply);
+      const provider = resolveProvider(opts.issueProviders, request.params.provider, 'threads', reply, opts.features, authSession.user);
       if (!provider?.thread) return reply;
       if (!provider.isValidId(request.params.id)) {
         return reply.code(400).send({ error: 'Invalid issue id' });
@@ -150,7 +167,7 @@ export async function registerIssuesRoutes(
       if (!authSession) {
         return reply.code(401).send({ error: 'Authentication required' });
       }
-      const provider = resolveProvider(opts.issueProviders, request.params.provider, 'comment', reply);
+      const provider = resolveProvider(opts.issueProviders, request.params.provider, 'comment', reply, opts.features, authSession.user);
       if (!provider?.comment) return reply;
       if (!provider.isValidId(request.params.id)) {
         return reply.code(400).send({ error: 'Invalid issue id' });
@@ -181,7 +198,7 @@ export async function registerIssuesRoutes(
       if (!authSession) {
         return reply.code(401).send({ error: 'Authentication required' });
       }
-      const provider = resolveProvider(opts.issueProviders, request.params.provider, 'setStatus', reply);
+      const provider = resolveProvider(opts.issueProviders, request.params.provider, 'setStatus', reply, opts.features, authSession.user);
       if (!provider?.setStatus) return reply;
       if (!provider.isValidId(request.params.id)) {
         return reply.code(400).send({ error: 'Invalid issue id' });

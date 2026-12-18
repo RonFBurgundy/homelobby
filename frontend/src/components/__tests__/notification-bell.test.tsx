@@ -1,9 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalNotificationItem, LocalNotificationSourceItem } from '@homelobby/shared';
+import * as services from '../../services';
 import {
+  TRACKSEERR_ADAPTER_ID,
   classifyLink,
+  createDefaultInboxRegistry,
   createInboxRegistry,
+  filterInboxRegistry,
   makeItemKey,
   mergeInbox,
   mergeSettled,
@@ -16,6 +20,17 @@ import {
   type UnifiedInboxItem,
 } from '../../notifications';
 import { EmailSourceToggles, applyEmailToggle } from '../views/account/EmailNotificationsSection';
+
+vi.mock('../../services', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    fetchTrackseerrNotificationInbox: vi.fn(async () => ({ configured: true, items: [] })),
+    fetchTrackseerrUnreadCount: vi.fn(async () => ({ configured: true, unread: 3 })),
+    fetchLocalNotificationInbox: vi.fn(async () => ({ items: [], unread: 0 })),
+    fetchLocalNotificationUnreadCount: vi.fn(async () => ({ unread: 1 })),
+  };
+});
 
 function item(adapterId: string, itemId: string, createdAt: string, read = false): UnifiedInboxItem {
   return {
@@ -228,5 +243,54 @@ describe('EmailSourceToggles', () => {
     const next = applyEmailToggle(sources, 'other', true);
     expect(next.map((s) => s.emailEnabled)).toEqual([true, true]);
     expect(sources[1]?.emailEnabled).toBe(false);
+  });
+});
+
+describe('inbox adapters and feature requirements', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('keeps the TrackSeerr inbox out of the list until music is available', () => {
+    const registry = createDefaultInboxRegistry(() => 'csrf');
+    expect(registry.list(new Set<string>()).map((a) => a.id)).toEqual(['homelobby']);
+    expect(registry.list(new Set(['music'])).map((a) => a.id)).toEqual(['homelobby', TRACKSEERR_ADAPTER_ID]);
+    // No set means no filtering, for callers that do not know about features.
+    expect(registry.list()).toHaveLength(2);
+  });
+
+  it('never calls the TrackSeerr inbox or unread count when music is not available', async () => {
+    const filtered = filterInboxRegistry(createDefaultInboxRegistry(() => 'csrf'), new Set<string>());
+    await Promise.all(filtered.list().map((a) => a.fetchUnread()));
+    await Promise.all(filtered.list().map((a) => a.fetchItems()));
+    expect(services.fetchTrackseerrUnreadCount).not.toHaveBeenCalled();
+    expect(services.fetchTrackseerrNotificationInbox).not.toHaveBeenCalled();
+    expect(services.fetchLocalNotificationUnreadCount).toHaveBeenCalledTimes(1);
+    expect(filtered.get(TRACKSEERR_ADAPTER_ID)).toBeUndefined();
+  });
+
+  it('polls the TrackSeerr inbox once music is available', async () => {
+    const filtered = filterInboxRegistry(createDefaultInboxRegistry(() => 'csrf'), new Set(['music']));
+    const unread = await Promise.all(filtered.list().map((a) => a.fetchUnread()));
+    expect(services.fetchTrackseerrUnreadCount).toHaveBeenCalledTimes(1);
+    expect(unread).toContain(3);
+  });
+
+  it('shows a fake second integration only while its feature is available', async () => {
+    const comics: InboxAdapter = {
+      ...fakeAdapter('comics', [item('comics', '1', '2026-01-01T00:00:00Z')], 2),
+      requiresAnyFeature: ['comics'],
+    };
+    const base = createInboxRegistry([fakeAdapter('plain', []), comics]);
+    const off = filterInboxRegistry(base, new Set<string>());
+    const on = filterInboxRegistry(base, new Set(['comics']));
+    expect(off.list().map((a) => a.id)).toEqual(['plain']);
+    expect(on.list().map((a) => a.id)).toEqual(['plain', 'comics']);
+    await Promise.allSettled(off.list().map((a) => a.fetchUnread()));
+    expect(comics.fetchUnread).not.toHaveBeenCalled();
+    await Promise.allSettled(on.list().map((a) => a.fetchUnread()));
+    expect(comics.fetchUnread).toHaveBeenCalledTimes(1);
+    expect(routeAction(off, 'comics:1')).toBeNull();
+    expect(routeAction(on, 'comics:1')?.adapter.id).toBe('comics');
   });
 });

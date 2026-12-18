@@ -15,6 +15,7 @@ export function createTrackseerrStatProvider(deps: {
   return {
     id: 'trackseerr',
     serviceSlug: 'trackseerr',
+    featureIds: ['music'],
     isConfigured: () => deps.trackseerr.isConfigured,
     async getStats(user: AuthUser): Promise<UserStat[]> {
       const monthStart = startOfMonthMs(now());

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import {
+  FEATURE_IDS,
   createDefaultRequestStatusRegistry,
   type BookRequestRecord,
   type RequestStatus,
@@ -75,6 +76,7 @@ export const booksRequestAdapter: RequestUiAdapter = {
   domain: 'books',
   label: 'Books & Audio',
   icon: BookOpen,
+  requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks],
   order: 30,
   useItems: useBooksRequestItems,
 };

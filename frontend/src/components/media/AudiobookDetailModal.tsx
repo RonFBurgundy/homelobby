@@ -6,6 +6,7 @@ import { AudiobookCover, formatAudiobookDuration } from './AudiobookCoverCard';
 import { ReportIssueModal } from './ReportIssueModal';
 import { buildBookReport } from '../views/issues/issuesRegistry';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
+import { useFeatureAvailable } from '../../features/FeaturesContext';
 
 export interface AudiobookDetailModalProps {
   readonly item: AudiobookItem | null;
@@ -53,6 +54,7 @@ export function AudiobookDetailModal({
 }: AudiobookDetailModalProps): JSX.Element | null {
   useHistoryLayer(item !== null && item !== undefined, onClose);
   const modalTitleId = useId();
+  const issuesAvailable = useFeatureAvailable('issues');
   const [requestingEbook, setRequestingEbook] = useState<boolean>(false);
   const [ebookRequested, setEbookRequested] = useState<boolean>(false);
   const [ebookError, setEbookError] = useState<string | null>(null);
@@ -237,7 +239,7 @@ export function AudiobookDetailModal({
             Open the downloaded file in your preferred audiobook player app.
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            {csrfToken && (
+            {csrfToken && issuesAvailable && (
               <button
                 type="button"
                 onClick={() => setReportIssueOpen((prev) => !prev)}
@@ -281,7 +283,7 @@ export function AudiobookDetailModal({
         </div>
       </div>
       <ReportIssueModal
-        open={reportIssueOpen}
+        open={reportIssueOpen && issuesAvailable}
         descriptor={buildBookReport('audiobook', item.id, item.title, item.authors[0])}
         csrfToken={csrfToken}
         onClose={() => setReportIssueOpen(false)}

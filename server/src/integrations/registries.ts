@@ -74,6 +74,7 @@ function registerCoreUserStats(registry: CapabilityRegistries['userStats'], shar
     createRequestStatsProvider({
       sources: core.requestSources,
       logger: core.logger,
+      features: core.features,
       ...(core.now ? { now: core.now } : {}),
     }),
   );

@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { FEATURE_IDS } from '@homelobby/shared';
 import type {
   AudiobookCollection,
   AudiobookItem,
@@ -42,8 +43,23 @@ import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity } from '../ui'
 
 export type BooksViewSection = 'library' | 'audiobooks';
 
+const NO_DEVICES: UseBooksResult['ereaderDevices'] = [];
+
+/** The section to show: the requested one when available, else the other, else the request. */
+export function bookSectionFor(
+  requested: BooksViewSection,
+  showBooks: boolean,
+  showAudiobooks: boolean,
+): BooksViewSection {
+  if (requested === 'library' && !showBooks && showAudiobooks) return 'audiobooks';
+  if (requested === 'audiobooks' && !showAudiobooks && showBooks) return 'library';
+  return requested;
+}
+
 export interface BooksViewProps {
   readonly state: UseBooksResult;
+  /** Features the server reports as available: books, audiobooks and e-reader delivery each switch part of this view. */
+  readonly availableFeatures: ReadonlySet<string>;
   readonly isAdmin?: boolean;
   readonly csrfToken?: string | null;
   readonly userId?: number | null;
@@ -94,12 +110,21 @@ function formatDateLabel(iso: string): string {
 
 export function BooksView({
   state,
+  availableFeatures,
   csrfToken,
   userId = null,
   onOpenAccount,
 }: BooksViewProps): JSX.Element {
   const density = useDensity();
-  const [section, setSection] = useState<BooksViewSection>('library');
+  const [requestedSection, setSection] = useState<BooksViewSection>('library');
+  const showBooks = availableFeatures.has(FEATURE_IDS.books);
+  const showAudiobooks = availableFeatures.has(FEATURE_IDS.audiobooks);
+  // E-reader settings and every send action need e-reader delivery; without it nothing is offered.
+  const ereaderDelivery = availableFeatures.has(FEATURE_IDS.ereaderDelivery);
+  const smtpReady = ereaderDelivery && state.smtpConfigured;
+  const ereaderDevices = ereaderDelivery ? state.ereaderDevices : NO_DEVICES;
+  // Only the halves that are available can be shown, whichever one was asked for.
+  const section: BooksViewSection = bookSectionFor(requestedSection, showBooks, showAudiobooks);
   const [selectedBook, setSelectedBook] = useState<BookItem | null>(null);
   const [togglingBookmark, setTogglingBookmark] = useState<boolean>(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState<number | null>(null);
@@ -282,13 +307,13 @@ export function BooksView({
   const activeDeviceId = useMemo(() => {
     if (
       selectedDeviceId !== null &&
-      state.ereaderDevices.some((device) => device.id === selectedDeviceId)
+      ereaderDevices.some((device) => device.id === selectedDeviceId)
     ) {
       return selectedDeviceId;
     }
-    const defaultDevice = state.ereaderDevices.find((device) => device.isDefault);
-    return defaultDevice?.id ?? state.ereaderDevices[0]?.id;
-  }, [selectedDeviceId, state.ereaderDevices]);
+    const defaultDevice = ereaderDevices.find((device) => device.isDefault);
+    return defaultDevice?.id ?? ereaderDevices[0]?.id;
+  }, [selectedDeviceId, ereaderDevices]);
 
   const handleSendBook = (book: {
     readonly id: number;
@@ -296,7 +321,10 @@ export function BooksView({
     readonly authors: readonly string[];
     readonly formats: ReadonlyArray<{ readonly format: BookFormat }>;
   }): void => {
-    if (state.ereaderDevices.length === 0) {
+    if (!ereaderDelivery) {
+      return;
+    }
+    if (ereaderDevices.length === 0) {
       setSelectedBook(null);
       onOpenAccount?.();
       return;
@@ -333,6 +361,7 @@ export function BooksView({
       </div>
       <ViewToolbar
         left={
+          showBooks && showAudiobooks ? (
           <div
             role="group"
             aria-label="Books section"
@@ -361,6 +390,7 @@ export function BooksView({
               <span>Audiobooks</span>
             </button>
           </div>
+          ) : undefined
         }
         right={
           <>
@@ -391,7 +421,7 @@ export function BooksView({
                 className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
               />
             </div>
-            {section === 'library' && state.smtpConfigured && state.ereaderDevices.length > 1 && (
+            {section === 'library' && smtpReady && ereaderDevices.length > 1 && (
               <select
                 id={deviceSelectId}
                 name="targetEreaderDevice"
@@ -403,7 +433,7 @@ export function BooksView({
                 }}
                 className="h-8 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] focus:border-amber focus:outline-none"
               >
-                {state.ereaderDevices.map((device) => (
+                {ereaderDevices.map((device) => (
                   <option key={device.id} value={device.id}>
                     {device.label}
                   </option>
@@ -573,7 +603,7 @@ export function BooksView({
             loading={collectionBooksLoading}
             error={collectionBooksError}
             bookmarkedIds={state.bookmarkedIds}
-            smtpConfigured={state.smtpConfigured}
+            smtpConfigured={smtpReady}
             sendingBookId={state.sendingBookId}
             onBack={() => setSelectedBookCollection(null)}
             onOpen={setSelectedBook}
@@ -582,7 +612,7 @@ export function BooksView({
         ) : isSavedView ? (
           <SavedBooksGrid
             bookmarks={state.bookmarks}
-            smtpConfigured={state.smtpConfigured}
+            smtpConfigured={smtpReady}
             sendingBookId={state.sendingBookId}
             onSend={handleSendBook}
             onRemove={(bookId) => {
@@ -629,7 +659,7 @@ export function BooksView({
                   key={book.id}
                   book={book}
                   saved={state.bookmarkedIds.has(book.id)}
-                  canSend={state.smtpConfigured && book.formats.length > 0}
+                  canSend={smtpReady && book.formats.length > 0}
                   isSending={state.sendingBookId === book.id}
                   onOpen={setSelectedBook}
                   onSend={handleSendBook}
@@ -663,8 +693,8 @@ export function BooksView({
         onToggleBookmark={() => {
           void handleToggleSelectedBookmark();
         }}
-        smtpConfigured={state.smtpConfigured}
-        ereaderCount={state.ereaderDevices.length}
+        smtpConfigured={smtpReady}
+        ereaderCount={ereaderDevices.length}
         sending={selectedBook !== null && state.sendingBookId === selectedBook.id}
         onSendToEreader={handleSendBook}
         onOpenAccount={onOpenAccount}

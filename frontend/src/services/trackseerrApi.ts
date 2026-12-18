@@ -44,6 +44,7 @@ import {
   type UpdateMusicLayoutRequest,
 } from '@homelobby/shared';
 import { ApiError, postMusicRequest } from './api';
+import { FEATURE_DISABLED_CODE, FEATURE_DISABLED_MESSAGE, detectFeatureDisabled } from './featureGate';
 
 async function extractError(response: Response): Promise<{ message: string; code: string | null }> {
   let message: string | null = null;
@@ -83,6 +84,9 @@ export async function requestJson(
   });
 
   if (!response.ok) {
+    if (await detectFeatureDisabled(response)) {
+      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
+    }
     const { message, code } = await extractError(response);
     throw new ApiError(message, response.status, code);
   }
@@ -101,6 +105,9 @@ export async function requestVoid(
   });
 
   if (!response.ok) {
+    if (await detectFeatureDisabled(response)) {
+      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
+    }
     const { message, code } = await extractError(response);
     throw new ApiError(message, response.status, code);
   }

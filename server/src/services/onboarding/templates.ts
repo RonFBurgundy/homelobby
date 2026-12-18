@@ -13,6 +13,7 @@ function hasEnabledService(ctxDb: Database.Database, slug: string): boolean {
 export const trackseerrPicksTemplate: OnboardingTemplate = {
   id: TRACKSEERR_PICKS_TEMPLATE_ID,
   serviceSlug: 'trackseerr',
+  featureIds: ['music'],
   placements: ['discover', 'discover:music'],
   defaultTitle: 'Make Discover yours',
   defaultBody:
@@ -40,6 +41,7 @@ export const trackseerrPicksTemplate: OnboardingTemplate = {
 export const trackseerrListenbrainzTemplate: OnboardingTemplate = {
   id: 'trackseerr.listenbrainz',
   serviceSlug: 'trackseerr',
+  featureIds: ['music'],
   placements: ['music'],
   defaultTitle: 'Set up scrobbling',
   defaultBody:
@@ -65,6 +67,7 @@ export const trackseerrListenbrainzTemplate: OnboardingTemplate = {
 export const plexPlexampTemplate: OnboardingTemplate = {
   id: 'plex.plexamp',
   serviceSlug: 'plex',
+  featureIds: ['music'],
   placements: ['music'],
   defaultTitle: 'Get Plexamp',
   defaultBody: 'For the best listening experience, use Plexamp, the dedicated Plex music player.',
@@ -77,6 +80,7 @@ export const plexPlexampTemplate: OnboardingTemplate = {
 export const calibreWebEreaderTemplate: OnboardingTemplate = {
   id: 'calibre-web.ereader-email',
   serviceSlug: 'calibre-web',
+  featureIds: ['ereader_delivery'],
   placements: ['books', 'discover:books'],
   defaultTitle: 'Send books to your Kindle or Kobo',
   defaultBody:

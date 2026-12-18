@@ -1,4 +1,5 @@
 import type { AuthUser, IssueListResponse, IssueProviderInfo, IssueSummary } from '@homelobby/shared';
+import { filterVisible, isVisible, type FeatureGate } from '../features/visibility.js';
 import type { IssueLogger, IssueProvider, IssueProviderRegistry } from './types.js';
 
 export function toProviderInfo(provider: IssueProvider): IssueProviderInfo {
@@ -24,16 +25,29 @@ function timeOf(iso: string): number {
  */
 export async function listIssues(
   registry: IssueProviderRegistry,
-  ctx: { readonly viewer: AuthUser; readonly allUsers: boolean; readonly log: IssueLogger },
+  ctx: {
+    readonly viewer: AuthUser;
+    readonly allUsers: boolean;
+    readonly log: IssueLogger;
+    /** Hides providers (and, where a provider narrows it, single issues) whose features are off. */
+    readonly features?: FeatureGate;
+  },
 ): Promise<IssueListResponse> {
-  const active = registry.list().filter((p) => p.isConfigured());
+  const active = filterVisible(ctx.features, registry.list(), ctx.viewer).filter((p) => p.isConfigured());
   const settled = await Promise.allSettled(
     active.map((p) => p.list(ctx.viewer, { allUsers: ctx.allUsers })),
   );
   const items: IssueSummary[] = [];
   settled.forEach((result, index) => {
     if (result.status === 'fulfilled') {
-      items.push(...result.value);
+      const provider = active[index];
+      items.push(
+        ...result.value.filter(
+          (issue) =>
+            !provider?.itemFeatureIds ||
+            isVisible(ctx.features, provider.itemFeatureIds(issue), ctx.viewer),
+        ),
+      );
       return;
     }
     ctx.log.warn(

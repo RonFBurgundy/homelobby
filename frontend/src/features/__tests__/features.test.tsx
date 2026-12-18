@@ -1,8 +1,20 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FEATURE_IDS } from '@homelobby/shared';
 import { isFeatureMet } from '../availability';
-import { loadFeatures, useFeatures, type UseFeaturesResult } from '../useFeatures';
+import { loadFeatures, reloadFeatures, useFeatures, type UseFeaturesResult } from '../useFeatures';
+import { FeaturesProvider, useFeatureAvailable } from '../FeaturesContext';
+import { fetchFeatures as realFetchFeatures } from '../../services/api';
+import { fetchSeerrHome } from '../../services/seerrApi';
+import { fetchMusicForMe } from '../../services/trackseerrApi';
+import { fetchAccountSummary } from '../../services/accountApi';
+import { fetchBookCollections } from '../../services/collectionsApi';
+import {
+  FEATURE_REFRESH_THROTTLE_MS,
+  notifyFeatureDisabled,
+  onFeatureDisabled,
+  resetFeatureGate,
+} from '../../services/featureGate';
 import {
   createDefaultDiscoverRegistry,
   discoverFeatureIds,
@@ -42,23 +54,36 @@ describe('visibleNavItems', () => {
     expect([...media].sort()).toEqual(['audiobooks', 'books', 'movies_tv', 'music']);
   });
 
-  it('shows exactly Services, Status and Upgrades with nothing configured', () => {
-    expect(ids([], media)).toEqual(['services', 'status', 'upgrades']);
+  it('shows only Services with nothing configured', () => {
+    expect(ids([], media)).toEqual(['services']);
+  });
+
+  it('hides Status, Upgrades and Issues when their feature is not available', () => {
+    const base = [FEATURE_IDS.moviesTv, FEATURE_IDS.status, FEATURE_IDS.upgrades, FEATURE_IDS.issues];
+    expect(ids(base, media)).toEqual(['discover', 'requests', 'issues', 'services', 'status', 'upgrades']);
+    expect(ids(base.filter((id) => id !== FEATURE_IDS.status), media)).not.toContain('status');
+    expect(ids(base.filter((id) => id !== FEATURE_IDS.upgrades), media)).not.toContain('upgrades');
+    expect(ids(base.filter((id) => id !== FEATURE_IDS.issues), media)).not.toContain('issues');
+    // Issues still needs a Discover-backed feature on top of its own.
+    expect(ids([FEATURE_IDS.issues], media)).not.toContain('issues');
   });
 
   it('unlocks each feature for exactly its tabs', () => {
-    expect(ids([FEATURE_IDS.moviesTv], media)).toEqual([
+    const on = [FEATURE_IDS.status, FEATURE_IDS.upgrades, FEATURE_IDS.issues];
+    expect(ids([FEATURE_IDS.moviesTv, ...on], media)).toEqual([
       'discover', 'requests', 'issues', 'services', 'status', 'upgrades',
     ]);
-    expect(ids([FEATURE_IDS.music], media)).toEqual([
+    expect(ids([FEATURE_IDS.music, ...on], media)).toEqual([
       'discover', 'music', 'requests', 'issues', 'services', 'status', 'upgrades',
     ]);
-    expect(ids([FEATURE_IDS.books], media)).toEqual([
+    expect(ids([FEATURE_IDS.books, ...on], media)).toEqual([
       'discover', 'books', 'requests', 'issues', 'services', 'status', 'upgrades',
     ]);
     expect(ids([FEATURE_IDS.audiobooks], media)).toContain('books');
-    expect(ids([FEATURE_IDS.stats], media)).toEqual(['services', 'status', 'stats', 'upgrades']);
-    expect(ids([FEATURE_IDS.ereaderDelivery], media)).toEqual([
+    expect(ids([FEATURE_IDS.stats, FEATURE_IDS.status, FEATURE_IDS.upgrades], media)).toEqual([
+      'services', 'status', 'stats', 'upgrades',
+    ]);
+    expect(ids([FEATURE_IDS.ereaderDelivery, FEATURE_IDS.status, FEATURE_IDS.upgrades], media)).toEqual([
       'services', 'status', 'upgrades', 'guides',
     ]);
   });
@@ -78,8 +103,8 @@ describe('visibleNavItems', () => {
     registry.register(fake);
     const mediaIds = discoverFeatureIds(registry);
     expect(mediaIds).toContain('comics');
-    expect(ids([], mediaIds)).toEqual(['services', 'status', 'upgrades']);
-    expect(ids(['comics'], mediaIds)).toEqual([
+    expect(ids([], mediaIds)).toEqual(['services']);
+    expect(ids(['comics', FEATURE_IDS.status, FEATURE_IDS.upgrades, FEATURE_IDS.issues], mediaIds)).toEqual([
       'discover', 'requests', 'issues', 'services', 'status', 'upgrades',
     ]);
   });
@@ -106,7 +131,7 @@ describe('Settings tab is admin-only', () => {
   const media = ['movies_tv'];
 
   it('is shown to admins and absent for users', () => {
-    expect(ids([], media, 'admin')).toEqual(['services', 'status', 'upgrades', 'settings']);
+    expect(ids([], media, 'admin')).toEqual(['services', 'settings']);
     expect(ids([], media, 'user')).not.toContain('settings');
   });
 
@@ -155,8 +180,122 @@ describe('loadFeatures', () => {
     expect(state.status).toBe('error');
     expect(state.available.size).toBe(0);
     expect(visibleNavItems(state.available, ['movies_tv'], 'user').map((item) => item.id)).toEqual([
-      'services', 'status', 'upgrades',
+      'services',
     ]);
     spy.mockRestore();
+  });
+});
+
+describe('reloadFeatures (refresh)', () => {
+  const current = { userId: 7, status: 'ready' as const, available: new Set(['music']) };
+
+  it('replaces the set with a good answer, keeping the user', async () => {
+    const next = await reloadFeatures(current, () =>
+      Promise.resolve({ features: [{ id: 'books', available: true }, { id: 'music', available: false }] }),
+    );
+    expect(next.status).toBe('ready');
+    expect(next.userId).toBe(7);
+    expect([...next.available]).toEqual(['books']);
+  });
+
+  it('keeps the current set, and never reports loading or error, when the reload fails', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const next = await reloadFeatures(current, () => Promise.reject(new Error('down')));
+    expect(next).toBe(current);
+    expect(next.status).toBe('ready');
+    expect([...next.available]).toEqual(['music']);
+    spy.mockRestore();
+  });
+
+  it('exposes refresh next to retry on the hook result', () => {
+    let result: UseFeaturesResult | null = null;
+    function Probe(): null {
+      result = useFeatures(false, 1);
+      return null;
+    }
+    renderToStaticMarkup(<Probe />);
+    expect(typeof (result as UseFeaturesResult | null)?.refresh).toBe('function');
+  });
+});
+
+describe('FeaturesProvider', () => {
+  function Probe({ id }: { readonly id: string }): JSX.Element {
+    return <span>{useFeatureAvailable(id) ? 'yes' : 'no'}</span>;
+  }
+
+  it('answers from the provided set, and shows everything when none is provided', () => {
+    const withSet = (id: string): string =>
+      renderToStaticMarkup(
+        <FeaturesProvider available={new Set(['music'])}>
+          <Probe id={id} />
+        </FeaturesProvider>,
+      );
+    expect(withSet('music')).toBe('<span>yes</span>');
+    expect(withSet('issues')).toBe('<span>no</span>');
+    expect(renderToStaticMarkup(<Probe id="issues" />)).toBe('<span>yes</span>');
+  });
+});
+
+describe('a request refused because its feature is off', () => {
+  beforeEach(() => resetFeatureGate());
+
+  const refusal = (): Response =>
+    new Response(JSON.stringify({ error: 'Feature "music" is disabled', code: 'feature_disabled' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  const helpers: ReadonlyArray<readonly [string, (f: typeof fetch) => Promise<unknown>]> = [
+    ['api', (f) => realFetchFeatures(f)],
+    ['seerr', (f) => fetchSeerrHome(f)],
+    ['trackseerr', (f) => fetchMusicForMe(f)],
+    ['account', (f) => fetchAccountSummary(f)],
+    ['collections', (f) => fetchBookCollections(f)],
+  ];
+
+  it.each(helpers)('is turned into one plain error by the %s request helper', async (_name, call) => {
+    const listener = vi.fn();
+    onFeatureDisabled(listener);
+    const fetchImpl = vi.fn(async () => refusal()) as unknown as typeof fetch;
+    await expect(call(fetchImpl)).rejects.toMatchObject({
+      name: 'ApiError',
+      message: 'This feature is turned off',
+      status: 403,
+      code: 'feature_disabled',
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a refresh at most once per throttle window', () => {
+    const listener = vi.fn();
+    onFeatureDisabled(listener);
+    expect(notifyFeatureDisabled(1_000)).toBe(true);
+    expect(notifyFeatureDisabled(1_000 + FEATURE_REFRESH_THROTTLE_MS - 1)).toBe(false);
+    expect(notifyFeatureDisabled(1_000 + FEATURE_REFRESH_THROTTLE_MS)).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops notifying after unsubscribe', () => {
+    const listener = vi.fn();
+    const off = onFeatureDisabled(listener);
+    off();
+    notifyFeatureDisabled(1_000);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('leaves every other 403 and error alone', async () => {
+    const listener = vi.fn();
+    onFeatureDisabled(listener);
+    const forbidden = vi.fn(async () =>
+      new Response(JSON.stringify({ error: 'Admin only' }), { status: 403 }),
+    ) as unknown as typeof fetch;
+    await expect(realFetchFeatures(forbidden)).rejects.toMatchObject({ message: 'Admin only', status: 403 });
+    const wrongCode = vi.fn(async () =>
+      new Response(JSON.stringify({ error: 'nope', code: 'other' }), { status: 403 }),
+    ) as unknown as typeof fetch;
+    await expect(realFetchFeatures(wrongCode)).rejects.toMatchObject({ message: 'nope' });
+    const notJson = vi.fn(async () => new Response('Forbidden', { status: 403 })) as unknown as typeof fetch;
+    await expect(realFetchFeatures(notJson)).rejects.toMatchObject({ status: 403 });
+    expect(listener).not.toHaveBeenCalled();
   });
 });

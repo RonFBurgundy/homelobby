@@ -35,6 +35,7 @@ import {
 import { parseDigits, parseRequestIdParam } from '../../routes/shared.js';
 import type { BookDiscoverProvider, BookMetadataProvider } from '../../providers/index.js';
 import type { RouteDeps } from '../types.js';
+import { sendFeatureDisabled } from '../../services/features/visibility.js';
 
 /** Users with a book request POST currently running (quota guard against parallel submits). */
 const bookPostsInFlight = new Set<number>();
@@ -232,6 +233,10 @@ export async function registerHomelobbyRoutes(
       const parsed = CreateBookRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid book request payload' });
+      }
+      const kindFeature = parsed.data.kind === 'audiobook' ? 'audiobooks' : 'books';
+      if (!core.features.canUse([kindFeature], authSession.user)) {
+        return sendFeatureDisabled(reply);
       }
       const quota = quotas?.check(authSession.user, 'books', parsed.data.kind);
       if (quota && !quota.ok) {

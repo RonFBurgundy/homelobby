@@ -12,6 +12,7 @@ import { createIssue } from '../../../services';
 import { buildMusicDetailReport, toCreateRequest } from '../issues/issuesRegistry';
 import { ArtistShowsSection, StoreLinksSection } from './MusicShowsAndStores';
 import { useHistoryLayer } from '../../../hooks/useHistoryLayer';
+import { useFeatureAvailable } from '../../../features/FeaturesContext';
 
 export interface MusicDetailModalProps {
   readonly open: boolean;
@@ -101,6 +102,7 @@ export function MusicDetailModal({
 }: MusicDetailModalProps): JSX.Element | null {
   useHistoryLayer(open, onClose);
   const titleId = useId();
+  const issuesAvailable = useFeatureAvailable('issues');
   const issueTypeId = useId();
   const issueMessageId = useId();
   const [requestedTrackIds, setRequestedTrackIds] = useState<ReadonlySet<string>>(new Set());
@@ -527,7 +529,7 @@ export function MusicDetailModal({
                 />
               )}
 
-              {csrfToken && buildMusicDetailReport(detail) !== null && (
+              {csrfToken && issuesAvailable && buildMusicDetailReport(detail) !== null && (
                 <div className="rounded-[4px] border border-line-subtle bg-card">
                   <button
                     type="button"

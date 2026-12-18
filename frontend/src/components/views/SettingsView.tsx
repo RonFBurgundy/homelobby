@@ -15,17 +15,22 @@ export interface SettingsViewProps {
   /** Feature ids the server has configured; sections needing others are hidden. */
   readonly availableFeatures: ReadonlySet<string>;
   readonly initialSection?: SettingsSection;
+  /** Called after an admin change that alters which features are available. */
+  readonly onFeaturesChanged?: () => void;
   /** Override the section registry (tests register extra sections). */
   readonly sections?: SettingsSectionRegistry;
 }
 
 const DEFAULT_SECTIONS = createDefaultSettingsSections();
 
+function noop(): void {}
+
 export function SettingsView({
   csrfToken,
   userId,
   availableFeatures,
   initialSection,
+  onFeaturesChanged = noop,
   sections = DEFAULT_SECTIONS,
 }: SettingsViewProps): JSX.Element {
   // No initial section opens the first visible one.
@@ -75,7 +80,7 @@ export function SettingsView({
         {activeDef && (
           <>
             <h2 className="sr-only">{activeDef.label}</h2>
-            {activeDef.render({ csrfToken, userId })}
+            {activeDef.render({ csrfToken, userId, onFeaturesChanged, openSection: setSection })}
           </>
         )}
       </div>

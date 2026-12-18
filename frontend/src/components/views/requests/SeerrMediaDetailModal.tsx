@@ -21,6 +21,7 @@ import { SeerrCollectionSection, SeerrPersonView } from './SeerrPersonCollection
 import { useHistoryLayer } from '../../../hooks/useHistoryLayer';
 import { ReportIssueModal } from '../../media/ReportIssueModal';
 import { buildSeerrReport } from '../issues/issuesRegistry';
+import { useFeatureAvailable } from '../../../features/FeaturesContext';
 
 export interface SeerrMediaDetailModalProps {
   readonly open: boolean;
@@ -139,6 +140,7 @@ export function SeerrMediaDetailModal({
   } | null>(null);
 
   const [issueOpen, setIssueOpen] = useState<boolean>(false);
+  const issuesAvailable = useFeatureAvailable('issues');
 
   const requestableSeasons = useMemo(() => {
     if (!detail || detail.mediaType !== 'tv') {
@@ -259,7 +261,8 @@ export function SeerrMediaDetailModal({
     detail !== null &&
     typeof detail.mediaDbId === 'number' &&
     detail.mediaDbId > 0 &&
-    csrfToken !== null;
+    csrfToken !== null &&
+    issuesAvailable;
 
   const handleSelectTitle = (item: SeerrMediaItem) => {
     onSelectRecommendation?.(item);

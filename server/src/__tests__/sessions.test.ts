@@ -70,6 +70,7 @@ describe('db and sessions', () => {
       { version: 20, name: '020_book_request_available_notified' },
       { version: 21, name: '021_plex_identity_signin_source' },
       { version: 22, name: '022_app_theme' },
+      { version: 23, name: '023_app_settings' },
     ]);
   });
 

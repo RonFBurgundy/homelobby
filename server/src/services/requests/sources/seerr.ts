@@ -10,6 +10,7 @@ export function createSeerrRequestSource(deps: { readonly seerr: MediaRequestPro
     id: 'seerr',
     label: 'Seerr',
     domain: 'media',
+    featureIds: ['movies_tv'],
     mediaTypes: ['movie', 'tv'],
     nativeInbox: false,
     isConfigured: () => seerr.isConfigured,

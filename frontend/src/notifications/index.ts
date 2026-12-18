@@ -1,5 +1,5 @@
 export { createDefaultInboxRegistry } from './defaultRegistry';
-export { createInboxRegistry } from './registry';
+export { createInboxRegistry, filterInboxRegistry } from './registry';
 export {
   HOMELOBBY_ADAPTER_ID,
   createHomelobbyAdapter,

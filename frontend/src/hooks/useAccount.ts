@@ -76,17 +76,18 @@ const defaultFetchers = (): AccountFetchers => ({
 
 /**
  * Loads everything the account sections show, in parallel. The e-reader settings are skipped
- * (resolved to null, no request) when no visible section needs them. The notification fetches
- * feed the always-visible Notifications section, so they always run.
+ * (resolved to null, no request) when no visible section needs them. The TrackSeerr notification
+ * fetches resolve to "not configured" without a request while the music feature is unavailable.
  */
 export function fetchAccountData(
-  options: { readonly loadEreaders: boolean },
+  options: { readonly loadEreaders: boolean; readonly loadMusicNotifications?: boolean },
   fetchers: AccountFetchers = defaultFetchers(),
 ) {
+  const loadMusicNotifications = options.loadMusicNotifications ?? true;
   return Promise.allSettled([
     fetchers.summary(),
-    fetchers.notificationPrefs(),
-    fetchers.notificationChannels(),
+    loadMusicNotifications ? fetchers.notificationPrefs() : Promise.resolve({ configured: false, requiresUserAuth: false, items: [] }),
+    loadMusicNotifications ? fetchers.notificationChannels() : Promise.resolve({ configured: false, requiresUserAuth: false, items: [] }),
     options.loadEreaders ? fetchers.ereaderSettings() : Promise.resolve(null),
   ]);
 }
@@ -94,6 +95,8 @@ export function fetchAccountData(
 export interface UseAccountOptions {
   /** Fetch the e-reader settings; false when no visible section shows them. Default true. */
   readonly loadEreaders?: boolean;
+  /** Fetch the TrackSeerr notification settings; false while the music feature is unavailable. Default true. */
+  readonly loadMusicNotifications?: boolean;
 }
 
 export function useAccount(
@@ -103,6 +106,7 @@ export function useAccount(
   options: UseAccountOptions = {},
 ): UseAccountResult {
   const loadEreaders = options.loadEreaders ?? true;
+  const loadMusicNotifications = options.loadMusicNotifications ?? true;
   const [summary, setSummary] = useState<AccountSummaryResponse | null>(null);
   const [notificationPrefs, setNotificationPrefs] = useState<TrackseerrNotificationPrefItem[]>([]);
   const [notificationPrefsConfigured, setNotificationPrefsConfigured] = useState<boolean>(false);
@@ -162,7 +166,7 @@ export function useAccount(
     setLoading(true);
     setError(null);
 
-    const [summaryRes, prefsRes, channelsRes, ereaderRes] = await fetchAccountData({ loadEreaders });
+    const [summaryRes, prefsRes, channelsRes, ereaderRes] = await fetchAccountData({ loadEreaders, loadMusicNotifications });
 
     if (!mountedRef.current || seq !== loadSeqRef.current) {
       return;
@@ -196,7 +200,7 @@ export function useAccount(
     }
 
     setLoading(false);
-  }, [userId, loadEreaders]);
+  }, [userId, loadEreaders, loadMusicNotifications]);
 
   useEffect(() => {
     if (!active || userId === null) {

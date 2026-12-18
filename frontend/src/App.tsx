@@ -18,7 +18,8 @@ import {
   getDefaultDiscoverRegistry,
   unavailableFilterRedirect,
 } from './discover';
-import { useFeatures } from './features';
+import { FEATURE_IDS } from '@homelobby/shared';
+import { FeaturesProvider, useFeatures } from './features';
 import {
   AccountView,
   BooksView,
@@ -89,13 +90,17 @@ export function App(): JSX.Element {
   const auth = useAuth();
   const userId = auth.user?.id ?? null;
   const preferencesState = usePreferences(auth.csrfToken, userId);
+  const featuresState = useFeatures(auth.status === 'authenticated', userId);
+  const statusAvailable =
+    featuresState.status === 'ready' && featuresState.available.has(FEATURE_IDS.status);
+  const upgradesAvailable =
+    featuresState.status === 'ready' && featuresState.available.has(FEATURE_IDS.upgrades);
   const statusState = useStatus(
-    auth.status === 'authenticated',
+    auth.status === 'authenticated' && statusAvailable,
     auth.user?.role === 'admin',
     auth.csrfToken,
     userId,
   );
-  const featuresState = useFeatures(auth.status === 'authenticated', userId);
   const featuresLoading = auth.status === 'authenticated' && featuresState.status === 'loading';
   const navItems = useMemo(
     () =>
@@ -130,13 +135,17 @@ export function App(): JSX.Element {
     auth.status === 'authenticated' && tabAllowed && activeTab === 'books',
     auth.csrfToken,
     userId,
+    {
+      loadBooks: featuresState.available.has(FEATURE_IDS.books),
+      loadEreaders: featuresState.available.has(FEATURE_IDS.ereaderDelivery),
+    },
   );
   const statsState = useStats(
     auth.status === 'authenticated' && tabAllowed && activeTab === 'stats',
     userId,
   );
   const upgradesState = useUpgrades(
-    auth.status === 'authenticated' && activeTab === 'upgrades',
+    auth.status === 'authenticated' && upgradesAvailable && tabAllowed && activeTab === 'upgrades',
     auth.user?.role === 'admin',
     auth.csrfToken,
     userId,
@@ -338,6 +347,7 @@ export function App(): JSX.Element {
 
   return (
     <PreferencesProvider value={preferencesState}>
+    <FeaturesProvider available={featuresState.available}>
     <DensityProvider density={preferencesState.preferences.density}>
     <div className="flex h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <Header
@@ -355,6 +365,7 @@ export function App(): JSX.Element {
         healthError={healthError}
         csrfToken={auth.csrfToken}
         userId={auth.user.id}
+        availableFeatures={featuresState.available}
         onOpenAccountSection={openAccountSection}
       />
 
@@ -412,6 +423,7 @@ export function App(): JSX.Element {
           ) : activeTab === 'books' ? (
             <BooksView
               state={booksState}
+              availableFeatures={featuresState.available}
               isAdmin={auth.user.role === 'admin'}
               csrfToken={auth.csrfToken}
               userId={auth.user.id}
@@ -419,6 +431,8 @@ export function App(): JSX.Element {
             />
           ) : activeTab === 'requests' ? (
             <MyRequestsView
+              key={discoverKey}
+              availableFeatures={featuresState.available}
               active={activeTab === 'requests'}
               csrfToken={auth.csrfToken}
               userId={auth.user.id}
@@ -454,13 +468,14 @@ export function App(): JSX.Element {
               csrfToken={auth.csrfToken}
               userId={auth.user.id}
               initialSection={settingsSection}
+              onFeaturesChanged={featuresState.refresh}
             />
           ) : activeTab === 'services' ? (
             <ServicesView
               isAdmin={auth.user.role === 'admin'}
               csrfToken={auth.csrfToken}
               userId={auth.user.id}
-              statusByServiceId={statusState.statusByServiceId}
+              statusByServiceId={statusAvailable ? statusState.statusByServiceId : undefined}
               onOpenSettings={() => openSettingsSection('launchpad')}
             />
           ) : activeTab === 'status' ? (
@@ -502,6 +517,7 @@ export function App(): JSX.Element {
       </main>
     </div>
     </DensityProvider>
+    </FeaturesProvider>
     </PreferencesProvider>
   );
 }

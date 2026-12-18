@@ -5,6 +5,7 @@ import type {
   OnboardingAdminTemplate,
   OnboardingCard,
 } from '@homelobby/shared';
+import { isVisible, type FeatureGate } from '../features/visibility.js';
 import { listDismissedTemplateIds, listOverrides, recordDismissal } from './store.js';
 import type {
   OnboardingContext,
@@ -22,6 +23,8 @@ export interface CreateOnboardingServiceOptions {
   readonly db: Database.Database;
   readonly providers: OnboardingProviders;
   readonly log: OnboardingLogger;
+  /** Cards of switched-off features are left out of the user-facing list (the admin list stays whole). */
+  readonly features?: FeatureGate;
   readonly checkBudgetMs?: number;
   readonly cacheTtlMs?: number;
   /** Clock override for tests. */
@@ -124,7 +127,8 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
           (t) =>
             t.placements.includes(placement) &&
             isEnabled(t, overrides.get(t.id)?.enabled) &&
-            !dismissed.has(t.id),
+            !dismissed.has(t.id) &&
+            isVisible(options.features, t.featureIds, user),
         );
       const results = await Promise.all(
         candidates.map(async (t): Promise<OnboardingCard | null> => {

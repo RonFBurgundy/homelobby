@@ -53,11 +53,11 @@ export const NAV_ITEMS: ReadonlyArray<NavItemConfig> = [
   { id: 'music', label: 'Music', description: 'Playlists & concerts', group: 'media', requiresAnyFeature: [FEATURE_IDS.music] },
   { id: 'books', label: 'Books', description: 'eBooks & audiobooks library', group: 'media', requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks] },
   { id: 'requests', label: 'My Requests', description: 'All your requests across every service', group: 'media', usesDiscoverFeatures: true },
-  { id: 'issues', label: 'Issues', description: 'Report & track media issues', group: 'media', usesDiscoverFeatures: true },
+  { id: 'issues', label: 'Issues', description: 'Report & track media issues', group: 'media', usesDiscoverFeatures: true, requiresAnyFeature: [FEATURE_IDS.issues] },
   { id: 'services', label: 'Services', description: 'Service directory & launchpad', group: 'homelab' },
-  { id: 'status', label: 'Status', description: 'Live service health & probes', group: 'homelab' },
+  { id: 'status', label: 'Status', description: 'Live service health & probes', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.status] },
   { id: 'stats', label: 'Stats', description: 'Plex watch history & library stats', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.stats] },
-  { id: 'upgrades', label: 'Upgrades', description: 'Hardware goals & support', group: 'homelab' },
+  { id: 'upgrades', label: 'Upgrades', description: 'Hardware goals & support', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.upgrades] },
   { id: 'guides', label: 'Guides', description: 'Set up Kindle & Kobo delivery', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.ereaderDelivery] },
   { id: 'settings', label: 'Settings', description: 'Launchpad, branding & server options', group: 'homelab', adminOnly: true },
 ];
@@ -136,6 +136,8 @@ export interface HeaderProps {
   healthError: string | null;
   csrfToken: string | null;
   userId: number | null;
+  /** Features the server reports as available; the inbox only polls sources that need one of these. */
+  availableFeatures: ReadonlySet<string>;
   onOpenAccountSection: (section: AccountSection) => void;
 }
 
@@ -157,6 +159,7 @@ export function Header({
   healthError,
   csrfToken,
   userId,
+  availableFeatures,
   onOpenAccountSection,
 }: HeaderProps): JSX.Element {
   const [logoFailed, setLogoFailed] = useState<boolean>(false);
@@ -308,6 +311,7 @@ export function Header({
           <NotificationBell
             csrfToken={csrfToken}
             userId={userId}
+            availableFeatures={availableFeatures}
             onOpenNotificationSettings={() => onOpenAccountSection('notifications')}
           />
 
@@ -344,6 +348,7 @@ export function Header({
           <NotificationBell
             csrfToken={csrfToken}
             userId={userId}
+            availableFeatures={availableFeatures}
             onOpenNotificationSettings={() => onOpenAccountSection('notifications')}
           />
 

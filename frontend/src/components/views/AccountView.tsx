@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { FEATURE_IDS } from '@homelobby/shared';
 import {
   ACCOUNT_SECTION_EREADERS,
   ACCOUNT_SECTION_PROFILE,
@@ -45,7 +46,10 @@ export function AccountView({
   // The e-reader settings feed only the e-reader section, so skip them while it is hidden.
   const ereadersDef = sections.get(ACCOUNT_SECTION_EREADERS);
   const loadEreaders = ereadersDef !== undefined && isFeatureMet(ereadersDef, availableFeatures);
-  const account = useAccount(csrfToken, userId, active, { loadEreaders });
+  const account = useAccount(csrfToken, userId, active, {
+    loadEreaders,
+    loadMusicNotifications: availableFeatures.has(FEATURE_IDS.music),
+  });
 
   const visibleSections = sections.list(account.summary, availableFeatures);
   // A deep link to a hidden section opens Profile.

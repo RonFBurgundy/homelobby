@@ -1,4 +1,5 @@
 import type { AuthUser, RecentRequestItem, RequestStatus } from '@homelobby/shared';
+import type { FeatureScoped } from '../features/visibility.js';
 
 /** A recent request as a source returns it, before the feed stamps the producing source's id. */
 export type SourceRecentRequestItem = Omit<RecentRequestItem, 'sourceId'>;
@@ -47,7 +48,7 @@ export interface RequestSourceContext {
  * Adding an integration means writing one of these and registering it in
  * `createDefaultRequestSourceRegistry`; the feed and route never change.
  */
-export interface RequestSource {
+export interface RequestSource extends FeatureScoped {
   /** Slug, unique across the registry. */
   readonly id: string;
   readonly label: string;
@@ -60,6 +61,8 @@ export interface RequestSource {
   /** True when the source notifies its users on its own (books reconciler); the status watcher skips it. */
   readonly selfNotifies?: boolean;
   isConfigured(): boolean;
+  /** Narrows `featureIds` per record (e.g. a local source holding two kinds); absent keeps every record. */
+  itemFeatureIds?(item: SourceRecentRequestItem): readonly string[];
   /** Most recently modified requests across all users, in ONE upstream call. Omit to opt out of the status watcher. */
   listForWatch?(ctx: RequestWatchContext): Promise<WatchedRequest[]>;
   /** Items without `sourceId`: the feed stamps it with this source's `id`. */

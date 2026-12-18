@@ -7,7 +7,7 @@ import type { LookupAllFn, WebhookTransport } from './security/publicUrl.js';
 import fastifyStatic from '@fastify/static';
 import type Database from 'better-sqlite3';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { HealthResponseSchema, type HealthResponse } from '@homelobby/shared';
+import { FEATURE_IDS, HealthResponseSchema, type HealthResponse } from '@homelobby/shared';
 import type { AppConfig } from './config.js';
 import { getUserPreferences, openDatabase } from './db/index.js';
 import { createQuotaService, resolveQuotaLimits, type NativeQuotaSource, type QuotaRegistry } from './services/quotas/index.js';
@@ -38,7 +38,12 @@ import { registerBooksRoutes } from './routes/books.js';
 import { registerFeaturesRoutes } from './routes/features.js';
 import { registerConnectionsRoutes } from './routes/connections.js';
 import { createConnectionService } from './services/connections.js';
-import { createFeatureService } from './services/features/index.js';
+import {
+  createFeatureService,
+  type ExtraFeature,
+  type FeatureService,
+} from './services/features/index.js';
+import { collectFeatureRules, installFeatureGuard } from './security/featureGuard.js';
 import { registerGuidesRoutes } from './routes/guides.js';
 import type { IssueProviderRegistry } from './services/issues/index.js';
 import {
@@ -249,6 +254,48 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const integrations = options.integrations ?? createDefaultIntegrationRegistry();
   const descriptors = integrations.list();
 
+  // App-owned features no integration provides; the three always-configured ones are core pages.
+  const extraFeatures: readonly ExtraFeature[] = [
+    {
+      id: FEATURE_IDS.ereaderDelivery,
+      label: 'E-reader delivery',
+      description: 'Send ebooks to a personal e-reader by email.',
+      routePrefixes: ['/api/books/ereaders', '/api/books/:id/send'],
+      isConfigured: () => smtpMailer.isConfigured,
+    },
+    {
+      id: FEATURE_IDS.status,
+      label: 'Service status',
+      description: 'Live status of the services on this server.',
+      routePrefixes: ['/api/status'],
+      isConfigured: () => true,
+    },
+    {
+      id: FEATURE_IDS.upgrades,
+      label: 'Upgrades',
+      description: 'Upgrade goals and donations.',
+      routePrefixes: ['/api/upgrades'],
+      isConfigured: () => true,
+    },
+    {
+      id: FEATURE_IDS.issues,
+      label: 'Issue reports',
+      description: 'Report and follow problems with media.',
+      routePrefixes: ['/api/issues'],
+      isConfigured: () => true,
+    },
+  ];
+  // Registered before any route so every route's own preHandlers run first; the service is built
+  // later, hence the getter.
+  let featureService: FeatureService | undefined;
+  installFeatureGuard(app, {
+    features: () => {
+      if (!featureService) throw new Error('Feature service used before it was created');
+      return featureService;
+    },
+    rules: collectFeatureRules(descriptors, extraFeatures),
+  });
+
   try {
     syncServicesFromEnv(db, config, integrations);
   } catch (err) {
@@ -370,8 +417,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     descriptors,
     clients: instances.clients,
     config,
-    extra: [{ id: 'ereader_delivery', isConfigured: () => smtpMailer.isConfigured }],
+    db,
+    logger: app.log,
+    extra: extraFeatures,
   });
+  featureService = features;
   const core: CoreServices = {
     config,
     db,
@@ -396,6 +446,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const userStats = createUserStatsService({
     registry: registries.userStats,
     logger: app.log,
+    features,
     ...(options.userStatsTimeoutMs !== undefined ? { timeoutMs: options.userStatsTimeoutMs } : {}),
   });
   const watcherScheduler = createWatcherScheduler({
@@ -490,6 +541,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerRequestsRoutes(app, {
     db,
     requestSources: registries.requestSources,
+    features,
     sessionSecret: config.sessionSecret,
   });
   await registerIntegrationRoutes(app, descriptors, { clients: instances.clients, core }, {
@@ -504,6 +556,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerIssuesRoutes(app, {
     db,
     issueProviders: registries.issueProviders,
+    features,
     sessionSecret: config.sessionSecret,
   });
   await registerHooksRoutes(app, {
@@ -524,6 +577,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         ...(providers.bookLibrary ? { bookLibrary: providers.bookLibrary } : {}),
       },
       log: app.log,
+      features,
       ...(options.onboardingCacheTtlMs !== undefined ? { cacheTtlMs: options.onboardingCacheTtlMs } : {}),
     }),
     linkHosts: onboardingLinkHosts,

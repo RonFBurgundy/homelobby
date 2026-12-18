@@ -50,6 +50,7 @@ export function createTrackseerrIssueProvider(deps: {
     id: 'trackseerr',
     label: 'Music',
     domain: 'music',
+    featureIds: ['music'],
     capabilities: { create: true, threads: true, comment: true, setStatus: true, unread: true },
     issueTypes: TrackseerrIssueTypeSchema.options.map((id) => ({
       id,

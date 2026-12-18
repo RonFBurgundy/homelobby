@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseTabFromHash, VALID_TABS } from '../../App';
 import { Header, NAV_ITEMS, NavHub, visibleNavItems } from '../layout';
 import { formatRoute, isHomeRoute, parseRoute } from '../../navigation';
+import { ALL_FEATURES } from './all-features';
 
 const ALL_ITEMS = NAV_ITEMS;
 const PLEX_ONLY_ITEMS = visibleNavItems(new Set<string>(), ['movies_tv', 'music', 'books', 'audiobooks'], 'user');
@@ -79,6 +80,7 @@ describe('Unified media-first navigation', () => {
         healthError={null}
         csrfToken="csrf-123"
         userId={1}
+        availableFeatures={ALL_FEATURES}
         onOpenAccountSection={vi.fn()}
       />,
     );
@@ -110,6 +112,7 @@ describe('Unified media-first navigation', () => {
       healthError: null,
       csrfToken: 'csrf-123',
       userId: 1,
+      availableFeatures: ALL_FEATURES,
       onOpenAccountSection: vi.fn(),
     };
     const fallback = renderToStaticMarkup(<Header {...base} appLogoUrl={null} />);
@@ -163,6 +166,7 @@ describe('Unified media-first navigation', () => {
         healthError={null}
         csrfToken="csrf-123"
         userId={1}
+        availableFeatures={new Set<string>()}
         onOpenAccountSection={vi.fn()}
       />,
     );
@@ -188,10 +192,8 @@ describe('Unified media-first navigation', () => {
     );
     expect(hub).not.toContain('>Media</p>');
     expect(hub).toContain('>Homelab</p>');
-    for (const label of ['Services', 'Status', 'Upgrades']) {
-      expect(hub).toContain(label);
-    }
-    for (const label of ['Discover', 'Music', 'Books', 'Stats', 'Guides', 'Issues']) {
+    expect(hub).toContain('Services');
+    for (const label of ['Discover', 'Music', 'Books', 'Stats', 'Guides', 'Issues', 'Status', 'Upgrades']) {
       expect(hub).not.toContain(`>${label}</span>`);
     }
   });

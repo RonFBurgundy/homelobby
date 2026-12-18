@@ -55,11 +55,21 @@ export interface UseBooksResult {
   readonly clearSendFeedback: () => void;
 }
 
+export interface UseBooksOptions {
+  /** Fetch the eBook catalogue and the user's saved books and downloads. Default true. */
+  readonly loadBooks?: boolean;
+  /** Fetch e-reader devices and SMTP status. Default true. */
+  readonly loadEreaders?: boolean;
+}
+
 export function useBooks(
   active: boolean,
   csrfToken: string | null,
   userId: number | null,
+  options: UseBooksOptions = {},
 ): UseBooksResult {
+  const loadBooks = options.loadBooks ?? true;
+  const loadEreaders = options.loadEreaders ?? true;
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [mode, setModeState] = useState<BooksTabMode>('new');
   const [query, setQueryState] = useState<string>('');
@@ -104,33 +114,39 @@ export function useBooks(
       return;
     }
     let cancelled = false;
-    fetchBookActivity()
-      .then((activity) => {
-        if (!cancelled) {
-          setBookmarks(activity.bookmarks);
-          setDownloads(activity.downloads);
-        }
-      })
-      .catch(() => {
-        // Non-fatal; catalog still works
-      });
-    fetchEreaderSettings()
-      .then((settings) => {
-        if (!cancelled) {
-          setSmtpConfigured(settings.smtpConfigured);
-          setEreaderDevices(settings.devices);
-        }
-      })
-      .catch(() => {
-        // Non-fatal; catalog still works
-      });
+    if (loadBooks) {
+      fetchBookActivity()
+        .then((activity) => {
+          if (!cancelled) {
+            setBookmarks(activity.bookmarks);
+            setDownloads(activity.downloads);
+          }
+        })
+        .catch((err: unknown) => {
+          // Non-fatal; the catalogue still works without saved books and downloads.
+          console.warn('Failed to load book activity', err);
+        });
+    }
+    if (loadEreaders) {
+      fetchEreaderSettings()
+        .then((settings) => {
+          if (!cancelled) {
+            setSmtpConfigured(settings.smtpConfigured);
+            setEreaderDevices(settings.devices);
+          }
+        })
+        .catch((err: unknown) => {
+          // Non-fatal; sending to an e-reader is simply not offered.
+          console.warn('Failed to load e-reader settings', err);
+        });
+    }
     return () => {
       cancelled = true;
     };
-  }, [active, userId, activityTick, reloadTick]);
+  }, [active, userId, activityTick, reloadTick, loadBooks, loadEreaders]);
 
   useEffect(() => {
-    if (!active || userId === null || (!isFeedMode && debouncedQuery.length === 0)) {
+    if (!active || userId === null || !loadBooks || (!isFeedMode && debouncedQuery.length === 0)) {
       return;
     }
 
@@ -156,7 +172,7 @@ export function useBooks(
         setError(err instanceof Error ? err.message : 'Unable to load books.');
         setLoading(false);
       });
-  }, [active, userId, activeFeed, isFeedMode, debouncedQuery, reloadTick]);
+  }, [active, userId, loadBooks, activeFeed, isFeedMode, debouncedQuery, reloadTick]);
 
   const setMode = useCallback((nextMode: BooksTabMode): void => {
     setModeState(nextMode);

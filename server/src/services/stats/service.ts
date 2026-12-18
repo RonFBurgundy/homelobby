@@ -1,4 +1,5 @@
 import { UserStatSchema, type AuthUser, type UserStat } from '@homelobby/shared';
+import { isVisible, type FeatureGate } from '../features/visibility.js';
 import type { UserStatLogger, UserStatProvider, UserStatProviderRegistry } from './types.js';
 
 export const USER_STATS_PROVIDER_TIMEOUT_MS = 3_000;
@@ -16,6 +17,8 @@ export interface UserStatsService {
 export interface CreateUserStatsServiceOptions {
   readonly registry: UserStatProviderRegistry;
   readonly logger: UserStatLogger;
+  /** Switched-off providers are neither called nor shown; applied on every read, cache included. */
+  readonly features?: FeatureGate;
   readonly timeoutMs?: number;
   readonly ttlMs?: number;
   readonly partialTtlMs?: number;
@@ -23,8 +26,15 @@ export interface CreateUserStatsServiceOptions {
   readonly now?: () => number;
 }
 
-interface CacheEntry {
+interface CachedPart {
+  readonly featureIds: readonly string[] | undefined;
   readonly stats: UserStat[];
+}
+
+interface CacheEntry {
+  readonly parts: CachedPart[];
+  /** Configured providers left out because their features were off when this entry was built. */
+  readonly skipped: ReadonlyArray<readonly string[] | undefined>;
   readonly expiresAt: number;
 }
 
@@ -51,7 +61,7 @@ function withTimeout<T>(providerId: string, timeoutMs: number, work: Promise<T>)
 }
 
 export function createUserStatsService(options: CreateUserStatsServiceOptions): UserStatsService {
-  const { registry, logger } = options;
+  const { registry, logger, features } = options;
   const timeoutMs = options.timeoutMs ?? USER_STATS_PROVIDER_TIMEOUT_MS;
   const ttlMs = options.ttlMs ?? USER_STATS_CACHE_TTL_MS;
   const partialTtlMs = options.partialTtlMs ?? USER_STATS_PARTIAL_TTL_MS;
@@ -59,9 +69,9 @@ export function createUserStatsService(options: CreateUserStatsServiceOptions): 
   const now = options.now ?? Date.now;
   // Keyed by Home Lobby user id only: one user's entry can never answer another user's request.
   const cache = new Map<number, CacheEntry>();
-  const inflight = new Map<number, Promise<UserStat[]>>();
+  const inflight = new Map<number, Promise<CacheEntry>>();
 
-  function store(userId: number, stats: UserStat[], lifetimeMs: number): void {
+  function store(userId: number, parts: CachedPart[], skipped: CacheEntry['skipped'], lifetimeMs: number): CacheEntry {
     if (!cache.has(userId) && cache.size >= maxEntries) {
       const t = now();
       for (const [key, entry] of cache) {
@@ -74,7 +84,9 @@ export function createUserStatsService(options: CreateUserStatsServiceOptions): 
       }
     }
     cache.delete(userId);
-    cache.set(userId, { stats, expiresAt: now() + lifetimeMs });
+    const entry: CacheEntry = { parts, skipped, expiresAt: now() + lifetimeMs };
+    cache.set(userId, entry);
+    return entry;
   }
 
   async function runProvider(provider: UserStatProvider, user: AuthUser): Promise<UserStat[]> {
@@ -95,10 +107,16 @@ export function createUserStatsService(options: CreateUserStatsServiceOptions): 
     return stats;
   }
 
-  async function compute(user: AuthUser): Promise<UserStat[]> {
+  async function compute(user: AuthUser): Promise<CacheEntry> {
+    const skipped: Array<readonly string[] | undefined> = [];
     const providers = registry.list().filter((p) => {
       try {
-        return p.isConfigured();
+        if (!p.isConfigured()) return false;
+        if (!isVisible(features, p.featureIds, user)) {
+          skipped.push(p.featureIds);
+          return false;
+        }
+        return true;
       } catch (err) {
         logger.warn(
           { provider: p.id, err: err instanceof Error ? err.message : 'Unknown error' },
@@ -108,11 +126,11 @@ export function createUserStatsService(options: CreateUserStatsServiceOptions): 
       }
     });
     const results = await Promise.allSettled(providers.map((p) => runProvider(p, user)));
-    const stats: UserStat[] = [];
+    const parts: CachedPart[] = [];
     let failed = false;
     results.forEach((result, index) => {
       if (result.status === 'fulfilled') {
-        stats.push(...result.value);
+        parts.push({ featureIds: providers[index]?.featureIds, stats: result.value });
         return;
       }
       failed = true;
@@ -124,22 +142,28 @@ export function createUserStatsService(options: CreateUserStatsServiceOptions): 
         'Stat provider failed for the Discover footer',
       );
     });
-    store(user.id, stats, failed ? partialTtlMs : ttlMs);
-    return stats;
+    return store(user.id, parts, skipped, failed ? partialTtlMs : ttlMs);
   }
+
+  const visibleStats = (entry: CacheEntry, user: AuthUser): UserStat[] =>
+    entry.parts.filter((p) => isVisible(features, p.featureIds, user)).flatMap((p) => p.stats);
 
   return {
     async getStatsForUser(user): Promise<UserStat[]> {
       const cached = cache.get(user.id);
       if (cached) {
-        if (now() < cached.expiresAt) return cached.stats;
+        // A provider skipped while off may be on now: rebuild so it is not missing until the TTL ends.
+        const stale =
+          now() >= cached.expiresAt ||
+          cached.skipped.some((ids) => isVisible(features, ids, user));
+        if (!stale) return visibleStats(cached, user);
         cache.delete(user.id);
       }
       const pending = inflight.get(user.id);
-      if (pending) return pending;
+      if (pending) return visibleStats(await pending, user);
       const run = compute(user).finally(() => inflight.delete(user.id));
       inflight.set(user.id, run);
-      return run;
+      return visibleStats(await run, user);
     },
     clearCache(): void {
       cache.clear();

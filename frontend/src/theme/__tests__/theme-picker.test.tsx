@@ -319,7 +319,7 @@ describe("admin gating", () => {
   it("renders the Theme editor from the Branding settings section", () => {
     const branding = createDefaultSettingsSections().get("branding");
     expect(branding).toBeDefined();
-    const html = renderToStaticMarkup(<>{branding?.render({ csrfToken: "t", userId: 1 })}</>);
+    const html = renderToStaticMarkup(<>{branding?.render({ csrfToken: "t", userId: 1, onFeaturesChanged: () => undefined, openSection: () => undefined })}</>);
     expect(html).toContain('aria-label="Theme"');
   });
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { REQUEST_STATUS_LABELS, type SeerrRequestRecord } from '@homelobby/shared';
+import { FEATURE_IDS, REQUEST_STATUS_LABELS, type SeerrRequestRecord } from '@homelobby/shared';
 import {
   ChevronDown,
   ChevronUp,
@@ -45,6 +45,11 @@ export interface MyRequestsViewProps {
   readonly active: boolean;
   readonly csrfToken: string | null;
   readonly userId: number | null;
+  /**
+   * Features the server reports as available. Adapters that need an unavailable feature are
+   * left out, and Report issue needs `issues`. Key the view by this set: hooks run per adapter.
+   */
+  readonly availableFeatures: ReadonlySet<string>;
   readonly onNavigate?: (tab: string) => void;
   /** Request source adapters. Static for the lifetime of the view (hooks run per adapter). */
   readonly registry?: RequestUiRegistry;
@@ -280,6 +285,7 @@ export function MyRequestsView({
   active,
   csrfToken,
   userId,
+  availableFeatures,
   onNavigate,
   registry = defaultRegistry,
 }: MyRequestsViewProps): JSX.Element {
@@ -292,7 +298,10 @@ export function MyRequestsView({
   const [editingKey, setEditingKey] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
-  const adapters = useMemo(() => registry.list(), [registry]);
+  // Frozen at mount: the caller keys this view by the feature set, so hook order never changes.
+  const [adapters] = useState(() => registry.list(availableFeatures));
+  const canReportIssues =
+    availableFeatures.has(FEATURE_IDS.issues) && csrfToken !== null && csrfToken !== '';
 
   // Refresh-all goes through a ref so loadRequests (and the effects keyed on it) stay stable
   // even though the adapter sources are recreated on every render.
@@ -571,7 +580,7 @@ export function MyRequestsView({
                 <RequestListRow
                   key={entry.item.key}
                   item={entry.item}
-                  canReport={csrfToken !== null && csrfToken !== ''}
+                  canReport={canReportIssues}
                   cancelling={cancellingKey === entry.item.key}
                   onReport={setIssueTarget}
                   csrfToken={csrfToken}
@@ -584,7 +593,7 @@ export function MyRequestsView({
                   key={`group-${entry.group.id}`}
                   group={entry.group}
                   expanded={expandedGroups.has(entry.group.id)}
-                  canReport={csrfToken !== null && csrfToken !== ''}
+                  canReport={canReportIssues}
                   cancellingKey={cancellingKey}
                   bulkCancelling={bulkCancellingId === entry.group.id}
                   onToggle={toggleGroup}
