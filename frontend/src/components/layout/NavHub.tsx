@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { ChevronRight, LogOut, Settings, Shield, User as UserIcon, X } from 'lucide-react';
 import type { HealthResponse } from '@homelobby/shared';
-import { NAV_ITEMS, renderNavIcon, type NavGroup, type NavTab } from './Header';
+import { renderNavIcon, type NavGroup, type NavItemConfig, type NavTab } from './Header';
 
 export interface NavHubProps {
   isOpen: boolean;
+  navItems: ReadonlyArray<NavItemConfig>;
   onClose: () => void;
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
@@ -19,6 +20,7 @@ export interface NavHubProps {
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function HubPanel({
+  navItems,
   onClose,
   activeTab,
   onTabChange,
@@ -143,7 +145,10 @@ function HubPanel({
               { group: 'homelab', heading: 'Homelab' },
             ] as ReadonlyArray<{ readonly group: NavGroup; readonly heading: string }>
           ).map(({ group, heading }) => {
-            const groupItems = NAV_ITEMS.filter((item) => item.group === group);
+            const groupItems = navItems.filter((item) => item.group === group);
+            if (groupItems.length === 0) {
+              return null;
+            }
             return (
               <div key={group} className="space-y-1.5">
                 <p className="px-1 font-mono text-micro font-bold uppercase tracking-widest text-neutral-500">

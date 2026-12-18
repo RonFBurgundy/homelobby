@@ -11,6 +11,7 @@ export {
 export {
   createDefaultDiscoverRegistry,
   createDiscoverRegistry,
+  discoverFeatureIds,
   defineLoad,
   getDefaultDiscoverRegistry,
   discoverViewKey,

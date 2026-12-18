@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import type { HealthResponse } from '@homelobby/shared';
 import type { AccountSection } from '../views/AccountView';
+import { FEATURE_IDS } from '@homelobby/shared';
+import { isFeatureMet, type FeatureRequirement } from '../../features/availability';
 import { NotificationBell } from './NotificationBell';
 
 export type NavTab =
@@ -34,27 +36,54 @@ export type NavTab =
 
 export type NavGroup = 'media' | 'homelab';
 
-export interface NavItemConfig {
+export interface NavItemConfig extends FeatureRequirement {
   readonly id: NavTab;
   readonly label: string;
   readonly description: string;
   readonly group: NavGroup;
+  /** Shown only while the Discover registry's feature ids (`mediaFeatureIds`) have an available one. */
+  readonly usesDiscoverFeatures?: boolean;
 }
 
 export const NAV_ITEMS: ReadonlyArray<NavItemConfig> = [
-  { id: 'discover', label: 'Discover', description: 'Trending movies, TV, music & books', group: 'media' },
-  { id: 'music', label: 'Music', description: 'Playlists & concerts', group: 'media' },
-  { id: 'books', label: 'Books', description: 'eBooks & audiobooks library', group: 'media' },
-  { id: 'requests', label: 'My Requests', description: 'All your requests across every service', group: 'media' },
-  { id: 'issues', label: 'Issues', description: 'Report & track media issues', group: 'media' },
+  { id: 'discover', label: 'Discover', description: 'Trending movies, TV, music & books', group: 'media', usesDiscoverFeatures: true },
+  { id: 'music', label: 'Music', description: 'Playlists & concerts', group: 'media', requiresAnyFeature: [FEATURE_IDS.music] },
+  { id: 'books', label: 'Books', description: 'eBooks & audiobooks library', group: 'media', requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks] },
+  { id: 'requests', label: 'My Requests', description: 'All your requests across every service', group: 'media', usesDiscoverFeatures: true },
+  { id: 'issues', label: 'Issues', description: 'Report & track media issues', group: 'media', usesDiscoverFeatures: true },
   { id: 'services', label: 'Services', description: 'Service directory & launchpad', group: 'homelab' },
   { id: 'status', label: 'Status', description: 'Live service health & probes', group: 'homelab' },
-  { id: 'stats', label: 'Stats', description: 'Plex watch history & library stats', group: 'homelab' },
+  { id: 'stats', label: 'Stats', description: 'Plex watch history & library stats', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.stats] },
   { id: 'upgrades', label: 'Upgrades', description: 'Hardware goals & support', group: 'homelab' },
-  { id: 'guides', label: 'Guides', description: 'Set up Kindle & Kobo delivery', group: 'homelab' },
+  { id: 'guides', label: 'Guides', description: 'Set up Kindle & Kobo delivery', group: 'homelab', requiresAnyFeature: [FEATURE_IDS.ereaderDelivery] },
 ];
 
-const MEDIA_NAV_ITEMS: ReadonlyArray<NavItemConfig> = NAV_ITEMS.filter((item) => item.group === 'media');
+/**
+ * The nav items the server's configured features allow. `mediaFeatureIds` is the Discover
+ * registry's feature union (`discoverFeatureIds`), so a newly registered integration unlocks
+ * the Discover-backed tabs without editing this list.
+ */
+export function visibleNavItems(
+  available: ReadonlySet<string>,
+  mediaFeatureIds: readonly string[],
+): ReadonlyArray<NavItemConfig> {
+  return NAV_ITEMS.filter(
+    (item) =>
+      isFeatureMet(item, available) &&
+      (!item.usesDiscoverFeatures ||
+        isFeatureMet({ requiresAnyFeature: mediaFeatureIds }, available)),
+  );
+}
+
+/** Where home actions and redirects land: Discover when visible, otherwise Services. */
+export function landingTab(items: ReadonlyArray<NavItemConfig>): NavTab {
+  return items.some((item) => item.id === 'discover') ? 'discover' : 'services';
+}
+
+/** The account tab is always allowed; every other tab must be among the visible items. */
+export function isTabVisible(tab: NavTab, items: ReadonlyArray<NavItemConfig>): boolean {
+  return tab === 'account' || items.some((item) => item.id === tab);
+}
 const MOBILE_TABS: ReadonlySet<NavTab> = new Set<NavTab>(['discover', 'music', 'books', 'requests']);
 
 export function renderNavIcon(id: NavTab): JSX.Element {
@@ -89,6 +118,7 @@ export interface HeaderProps {
   appLogoUrl: string | null;
   username: string;
   role: 'admin' | 'user';
+  navItems: ReadonlyArray<NavItemConfig>;
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
   isMenuOpen: boolean;
@@ -109,6 +139,7 @@ export function Header({
   appLogoUrl,
   username,
   role,
+  navItems,
   activeTab,
   onTabChange,
   isMenuOpen,
@@ -121,6 +152,9 @@ export function Header({
   onOpenAccountSection,
 }: HeaderProps): JSX.Element {
   const [logoFailed, setLogoFailed] = useState<boolean>(false);
+  const mediaItems = navItems.filter((item) => item.group === 'media');
+  const mobileItems = mediaItems.filter((item) => MOBILE_TABS.has(item.id));
+  const homeTab = landingTab(navItems);
 
   useEffect(() => {
     setLogoFailed(false);
@@ -161,7 +195,7 @@ export function Header({
         {/* Desktop Brand */}
         <button
           type="button"
-          onClick={() => onTabChange('discover')}
+          onClick={() => onTabChange(homeTab)}
           aria-label={`${appName} Home`}
           title={`${appName} Home`}
           className="hidden shrink-0 select-none items-center gap-2.5 rounded-[3px] transition-opacity hover:opacity-90 active:translate-y-[1px] md:flex"
@@ -177,7 +211,7 @@ export function Header({
         {/* Mobile Brand Key */}
         <button
           type="button"
-          onClick={() => onTabChange('discover')}
+          onClick={() => onTabChange(homeTab)}
           aria-label={`${appName} Home`}
           title={`${appName} Home`}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-line-subtle bg-surface transition-all hover:border-line active:translate-y-[1px] md:hidden"
@@ -187,8 +221,8 @@ export function Header({
 
         {/* Desktop Transport Bay (6 media-first tabs) */}
         <nav aria-label="Primary navigation" className="hidden items-center md:flex">
-          <div className="tape-transport-bay flex items-center gap-1 p-1">
-            {MEDIA_NAV_ITEMS.map((item) => {
+          <div className={`tape-transport-bay items-center gap-1 p-1 ${mediaItems.length > 0 ? 'flex' : 'hidden'}`}>
+            {mediaItems.map((item) => {
               const engaged = activeTab === item.id;
               return (
                 <button
@@ -212,8 +246,8 @@ export function Header({
 
         {/* Mobile Transport Bay (4 primary icon-only keys) */}
         <nav aria-label="Primary navigation" className="flex min-w-0 flex-1 justify-center md:hidden">
-          <div className="tape-transport-bay flex items-center gap-1 p-[2px]">
-            {MEDIA_NAV_ITEMS.filter((item) => MOBILE_TABS.has(item.id)).map((item) => {
+          <div className={`tape-transport-bay items-center gap-1 p-[2px] ${mobileItems.length > 0 ? 'flex' : 'hidden'}`}>
+            {mobileItems.map((item) => {
               const engaged = activeTab === item.id;
               return (
                 <button

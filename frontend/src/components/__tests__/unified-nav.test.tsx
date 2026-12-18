@@ -1,8 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { parseTabFromHash, VALID_TABS } from '../../App';
-import { Header, NAV_ITEMS, NavHub } from '../layout';
+import { Header, NAV_ITEMS, NavHub, visibleNavItems } from '../layout';
 import { formatRoute, isHomeRoute, parseRoute } from '../../navigation';
+
+const ALL_ITEMS = NAV_ITEMS;
+const PLEX_ONLY_ITEMS = visibleNavItems(new Set<string>(), ['movies_tv', 'music', 'books', 'audiobooks']);
 
 describe('Unified media-first navigation', () => {
   it('partitions NAV_ITEMS into 5 media tabs and 5 homelab tabs', () => {
@@ -66,6 +69,7 @@ describe('Unified media-first navigation', () => {
         appLogoUrl={null}
         username="alice"
         role="admin"
+        navItems={ALL_ITEMS}
         activeTab="account"
         onTabChange={vi.fn()}
         isMenuOpen={false}
@@ -96,6 +100,7 @@ describe('Unified media-first navigation', () => {
       appName: 'Home Lobby',
       username: 'alice',
       role: 'admin' as const,
+      navItems: ALL_ITEMS,
       activeTab: 'account' as const,
       onTabChange: vi.fn(),
       isMenuOpen: false,
@@ -118,6 +123,7 @@ describe('Unified media-first navigation', () => {
     const html = renderToStaticMarkup(
       <NavHub
         isOpen={true}
+        navItems={ALL_ITEMS}
         onClose={vi.fn()}
         activeTab="services"
         onTabChange={vi.fn()}
@@ -138,5 +144,55 @@ describe('Unified media-first navigation', () => {
     expect(html).toContain('Upgrades');
     expect(html).toContain('aria-label="Open account settings for alice"');
     expect(html).toContain('Account');
+  });
+
+  it('Header and NavHub hide every unconfigured feature for a Plex-only install', () => {
+    const header = renderToStaticMarkup(
+      <Header
+        appName="Home Lobby"
+        appLogoUrl={null}
+        username="alice"
+        role="admin"
+        navItems={PLEX_ONLY_ITEMS}
+        activeTab="services"
+        onTabChange={vi.fn()}
+        isMenuOpen={false}
+        onToggleMenu={vi.fn()}
+        onSignOut={vi.fn()}
+        health={null}
+        healthError={null}
+        csrfToken="csrf-123"
+        userId={1}
+        onOpenAccountSection={vi.fn()}
+      />,
+    );
+    for (const label of ['Discover', 'Music', 'Books', 'My Requests', 'Issues']) {
+      expect(header).not.toContain(`aria-label="${label}"`);
+    }
+    expect(header).toContain('aria-label="Account settings for alice"');
+
+    const hub = renderToStaticMarkup(
+      <NavHub
+        isOpen={true}
+        navItems={PLEX_ONLY_ITEMS}
+        onClose={vi.fn()}
+        activeTab="services"
+        onTabChange={vi.fn()}
+        appName="Home Lobby"
+        username="alice"
+        role="admin"
+        health={null}
+        healthError={null}
+        onSignOut={vi.fn()}
+      />,
+    );
+    expect(hub).not.toContain('>Media</p>');
+    expect(hub).toContain('>Homelab</p>');
+    for (const label of ['Services', 'Status', 'Upgrades']) {
+      expect(hub).toContain(label);
+    }
+    for (const label of ['Discover', 'Music', 'Books', 'Stats', 'Guides', 'Issues']) {
+      expect(hub).not.toContain(`>${label}</span>`);
+    }
   });
 });

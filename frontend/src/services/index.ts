@@ -20,6 +20,7 @@ export {
   fetchBookRequests,
   fetchBooks,
   fetchEreaderSettings,
+  fetchFeatures,
   fetchHealth,
   fetchLocalMediaIssues,
   fetchMediaDiscover,

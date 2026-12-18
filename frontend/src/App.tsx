@@ -1,8 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Radio } from 'lucide-react';
 import type { HealthResponse } from '@homelobby/shared';
 import { createDefaultAccountSections } from './account';
-import { Header, NavHub, PageFrame, type NavTab } from './components/layout';
+import {
+  Header,
+  NavHub,
+  PageFrame,
+  isTabVisible,
+  landingTab,
+  visibleNavItems,
+  type NavTab,
+} from './components/layout';
+import { discoverFeatureIds, getDefaultDiscoverRegistry } from './discover';
+import { useFeatures } from './features';
 import {
   AccountView,
   BooksView,
@@ -74,9 +84,21 @@ export function App(): JSX.Element {
     auth.csrfToken,
     userId,
   );
+  const featuresState = useFeatures(auth.status === 'authenticated', userId);
+  const featuresLoading = auth.status === 'authenticated' && featuresState.status === 'loading';
+  const navItems = useMemo(
+    () =>
+      visibleNavItems(
+        featuresState.available,
+        discoverFeatureIds(getDefaultDiscoverRegistry()),
+      ),
+    [featuresState.available],
+  );
+  const homeTab = landingTab(navItems);
   const [activeTab, setActiveTab] = useState<NavTab>(() =>
     resolveInitialTab(window.location.hash, window.location.search),
   );
+  const tabAllowed = isTabVisible(activeTab, navItems);
   const [discoverFilter, setDiscoverFilter] = useState<DiscoverFilter>(() =>
     parseRoute(window.location.hash).filter,
   );
@@ -84,11 +106,14 @@ export function App(): JSX.Element {
     () => parseRoute(window.location.hash).browse,
   );
   const booksState = useBooks(
-    auth.status === 'authenticated' && activeTab === 'books',
+    auth.status === 'authenticated' && tabAllowed && activeTab === 'books',
     auth.csrfToken,
     userId,
   );
-  const statsState = useStats(auth.status === 'authenticated' && activeTab === 'stats', userId);
+  const statsState = useStats(
+    auth.status === 'authenticated' && tabAllowed && activeTab === 'stats',
+    userId,
+  );
   const upgradesState = useUpgrades(
     auth.status === 'authenticated' && activeTab === 'upgrades',
     auth.user?.role === 'admin',
@@ -102,7 +127,9 @@ export function App(): JSX.Element {
   const [initialGuide] = useState<GuideId | undefined>(
     () => parseGuideFromSearch(window.location.search) ?? undefined,
   );
-  const guidesState = useGuidesConfig(auth.status === 'authenticated' && activeTab === 'guides');
+  const guidesState = useGuidesConfig(
+    auth.status === 'authenticated' && tabAllowed && activeTab === 'guides',
+  );
   const appName = health?.appName ?? 'Home Lobby';
   const appLogoUrl = health?.appLogoUrl ?? null;
 
@@ -146,8 +173,18 @@ export function App(): JSX.Element {
     };
   }, []);
 
+  useEffect(() => {
+    // A hidden tab (deep link, old bookmark) is replaced by the landing tab once features are known.
+    if (auth.status !== 'authenticated' || featuresState.status === 'loading') {
+      return;
+    }
+    if (!isTabVisible(activeTab, navItems)) {
+      navigate({ tab: homeTab, filter: 'all' });
+    }
+  }, [auth.status, featuresState.status, activeTab, navItems, homeTab]);
+
   const selectTab = (tab: NavTab): void => {
-    navigate({ tab, filter: 'all' });
+    navigate({ tab: isTabVisible(tab, navItems) ? tab : homeTab, filter: 'all' });
     setMenuOpen(false);
   };
 
@@ -159,7 +196,9 @@ export function App(): JSX.Element {
   const navigateFromView = (target: string): void => {
     const normalized = target.trim().toLowerCase();
     if (normalized === 'movies') {
-      navigate({ tab: 'discover', filter: 'movies' });
+      navigate(
+        homeTab === 'discover' ? { tab: 'discover', filter: 'movies' } : { tab: homeTab, filter: 'all' },
+      );
       setMenuOpen(false);
       return;
     }
@@ -174,7 +213,7 @@ export function App(): JSX.Element {
       return;
     }
     const matchedTab = VALID_TABS.find((tab) => tab === normalized);
-    selectTab(matchedTab ?? 'discover');
+    selectTab(matchedTab ?? homeTab);
   };
 
   useEffect(() => {
@@ -197,7 +236,7 @@ export function App(): JSX.Element {
     };
   }, []);
 
-  if (auth.status === 'loading') {
+  if (auth.status === 'loading' || featuresLoading) {
     return (
       <div className="flex h-dvh items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-primary)]">
         <div className="flex items-center gap-2.5 text-xs uppercase tracking-wider text-amber">
@@ -253,6 +292,7 @@ export function App(): JSX.Element {
         appLogoUrl={appLogoUrl}
         username={auth.user.username}
         role={auth.user.role}
+        navItems={navItems}
         activeTab={activeTab}
         onTabChange={selectTab}
         isMenuOpen={menuOpen}
@@ -267,6 +307,7 @@ export function App(): JSX.Element {
 
       <NavHub
         isOpen={menuOpen}
+        navItems={navItems}
         onClose={() => setMenuOpen(false)}
         activeTab={activeTab}
         onTabChange={selectTab}
@@ -278,9 +319,21 @@ export function App(): JSX.Element {
         onSignOut={handleSignOut}
       />
 
+      {featuresState.status === 'error' && (
+        <div
+          role="alert"
+          className="flex shrink-0 items-center justify-center gap-3 border-b border-line-subtle bg-surface px-3 py-2 font-mono text-xs text-neutral-300"
+        >
+          <span>Could not load which features are available</span>
+          <button type="button" onClick={featuresState.retry} className="tape-deck-btn h-8 px-3 text-xs">
+            Retry
+          </button>
+        </div>
+      )}
+
       <main className="flex flex-1 min-h-0 flex-col overflow-hidden">
         <PageFrame scroll={false} className="pt-2.5 pb-2.5 sm:pt-4 sm:pb-4">
-          {activeTab === 'discover' ? (
+          {!tabAllowed ? null : activeTab === 'discover' ? (
             <DiscoverView
               active={activeTab === 'discover'}
               isAdmin={auth.user.role === 'admin'}
