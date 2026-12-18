@@ -37,6 +37,20 @@ export function landingTab(items: ReadonlyArray<PageDef>, preferred?: string | n
   return items.some((item) => item.id === LANDING_ID) ? LANDING_ID : FALLBACK_LANDING_ID;
 }
 
+/**
+ * The page that may render now: none while the URL names no page (the landing page is not
+ * applied yet) or while the tab is hidden, otherwise the tab itself.
+ */
+export function renderableTab(
+  tab: string,
+  hashless: boolean,
+  items: ReadonlyArray<PageDef>,
+  registry: Pick<PageRegistry, 'get'>,
+): string | null {
+  if (hashless) return null;
+  return isTabVisible(tab, items, registry) ? tab : null;
+}
+
 /** A hidden-from-menu page (account) is always allowed; every other page must be among the visible items. */
 export function isTabVisible(
   tab: string,

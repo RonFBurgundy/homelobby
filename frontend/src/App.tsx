@@ -31,7 +31,7 @@ import {
   type BrowseRef,
   subscribe,
 } from './navigation';
-import { getDefaultPageRegistry, isTabVisible, landingTab, visibleNavItems } from './pages';
+import { getDefaultPageRegistry, isTabVisible, landingTab, renderableTab, visibleNavItems } from './pages';
 import { createUserPageState, type PageContext } from './pages';
 import { parseGuideFromSearch } from './pages/builtin';
 
@@ -95,7 +95,6 @@ export function App(): JSX.Element {
   const [activeTab, setActiveTab] = useState<string>(() =>
     resolveInitialTab(window.location.hash, window.location.search),
   );
-  const tabAllowed = isTabVisible(activeTab, navItems, pageRegistry);
   const [discoverFilter, setDiscoverFilter] = useState<DiscoverFilter>(() =>
     parseRoute(window.location.hash).filter,
   );
@@ -322,6 +321,10 @@ export function App(): JSX.Element {
   }
 
   const activePage = pageRegistry.get(activeTab);
+  // No page renders while the URL is hashless: the landing page is applied first, so Discover never mounts early.
+  const shownTab = renderableTab(activeTab, hashless, navItems, pageRegistry);
+  const shownPage = shownTab !== null ? pageRegistry.get(shownTab) : undefined;
+  const navActiveTab = hashless ? homeTab : activeTab;
   const pageContext: PageContext = {
     user: { id: auth.user.id, username: auth.user.username, role: auth.user.role },
     isAdmin: auth.user.role === 'admin',
@@ -354,7 +357,7 @@ export function App(): JSX.Element {
         username={auth.user.username}
         role={auth.user.role}
         navItems={navItems}
-        activeTab={activeTab}
+        activeTab={navActiveTab}
         onTabChange={selectTab}
         isMenuOpen={menuOpen}
         onToggleMenu={() => setMenuOpen((prev) => !prev)}
@@ -372,7 +375,7 @@ export function App(): JSX.Element {
         isOpen={menuOpen}
         navItems={navItems}
         onClose={() => setMenuOpen(false)}
-        activeTab={activeTab}
+        activeTab={navActiveTab}
         onTabChange={selectTab}
         appName={appName}
         username={auth.user.username}
@@ -396,7 +399,7 @@ export function App(): JSX.Element {
 
       <main className="flex flex-1 min-h-0 flex-col overflow-hidden">
         <PageFrame scroll={false} className="pt-2.5 pb-2.5 sm:pt-4 sm:pb-4">
-          {tabAllowed && activePage ? activePage.render(pageContext) : null}
+          {shownPage ? shownPage.render(pageContext) : null}
         </PageFrame>
       </main>
     </div>

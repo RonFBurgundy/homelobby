@@ -10,6 +10,7 @@ import {
   getDefaultPageRegistry,
   isTabVisible,
   landingTab,
+  renderableTab,
   visibleNavItems,
   type PageContext,
   type PageDef,
@@ -212,6 +213,24 @@ describe('landingTab with a preferred page', () => {
   it('falls back to the automatic page for null or undefined', () => {
     expect(landingTab(items, null)).toBe('discover');
     expect(landingTab(items, undefined)).toBe('discover');
+  });
+});
+
+describe('renderableTab', () => {
+  const registry = createDefaultPageRegistry();
+  const items = visibleNavItems(registry.list(), new Set<string>(['movies_tv']), MEDIA_IDS, 'user');
+
+  it('renders nothing while the URL names no page', () => {
+    expect(renderableTab('discover', true, items, registry)).toBeNull();
+  });
+
+  it('renders nothing for a hidden tab', () => {
+    expect(renderableTab('books', false, items, registry)).toBeNull();
+  });
+
+  it('renders a visible tab, and account which has no menu entry', () => {
+    expect(renderableTab('discover', false, items, registry)).toBe('discover');
+    expect(renderableTab('account', false, items, registry)).toBe('account');
   });
 });
 
