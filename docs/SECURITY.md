@@ -14,7 +14,7 @@ Home Lobby is built to be the only internet-facing container in your media stack
 
 **Sessions.** Sessions are signed, `HttpOnly`, `SameSite=Lax` cookies backed by rows in SQLite, so a session can be revoked immediately. Cookies are `Secure` by default in production.
 
-**Request integrity.** State-changing routes require a CSRF token. Mutations and admin routes check the signed-in user's role on the server; the browser never decides who a user is. The server applies rate limits (120 requests per minute per client by default, with stricter limits on sensitive routes).
+**Request integrity.** State-changing routes require a CSRF token. Mutations and admin routes check the signed-in user's role on the server; the browser never decides who a user is. The server applies rate limits (600 requests per minute per signed-in user, and 120 per minute per client IP for signed-out visitors and for sign-in, with stricter limits on sensitive routes; if `TRUST_PROXY` is unset behind a proxy, all signed-out visitors share one limit).
 
 **Outbound requests.** URLs you configure for services and health probes are validated against SSRF rules before Home Lobby calls them. Requests do not follow redirects blindly, and have timeouts. Personal notification webhooks may only target hosts on the `USER_WEBHOOK_ALLOWED_HOSTS` allowlist, which should only ever contain public hosts.
 

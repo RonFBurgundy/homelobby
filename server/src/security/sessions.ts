@@ -163,6 +163,30 @@ export function getSessionByToken(
   };
 }
 
+/**
+ * User id behind a valid, unexpired session token, or null. Read-only: it neither refreshes
+ * `last_seen_at` nor deletes expired rows, so it is safe to call before authentication runs.
+ */
+export function peekSessionUserId(
+  db: Database.Database,
+  rawToken: string,
+  sessionSecret = '',
+  now: Date = new Date(),
+): number | null {
+  if (!rawToken) {
+    return null;
+  }
+  const row = db
+    .prepare<[string], { readonly user_id: number; readonly expires_at: string }>(
+      'SELECT user_id, expires_at FROM sessions WHERE token_hash = ?',
+    )
+    .get(hashSessionToken(rawToken, sessionSecret));
+  if (!row || new Date(row.expires_at).getTime() <= now.getTime()) {
+    return null;
+  }
+  return row.user_id;
+}
+
 export function revokeSession(
   db: Database.Database,
   rawToken: string,

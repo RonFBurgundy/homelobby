@@ -43,7 +43,7 @@ TRUST_PROXY=172.17.0.1
 
 - **`APP_ORIGIN`** must match the exact public URL users visit (for example `https://yourdomain.com` or `https://home.yourdomain.com`).
 - **`COOKIE_DOMAIN`** should be left **blank** for a single-domain setup.
-- **`TRUST_PROXY`** should be set to the IP address or Docker bridge CIDR of your `cloudflared` container (for example `172.17.0.1` or your custom Docker network subnet). This lets Home Lobby read `X-Forwarded-For` from Cloudflare Tunnel so rate limiting applies per visitor IP instead of grouping all users behind `cloudflared`'s IP.
+- **`TRUST_PROXY`** should be set to the IP address or Docker bridge CIDR of your `cloudflared` container (for example `172.17.0.1` or your custom Docker network subnet). This lets Home Lobby read `X-Forwarded-For` from Cloudflare Tunnel so signed-out rate limiting (120 per minute) and sign-in limits apply per visitor IP. Signed-in users get 600 per minute each, counted by user. Without `TRUST_PROXY`, all signed-out visitors share one limit.
 
 Keep all integration URLs (`PLEX_SERVER_URL`, `SEERR_URL`, `TRACKSEERR_URL`, `CALIBRE_WEB_URL`, `AUDIOBOOKSHELF_URL`, `SHELFMARK_URL`, `TAUTULLI_URL`, `UPTIME_KUMA_URL`) pointed at your **internal LAN or Docker network addresses**.
 
