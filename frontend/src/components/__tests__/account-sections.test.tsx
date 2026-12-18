@@ -166,6 +166,7 @@ describe('account tabs hide unconfigured integrations', () => {
         placement={placement}
         available={ALL_FEATURES}
         integrations={integrations}
+        updateIntegrationData={() => undefined}
         {...noopPanelProps}
       />
     );

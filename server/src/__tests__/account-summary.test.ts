@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   AccountSummaryResponseSchema,
+  LocalNotificationSourcesResponseSchema,
   SeerrAccountDataSchema,
   TrackseerrAccountDataSchema,
   type AuthUser,
@@ -97,7 +98,7 @@ function fake(
   load: AccountDataProvider['load'],
   extra: Partial<AccountDataProvider> = {},
 ): AccountDataProvider {
-  return { id, isConfigured: () => true, load, ...extra };
+  return { id, isConfigured: () => true, schema: z.record(z.string(), z.unknown()), load, ...extra };
 }
 
 describe('loadAccountData', () => {
@@ -174,6 +175,28 @@ describe('loadAccountData', () => {
     expect(logged).toContain('comics');
     expect(logged).toContain('unread');
     expect(logged).not.toContain('secret-token-123');
+  });
+
+  it('strips fields the provider\'s schema does not declare, so an upstream extra never reaches the response', async () => {
+    const registry = createAccountDataRegistry([
+      fake('comics', async () => ({ unread: 2, apiToken: 'leaky-upstream-secret' }), {
+        schema: z.object({ unread: z.number() }),
+      }),
+    ]);
+    const out = await loadAccountData({ registry, user: USER, quotaCtx: createNativeQuotaContext(), log: logger() });
+    expect(out).toEqual({ comics: { unread: 2 } });
+    expect(JSON.stringify(out)).not.toContain('leaky-upstream-secret');
+  });
+
+  it('leaves out a provider whose raw result fails the declared schema, even if load did not validate', async () => {
+    const log = logger();
+    const registry = createAccountDataRegistry([
+      fake('comics', async () => ({ unread: 'many' }), { schema: z.object({ unread: z.number() }) }),
+    ]);
+    const out = await loadAccountData({ registry, user: USER, quotaCtx: createNativeQuotaContext(), log });
+    expect(out).toEqual({});
+    expect(JSON.stringify(log.warn.mock.calls[0])).toContain('comics');
+    expect(JSON.stringify(log.warn.mock.calls[0])).not.toContain('many');
   });
 
   it('rejects a duplicate or malformed provider id', () => {
@@ -265,6 +288,7 @@ describe('built-in account data providers', () => {
 describe('GET /api/account/summary integrations', () => {
   let db: Database.Database | undefined;
   let app: FastifyInstance | undefined;
+  let lastSources: string[] = [];
   afterEach(async () => {
     await app?.close();
     db?.close();
@@ -300,6 +324,13 @@ describe('GET /api/account/summary integrations', () => {
       headers: { cookie: `${SESSION_COOKIE_NAME}=${session.rawToken}` },
     });
     expect(res.statusCode).toBe(200);
+    const sourcesRes = await app.inject({
+      method: 'GET',
+      url: '/api/account/notifications/sources',
+      headers: { cookie: `${SESSION_COOKIE_NAME}=${session.rawToken}` },
+    });
+    expect(sourcesRes.statusCode).toBe(200);
+    lastSources = LocalNotificationSourcesResponseSchema.parse(sourcesRes.json()).sources.map((x) => x.source);
     return AccountSummaryResponseSchema.parse(res.json());
   }
 
@@ -342,6 +373,20 @@ describe('GET /api/account/summary integrations', () => {
     expect(trackseerr.getConcertLocation).not.toHaveBeenCalled();
   });
 
+  it('lists a notification source only while one of its features is configured and on', async () => {
+    const sources = async (opts: Parameters<typeof summary>[0]): Promise<string[]> => {
+      await summary(opts);
+      return lastSources;
+    };
+    expect(await sources({})).toEqual([]);
+    await app?.close();
+    db?.close();
+    expect(await sources({ seerr: seerrStub() })).toEqual(['seerr']);
+    await app?.close();
+    db?.close();
+    expect(await sources({ seerr: seerrStub(), disabledFeatures: ['movies_tv'] })).toEqual([]);
+  });
+
   it('survives a failing, a slow and a malformed provider', async () => {
     const out = await summary({
       timeoutMs: 50,
@@ -350,7 +395,7 @@ describe('GET /api/account/summary integrations', () => {
           throw new Error('nope');
         }),
         fake('slow', () => new Promise(() => undefined)),
-        fake('malformed', async () => z.object({ n: z.number() }).parse({ n: 'x' })),
+        fake('malformed', async () => ({ n: 'x' }), { schema: z.object({ n: z.number() }) }),
         fake('good', async () => ({ fine: true })),
       ],
     });

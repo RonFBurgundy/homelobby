@@ -12,6 +12,7 @@ export function createSeerrAccountDataProvider(seerr: MediaRequestProvider): Acc
   return {
     id: 'seerr',
     featureIds: [FEATURE_IDS.moviesTv],
+    schema: SeerrAccountDataSchema,
     isConfigured: () => seerr.isConfigured,
     async load({ user, quotaCtx, log }) {
       try {

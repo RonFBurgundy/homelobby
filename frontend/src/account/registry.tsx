@@ -54,6 +54,7 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
             userId={userId}
             reload={account.reload}
             notify={account.notify}
+            updateIntegrationData={account.updateIntegrationData}
           />
         }
       />
@@ -77,6 +78,7 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
             userId={userId}
             reload={account.reload}
             notify={account.notify}
+            updateIntegrationData={account.updateIntegrationData}
           />
         }
       />
@@ -89,7 +91,12 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
     order: 30,
     requiresAnyFeature: [FEATURE_IDS.music],
     render: ({ summary, account, csrfToken }) => (
-      <MusicConcertsTab data={summary?.integrations.trackseerr} csrfToken={csrfToken} notify={account.notify} />
+      <MusicConcertsTab
+        data={summary?.integrations.trackseerr}
+        csrfToken={csrfToken}
+        notify={account.notify}
+        updateData={(next) => account.updateIntegrationData('trackseerr', next)}
+      />
     ),
   });
   registry.register({

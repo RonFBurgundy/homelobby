@@ -516,7 +516,15 @@ describe('notification routes and a second registered integration', () => {
   });
 
   async function setup(m: SmtpMailer = mailer()) {
-    const config = loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false', APP_ORIGIN: 'https://home.example.com' });
+    // Books and Movies & TV must be set up for their sources to be listed.
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      COOKIE_SECURE: 'false',
+      APP_ORIGIN: 'https://home.example.com',
+      SHELFMARK_URL: 'http://192.168.1.20:8084',
+      SEERR_URL: 'http://192.168.1.10:5055',
+      SEERR_API_KEY: 'seerr-secret-key',
+    });
     const database = openDatabase(':memory:');
     db = database;
     const alice = newUser(database, 1);

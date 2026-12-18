@@ -6,7 +6,9 @@ import {
   type AccountPanelRegistry,
 } from '../../../account/panels';
 
-export interface AccountPanelsProps extends Omit<AccountPanelProps, 'data'> {
+export interface AccountPanelsProps extends Omit<AccountPanelProps, 'data' | 'updateData'> {
+  /** Replaces one integration's payload in the account state; each panel gets it bound to its own. */
+  readonly updateIntegrationData: (integration: string, next: unknown) => void;
   readonly registry: AccountPanelRegistry;
   readonly placement: AccountPanelPlacement;
   readonly available: ReadonlySet<string>;
@@ -20,12 +22,17 @@ export function AccountPanels({
   placement,
   available,
   integrations,
+  updateIntegrationData,
   ...panelProps
 }: AccountPanelsProps): JSX.Element {
   return (
     <>
       {panelsWithData(registry, placement, available, integrations).map(({ def, data }) => (
-        <Fragment key={def.id}>{def.render({ ...panelProps, data })}</Fragment>
+        <Fragment key={def.id}>{def.render({
+            ...panelProps,
+            data,
+            updateData: (next) => updateIntegrationData(def.integration, next),
+          })}</Fragment>
       ))}
     </>
   );

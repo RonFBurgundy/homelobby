@@ -50,3 +50,17 @@ export async function runPanelAction<T>(options: PanelActionOptions<T>): Promise
     if (isMounted()) setSaving(false);
   }
 }
+
+/**
+ * `runPanelAction` for a save whose confirmed value must be stored: `store` runs only after the
+ * server accepted the change, so a failed save leaves the stored data as it was.
+ */
+export async function runPanelSave<T>(
+  options: PanelActionOptions<T>,
+  store: (confirmed: T) => void,
+): Promise<boolean> {
+  const confirmed = await runPanelAction(options);
+  if (confirmed === null) return false;
+  store(confirmed);
+  return true;
+}

@@ -8,7 +8,7 @@ import {
   type UpdateTrackseerrConcertLocation,
 } from '@homelobby/shared';
 import { CheckCircle2, MapPin, Radio, Search, Trash2 } from 'lucide-react';
-import { runPanelAction, useMounted } from '../../../account/panelActions';
+import { runPanelSave, useMounted } from '../../../account/panelActions';
 import { parsePanelData, type PanelNotice } from '../../../account/panels';
 import {
   deleteTrackseerrLocation,
@@ -23,19 +23,21 @@ export interface MusicConcertsTabProps {
   readonly data: unknown;
   readonly csrfToken: string | null;
   readonly notify: (notice: PanelNotice) => void;
+  /** Stores the confirmed payload after a save, so leaving and returning shows it. */
+  readonly updateData: (next: unknown) => void;
 }
 
 const RADIUS_OPTIONS = [25, 50, 100, 250] as const;
 export const MUSIC_TAB_DATA_ID = 'trackseerr.music';
 
-export function MusicConcertsTab({ data, csrfToken, notify }: MusicConcertsTabProps): JSX.Element {
+export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicConcertsTabProps): JSX.Element {
   const formId = useId();
   const parsed = useMemo(
     () => (data === undefined ? null : parsePanelData(MUSIC_TAB_DATA_ID, TrackseerrAccountDataSchema, data)),
     [data],
   );
-  const [scrobbles, setScrobbles] = useState<TrackseerrScrobbleConfig | null>(parsed?.scrobbles ?? null);
-  const [location, setLocation] = useState<TrackseerrConcertLocation | null>(parsed?.location ?? null);
+  const scrobbles: TrackseerrScrobbleConfig | null = parsed?.scrobbles ?? null;
+  const location: TrackseerrConcertLocation | null = parsed?.location ?? null;
   const [saving, setSaving] = useState(false);
   const isMounted = useMounted();
   const [scrobblingOn, setScrobblingOn] = useState(parsed?.scrobbles?.scrobblingEnabled ?? false);
@@ -47,11 +49,6 @@ export function MusicConcertsTab({ data, csrfToken, notify }: MusicConcertsTabPr
   const [suggestions, setSuggestions] = useState<TrackseerrPlaceSuggestion[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<TrackseerrPlaceSuggestion | null>(null);
   const [radiusKm, setRadiusKm] = useState<number>(parsed?.location?.radiusKm ?? 50);
-
-  useEffect(() => {
-    setScrobbles(parsed?.scrobbles ?? null);
-    setLocation(parsed?.location ?? null);
-  }, [parsed]);
 
   useEffect(() => {
     if (scrobbles) {
@@ -90,51 +87,51 @@ export function MusicConcertsTab({ data, csrfToken, notify }: MusicConcertsTabPr
   }
 
   const saveScrobbles = async (patch: TrackseerrScrobbleConfigUpdate): Promise<boolean> => {
-    const updated = await runPanelAction({
-      csrfToken,
-      notify,
-      setSaving,
-      isMounted,
-      run: (token) => updateTrackseerrScrobbles(patch, token),
-      done: () => ({ kind: 'success', message: 'Scrobble settings saved.' }),
-      failure: 'Failed to save scrobble settings.',
-    });
-    if (updated === null) return false;
-    if (isMounted()) setScrobbles(updated);
-    return true;
+    return runPanelSave(
+      {
+        csrfToken,
+        notify,
+        setSaving,
+        isMounted,
+        run: (token) => updateTrackseerrScrobbles(patch, token),
+        done: () => ({ kind: 'success', message: 'Scrobble settings saved.' }),
+        failure: 'Failed to save scrobble settings.',
+      },
+      (updated) => updateData({ ...parsed, scrobbles: updated }),
+    );
   };
 
   const saveLocation = async (loc: UpdateTrackseerrConcertLocation): Promise<boolean> => {
-    const updated = await runPanelAction({
-      csrfToken,
-      notify,
-      setSaving,
-      isMounted,
-      run: (token) => updateTrackseerrLocation(loc, token),
-      done: () => ({ kind: 'success', message: 'Concert location saved.' }),
-      failure: 'Failed to save concert location.',
-    });
-    if (updated === null) return false;
-    if (isMounted()) setLocation(updated);
-    return true;
+    return runPanelSave(
+      {
+        csrfToken,
+        notify,
+        setSaving,
+        isMounted,
+        run: (token) => updateTrackseerrLocation(loc, token),
+        done: () => ({ kind: 'success', message: 'Concert location saved.' }),
+        failure: 'Failed to save concert location.',
+      },
+      (updated) => updateData({ ...parsed, location: updated }),
+    );
   };
 
   const clearLocation = async (): Promise<boolean> => {
-    const cleared = await runPanelAction({
-      csrfToken,
-      notify,
-      setSaving,
-      isMounted,
-      run: async (token) => {
-        await deleteTrackseerrLocation(token);
-        return true;
+    return runPanelSave(
+      {
+        csrfToken,
+        notify,
+        setSaving,
+        isMounted,
+        run: async (token) => {
+          await deleteTrackseerrLocation(token);
+          return true;
+        },
+        done: () => ({ kind: 'success', message: 'Concert location cleared.' }),
+        failure: 'Failed to clear concert location.',
       },
-      done: () => ({ kind: 'success', message: 'Concert location cleared.' }),
-      failure: 'Failed to clear concert location.',
-    });
-    if (cleared === null) return false;
-    if (isMounted()) setLocation(null);
-    return true;
+      () => updateData({ ...parsed, location: null }),
+    );
   };
 
   const handleSaveScrobbles = async (e: React.FormEvent): Promise<void> => {

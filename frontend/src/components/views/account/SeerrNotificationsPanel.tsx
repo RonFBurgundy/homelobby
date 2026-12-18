@@ -4,7 +4,7 @@ import {
   type SeerrUserNotificationSettings,
 } from '@homelobby/shared';
 import { Bell, CheckCircle2 } from 'lucide-react';
-import { runPanelAction, useMounted } from '../../../account/panelActions';
+import { runPanelSave, useMounted } from '../../../account/panelActions';
 import { parsePanelData, type AccountPanelProps } from '../../../account/panels';
 import { updateSeerrNotifications } from '../../../services/accountApi';
 
@@ -159,39 +159,36 @@ export function SeerrNotificationsForm({
 export const SEERR_NOTIFICATIONS_PANEL_ID = 'seerr.notifications';
 
 /** Owns the Seerr notification settings: reads them from the summary payload and saves them itself. */
-export function SeerrNotificationsPanel({ data, csrfToken, notify }: AccountPanelProps): JSX.Element | null {
-  // Memoised on the payload: the effect below must not see a fresh object on every render.
+export function SeerrNotificationsPanel({
+  data,
+  csrfToken,
+  notify,
+  updateData,
+}: AccountPanelProps): JSX.Element | null {
+  // Memoised on the payload so the form's resync effect does not see a fresh object every render.
   const parsed = useMemo(
     () => parsePanelData(SEERR_NOTIFICATIONS_PANEL_ID, SeerrAccountDataSchema, data),
     [data],
   );
-  const [notifications, setNotifications] = useState<SeerrUserNotificationSettings | null>(
-    parsed?.notifications ?? null,
-  );
   const [saving, setSaving] = useState(false);
   const isMounted = useMounted();
-
-  const incoming = parsed?.notifications ?? null;
-  useEffect(() => {
-    setNotifications(incoming);
-  }, [incoming]);
 
   if (!parsed) return null;
 
   const save = async (patch: Partial<SeerrUserNotificationSettings>): Promise<boolean> => {
-    const updated = await runPanelAction({
-      csrfToken,
-      notify,
-      setSaving,
-      isMounted,
-      run: (token) => updateSeerrNotifications(patch, token),
-      done: () => ({ kind: 'success', message: 'Seerr notification settings saved.' }),
-      failure: 'Failed to save Seerr notifications.',
-    });
-    if (updated === null) return false;
-    if (isMounted()) setNotifications(updated);
-    return true;
+    return runPanelSave(
+      {
+        csrfToken,
+        notify,
+        setSaving,
+        isMounted,
+        run: (token) => updateSeerrNotifications(patch, token),
+        done: () => ({ kind: 'success', message: 'Seerr notification settings saved.' }),
+        failure: 'Failed to save Seerr notifications.',
+      },
+      (updated) => updateData({ ...parsed, notifications: updated }),
+    );
   };
 
-  return <SeerrNotificationsForm notifications={notifications} saving={saving} onSave={save} />;
+  return <SeerrNotificationsForm notifications={parsed.notifications} saving={saving} onSave={save} />;
 }

@@ -835,7 +835,13 @@ describe('webhook routes', () => {
   });
 
   it('the sources endpoint reports one column per channel and the webhook toggle state', async () => {
-    const t = await setup();
+    const t = await setup({
+      env: {
+        SHELFMARK_URL: 'http://192.168.1.20:8084',
+        SEERR_URL: 'http://192.168.1.10:5055',
+        SEERR_API_KEY: 'seerr-secret-key',
+      },
+    });
     updateUserPreferences(t.db, t.a.id, { notificationWebhook: { books: true } });
     const res = await t.app.inject({
       method: 'GET',

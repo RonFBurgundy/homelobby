@@ -5,6 +5,7 @@ import type {
   EreaderDevice,
 } from '@homelobby/shared';
 import type { PanelNotice } from '../account/panels';
+import { reapplySaved, withIntegrationData, type SavedIntegrationData } from '../account/summaryState';
 import {
   createEreaderDevice,
   deleteEreaderDevice,
@@ -23,6 +24,8 @@ export interface UseAccountResult {
   readonly clearFeedback: () => void;
   /** Shows a panel's outcome in the banner above the sections. */
   readonly notify: (notice: PanelNotice) => void;
+  /** Replaces one integration's payload in `summary` (a panel's confirmed save). */
+  readonly updateIntegrationData: (integration: string, next: unknown) => void;
   readonly reload: () => Promise<void>;
   readonly addEreaderDevice: (input: CreateEreaderDeviceRequest) => Promise<boolean>;
   readonly removeEreaderDevice: (id: number) => Promise<boolean>;
@@ -76,6 +79,8 @@ export function useAccount(
 
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
+  // Payloads saved while a load is in flight: that load may have read the server before the save.
+  const savedRef = useRef<SavedIntegrationData>({});
 
   useEffect(() => {
     mountedRef.current = true;
@@ -86,6 +91,7 @@ export function useAccount(
 
   useEffect(() => {
     loadSeqRef.current += 1;
+    savedRef.current = {};
     setSummary(null);
     setEreaderDevices([]);
     setSmtpConfigured(false);
@@ -111,12 +117,18 @@ export function useAccount(
     }
   }, []);
 
+  const updateIntegrationData = useCallback((integration: string, next: unknown): void => {
+    savedRef.current = { ...savedRef.current, [integration]: next };
+    setSummary((prev) => withIntegrationData(prev, integration, next));
+  }, []);
+
   const loadAll = useCallback(async (): Promise<void> => {
     if (userId === null) {
       return;
     }
 
     const seq = ++loadSeqRef.current;
+    savedRef.current = {};
     setLoading(true);
     setError(null);
 
@@ -127,7 +139,7 @@ export function useAccount(
     }
 
     if (summaryRes.status === 'fulfilled') {
-      setSummary(summaryRes.value);
+      setSummary(reapplySaved(summaryRes.value, savedRef.current));
     } else {
       setError(
         summaryRes.reason instanceof Error
@@ -219,6 +231,7 @@ export function useAccount(
     successMessage,
     clearFeedback,
     notify,
+    updateIntegrationData,
     reload: loadAll,
     addEreaderDevice,
     removeEreaderDevice,

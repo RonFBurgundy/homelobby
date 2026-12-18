@@ -5,6 +5,11 @@ export interface FeatureGate {
   canUse(ids: readonly string[], user?: AuthUser): boolean;
 }
 
+/** `FeatureGate` plus the stricter "configured and on" check used by lists shown to users. */
+export interface AvailabilityGate extends FeatureGate {
+  anyAvailable(ids: readonly string[]): boolean;
+}
+
 /** An adapter (request source, issue provider, stat provider, onboarding template) tied to features. */
 export interface FeatureScoped {
   /** Absent means always shown. Hidden only while EVERY listed feature is switched off. */

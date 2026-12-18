@@ -18,6 +18,12 @@ export interface AccountPanelProps {
   /** Re-fetches the account summary. */
   readonly reload: () => void | Promise<void>;
   readonly notify: (notice: PanelNotice) => void;
+  /**
+   * Replaces this integration's payload in the page's state. Call it with the server's confirmed
+   * value after a successful save (never after a failed one), so a remount or a second panel of
+   * the same integration sees the saved data instead of the one loaded earlier.
+   */
+  readonly updateData: (next: unknown) => void;
 }
 
 /**

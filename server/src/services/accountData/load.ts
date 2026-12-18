@@ -60,7 +60,7 @@ export async function loadAccountData(
   const timeoutMs = options.timeoutMs ?? ACCOUNT_DATA_TIMEOUT_MS;
   const providers = filterVisible(features, registry.list(), user).filter((p) => p.isConfigured());
   const settled = await Promise.allSettled(
-    providers.map((p) => withTimeout(p.id, timeoutMs, () => p.load({ user, quotaCtx, log }))),
+    providers.map((p) => withTimeout(p.id, timeoutMs, () => p.load({ user, quotaCtx, log }).then((raw) => p.schema.parse(raw)))),
   );
   const out: Record<string, unknown> = {};
   settled.forEach((result, index) => {

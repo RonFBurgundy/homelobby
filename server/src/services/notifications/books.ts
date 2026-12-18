@@ -1,4 +1,4 @@
-import type { BookRequestRecord } from '@homelobby/shared';
+import { FEATURE_IDS, type BookRequestRecord } from '@homelobby/shared';
 import type { AvailabilityListener } from '../availability/types.js';
 import type { BookReconciler } from '../bookReconcile.js';
 import type { AvailabilityWatcher, NotificationSourceDefinition, NotifyFn } from './types.js';
@@ -11,6 +11,7 @@ export const bookNotificationSource: NotificationSourceDefinition = {
   source: BOOKS_NOTIFICATION_SOURCE,
   label: 'Books & Audiobooks',
   emailByDefault: false,
+  featureIds: [FEATURE_IDS.books, FEATURE_IDS.audiobooks],
 };
 
 /** Notifies the requester once when their ebook/audiobook request became available. */

@@ -27,7 +27,7 @@ import type { AccountLinking } from '../services/accountLinking.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 
 import { loadAccountData, type AccountDataRegistry } from '../services/accountData/index.js';
-import type { FeatureGate } from '../services/features/visibility.js';
+import type { AvailabilityGate } from '../services/features/visibility.js';
 import {
   createNativeQuotaContext,
   loadNativeQuotaGroups,
@@ -52,7 +52,7 @@ export interface AccountRoutesOptions {
   readonly nativeQuotas?: NativeQuotaRegistry;
   readonly accountData?: AccountDataRegistry;
   /** Hides account data providers whose features an admin switched off. */
-  readonly features?: FeatureGate;
+  readonly features?: AvailabilityGate;
   readonly accountDataTimeoutMs?: number;
   readonly notifications?: NotificationService;
   readonly webhooks?: WebhookService;
@@ -304,7 +304,9 @@ export async function registerAccountRoutes(
           available: c.isAvailable(),
           prefKey: c.preferenceKey,
         })),
-        sources: (service?.sources.list() ?? []).map((def) => ({
+        sources: (service?.sources.list() ?? [])
+          .filter((def) => !opts.features || !def.featureIds || opts.features.anyAvailable(def.featureIds))
+          .map((def) => ({
           source: def.source,
           label: def.label,
           emailDefault: def.emailByDefault,

@@ -18,6 +18,7 @@ function render(scrobbles: TrackseerrScrobbleConfig | null): string {
       }}
       csrfToken={null}
       notify={vi.fn()}
+      updateData={vi.fn()}
     />,
   );
 }

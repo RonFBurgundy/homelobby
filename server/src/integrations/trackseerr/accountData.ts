@@ -17,6 +17,7 @@ export function createTrackseerrAccountDataProvider(trackseerr: MusicRequestProv
   return {
     id: 'trackseerr',
     featureIds: [FEATURE_IDS.music],
+    schema: TrackseerrAccountDataSchema,
     isConfigured: () => trackseerr.isConfigured,
     async load({ user, quotaCtx, log }) {
       const [scrobbleResult, locationResult, accountResult] = await Promise.allSettled([

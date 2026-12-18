@@ -25,16 +25,17 @@ Server: write an `AccountDataProvider` (`services/accountData/types.ts`) and reg
 const comicsAccountData = (comics: ComicsClient): AccountDataProvider => ({
   id: 'comics', // the slug the payload is published under
   featureIds: ['comics'], // hidden while an admin has the feature off
+  schema: ComicsAccountDataSchema, // every payload is parsed with it; unknown fields are stripped
   isConfigured: () => comics.isConfigured,
   async load({ user, quotaCtx, log }) {
     // quotaCtx.once(key, fn) shares an upstream call with a native quota source.
-    return ComicsAccountDataSchema.parse({ unread: await comics.unreadFor(user) });
+    return { unread: await comics.unreadFor(user) };
   },
 });
 // descriptor: register: { accountData: (registry, { client }) => { if (client) registry.register(comicsAccountData(client)); } }
 ```
 
-`load` runs for every signed-in user, in parallel with the other providers and under a time limit. Return only the user's own data, parse it with your own schema so no upstream field leaks, and never include a secret. A provider that throws, times out or fails its schema is logged by id and left out; it never fails the summary. Put the schema in `shared/` next to the others (`SeerrAccountDataSchema` and `TrackseerrAccountDataSchema` are the examples). To show an icon on the integration's quota group, set `icon` on the native quota source (or `integrationIcon` on a local quota definition).
+`load` runs for every signed-in user, in parallel with the other providers and under a time limit. Return only the user's own data and never a secret. `schema` is required: `loadAccountData` parses every result with it, so a field you did not declare never reaches the response (use a Zod object, which strips unknown keys). A provider that throws, times out or fails its schema is logged by id and left out; it never fails the summary. Put the schema in `shared/` next to the others (`SeerrAccountDataSchema` and `TrackseerrAccountDataSchema` are the examples). To show an icon on the integration's quota group, set `icon` on the native quota source (or `integrationIcon` on a local quota definition).
 
 Frontend: register an `AccountPanelDef` (`frontend/src/account/panels.ts`). The Profile and Notifications sections render every panel whose feature requirement is met and whose integration sent data.
 
@@ -49,7 +50,9 @@ registry.register({
 });
 ```
 
-`props` is `{ data, csrfToken, userId, reload, notify }`. The panel parses `data` with its own schema (`parsePanelData(id, schema, data)` returns null and logs once on a mismatch, so the panel renders nothing), owns its state, fetches and saves, and reports outcomes with `notify({ kind: 'success' | 'error', message })`. `runPanelAction` in `account/panelActions.ts` handles the session token, the saving flag and the banner for one save. Built-in panels are registered in `frontend/src/account/builtinPanels.tsx`; a whole new tab is an account section (`account/registry.tsx`). `server/src/__tests__/account-summary.test.ts` and `frontend/src/components/__tests__/account-panels.test.tsx` show a fake integration end to end.
+`props` is `{ data, csrfToken, userId, reload, notify, updateData }`. The panel parses `data` with its own schema (`parsePanelData(id, schema, data)` returns null and logs once on a mismatch, so the panel renders nothing), owns its state, fetches and saves, reports outcomes with `notify({ kind: 'success' | 'error', message })`, and after a successful save calls `updateData(confirmedPayload)` so the page keeps the saved value when the user leaves and returns (a failed save must not call it). Derive displayed values from `data`, not from a copy, so two panels of one integration stay in step. `runPanelSave` in `account/panelActions.ts` handles the session token, the saving flag, the banner and storing the confirmed value for one save. Built-in panels are registered in `frontend/src/account/builtinPanels.tsx`; a whole new tab is an account section (`account/registry.tsx`). `server/src/__tests__/account-summary.test.ts` and `frontend/src/components/__tests__/account-panels.test.tsx` show a fake integration end to end.
+
+A notification source (`register.notificationSources`) should declare `featureIds`. The account page lists the source only while one of those features is available (configured and switched on, `FeatureService.anyAvailable`), unlike `canUse`, which only asks whether an admin switched it off. Delivering notifications for existing requests does not depend on it.
 
 ## Frontend: adding a page
 

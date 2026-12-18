@@ -386,8 +386,6 @@ describe('fakeflix: a second integration with no core edits', () => {
       const sources = await app.inject({ method: 'GET', url: '/api/account/notifications/sources', headers });
       expect(sources.statusCode).toBe(200);
       expect(sources.json<{ sources: { source: string }[] }>().sources.map((x) => x.source)).toEqual([
-        'books',
-        'seerr',
         'fakeflix',
       ]);
 
