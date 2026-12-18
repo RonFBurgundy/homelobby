@@ -1,17 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Radio } from 'lucide-react';
 import type { HealthResponse } from '@homelobby/shared';
-import { createDefaultAccountSections } from './account';
-import { createDefaultSettingsSections } from './settings';
-import {
-  Header,
-  NavHub,
-  PageFrame,
-  isTabVisible,
-  landingTab,
-  visibleNavItems,
-  type NavTab,
-} from './components/layout';
+import { Header, NavHub, PageFrame } from './components/layout';
 import {
   discoverFeatureIds,
   filterDiscoverRegistry,
@@ -20,39 +10,17 @@ import {
 } from './discover';
 import { FEATURE_IDS } from '@homelobby/shared';
 import { FeaturesProvider, useFeatures } from './features';
-import {
-  AccountView,
-  BooksView,
-  DiscoverView,
-  GuidesView,
-  IssuesView,
-  LoginView,
-  MyRequestsView,
-  ServicesView,
-  SettingsView,
-  StatsView,
-  StatusView,
-  TrackseerrRequestsPanel,
-  UpgradesView,
-  type AccountSection,
-  type DiscoverFilter,
-  type GuideId,
-} from './components/views';
+import { LoginView, type DiscoverFilter } from './components/views';
 import {
   PreferencesProvider,
   useAuth,
-  useBooks,
-  useGuidesConfig,
   useHistoryLayer,
   usePreferences,
-  useStats,
   useStatus,
-  useUpgrades,
 } from './hooks';
 import { DensityProvider } from './components/ui';
 import { fetchHealth } from './services';
 import {
-  NAV_TABS,
   HOME_ROUTE,
   formatRoute,
   initHistory,
@@ -62,27 +30,21 @@ import {
   type BrowseRef,
   subscribe,
 } from './navigation';
+import { getDefaultPageRegistry, isTabVisible, landingTab, visibleNavItems } from './pages';
+import type { PageContext, PageStateStore } from './pages';
+import { parseGuideFromSearch } from './pages/builtin';
 
-export const VALID_TABS: ReadonlyArray<NavTab> = NAV_TABS;
-
-const VALID_SETTINGS_SECTIONS: ReadonlyArray<string> = createDefaultSettingsSections().ids();
-
-const VALID_ACCOUNT_SECTIONS: ReadonlyArray<AccountSection> = createDefaultAccountSections().ids();
-
-export function parseGuideFromSearch(search: string): GuideId | null {
-  const value = new URLSearchParams(search).get('guide')?.trim().toLowerCase();
-  return value === 'kindle' || value === 'kobo' ? value : null;
-}
+export { parseGuideFromSearch };
 
 /** Hash wins when present; otherwise a `?guide=` deep link opens the Guides tab. */
-export function resolveInitialTab(hash: string, search: string): NavTab {
+export function resolveInitialTab(hash: string, search: string): string {
   if (!hash && parseGuideFromSearch(search) !== null) {
     return 'guides';
   }
   return parseTabFromHash(hash);
 }
 
-export function parseTabFromHash(hash: string): NavTab {
+export function parseTabFromHash(hash: string): string {
   return parseRoute(hash).tab;
 }
 
@@ -93,8 +55,6 @@ export function App(): JSX.Element {
   const featuresState = useFeatures(auth.status === 'authenticated', userId);
   const statusAvailable =
     featuresState.status === 'ready' && featuresState.available.has(FEATURE_IDS.status);
-  const upgradesAvailable =
-    featuresState.status === 'ready' && featuresState.available.has(FEATURE_IDS.upgrades);
   const statusState = useStatus(
     auth.status === 'authenticated' && statusAvailable,
     auth.user?.role === 'admin',
@@ -102,14 +62,17 @@ export function App(): JSX.Element {
     userId,
   );
   const featuresLoading = auth.status === 'authenticated' && featuresState.status === 'loading';
+  const pageRegistry = getDefaultPageRegistry();
+  const pages = pageRegistry.list();
   const navItems = useMemo(
     () =>
       visibleNavItems(
+        pages,
         featuresState.available,
         discoverFeatureIds(getDefaultDiscoverRegistry()),
         auth.user?.role ?? 'user',
       ),
-    [featuresState.available, auth.user?.role],
+    [pages, featuresState.available, auth.user?.role],
   );
   const homeTab = landingTab(navItems);
   const discoverRegistry = useMemo(
@@ -121,45 +84,38 @@ export function App(): JSX.Element {
     () => [...featuresState.available].sort().join(','),
     [featuresState.available],
   );
-  const [activeTab, setActiveTab] = useState<NavTab>(() =>
+  const [activeTab, setActiveTab] = useState<string>(() =>
     resolveInitialTab(window.location.hash, window.location.search),
   );
-  const tabAllowed = isTabVisible(activeTab, navItems);
+  const tabAllowed = isTabVisible(activeTab, navItems, pageRegistry);
   const [discoverFilter, setDiscoverFilter] = useState<DiscoverFilter>(() =>
     parseRoute(window.location.hash).filter,
   );
   const [browseRef, setBrowseRef] = useState<BrowseRef | undefined>(
     () => parseRoute(window.location.hash).browse,
   );
-  const booksState = useBooks(
-    auth.status === 'authenticated' && tabAllowed && activeTab === 'books',
-    auth.csrfToken,
-    userId,
-    {
-      loadBooks: featuresState.available.has(FEATURE_IDS.books),
-      loadEreaders: featuresState.available.has(FEATURE_IDS.ereaderDelivery),
-    },
-  );
-  const statsState = useStats(
-    auth.status === 'authenticated' && tabAllowed && activeTab === 'stats',
-    userId,
-  );
-  const upgradesState = useUpgrades(
-    auth.status === 'authenticated' && upgradesAvailable && tabAllowed && activeTab === 'upgrades',
-    auth.user?.role === 'admin',
-    auth.csrfToken,
-    userId,
-  );
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
-  const [settingsSection, setSettingsSection] = useState<string | undefined>(undefined);
-  const [accountSection, setAccountSection] = useState<AccountSection>('profile');
-  const [initialGuide] = useState<GuideId | undefined>(
-    () => parseGuideFromSearch(window.location.search) ?? undefined,
-  );
-  const guidesState = useGuidesConfig(
-    auth.status === 'authenticated' && tabAllowed && activeTab === 'guides',
+  // The section each page was last sent to (`account:music`); a page keeps it across tab switches.
+  const [pageSections, setPageSections] = useState<Readonly<Record<string, string | undefined>>>({});
+  const [initialSearch] = useState<string>(() => window.location.search);
+  // Per-user, outlives a page's mount: what a page wants back when the user returns to it.
+  const pageStateRef = useRef<{ userId: number | null; values: Map<string, unknown> }>({
+    userId,
+    values: new Map(),
+  });
+  if (pageStateRef.current.userId !== userId) {
+    pageStateRef.current = { userId, values: new Map() };
+  }
+  const pageState = useMemo<PageStateStore>(
+    () => ({
+      get: (key) => pageStateRef.current.values.get(key),
+      set: (key, value) => {
+        pageStateRef.current.values.set(key, value);
+      },
+    }),
+    [],
   );
   const appName = health?.appName ?? 'Home Lobby';
   const appLogoUrl = health?.appLogoUrl ?? null;
@@ -212,7 +168,7 @@ export function App(): JSX.Element {
     }
     // History must treat the landing tab as home, or Back returns to a hidden Discover.
     setHomeRoute({ tab: homeTab, filter: 'all' });
-    if (!isTabVisible(activeTab, navItems)) {
+    if (!isTabVisible(activeTab, navItems, pageRegistry)) {
       navigate({ tab: homeTab, filter: 'all' });
       return;
     }
@@ -233,21 +189,20 @@ export function App(): JSX.Element {
     discoverFilter,
     browseRef,
     discoverRegistry,
+    pageRegistry,
   ]);
 
-  const selectTab = (tab: NavTab): void => {
-    navigate({ tab: isTabVisible(tab, navItems) ? tab : homeTab, filter: 'all' });
+  const selectTab = (tab: string): void => {
+    navigate({ tab: isTabVisible(tab, navItems, pageRegistry) ? tab : homeTab, filter: 'all' });
     setMenuOpen(false);
   };
 
-  const openAccountSection = (section: AccountSection): void => {
-    setAccountSection(section);
-    selectTab('account');
+  const setPageSection = (id: string, section: string | undefined): void => {
+    setPageSections((prev) => ({ ...prev, [id]: section }));
   };
 
-  const openSettingsSection = (section: string | undefined): void => {
-    setSettingsSection(section);
-    selectTab('settings');
+  const openAccountSection = (section: string): void => {
+    navigateFromView(`account:${section}`);
   };
 
   const navigateFromView = (target: string): void => {
@@ -259,23 +214,23 @@ export function App(): JSX.Element {
       setMenuOpen(false);
       return;
     }
-    if (normalized === 'account') {
-      openAccountSection('profile');
+    const separator = normalized.indexOf(':');
+    if (separator >= 0) {
+      const id = normalized.slice(0, separator);
+      const page = pageRegistry.get(id);
+      if (page?.resolveSection) {
+        setPageSection(id, page.resolveSection(normalized.slice(separator + 1)));
+        selectTab(id);
+        return;
+      }
+      selectTab(homeTab);
       return;
     }
-    if (normalized.startsWith('account:')) {
-      const sectionRaw = normalized.slice('account:'.length);
-      const section = VALID_ACCOUNT_SECTIONS.find((s) => s === sectionRaw) ?? 'profile';
-      openAccountSection(section);
-      return;
+    const page = pageRegistry.get(normalized);
+    if (page?.defaultSection !== undefined) {
+      setPageSection(page.id, page.defaultSection);
     }
-    if (normalized.startsWith('settings:')) {
-      const sectionRaw = normalized.slice('settings:'.length);
-      openSettingsSection(VALID_SETTINGS_SECTIONS.find((s) => s === sectionRaw) ?? undefined);
-      return;
-    }
-    const matchedTab = VALID_TABS.find((tab) => tab === normalized);
-    selectTab(matchedTab ?? homeTab);
+    selectTab(page ? page.id : homeTab);
   };
 
   useEffect(() => {
@@ -341,6 +296,23 @@ export function App(): JSX.Element {
     );
   }
 
+  const activePage = pageRegistry.get(activeTab);
+  const pageContext: PageContext = {
+    user: { id: auth.user.id, username: auth.user.username, role: auth.user.role },
+    isAdmin: auth.user.role === 'admin',
+    csrfToken: auth.csrfToken,
+    availableFeatures: featuresState.available,
+    featureKey: discoverKey,
+    navigate: navigateFromView,
+    refreshFeatures: featuresState.refresh,
+    section: pageSections[activeTab] ?? activePage?.defaultSection,
+    filter: discoverFilter,
+    browse: browseRef,
+    status: { available: statusAvailable, state: statusState },
+    initialSearch,
+    pageState,
+  };
+
   const handleSignOut = (): void => {
     void auth.signOut();
   };
@@ -397,122 +369,7 @@ export function App(): JSX.Element {
 
       <main className="flex flex-1 min-h-0 flex-col overflow-hidden">
         <PageFrame scroll={false} className="pt-2.5 pb-2.5 sm:pt-4 sm:pb-4">
-          {!tabAllowed ? null : activeTab === 'discover' ? (
-            <DiscoverView
-              key={discoverKey}
-              availableFeatures={featuresState.available}
-              active={activeTab === 'discover'}
-              isAdmin={auth.user.role === 'admin'}
-              csrfToken={auth.csrfToken}
-              userId={auth.user.id}
-              initialFilter={discoverFilter}
-              browse={browseRef}
-              onFilterChange={(filter) => navigate({ tab: 'discover', filter })}
-              onNavigate={navigateFromView}
-            />
-          ) : activeTab === 'music' ? (
-            <div className="h-full min-h-0 overflow-y-auto">
-              <TrackseerrRequestsPanel
-                active={activeTab === 'music'}
-                isAdmin={auth.user.role === 'admin'}
-                csrfToken={auth.csrfToken}
-                userId={auth.user.id}
-                onOpenAccount={() => openAccountSection('music')}
-              />
-            </div>
-          ) : activeTab === 'books' ? (
-            <BooksView
-              state={booksState}
-              availableFeatures={featuresState.available}
-              isAdmin={auth.user.role === 'admin'}
-              csrfToken={auth.csrfToken}
-              userId={auth.user.id}
-              onOpenAccount={() => openAccountSection('ereaders')}
-            />
-          ) : activeTab === 'requests' ? (
-            <MyRequestsView
-              key={discoverKey}
-              availableFeatures={featuresState.available}
-              active={activeTab === 'requests'}
-              csrfToken={auth.csrfToken}
-              userId={auth.user.id}
-              onNavigate={navigateFromView}
-            />
-          ) : activeTab === 'issues' ? (
-            <IssuesView
-              active={activeTab === 'issues'}
-              isAdmin={auth.user.role === 'admin'}
-              csrfToken={auth.csrfToken}
-              userId={auth.user.id}
-            />
-          ) : activeTab === 'account' ? (
-            <AccountView
-              availableFeatures={featuresState.available}
-              active={activeTab === 'account'}
-              csrfToken={auth.csrfToken}
-              userId={auth.user.id}
-              initialSection={accountSection}
-              onOpenGuides={() => selectTab('guides')}
-            />
-          ) : activeTab === 'guides' ? (
-            <GuidesView
-              config={guidesState.config}
-              loading={guidesState.loading}
-              error={guidesState.error}
-              initialGuide={initialGuide}
-              onOpenAccountSection={openAccountSection}
-            />
-          ) : activeTab === 'settings' ? (
-            <SettingsView
-              availableFeatures={featuresState.available}
-              csrfToken={auth.csrfToken}
-              userId={auth.user.id}
-              initialSection={settingsSection}
-              onFeaturesChanged={featuresState.refresh}
-            />
-          ) : activeTab === 'services' ? (
-            <ServicesView
-              isAdmin={auth.user.role === 'admin'}
-              csrfToken={auth.csrfToken}
-              userId={auth.user.id}
-              statusByServiceId={statusAvailable ? statusState.statusByServiceId : undefined}
-              onOpenSettings={() => openSettingsSection('launchpad')}
-            />
-          ) : activeTab === 'status' ? (
-            <StatusView
-              overview={statusState.overview}
-              loading={statusState.loading}
-              refreshing={statusState.refreshing}
-              error={statusState.error}
-              onRefresh={statusState.refreshNow}
-            />
-          ) : activeTab === 'stats' ? (
-            <StatsView
-              stats={statsState.stats}
-              loading={statsState.loading}
-              refreshing={statsState.refreshing}
-              error={statsState.error}
-              onRefresh={statsState.refresh}
-            />
-          ) : (
-            <UpgradesView
-              isAdmin={auth.user.role === 'admin'}
-              goals={upgradesState.goals}
-              donationLinks={upgradesState.donationLinks}
-              adminGoals={upgradesState.adminGoals}
-              adminDonationLinks={upgradesState.adminDonationLinks}
-              loading={upgradesState.loading}
-              mutating={upgradesState.mutating}
-              error={upgradesState.error}
-              onLoadAdminUpgrades={upgradesState.loadAdminUpgrades}
-              onCreateGoal={upgradesState.createGoal}
-              onUpdateGoal={upgradesState.updateGoal}
-              onDeleteGoal={upgradesState.removeGoal}
-              onCreateDonation={upgradesState.createDonation}
-              onUpdateDonation={upgradesState.updateDonation}
-              onDeleteDonation={upgradesState.removeDonation}
-            />
-          )}
+          {tabAllowed && activePage ? activePage.render(pageContext) : null}
         </PageFrame>
       </main>
     </div>

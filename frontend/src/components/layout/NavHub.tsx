@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { ChevronRight, LogOut, Settings, Shield, User as UserIcon, X } from 'lucide-react';
 import type { HealthResponse } from '@homelobby/shared';
-import { renderNavIcon, type NavGroup, type NavItemConfig, type NavTab } from './Header';
+import type { PageDef, PageGroup } from '../../pages/types';
 
 export interface NavHubProps {
   isOpen: boolean;
-  navItems: ReadonlyArray<NavItemConfig>;
+  navItems: ReadonlyArray<PageDef>;
   onClose: () => void;
-  activeTab: NavTab;
-  onTabChange: (tab: NavTab) => void;
+  activeTab: string;
+  onTabChange: (tab: string) => void;
   appName: string;
   username: string;
   role: 'admin' | 'user';
@@ -75,7 +75,7 @@ function HubPanel({
     }
   };
 
-  const selectSection = (tab: NavTab): void => {
+  const selectSection = (tab: string): void => {
     onTabChange(tab);
     onClose();
   };
@@ -143,9 +143,9 @@ function HubPanel({
             [
               { group: 'media', heading: 'Media' },
               { group: 'homelab', heading: 'Homelab' },
-            ] as ReadonlyArray<{ readonly group: NavGroup; readonly heading: string }>
+            ] as ReadonlyArray<{ readonly group: PageGroup; readonly heading: string }>
           ).map(({ group, heading }) => {
-            const groupItems = navItems.filter((item) => item.group === group);
+            const groupItems = navItems.filter((item) => !item.hiddenFromMenu && item.group === group);
             if (groupItems.length === 0) {
               return null;
             }
@@ -175,7 +175,7 @@ function HubPanel({
                             : 'border-line bg-elevated text-neutral-300'
                         }`}
                       >
-                        {renderNavIcon(item.id)}
+                        <item.icon className="h-4 w-4" aria-hidden="true" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <span

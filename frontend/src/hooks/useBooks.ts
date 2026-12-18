@@ -60,6 +60,10 @@ export interface UseBooksOptions {
   readonly loadBooks?: boolean;
   /** Fetch e-reader devices and SMTP status. Default true. */
   readonly loadEreaders?: boolean;
+  /** Feed or tab to start on; default 'new'. Lets a remounted page resume where the user left. */
+  readonly initialMode?: BooksTabMode;
+  /** Search text to start with; default empty. */
+  readonly initialQuery?: string;
 }
 
 export function useBooks(
@@ -71,9 +75,9 @@ export function useBooks(
   const loadBooks = options.loadBooks ?? true;
   const loadEreaders = options.loadEreaders ?? true;
   const [configured, setConfigured] = useState<boolean | null>(null);
-  const [mode, setModeState] = useState<BooksTabMode>('new');
-  const [query, setQueryState] = useState<string>('');
-  const [debouncedQuery, setDebouncedQuery] = useState<string>('');
+  const [mode, setModeState] = useState<BooksTabMode>(options.initialMode ?? 'new');
+  const [query, setQueryState] = useState<string>(options.initialQuery ?? '');
+  const [debouncedQuery, setDebouncedQuery] = useState<string>((options.initialQuery ?? '').trim());
   const [books, setBooks] = useState<BookItem[]>([]);
   const [bookmarks, setBookmarks] = useState<BookBookmark[]>([]);
   const [downloads, setDownloads] = useState<BookDownloadRecord[]>([]);
