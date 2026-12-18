@@ -16,6 +16,7 @@ import {
   Tv,
 } from 'lucide-react';
 import type { ConnectionItem, ConnectionState, ServiceIcon } from '@homelobby/shared';
+import { copyText, type CopyOutcome } from '../services/clipboard';
 import { fetchConnections } from '../services/connectionsApi';
 import { ListRow, StatusChip, type StatusTone } from '../components/ui';
 
@@ -41,29 +42,32 @@ const STATE_CHIP: Record<ConnectionState, { readonly label: string; readonly ton
 };
 
 function CopyNamesButton({ names }: { readonly names: readonly string[] }): JSX.Element {
-  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [status, setStatus] = useState<'idle' | CopyOutcome>('idle');
   const copy = (): void => {
-    navigator.clipboard
-      .writeText(names.join('\n'))
-      .then(() => setStatus('copied'))
-      .catch((err: unknown) => {
-        console.error('Unable to copy variable names', err);
-        setStatus('failed');
-      });
+    void copyText(names.join('\n')).then(setStatus);
   };
   return (
-    <button
-      type="button"
-      onClick={copy}
-      className="tape-deck-btn inline-flex h-7 items-center gap-1.5 px-2 text-micro text-ink-secondary"
-    >
-      {status === 'copied' ? (
-        <Check className="h-3 w-3 text-status-success" aria-hidden="true" />
-      ) : (
-        <Copy className="h-3 w-3" aria-hidden="true" />
-      )}
-      {status === 'copied' ? 'Copied' : status === 'failed' ? 'Copy failed' : 'Copy names'}
-    </button>
+    <div className="space-y-1.5">
+      <button
+        type="button"
+        onClick={copy}
+        className="tape-deck-btn inline-flex h-7 items-center gap-1.5 px-2 text-micro text-ink-secondary"
+      >
+        {status === 'copied' ? (
+          <Check className="h-3 w-3 text-status-success" aria-hidden="true" />
+        ) : (
+          <Copy className="h-3 w-3" aria-hidden="true" />
+        )}
+        {status === 'copied' ? 'Copied' : 'Copy names'}
+      </button>
+      {status === 'unavailable' || status === 'failed' ? (
+        <p role="status" className="break-words text-micro text-ink-secondary">
+          {status === 'unavailable'
+            ? 'Copy is not available here. Select the names instead.'
+            : 'Copy failed. Select the names instead.'}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

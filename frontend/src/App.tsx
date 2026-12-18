@@ -236,7 +236,7 @@ export function App(): JSX.Element {
     selectTab('account');
   };
 
-  const openSettingsSection = (section: string): void => {
+  const openSettingsSection = (section: string | undefined): void => {
     setSettingsSection(section);
     selectTab('settings');
   };
@@ -262,7 +262,7 @@ export function App(): JSX.Element {
     }
     if (normalized.startsWith('settings:')) {
       const sectionRaw = normalized.slice('settings:'.length);
-      openSettingsSection(VALID_SETTINGS_SECTIONS.find((s) => s === sectionRaw) ?? VALID_SETTINGS_SECTIONS[0] ?? 'connections');
+      openSettingsSection(VALID_SETTINGS_SECTIONS.find((s) => s === sectionRaw) ?? undefined);
       return;
     }
     const matchedTab = VALID_TABS.find((tab) => tab === normalized);

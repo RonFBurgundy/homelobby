@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GuidesConfigResponse } from '@homelobby/shared';
 import { BookOpen, Copy, TabletSmartphone } from 'lucide-react';
+import { copyText } from '../../services/clipboard';
 import { PageFrame } from '../layout';
 import { consumePendingOnboardingGuide } from '../../onboarding';
 import { ToolButton, ViewToolbar } from '../ui';
@@ -35,19 +36,16 @@ function SenderBox({ senderEmail }: { readonly senderEmail: string | null }): JS
     if (senderEmail === null) {
       return;
     }
-    if (typeof navigator === 'undefined' || !navigator.clipboard) {
-      setCopyError('Copy is not available in this browser. Select the address and copy it manually.');
-      return;
-    }
-    navigator.clipboard.writeText(senderEmail).then(
-      () => {
-        setCopied(true);
-        setCopyError(null);
-      },
-      (err: unknown) => {
-        setCopyError(err instanceof Error ? err.message : 'Copy failed');
-      },
-    );
+    void copyText(senderEmail).then((outcome) => {
+      setCopied(outcome === 'copied');
+      setCopyError(
+        outcome === 'copied'
+          ? null
+          : outcome === 'unavailable'
+            ? 'Copy is not available in this browser. Select the address and copy it manually.'
+            : 'Copy failed',
+      );
+    });
   };
 
   return (
