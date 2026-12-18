@@ -33,6 +33,7 @@ GET /api/account/trackseerr/notifications/inbox
 GET /api/account/trackseerr/notifications/prefs
 GET /api/account/trackseerr/notifications/unread-count
 GET /api/account/trackseerr/scrobbles
+GET /api/admin/connections
 GET /api/admin/onboarding
 GET /api/admin/services
 GET /api/admin/upgrades

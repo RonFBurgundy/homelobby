@@ -36,6 +36,8 @@ import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBooksRoutes } from './routes/books.js';
 import { registerFeaturesRoutes } from './routes/features.js';
+import { registerConnectionsRoutes } from './routes/connections.js';
+import { createConnectionService } from './services/connections.js';
 import { createFeatureService } from './services/features/index.js';
 import { registerGuidesRoutes } from './routes/guides.js';
 import type { IssueProviderRegistry } from './services/issues/index.js';
@@ -132,6 +134,8 @@ export interface BuildAppOptions {
   readonly userStatsTimeoutMs?: number;
   /** Override the issue provider registry (tests register extra providers). */
   readonly issueProviders?: IssueProviderRegistry;
+  /** fetch used by the admin connection check (tests inject one so nothing leaves the process). */
+  readonly connectionFetch?: typeof fetch;
   readonly startBackgroundWorkers?: boolean;
   /** Override the inbound webhook adapter registry (tests register extra adapters). */
   readonly webhookAdapters?: WebhookAdapterRegistry;
@@ -457,6 +461,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     sessionSecret: config.sessionSecret,
   });
   await registerFeaturesRoutes(app, { db, features, sessionSecret: config.sessionSecret });
+  await registerConnectionsRoutes(app, {
+    db,
+    connections: createConnectionService({
+      descriptors,
+      config,
+      ...(options.connectionFetch ? { fetchImpl: options.connectionFetch } : {}),
+      logger: app.log,
+    }),
+    sessionSecret: config.sessionSecret,
+  });
   await registerGuidesRoutes(app, {
     db,
     smtpMailer,

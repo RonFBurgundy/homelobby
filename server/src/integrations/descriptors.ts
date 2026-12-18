@@ -72,6 +72,7 @@ export const plexDescriptor: IntegrationDescriptor = {
     getUrl: (config) => config.plexServerUrl,
   },
   envKeys: ['PLEX_SERVER_URL', 'PLEX_SERVER_TOKEN'],
+  optionalEnvKeys: ['PLEX_MACHINE_ID'],
   capabilities: [],
   register: {
     onboarding: (registry) => registry.register(plexPlexampTemplate),
@@ -138,6 +139,7 @@ export const trackseerrDescriptor: IntegrationDescriptor<MusicRequestProvider> =
     getUrl: (config) => config.trackseerrUrl,
   },
   envKeys: ['TRACKSEERR_URL', 'TRACKSEERR_API_KEY'],
+  optionalEnvKeys: ['TRACKSEERR_INTERNAL_SECRET'],
   capabilities: ['music_requests'],
   summaryOrder: 3,
   register: {
@@ -201,7 +203,8 @@ export const calibreWebDescriptor: IntegrationDescriptor<BookLibraryProvider> = 
     actionLabel: 'Read',
     getUrl: (config) => config.calibreWebUrl,
   },
-  envKeys: ['CALIBRE_WEB_URL', 'CALIBRE_WEB_USERNAME', 'CALIBRE_WEB_PASSWORD'],
+  envKeys: ['CALIBRE_WEB_URL'],
+  optionalEnvKeys: ['CALIBRE_WEB_USERNAME', 'CALIBRE_WEB_PASSWORD'],
   capabilities: ['book_library'],
   summaryOrder: 1,
   register: {
@@ -275,7 +278,8 @@ export const shelfmarkDescriptor: IntegrationDescriptor<BookToolsProvider> = {
     actionLabel: 'Open',
     getUrl: (config) => config.shelfmarkUrl,
   },
-  envKeys: ['SHELFMARK_URL', 'SHELFMARK_API_KEY', 'HARDCOVER_API_TOKEN'],
+  envKeys: ['SHELFMARK_URL'],
+  optionalEnvKeys: ['SHELFMARK_API_KEY', 'HARDCOVER_API_TOKEN'],
   capabilities: ['book_metadata'],
   summaryOrder: 4,
   features: [
@@ -360,7 +364,7 @@ export const uptimeKumaDescriptor: IntegrationDescriptor = {
     actionLabel: 'Open',
     getUrl: (config) => config.uptimeKumaUrl,
   },
-  envKeys: ['UPTIME_KUMA_URL'],
+  envKeys: ['UPTIME_KUMA_URL', 'UPTIME_KUMA_SLUG'],
   capabilities: [],
   create: () => ({}),
 };

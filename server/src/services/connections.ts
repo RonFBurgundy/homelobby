@@ -1,0 +1,134 @@
+import type { ConnectionEnvVar, ConnectionItem, ConnectionState } from '@homelobby/shared';
+import type { AppConfig } from '../config.js';
+import type { IntegrationDescriptor } from '../integrations/types.js';
+import { probeUrl } from './probe.js';
+
+/** Results are reused for this long so repeated calls cannot be used to hammer upstream services. */
+export const CONNECTION_CACHE_TTL_MS = 30_000;
+
+export interface ConnectionService {
+  list(): Promise<ConnectionItem[]>;
+}
+
+export interface CreateConnectionServiceOptions {
+  readonly descriptors: readonly IntegrationDescriptor[];
+  readonly config: AppConfig;
+  readonly fetchImpl?: typeof fetch;
+  readonly logger?: { warn: (obj: Record<string, unknown>, msg: string) => void };
+  readonly now?: () => Date;
+}
+
+interface ProbeOutcome {
+  readonly state: ConnectionState;
+  readonly checkedAt: string;
+}
+
+function hasRequirements(descriptor: IntegrationDescriptor): boolean {
+  return descriptor.envKeys.length > 0 || (descriptor.optionalEnvKeys ?? []).length > 0;
+}
+
+/**
+ * Read-only view of which integrations are set up. It reports variable NAMES and whether each is
+ * set, never values, URLs or hosts, and it never writes configuration.
+ *
+ * `reachable` only means the configured address answered an unauthenticated request. It does not
+ * prove the key or credentials are valid.
+ */
+export function createConnectionService(options: CreateConnectionServiceOptions): ConnectionService {
+  const { config, logger } = options;
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const now = options.now ?? (() => new Date());
+  const descriptors = options.descriptors.filter(hasRequirements);
+
+  let cached: { readonly at: number; readonly items: ConnectionItem[] } | null = null;
+  let inFlight: Promise<ConnectionItem[]> | null = null;
+
+  function envFor(descriptor: IntegrationDescriptor): ConnectionEnvVar[] {
+    const required = descriptor.envKeys.map((name) => ({
+      name,
+      required: true,
+      set: config.setEnvVars.has(name),
+    }));
+    const optional = (descriptor.optionalEnvKeys ?? []).map((name) => ({
+      name,
+      required: false,
+      set: config.setEnvVars.has(name),
+    }));
+    return [...required, ...optional];
+  }
+
+  async function probe(descriptor: IntegrationDescriptor): Promise<ProbeOutcome> {
+    const checkedAt = now().toISOString();
+    const blueprint = descriptor.blueprint;
+    const base = blueprint?.getUrl(config).trim().replace(/\/+$/, '') ?? '';
+    if (!blueprint || base === '') {
+      return { state: 'configured', checkedAt };
+    }
+    const url = blueprint.healthProbePath ? `${base}${blueprint.healthProbePath}` : base;
+    const result = await probeUrl({ url, timeoutMs: config.statusProbeTimeoutMs, fetchImpl });
+    if (result.state === 'offline') {
+      logger?.warn(
+        {
+          slug: descriptor.slug,
+          errorCode: result.errorCode,
+          blocked: result.blockedReason !== undefined,
+        },
+        'Connection check failed',
+      );
+      return { state: 'unreachable', checkedAt };
+    }
+    return { state: 'reachable', checkedAt };
+  }
+
+  async function run(): Promise<ConnectionItem[]> {
+    return Promise.all(
+      descriptors.map(async (descriptor): Promise<ConnectionItem> => {
+        const env = envFor(descriptor);
+        const required = env.filter((v) => v.required);
+        const setCount = required.filter((v) => v.set).length;
+        let state: ConnectionState;
+        let checkedAt: string | null = null;
+        if (setCount === 0 && required.length > 0) {
+          state = 'not_configured';
+        } else if (setCount < required.length) {
+          state = 'incomplete';
+        } else if (required.length === 0 && !env.some((v) => v.set)) {
+          state = 'not_configured';
+        } else {
+          const outcome = await probe(descriptor);
+          state = outcome.state;
+          checkedAt = outcome.checkedAt;
+        }
+        return {
+          slug: descriptor.slug,
+          name: descriptor.name,
+          description: descriptor.description,
+          icon: descriptor.icon,
+          state,
+          env,
+          features: (descriptor.features ?? []).map((f) => f.id),
+          checkedAt,
+        };
+      }),
+    );
+  }
+
+  async function list(): Promise<ConnectionItem[]> {
+    if (cached && now().getTime() - cached.at < CONNECTION_CACHE_TTL_MS) {
+      return cached.items;
+    }
+    if (inFlight) return inFlight;
+    const startedAt = now().getTime();
+    inFlight = run()
+      .then((items) => {
+        cached = { at: startedAt, items };
+        return items;
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+    return inFlight;
+  }
+
+  return { list };
+}

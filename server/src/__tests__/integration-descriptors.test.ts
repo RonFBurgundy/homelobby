@@ -177,9 +177,11 @@ describe('IntegrationRegistry rules', () => {
 
   it('keeps secrets out of descriptor public data (env key names only)', () => {
     for (const d of createDefaultIntegrationRegistry().list()) {
-      for (const key of d.envKeys) {
+      for (const key of [...d.envKeys, ...(d.optionalEnvKeys ?? [])]) {
         expect(key).toMatch(/^[A-Z][A-Z0-9_]*$/);
       }
+      const overlap = d.envKeys.filter((key) => d.optionalEnvKeys?.includes(key));
+      expect(overlap).toEqual([]);
     }
   });
 });

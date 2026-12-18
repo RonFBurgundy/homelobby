@@ -12,6 +12,7 @@ import {
 import type { AppConfig } from '../config.js';
 import { listAllAdminServices, listVisibleServicesForUser } from '../db/services.js';
 import { validateServiceUrl } from '../security/ssrf.js';
+import { probeUrl } from './probe.js';
 
 export interface StatusEngine {
   runOnce(): Promise<void>;
@@ -66,29 +67,10 @@ const UptimeKumaHeartbeatSchema = z.object({
   uptimeList: z.record(z.string(), z.number()).optional().default({}),
 });
 
-function classifyStatusCode(statusCode: number): ServiceHealthState {
-  if ((statusCode >= 200 && statusCode <= 399) || statusCode === 401 || statusCode === 403) {
-    return 'online';
-  }
-  return 'degraded';
-}
-
 function normalizeUptimePercentage(raw: number): number {
   const scaled = raw <= 1 ? raw * 100 : raw;
   const rounded = Math.round(scaled * 100) / 100;
   return Math.min(100, Math.max(0, rounded));
-}
-
-/** Network error code (ECONNREFUSED, ENOTFOUND, ...) from a fetch failure or its cause, if any. */
-function probeErrorCode(err: unknown): string | undefined {
-  if (typeof err !== 'object' || err === null) return undefined;
-  const direct = 'code' in err ? err.code : undefined;
-  if (typeof direct === 'string') return direct;
-  const cause = 'cause' in err ? err.cause : undefined;
-  if (typeof cause === 'object' && cause !== null && 'code' in cause && typeof cause.code === 'string') {
-    return cause.code;
-  }
-  return undefined;
 }
 
 export function createStatusEngine(options: CreateStatusEngineOptions): StatusEngine {
@@ -113,55 +95,33 @@ export function createStatusEngine(options: CreateStatusEngineOptions): StatusEn
       };
     }
 
-    const nowIso = new Date().toISOString();
-    const validation = validateServiceUrl(service.healthProbeUrl);
-    if (!validation.ok || !validation.url) {
+    const result = await probeUrl({
+      url: service.healthProbeUrl,
+      timeoutMs: config.statusProbeTimeoutMs,
+      fetchImpl,
+    });
+    if (result.blockedReason !== undefined) {
       logger?.warn(
-        { serviceId: service.id, slug: service.slug, reason: validation.reason },
+        { serviceId: service.id, slug: service.slug, reason: result.blockedReason },
         'Blocked SSRF-unsafe health probe URL',
       );
-      return {
-        state: 'offline',
-        latencyMs: null,
-        statusCode: null,
-        checkedAt: nowIso,
-      };
-    }
-
-    const startedAt = performance.now();
-    try {
-      const response = await fetchImpl(validation.url.toString(), {
-        method: 'GET',
-        redirect: 'manual',
-        signal: AbortSignal.timeout(config.statusProbeTimeoutMs),
-      });
-      const latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
-      await response.body?.cancel().catch(() => {});
-
-      return {
-        state: classifyStatusCode(response.status),
-        latencyMs,
-        statusCode: response.status,
-        checkedAt: new Date().toISOString(),
-      };
-    } catch (err) {
-      const errorCode = probeErrorCode(err);
+    } else if (result.errorName !== undefined) {
       logger?.debug?.(
         {
           serviceId: service.id,
           slug: service.slug,
-          errorName: err instanceof Error ? err.name : typeof err,
-          errorCode,
+          errorName: result.errorName,
+          errorCode: result.errorCode,
         },
         'Health probe failed; marking offline',
       );
-      return {
-        state: 'offline',
-        latencyMs: null,
-        statusCode: null,
-        checkedAt: new Date().toISOString(),
-      };
     }
+    return {
+      state: result.state,
+      latencyMs: result.latencyMs,
+      statusCode: result.statusCode,
+      checkedAt: new Date().toISOString(),
+    };
   }
 
   async function refreshUptimeKuma(): Promise<void> {
