@@ -16,6 +16,7 @@ import {
   EnvServiceSyncResponseSchema,
   EreaderDeviceSchema,
   EreaderSettingsResponseSchema,
+  FeaturesResponseSchema,
   HealthResponseSchema,
   LocalMediaIssueRecordSchema,
   LocalMediaIssuesResponseSchema,
@@ -58,6 +59,7 @@ import {
   type EnvServiceSyncResponse,
   type EreaderDevice,
   type EreaderSettingsResponse,
+  type FeaturesResponse,
   type HealthResponse,
   type LocalMediaIssueRecord,
   type LocalMediaIssuesResponse,
@@ -155,6 +157,11 @@ async function requestVoid(
 export async function fetchHealth(fetchImpl: typeof fetch = fetch): Promise<HealthResponse> {
   const data = await requestJson('/api/health', { method: 'GET' }, fetchImpl);
   return HealthResponseSchema.parse(data);
+}
+
+export async function fetchFeatures(fetchImpl: typeof fetch = fetch): Promise<FeaturesResponse> {
+  const data = await requestJson('/api/features', { method: 'GET' }, fetchImpl);
+  return FeaturesResponseSchema.parse(data);
 }
 
 export async function fetchAuthMe(fetchImpl: typeof fetch = fetch): Promise<AuthMeResponse> {

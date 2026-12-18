@@ -9,6 +9,7 @@ export {
   parseRoute,
   pushSubRoute,
   registerDiscoverFilterId,
+  setHomeRoute,
   subscribe,
   type BrowseRef,
   type NavRoute,

@@ -96,3 +96,14 @@ export function getDefaultDiscoverRegistry(): DiscoverRegistry {
   defaultRegistry ??= createDefaultDiscoverRegistry();
   return defaultRegistry;
 }
+
+/** The unique union of feature ids the registry's providers need; the Discover-backed tabs key off it. */
+export function discoverFeatureIds(registry: DiscoverRegistry): readonly string[] {
+  const ids = new Set<string>();
+  for (const provider of registry.providers()) {
+    for (const id of provider.requiresAnyFeature ?? []) {
+      ids.add(id);
+    }
+  }
+  return [...ids];
+}

@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { ArtistPickerModal } from '../components/music';
 import { SeerrRequestsPanel } from '../components/views/requests/SeerrRequestsPanel';
 import { refFromRecentRequest } from '../detail';
-import type { RecentRequestItem } from '@homelobby/shared';
+import { FEATURE_IDS, type RecentRequestItem } from '@homelobby/shared';
 import {
   audiobooksTabRowKeys,
   booksTabRowKeys,
@@ -141,6 +141,7 @@ const recentProvider: DiscoverRowProvider = {
 
 const watchlistProvider: DiscoverRowProvider = {
   id: 'watchlist',
+  requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 20,
   useProvider(ctx) {
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
@@ -159,6 +160,7 @@ const watchlistProvider: DiscoverRowProvider = {
 
 const seerrProvider: DiscoverRowProvider = {
   id: 'seerr',
+  requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 30,
   useProvider(ctx) {
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
@@ -198,6 +200,7 @@ const seerrProvider: DiscoverRowProvider = {
 
 const browseProvider: DiscoverRowProvider = {
   id: 'browse',
+  requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 40,
   useProvider(ctx) {
     const browse = useBrowseRows(ctx.active, ctx.userId, ctx.reloadTick);
@@ -212,6 +215,7 @@ const browseProvider: DiscoverRowProvider = {
 
 const musicProvider: DiscoverRowProvider = {
   id: 'music',
+  requiresAnyFeature: [FEATURE_IDS.music],
   order: 50,
   useProvider(ctx) {
     const { openMusicDetail } = useDetailOpeners(ctx.openDetail);
@@ -263,6 +267,7 @@ const musicProvider: DiscoverRowProvider = {
 
 const booksProvider: DiscoverRowProvider = {
   id: 'books',
+  requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks],
   order: 60,
   useProvider(ctx) {
     const { openDiscoverBook, openBook } = useDetailOpeners(ctx.openDetail);
@@ -336,6 +341,7 @@ const booksProvider: DiscoverRowProvider = {
 
 const audiobooksProvider: DiscoverRowProvider = {
   id: 'audiobooks',
+  requiresAnyFeature: [FEATURE_IDS.audiobooks, FEATURE_IDS.books],
   order: 70,
   useProvider(ctx) {
     const { openAudiobook } = useDetailOpeners(ctx.openDetail);

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { DiscoverLayoutRowPref, RecentRequestsQuery } from '@homelobby/shared';
 import type { DetailHostState } from '../detail';
+import type { FeatureRequirement } from '../features/availability';
 import type { DiscoverFilter } from './filters';
 import type { RegisterRowRef, UnifiedRowEntry } from './providers/types';
 
@@ -123,7 +124,7 @@ export interface DiscoverFilterDescriptor {
  * One integration's contribution to Discover: a hook (state + load + rows) and optional
  * filter tabs. Register with a `DiscoverRegistry`.
  */
-export interface DiscoverRowProvider {
+export interface DiscoverRowProvider extends FeatureRequirement {
   /** URL-safe slug, lowercase `[a-z0-9_-]`; unique across providers. */
   readonly id: string;
   /** Position in the unified feed and in hook order; lower first. */
