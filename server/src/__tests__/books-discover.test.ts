@@ -39,6 +39,9 @@ describe('Books & Audiobooks Discover provider and route', () => {
       COOKIE_SECURE: 'false',
       HARDCOVER_API_TOKEN: opts.hardcoverApiToken ?? '',
       SHELFMARK_URL: opts.shelfmarkUrl ?? '',
+      CALIBRE_WEB_URL: 'http://calibre.test',
+      CALIBRE_WEB_USERNAME: 'reader',
+      CALIBRE_WEB_PASSWORD: 'secret',
     });
 
     db = openDatabase(':memory:');

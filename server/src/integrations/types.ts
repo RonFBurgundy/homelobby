@@ -21,6 +21,7 @@ import type {
 import type { IssueProviderRegistry } from '../services/issues/types.js';
 import type { LibraryIndexService } from '../services/libraryIndex/service.js';
 import type { LibraryTitleSourceRegistry } from '../services/libraryIndex/types.js';
+import type { FeatureService } from '../services/features/index.js';
 import type { BookReconciler } from '../services/bookReconcile.js';
 import type {
   AvailabilityWatcher,
@@ -115,6 +116,7 @@ export interface CoreServices {
   readonly notifications: NotificationService;
   readonly requestSources: RequestSourceRegistry;
   readonly requestStatusWatcher: AvailabilityWatcher;
+  readonly features: FeatureService;
   /** Clock override for tests. */
   readonly now?: () => Date;
 }
@@ -162,6 +164,17 @@ type RegisterHook<R, P> = {
   bivarianceHack(registry: R, deps: CapabilityDeps<P>): void;
 }['bivarianceHack'];
 
+/** Same bivariance reason as `RegisterHook`. */
+type FeatureConfiguredCheck<P> = {
+  bivarianceHack(deps: { readonly client: P | undefined; readonly config: AppConfig }): boolean;
+}['bivarianceHack'];
+
+/** A feature id an integration provides once it is configured. */
+export interface FeatureContribution<P = unknown> {
+  readonly id: string;
+  isConfigured: FeatureConfiguredCheck<P>;
+}
+
 /** One optional hook per registry; a descriptor implements only the capabilities it has. */
 export type CapabilityRegistrations<P = unknown> = {
   readonly [K in keyof CapabilityRegistries]?: RegisterHook<CapabilityRegistries[K], P>;
@@ -190,6 +203,8 @@ export interface IntegrationDescriptor<P = unknown> {
    * Runs once per descriptor, in launchpad order, once every registry is filled.
    */
   readonly registerRoutes?: RouteHook<P>;
+  /** Features this integration provides when configured (see `GET /api/features`). */
+  readonly features?: readonly FeatureContribution<P>[];
   /**
    * Per-registry position override (default: index in the integration registry). Only needed to
    * keep a registry's historical order where it differs from launchpad order.

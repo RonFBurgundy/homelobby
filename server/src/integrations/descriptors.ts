@@ -109,6 +109,7 @@ export const seerrDescriptor: IntegrationDescriptor<MediaRequestProvider> = {
     webhookAdapters: (registry) => registry.register(seerrWebhookAdapter),
   },
   registerRoutes: registerSeerrRoutes,
+  features: [{ id: 'movies_tv', isConfigured: ({ client }) => client?.isConfigured === true }],
   create({ config, logger, overrides }) {
     const provider = overrides.mediaRequests ?? createSeerrClient({ config, logger });
     return {
@@ -167,6 +168,7 @@ export const trackseerrDescriptor: IntegrationDescriptor<MusicRequestProvider> =
   registerRoutes: registerTrackseerrRoutes,
   // Onboarding cards have always listed TrackSeerr's before Plex's.
   registrationOrder: { onboarding: -1 },
+  features: [{ id: 'music', isConfigured: ({ client }) => client?.isConfigured === true }],
   create({ config, logger, overrides }) {
     const provider = overrides.musicRequests ?? createTrackseerrClient({ config, logger });
     return {
@@ -211,6 +213,7 @@ export const calibreWebDescriptor: IntegrationDescriptor<BookLibraryProvider> = 
     },
     onboarding: (registry) => registry.register(calibreWebEreaderTemplate),
   },
+  features: [{ id: 'books', isConfigured: ({ client }) => client?.isConfigured === true }],
   create({ config, overrides }) {
     const provider = overrides.bookLibrary ?? createCalibreWebClient({ config });
     return {
@@ -250,6 +253,9 @@ export const audiobookshelfDescriptor: IntegrationDescriptor<AudiobookshelfClien
       if (client) registry.register(createAudiobookshelfTitleSource(client, core.logger));
     },
   },
+  features: [
+    { id: 'audiobooks', isConfigured: ({ client }) => client?.isConfigured() === true },
+  ],
   create({ config, logger, overrides }) {
     return { provider: overrides.audiobookshelf ?? createAudiobookshelfClient({ config, logger }) };
   },
@@ -272,6 +278,10 @@ export const shelfmarkDescriptor: IntegrationDescriptor<BookToolsProvider> = {
   envKeys: ['SHELFMARK_URL', 'SHELFMARK_API_KEY', 'HARDCOVER_API_TOKEN'],
   capabilities: ['book_metadata'],
   summaryOrder: 4,
+  features: [
+    { id: 'books', isConfigured: ({ config }) => config.shelfmarkUrl.trim() !== '' },
+    { id: 'audiobooks', isConfigured: ({ config }) => config.shelfmarkUrl.trim() !== '' },
+  ],
   create({ config, overrides }) {
     const bookMetadata = overrides.bookMetadata ?? createBookMetadataClient({ config });
     const bookDiscover = overrides.bookDiscover ?? createBookDiscoverClient({ config });
@@ -319,6 +329,13 @@ export const tautulliDescriptor: IntegrationDescriptor<StatsProvider> = {
       }
     },
   },
+  features: [
+    {
+      id: 'stats',
+      isConfigured: ({ config }) =>
+        config.tautulliUrl.trim().length > 0 && config.tautulliApiKey.trim().length > 0,
+    },
+  ],
   create({ config, overrides }) {
     const provider = overrides.stats ?? createTautulliClient({ config });
     const configured =
