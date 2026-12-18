@@ -1,6 +1,6 @@
 # Integration Roadmap & Open-Source Backlog
 
-Home Lobby is designed as a **safe, user-facing front door** for self-hosted media servers. Integrations are built behind clean TypeScript provider adapters (`server/src/providers/`) so admins can mix and match ecosystems without exposing backend admin UIs.
+Home Lobby is the lobby for your media server: the one app your users see. Integrations are built behind clean TypeScript provider adapters (`server/src/providers/`) so admins can mix and match ecosystems without exposing backend admin UIs.
 
 ---
 
@@ -25,14 +25,14 @@ These integrations are implemented in Home Lobby today:
 
 ### 1. Authentication & Identity (Highest Priority)
 
-Moving beyond Plex-only auth is the single biggest unlock for open-source adoption. All auth backends will implement a shared `AuthProvider` interface.
+Sign-in is Plex-only today. These land before the first tagged release, in this order:
 
-- **Jellyfin & Emby (High Priority):**
-  - Username/password sign-in via Jellyfin/Emby auth APIs with server membership & admin role detection.
-  - Library availability status checks for Movies, TV, and Music.
-- **Generic OIDC — Authentik, Authelia, Pocket ID, Keycloak (Medium Priority):**
-  - Single standards-compliant OpenID Connect adapter (`OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, admin group claim) rather than vendor-specific code.
-  - Supports user identity mapping (email/username) into downstream request providers.
+1. **Sign-in providers.** One shared provider interface, with Plex as the first provider and a Plex ID no longer required on every account. A user can link a second provider while signed in. Accounts are never merged on a matching email address alone.
+2. **Generic OIDC (Authentik, Authelia, Keycloak, Pocket ID).** One standards-compliant OpenID Connect adapter instead of vendor-specific code, with an admin group claim.
+3. **Jellyfin.** Sign-in through the Jellyfin API with admin detection, and request matching for Jellyfin users in Seerr. Emby is a candidate to follow.
+4. **Authenticator app codes (TOTP).** Recovery codes, and an option to require a code for admins. OIDC providers can already enforce their own second factor.
+
+Library availability checks for Jellyfin and Emby (movies, TV, and music) come after sign-in.
 
 ### 2. Request Backends (Movies, TV, Music, Books)
 

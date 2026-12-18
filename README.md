@@ -8,7 +8,11 @@
 [![CI](https://github.com/RonFBurgundy/homelobby/actions/workflows/ci.yml/badge.svg)](https://github.com/RonFBurgundy/homelobby/actions/workflows/ci.yml)
 [![Docker publish](https://github.com/RonFBurgundy/homelobby/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/RonFBurgundy/homelobby/actions/workflows/docker-publish.yml)
 
-A single front door for your self-hosted Plex server. Your users sign in once with Plex, then discover, request, read, and check on everything from one place. Your backend apps stay on your private network. Home Lobby is the only container you expose.
+**The lobby for your media server.**
+
+One place for your users to request movies, TV, music, and books, report problems, and check service status. They sign in once and only ever talk to Home Lobby. Your other apps stay on your private network. You choose which integrations to connect, and features you have not set up stay hidden.
+
+Sign-in uses Plex today. OIDC, Jellyfin, and authenticator app codes are [planned](docs/ROADMAP.md) before the first tagged release.
 
 <details>
 <summary><strong>Screenshots</strong> (click to expand, click a picture to see it full size)</summary>
