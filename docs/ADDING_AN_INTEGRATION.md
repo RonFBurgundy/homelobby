@@ -84,3 +84,15 @@ The other frontend registries follow the same shape; register extra entries at s
 - Request lists and actions: `frontend/src/requests/registry.ts` (`RequestUiRegistry` adapters).
 - Account sections: `frontend/src/account/registry.tsx` (`createDefaultAccountSections`).
 - Settings sections: `frontend/src/settings/registry.tsx` (`createDefaultSettingsSections`).
+
+## Worked example: Panelarr
+
+A complete invented service (comics) lives in the test fixtures and is exercised end to end by the tests next to it:
+
+- Server descriptor, client and routes: `server/src/__tests__/fixtures/panelarr/`; test: `server/src/__tests__/new-service-end-to-end.test.ts`.
+- Frontend page, Discover row, search, requests, inbox, Account and Settings parts: `frontend/src/__tests__/fixtures/panelarr.tsx`; test: `frontend/src/__tests__/new-service-end-to-end.test.tsx`.
+
+It covers env vars, connection status, the on/off switch, a page, a Discover row, search, requests, issues, quota, notifications, and Account and Settings panels, with no core edits.
+
+Known gaps (skipped tests name each one) are listed in `docs/notes/new-service-end-to-end.notes.md`: the admin "sync from environment" action, the Account quota group of a switched-off service, and the frontend shell registries for My Requests, Account, Settings, search and the notification bell, which a contributor cannot yet register into.
+
