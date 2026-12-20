@@ -36,6 +36,7 @@ GET /api/account/trackseerr/notifications/prefs
 GET /api/account/trackseerr/notifications/unread-count
 GET /api/account/trackseerr/scrobbles
 GET /api/admin/connections
+GET /api/admin/feature-access
 GET /api/admin/features
 GET /api/admin/general
 GET /api/admin/notifications/defaults
@@ -172,6 +173,7 @@ PUT /api/account/seerr/notifications
 PUT /api/account/trackseerr/location
 PUT /api/account/trackseerr/notifications/prefs
 PUT /api/account/trackseerr/scrobbles
+PUT /api/admin/feature-access/:userId
 PUT /api/admin/features/:id
 PUT /api/admin/general
 PUT /api/admin/notifications/defaults/:source

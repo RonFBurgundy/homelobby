@@ -47,3 +47,21 @@ export type AdminFeaturesResponse = z.infer<typeof AdminFeaturesResponseSchema>;
 
 export const UpdateFeatureRequestSchema = z.object({ enabled: z.boolean() }).strict();
 export type UpdateFeatureRequest = z.infer<typeof UpdateFeatureRequestSchema>;
+
+export const FeatureAccessUserSchema = z.object({
+  id: z.number().int().positive(),
+  username: z.string().min(1),
+  role: z.enum(['admin', 'user']),
+  deniedFeatureIds: z.array(FeatureIdSchema),
+});
+export type FeatureAccessUser = z.infer<typeof FeatureAccessUserSchema>;
+
+export const FeatureAccessListResponseSchema = z.object({
+  users: z.array(FeatureAccessUserSchema),
+});
+export type FeatureAccessListResponse = z.infer<typeof FeatureAccessListResponseSchema>;
+
+export const SetFeatureAccessRequestSchema = z
+  .object({ deniedFeatureIds: z.array(FeatureIdSchema) })
+  .strict();
+export type SetFeatureAccessRequest = z.infer<typeof SetFeatureAccessRequestSchema>;
