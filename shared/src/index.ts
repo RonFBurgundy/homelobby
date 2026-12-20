@@ -1113,11 +1113,18 @@ export const HealthResponseSchema = z.object({
   service: z.literal('homelobby'),
   appName: z.string().min(1).default('Home Lobby'),
   appLogoUrl: z.string().nullable().default(null),
+  loginArtUrl: z.string().nullable().default(null),
   landingPage: z.string().nullable().default(null),
   version: z.string(),
   timestamp: z.string(),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+
+export const BrandingResponseSchema = z.object({
+  logoUrl: z.string().nullable(),
+  loginArtUrl: z.string().nullable(),
+});
+export type BrandingResponse = z.infer<typeof BrandingResponseSchema>;
 
 export const AuthUserSchema = z.object({
   id: z.number().int().positive(),

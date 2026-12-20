@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
+import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import type { LookupAllFn, WebhookTransport } from './security/publicUrl.js';
 import fastifyStatic from '@fastify/static';
@@ -61,6 +62,8 @@ import {
 import { registerRequestsRoutes } from './routes/requests.js';
 import { registerServiceRoutes } from './routes/services.js';
 import { registerThemeRoutes } from './routes/theme.js';
+import { registerBrandingRoutes } from './routes/branding.js';
+import { createBrandingAssets } from './services/brandingAssets.js';
 import { registerStatsRoutes } from './routes/stats.js';
 import { createUserStatsService, type UserStatProviderRegistry } from './services/stats/index.js';
 import { registerStatusRoutes } from './routes/status.js';
@@ -255,6 +258,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     secret: config.sessionSecret,
   });
 
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+
   const ownsDb = options.db === undefined;
   const db = options.db ?? openDatabase(path.join(config.dataDir, 'homelobby.db'));
 
@@ -395,6 +400,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
   const { registries } = capabilities;
   const generalSettings = createGeneralSettings({ db, fallbackAppName: config.appName, logger: app.log });
+  const brandingAssets = createBrandingAssets({
+    db,
+    dataDir: config.dataDir,
+    fallbackLogoUrl: config.appLogoUrl,
+    logger: app.log,
+  });
   const notificationDefaults = createNotificationDefaults({
     db,
     sources: registries.notificationSources,
@@ -610,6 +621,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     ...(options.inboundWebhookEnv ? { env: options.inboundWebhookEnv } : {}),
   });
   await registerThemeRoutes(app, { db, sessionSecret: config.sessionSecret });
+  await registerBrandingRoutes(app, { db, brandingAssets, sessionSecret: config.sessionSecret });
   await registerOnboardingRoutes(app, {
     db,
     registry: registries.onboarding,
@@ -647,7 +659,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       service: 'homelobby',
       appName: generalSettings.appName(),
       landingPage: generalSettings.landingPage(),
-      appLogoUrl: config.appLogoUrl ?? null,
+      appLogoUrl: brandingAssets.logoUrl(),
+      loginArtUrl: brandingAssets.loginArtUrl(),
       version: APP_VERSION,
       timestamp: new Date().toISOString(),
     };
