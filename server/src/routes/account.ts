@@ -308,7 +308,12 @@ export async function registerAccountRoutes(
           prefKey: c.preferenceKey,
         })),
         sources: (service?.sources.list() ?? [])
-          .filter((def) => !opts.features || !def.featureIds || opts.features.anyAvailable(def.featureIds))
+          .filter(
+            (def) =>
+              !opts.features ||
+              !def.featureIds ||
+              opts.features.anyAvailable(def.featureIds, authSession.user),
+          )
           .map((def) => ({
           source: def.source,
           label: def.label,

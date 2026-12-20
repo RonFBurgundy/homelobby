@@ -480,6 +480,22 @@ const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 24,
+    name: '024_user_feature_denials',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE user_feature_denials (
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          feature_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, feature_id)
+        );
+        CREATE INDEX idx_user_feature_denials_user_id ON user_feature_denials(user_id);
+      `);
+    },
+  },
 ];
 
 function mapUserRow(row: UserRow): AuthUser {
@@ -585,6 +601,15 @@ export function getUserById(db: Database.Database, userId: number): AuthUser | n
   );
   const row = stmt.get(userId);
   return row ? mapUserRow(row) : null;
+}
+
+export function listUsers(db: Database.Database): AuthUser[] {
+  const rows = db
+    .prepare<[], UserRow>(
+      'SELECT id, plex_user_id, username, email, thumb, role FROM users ORDER BY id ASC',
+    )
+    .all();
+  return rows.map(mapUserRow);
 }
 
 export function listPlexUsernamesMap(db: Database.Database): Map<string, string> {

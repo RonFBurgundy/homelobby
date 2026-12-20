@@ -71,6 +71,7 @@ describe('db and sessions', () => {
       { version: 21, name: '021_plex_identity_signin_source' },
       { version: 22, name: '022_app_theme' },
       { version: 23, name: '023_app_settings' },
+      { version: 24, name: '024_user_feature_denials' },
     ]);
   });
 

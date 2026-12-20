@@ -59,7 +59,7 @@ export function createQuotaService(opts: CreateQuotaServiceOptions): QuotaServic
     summary(user, features): LocalQuotaIntegrationSummary[] {
       const grouped = new Map<string, { label: string; icon?: ServiceIcon; buckets: LocalQuotaIntegrationSummary['buckets'][number][] }>();
       for (const def of opts.registry.list()) {
-        if (features && def.featureIds && !features.anyAvailable(def.featureIds)) continue;
+        if (features && def.featureIds && !features.anyAvailable(def.featureIds, user)) continue;
         let group = grouped.get(def.integration);
         if (!group) {
           group = { label: def.integrationLabel, buckets: [] };

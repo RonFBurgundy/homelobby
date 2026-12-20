@@ -7,7 +7,7 @@ export interface FeatureGate {
 
 /** `FeatureGate` plus the stricter "configured and on" check used by lists shown to users. */
 export interface AvailabilityGate extends FeatureGate {
-  anyAvailable(ids: readonly string[]): boolean;
+  anyAvailable(ids: readonly string[], user?: AuthUser): boolean;
 }
 
 /** An adapter (request source, issue provider, stat provider, onboarding template) tied to features. */

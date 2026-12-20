@@ -3,6 +3,10 @@ import { z } from 'zod';
 import type { AdminFeatureItem, AuthUser, FeatureItem } from '@homelobby/shared';
 import type { AppConfig } from '../../config.js';
 import { readSetting, writeSetting } from '../../db/appSettings.js';
+import {
+  listUserFeatureDenials,
+  replaceUserDeniedFeatures,
+} from '../../db/featureAccess.js';
 import { integrationEnvFor } from '../integrationEnv.js';
 import type { ClientRegistry, IntegrationDescriptor } from '../../integrations/types.js';
 
@@ -32,30 +36,34 @@ export class UnknownFeatureError extends Error {
 }
 
 export interface FeatureService {
-  /** Every declared feature id once, in first-declared order. `available` = configured AND enabled. */
-  list(): FeatureItem[];
+  /** Every declared feature id once, in first-declared order. `available` = configured AND not denied for `user`. */
+  list(user?: AuthUser): FeatureItem[];
   /** Same features with their label, description and both halves of availability, for admins. */
   adminList(): AdminFeatureItem[];
   /** Some contribution for this id is configured (ignores switches). */
   isConfigured(id: string): boolean;
   /** An admin has not switched this id off (ignores configuration). */
   isEnabled(id: string): boolean;
-  /** Configured and enabled. */
-  isAvailable(id: string): boolean;
+  /** Configured and not denied (globally or for `user`). */
+  isAvailable(id: string, user?: AuthUser): boolean;
   /** Switch a declared feature on or off for everyone. Throws `UnknownFeatureError`. */
   setEnabled(id: string, enabled: boolean): void;
   /**
-   * The single decision point for the route guard: true unless EVERY id in the list is switched
-   * off. Looks at switches only; unconfigured integrations keep answering as they always did.
-   * `user` is the hook for per-user access and is not consulted yet.
+   * The single decision point for the route guard: true unless EVERY id in the list is denied
+   * (globally switched off, or in the per-user deny-list for a non-admin user).
+   * Looks at switches/denials only; unconfigured integrations keep answering as they always did.
    */
   canUse(ids: readonly string[], user?: AuthUser): boolean;
   /**
    * Stricter than `canUse`, for lists a user reads rather than routes a guard protects: true when
-   * the list is empty or at least one id is available, meaning configured AND switched on.
-   * `canUse` only asks "is it switched off?", so an unconfigured integration still passes it.
+   * the list is empty or at least one id is available, meaning configured AND not denied for `user`.
+   * `canUse` only asks "is it denied?", so an unconfigured integration still passes it.
    */
-  anyAvailable(ids: readonly string[]): boolean;
+  anyAvailable(ids: readonly string[], user?: AuthUser): boolean;
+  /** Sorted feature ids currently denied for the given user id. */
+  getUserDeniedIds(userId: number): string[];
+  /** Replace the full set of denied feature ids for the given user id. */
+  setUserDeniedFeatures(userId: number, featureIds: readonly string[]): void;
 }
 
 export interface FeatureLogger {
@@ -127,13 +135,21 @@ export function createFeatureService(options: CreateFeatureServiceOptions): Feat
     }) ?? [],
   );
 
+  const userDenials = listUserFeatureDenials(db);
+  const isDeniedFor = (id: string, user?: AuthUser): boolean => {
+    if (disabled.has(id)) return true;
+    if (user && user.role !== 'admin') return userDenials.get(user.id)?.has(id) ?? false;
+    return false;
+  };
+
   const isConfigured = (id: string): boolean =>
     (entries.get(id)?.checks ?? []).some((check) => check());
   const isEnabled = (id: string): boolean => !disabled.has(id);
-  const isAvailable = (id: string): boolean => isConfigured(id) && isEnabled(id);
+  const isAvailable = (id: string, user?: AuthUser): boolean =>
+    isConfigured(id) && !isDeniedFor(id, user);
 
   return {
-    list: () => order.map((id) => ({ id, available: isAvailable(id) })),
+    list: (user) => order.map((id) => ({ id, available: isAvailable(id, user) })),
     adminList: () =>
       order.map((id) => {
         const entry = entries.get(id);
@@ -157,11 +173,20 @@ export function createFeatureService(options: CreateFeatureServiceOptions): Feat
       disabled.clear();
       for (const value of next) disabled.add(value);
     },
-    canUse(ids) {
-      return ids.length === 0 || ids.some((id) => !disabled.has(id));
+    canUse(ids, user) {
+      return ids.length === 0 || ids.some((id) => !isDeniedFor(id, user));
     },
-    anyAvailable(ids) {
-      return ids.length === 0 || ids.some((id) => isAvailable(id));
+    anyAvailable(ids, user) {
+      return ids.length === 0 || ids.some((id) => isAvailable(id, user));
+    },
+    getUserDeniedIds(userId) {
+      return [...(userDenials.get(userId) ?? [])].sort();
+    },
+    setUserDeniedFeatures(userId, featureIds) {
+      replaceUserDeniedFeatures(db, userId, featureIds);
+      const next = new Set(featureIds);
+      if (next.size === 0) userDenials.delete(userId);
+      else userDenials.set(userId, next);
     },
   };
 }
