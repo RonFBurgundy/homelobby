@@ -1,6 +1,9 @@
 import {
   AdminFeaturesResponseSchema,
+  FeatureAccessListResponseSchema,
   type AdminFeatureItem,
+  type FeatureAccessUser,
+  type SetFeatureAccessRequest,
   type UpdateFeatureRequest,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
@@ -31,4 +34,32 @@ export async function updateFeature(
     fetchImpl,
   );
   return AdminFeaturesResponseSchema.parse(data).features;
+}
+
+/** Lists all users and their denied feature IDs for admin per-user access management. */
+export async function fetchFeatureAccess(
+  fetchImpl: typeof fetch = fetch,
+): Promise<FeatureAccessUser[]> {
+  const data = await requestJson('/api/admin/feature-access', { method: 'GET' }, fetchImpl);
+  return FeatureAccessListResponseSchema.parse(data).users;
+}
+
+/** Replaces the denied feature IDs for one user. Resolves to the server's full, updated user list. */
+export async function setFeatureAccess(
+  userId: number,
+  deniedFeatureIds: readonly string[],
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<FeatureAccessUser[]> {
+  const body: SetFeatureAccessRequest = { deniedFeatureIds: [...deniedFeatureIds] };
+  const data = await requestJson(
+    `/api/admin/feature-access/${encodeURIComponent(String(userId))}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify(body),
+    },
+    fetchImpl,
+  );
+  return FeatureAccessListResponseSchema.parse(data).users;
 }
