@@ -1,7 +1,8 @@
-import { Compass, Gauge, Mail, Palette, Plug, SlidersHorizontal, Sparkles, ToggleRight } from 'lucide-react';
+import { Compass, Gauge, Image, Mail, Palette, Plug, SlidersHorizontal, Sparkles, ToggleRight } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
 import { AdminThemeSection } from '../components/views/AdminThemeSection';
+import { BrandingSection } from './BrandingSection';
 import { ConnectionsSection } from './ConnectionsSection';
 import { FeaturesSection } from './FeaturesSection';
 import { GeneralSection } from './GeneralSection';
@@ -18,6 +19,7 @@ export const SETTINGS_SECTION_QUOTAS = 'quotas';
 export const SETTINGS_SECTION_LAUNCHPAD = 'launchpad';
 export const SETTINGS_SECTION_ONBOARDING = 'onboarding';
 export const SETTINGS_SECTION_BRANDING = 'branding';
+export const SETTINGS_SECTION_BRANDING_UPLOADS = 'branding-uploads';
 
 export function createSettingsSectionRegistry(): SettingsSectionRegistry {
   const defs: SettingsSectionDef[] = [];
@@ -125,6 +127,16 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
     icon: Palette,
     order: 40,
     render: ({ csrfToken }) => <AdminThemeSection csrfToken={csrfToken} />,
+  });
+  registry.register({
+    id: SETTINGS_SECTION_BRANDING_UPLOADS,
+    label: 'Logo & login art',
+    description: 'Replace the sign-in logo and background art.',
+    icon: Image,
+    order: 41,
+    render: ({ csrfToken, onAppInfoChanged }) => (
+      <BrandingSection csrfToken={csrfToken} onAppInfoChanged={onAppInfoChanged} />
+    ),
   });
   return registry;
 }
