@@ -1,9 +1,10 @@
-import { Compass, Gauge, Image, Mail, Palette, Plug, SlidersHorizontal, Sparkles, ToggleRight } from 'lucide-react';
+import { Compass, Gauge, Image, Mail, Palette, Plug, SlidersHorizontal, Sparkles, ToggleRight, Users } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
 import { AdminThemeSection } from '../components/views/AdminThemeSection';
 import { BrandingSection } from './BrandingSection';
 import { ConnectionsSection } from './ConnectionsSection';
+import { FeatureAccessSection } from './FeatureAccessSection';
 import { FeaturesSection } from './FeaturesSection';
 import { GeneralSection } from './GeneralSection';
 import { LaunchpadSection } from './LaunchpadSection';
@@ -15,6 +16,7 @@ export const SETTINGS_SECTION_GENERAL = 'general';
 export const SETTINGS_SECTION_NOTIFICATIONS = 'notifications';
 export const SETTINGS_SECTION_CONNECTIONS = 'connections';
 export const SETTINGS_SECTION_FEATURES = 'features';
+export const SETTINGS_SECTION_FEATURE_ACCESS = 'feature-access';
 export const SETTINGS_SECTION_QUOTAS = 'quotas';
 export const SETTINGS_SECTION_LAUNCHPAD = 'launchpad';
 export const SETTINGS_SECTION_ONBOARDING = 'onboarding';
@@ -87,6 +89,14 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
         openSection={openSection}
       />
     ),
+  });
+  registry.register({
+    id: SETTINGS_SECTION_FEATURE_ACCESS,
+    label: 'Feature access',
+    description: 'Deny features to individual users.',
+    icon: Users,
+    order: 16,
+    render: ({ csrfToken }) => <FeatureAccessSection csrfToken={csrfToken} />,
   });
   registry.register({
     id: SETTINGS_SECTION_QUOTAS,
