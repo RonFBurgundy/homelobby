@@ -33,7 +33,7 @@ export function LoginView({
             aria-hidden="true"
             className="absolute inset-0 h-full w-full object-cover"
           />
-          <div aria-hidden="true" className="absolute inset-0 bg-[var(--bg-canvas)]/70" />
+          <div aria-hidden="true" className="absolute inset-0 bg-obsidian/70" />
         </>
       ) : null}
       <section

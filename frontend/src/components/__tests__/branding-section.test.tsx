@@ -190,6 +190,7 @@ describe('settings registry & LoginView integration', () => {
     );
     expect(withArt).toContain('src="/api/branding/asset/login-art.jpg"');
     expect(withArt).toContain('object-cover');
+    expect(withArt).toContain('bg-obsidian/70');
 
     const withoutArt = renderToStaticMarkup(
       <LoginView
@@ -202,5 +203,6 @@ describe('settings registry & LoginView integration', () => {
       />,
     );
     expect(withoutArt).not.toContain('object-cover');
+    expect(withoutArt).not.toContain('bg-obsidian/70');
   });
 });
