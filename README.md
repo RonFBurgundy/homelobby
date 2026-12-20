@@ -7,6 +7,7 @@
 [![Node 20](https://img.shields.io/badge/node-20-339933.svg)](https://nodejs.org/)
 [![CI](https://github.com/RonFBurgundy/homelobby/actions/workflows/ci.yml/badge.svg)](https://github.com/RonFBurgundy/homelobby/actions/workflows/ci.yml)
 [![Docker publish](https://github.com/RonFBurgundy/homelobby/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/RonFBurgundy/homelobby/actions/workflows/docker-publish.yml)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-29abe0.svg?logo=ko-fi&logoColor=white)](https://ko-fi.com/ronfburgundy)
 
 **The lobby for your media server.**
 
