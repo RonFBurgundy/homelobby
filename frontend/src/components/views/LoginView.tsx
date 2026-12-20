@@ -4,6 +4,7 @@ import { ExternalLink, LogIn, X } from 'lucide-react';
 export interface LoginViewProps {
   readonly appName?: string;
   readonly appLogoUrl?: string | null;
+  readonly loginArtUrl?: string | null;
   readonly status: 'unauthenticated' | 'signing_in';
   readonly authUrl: string | null;
   readonly error: string | null;
@@ -14,6 +15,7 @@ export interface LoginViewProps {
 export function LoginView({
   appName = 'Home Lobby',
   appLogoUrl = null,
+  loginArtUrl = null,
   status,
   authUrl,
   error,
@@ -22,10 +24,21 @@ export function LoginView({
 }: LoginViewProps): JSX.Element {
   const [logoFailed, setLogoFailed] = useState<boolean>(false);
   return (
-    <div className="flex h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4 text-[var(--text-primary)]">
+    <div className="relative flex h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4 text-[var(--text-primary)]">
+      {loginArtUrl ? (
+        <>
+          <img
+            src={loginArtUrl}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <div aria-hidden="true" className="absolute inset-0 bg-[var(--bg-canvas)]/70" />
+        </>
+      ) : null}
       <section
         aria-label="Sign in"
-        className="w-full rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 sm:max-w-md"
+        className="relative w-full rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 sm:max-w-md"
       >
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)]">
