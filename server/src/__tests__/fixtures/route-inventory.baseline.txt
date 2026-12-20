@@ -2,6 +2,8 @@ DELETE /api/account/notifications/webhooks/:id
 DELETE /api/account/trackseerr/location
 DELETE /api/account/trackseerr/notifications/channels/:id
 DELETE /api/account/trackseerr/notifications/inbox/:id
+DELETE /api/admin/branding/login-art
+DELETE /api/admin/branding/logo
 DELETE /api/admin/services/:id
 DELETE /api/admin/theme
 DELETE /api/admin/upgrades/donations/:id
@@ -54,6 +56,7 @@ GET /api/books/activity
 GET /api/books/collections
 GET /api/books/collections/:kind/:id
 GET /api/books/ereaders
+GET /api/branding/asset/:file
 GET /api/features
 GET /api/guides/config
 GET /api/health
@@ -124,6 +127,8 @@ POST /api/account/trackseerr/notifications/channels
 POST /api/account/trackseerr/notifications/channels/test
 POST /api/account/trackseerr/notifications/inbox/:id/read
 POST /api/account/trackseerr/notifications/inbox/read-all
+POST /api/admin/branding/login-art
+POST /api/admin/branding/logo
 POST /api/admin/services
 POST /api/admin/services/sync-env
 POST /api/admin/status/refresh
