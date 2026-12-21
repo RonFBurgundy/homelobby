@@ -1,4 +1,4 @@
-import { Compass, Gauge, Image, Mail, Palette, Plug, SlidersHorizontal, Sparkles, ToggleRight, Users } from 'lucide-react';
+import { Mail, Palette, Plug, SlidersHorizontal, ToggleRight, Users } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
 import { AdminThemeSection } from '../components/views/AdminThemeSection';
@@ -13,15 +13,11 @@ import { QuotasSection } from './QuotasSection';
 import type { SettingsSectionDef, SettingsSectionRegistry } from './types';
 
 export const SETTINGS_SECTION_GENERAL = 'general';
-export const SETTINGS_SECTION_NOTIFICATIONS = 'notifications';
 export const SETTINGS_SECTION_CONNECTIONS = 'connections';
 export const SETTINGS_SECTION_FEATURES = 'features';
-export const SETTINGS_SECTION_FEATURE_ACCESS = 'feature-access';
-export const SETTINGS_SECTION_QUOTAS = 'quotas';
-export const SETTINGS_SECTION_LAUNCHPAD = 'launchpad';
-export const SETTINGS_SECTION_ONBOARDING = 'onboarding';
+export const SETTINGS_SECTION_USERS = 'users';
+export const SETTINGS_SECTION_NOTIFICATIONS = 'notifications';
 export const SETTINGS_SECTION_BRANDING = 'branding';
-export const SETTINGS_SECTION_BRANDING_UPLOADS = 'branding-uploads';
 
 export function createSettingsSectionRegistry(): SettingsSectionRegistry {
   const defs: SettingsSectionDef[] = [];
@@ -60,12 +56,16 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
     description: 'Name and opening page.',
     icon: SlidersHorizontal,
     order: 5,
-    render: ({ csrfToken, availableFeatures, onAppInfoChanged }) => (
-      <GeneralSection
-        csrfToken={csrfToken}
-        availableFeatures={availableFeatures}
-        onAppInfoChanged={onAppInfoChanged}
-      />
+    render: ({ csrfToken, userId, availableFeatures, onAppInfoChanged }) => (
+      <>
+        <GeneralSection
+          csrfToken={csrfToken}
+          availableFeatures={availableFeatures}
+          onAppInfoChanged={onAppInfoChanged}
+        />
+        <LaunchpadSection csrfToken={csrfToken} userId={userId} />
+        <AdminOnboardingSection csrfToken={csrfToken} />
+      </>
     ),
   });
   registry.register({
@@ -91,20 +91,17 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
     ),
   });
   registry.register({
-    id: SETTINGS_SECTION_FEATURE_ACCESS,
-    label: 'Feature access',
-    description: 'Deny features to individual users.',
+    id: SETTINGS_SECTION_USERS,
+    label: 'Users',
+    description: 'Members, feature access, and request limits.',
     icon: Users,
     order: 16,
-    render: ({ csrfToken }) => <FeatureAccessSection csrfToken={csrfToken} />,
-  });
-  registry.register({
-    id: SETTINGS_SECTION_QUOTAS,
-    label: 'Request limits',
-    description: 'How many requests each user can make.',
-    icon: Gauge,
-    order: 17,
-    render: ({ csrfToken }) => <QuotasSection csrfToken={csrfToken} />,
+    render: ({ csrfToken }) => (
+      <>
+        <FeatureAccessSection csrfToken={csrfToken} />
+        <QuotasSection csrfToken={csrfToken} />
+      </>
+    ),
   });
   registry.register({
     id: SETTINGS_SECTION_NOTIFICATIONS,
@@ -115,37 +112,16 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
     render: ({ csrfToken }) => <NotificationDefaultsSection csrfToken={csrfToken} />,
   });
   registry.register({
-    id: SETTINGS_SECTION_LAUNCHPAD,
-    label: 'Launchpad',
-    description: 'Cards shown on the Services launchpad.',
-    icon: Compass,
-    order: 20,
-    render: ({ csrfToken, userId }) => <LaunchpadSection csrfToken={csrfToken} userId={userId} />,
-  });
-  registry.register({
-    id: SETTINGS_SECTION_ONBOARDING,
-    label: 'Welcome cards',
-    description: 'Onboarding cards shown to new users.',
-    icon: Sparkles,
-    order: 30,
-    render: ({ csrfToken }) => <AdminOnboardingSection csrfToken={csrfToken} />,
-  });
-  registry.register({
     id: SETTINGS_SECTION_BRANDING,
     label: 'Branding',
-    description: 'Theme and look of this Home Lobby.',
+    description: 'Theme, logo, and site identity.',
     icon: Palette,
     order: 40,
-    render: ({ csrfToken }) => <AdminThemeSection csrfToken={csrfToken} />,
-  });
-  registry.register({
-    id: SETTINGS_SECTION_BRANDING_UPLOADS,
-    label: 'Logo & login art',
-    description: 'Replace the sign-in logo and background art.',
-    icon: Image,
-    order: 41,
     render: ({ csrfToken, onAppInfoChanged }) => (
-      <BrandingSection csrfToken={csrfToken} onAppInfoChanged={onAppInfoChanged} />
+      <>
+        <AdminThemeSection csrfToken={csrfToken} />
+        <BrandingSection csrfToken={csrfToken} onAppInfoChanged={onAppInfoChanged} />
+      </>
     ),
   });
   return registry;

@@ -7,7 +7,7 @@ import {
 } from '../../services/brandingApi';
 import { BrandingForm } from '../../settings/BrandingSection';
 import {
-  SETTINGS_SECTION_BRANDING_UPLOADS,
+  SETTINGS_SECTION_BRANDING,
   createDefaultSettingsSections,
 } from '../../settings/registry';
 import { LoginView } from '../views/LoginView';
@@ -170,11 +170,12 @@ describe('brandingApi', () => {
 });
 
 describe('settings registry & LoginView integration', () => {
-  it('registers the branding-uploads section in the default settings registry', () => {
+  it('registers branding in the default settings registry and mounts BrandingSection inside it', () => {
     const sections = createDefaultSettingsSections().list(new Set());
-    const entry = sections.find((s) => s.id === SETTINGS_SECTION_BRANDING_UPLOADS);
-    expect(entry?.label).toBe('Logo & login art');
-    expect(entry?.order).toBe(41);
+    const entry = sections.find((s) => s.id === SETTINGS_SECTION_BRANDING);
+    expect(entry?.label).toBe('Branding');
+    expect(entry?.description).toBe('Theme, logo, and site identity.');
+    expect(entry?.order).toBe(40);
   });
 
   it('renders loginArtUrl background and scrim in LoginView when set', () => {

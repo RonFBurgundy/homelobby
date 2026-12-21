@@ -15,7 +15,7 @@ export const servicesPage: PageDef = {
       csrfToken={ctx.csrfToken}
       userId={ctx.user.id}
       statusByServiceId={ctx.status.available ? ctx.status.state.statusByServiceId : undefined}
-      onOpenSettings={() => ctx.navigate('settings:launchpad')}
+      onOpenSettings={() => ctx.navigate('settings:general')}
     />
   ),
 };
