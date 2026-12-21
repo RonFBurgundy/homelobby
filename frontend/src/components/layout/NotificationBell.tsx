@@ -30,6 +30,32 @@ function formatRelativeDate(iso: string): string {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+export interface MarkAllReadButtonProps {
+  readonly mutating: boolean;
+  readonly csrfToken: string | null;
+  readonly unread: number;
+  readonly onClick: () => void;
+}
+
+export function MarkAllReadButton({
+  mutating,
+  csrfToken,
+  unread,
+  onClick,
+}: MarkAllReadButtonProps): JSX.Element {
+  return (
+    <button
+      type="button"
+      disabled={mutating || !csrfToken || unread === 0}
+      onClick={onClick}
+      className="inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-[11px] text-amber hover:bg-elevated disabled:opacity-50"
+    >
+      <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+      <span>Mark All Read</span>
+    </button>
+  );
+}
+
 export function NotificationBell({
   csrfToken,
   userId,
@@ -226,17 +252,12 @@ export function NotificationBell({
             <span className="text-xs font-semibold uppercase tracking-wider text-white">
               Notifications
             </span>
-            {unread > 0 && (
-              <button
-                type="button"
-                disabled={mutating || !csrfToken}
-                onClick={() => void handleMarkAllRead()}
-                className="inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-[11px] text-amber hover:bg-elevated disabled:opacity-50"
-              >
-                <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Mark All Read</span>
-              </button>
-            )}
+            <MarkAllReadButton
+              mutating={mutating}
+              csrfToken={csrfToken}
+              unread={unread}
+              onClick={() => void handleMarkAllRead()}
+            />
           </div>
 
           <div className="max-h-80 overflow-y-auto">

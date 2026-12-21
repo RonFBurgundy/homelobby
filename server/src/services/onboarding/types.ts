@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import type { AuthUser, OnboardingAction } from '@homelobby/shared';
+import type { AuthUser, OnboardingAction, OnboardingExtraLink } from '@homelobby/shared';
 import type { FeatureScoped } from '../features/visibility.js';
 import type { BookLibraryProvider, MusicRequestProvider } from '../../providers/index.js';
 
@@ -31,6 +31,7 @@ export interface OnboardingTemplate extends FeatureScoped {
   readonly defaultBody: string;
   readonly actionLabel: string;
   readonly action: OnboardingAction;
+  readonly extraLinks?: readonly OnboardingExtraLink[];
   readonly enabledByDefault: boolean;
   /** E.g. the integration is configured. Absent means always applicable. */
   isApplicable?(ctx: OnboardingContext): Promise<boolean> | boolean;

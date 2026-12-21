@@ -2,11 +2,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { OnboardingAdminTemplate, OnboardingCard } from '@homelobby/shared';
 import {
+  actionIsEditable,
   bodyCounter,
+  buildCreatePayload,
   buildTemplateUpdate,
   classifyLink,
   consumePendingOnboardingGuide,
   draftFromTemplate,
+  emptyNewCardDraft,
   getOnboardingFlow,
   isDraftDirty,
   parseLimitedMarkdown,
@@ -16,10 +19,21 @@ import {
   renderLimitedMarkdown,
   resetDraftField,
   resolveCardAction,
+  slugifyOnboardingId,
   titleCounter,
   validateDraft,
+  validateNewCardDraft,
 } from '../../onboarding';
+import {
+  createAdminOnboardingTemplate,
+  deleteAdminOnboardingTemplate,
+} from '../../services/onboardingApi';
 import { OnboardingCardView } from '../ui';
+import {
+  AdminOnboardingSection,
+  NewCardForm,
+  TemplateEditor,
+} from '../views/AdminOnboardingSection';
 
 function md(text: string): string {
   return renderToStaticMarkup(<div>{renderLimitedMarkdown(text)}</div>);
@@ -47,6 +61,15 @@ const template: OnboardingAdminTemplate = {
   enabledByDefault: true,
   titleOverridden: true,
   bodyOverridden: false,
+  actionLabel: 'Get Plexamp',
+  defaultActionLabel: 'Get Plexamp',
+  action: { type: 'link', url: 'https://apps.apple.com/app/plexamp/id1452214826' },
+  defaultAction: { type: 'link', url: 'https://apps.apple.com/app/plexamp/id1452214826' },
+  actionOverridden: false,
+  extraLinks: [],
+  defaultExtraLinks: [],
+  extraLinksOverridden: false,
+  custom: false,
   applicable: true,
 };
 
@@ -148,6 +171,25 @@ describe('OnboardingCardView', () => {
   it('removes a card optimistically via removeCard', () => {
     expect(removeCard([card], card.id)).toEqual([]);
   });
+
+  it('renders extraLinks on a card as secondary tape-deck buttons', () => {
+    const html = renderToStaticMarkup(
+      <OnboardingCardView
+        card={{
+          ...card,
+          extraLinks: [
+            { label: 'Get the App', url: 'https://example.com/app' },
+            { label: 'Open Guides', url: '#/guides' },
+          ],
+        }}
+        canDismiss
+        onDismiss={() => undefined}
+      />,
+    );
+    expect(html).toContain('Get the App');
+    expect(html).toContain('Open Guides');
+    expect(html).toContain('tape-deck-btn h-9 px-3 text-micro text-neutral-300');
+  });
 });
 
 describe('placement mapping for Discover filters', () => {
@@ -179,11 +221,221 @@ describe('admin template helpers', () => {
   });
 
   it('counts and validates lengths', () => {
+    const base = draftFromTemplate(template);
     expect(titleCounter('abc').label).toBe('3/80');
     expect(titleCounter('x'.repeat(81)).over).toBe(true);
     expect(bodyCounter('x'.repeat(600)).over).toBe(false);
-    expect(validateDraft({ enabled: true, title: ' ', body: 'b' })).toMatch(/Title/);
-    expect(validateDraft({ enabled: true, title: 't', body: 'x'.repeat(601) })).toMatch(/Body/);
-    expect(validateDraft({ enabled: true, title: 't', body: 'b' })).toBeNull();
+    expect(validateDraft({ ...base, title: ' ', body: 'b' })).toMatch(/Title/);
+    expect(validateDraft({ ...base, title: 't', body: 'x'.repeat(601) })).toMatch(/Body/);
+    expect(validateDraft({ ...base, actionLabel: ' ' })).toMatch(/Primary button label/);
+    expect(validateDraft({ ...base, action: { type: 'link', url: 'http://bad.example' } })).toMatch(
+      /https:\/\//,
+    );
+    expect(validateDraft({ ...base, action: { type: 'route', route: 'bad' } })).toMatch(/#\//);
+    expect(validateDraft({ ...base, title: 't', body: 'b' })).toBeNull();
+  });
+
+  it('handles actionLabel, action, and extraLinks updates and resets', () => {
+    const overridden: OnboardingAdminTemplate = {
+      ...template,
+      actionLabel: 'Custom label',
+      action: { type: 'route', route: '#/music' },
+      actionOverridden: true,
+      extraLinks: [{ label: 'Docs', url: 'https://example.com/docs' }],
+      extraLinksOverridden: true,
+    };
+    const draft = draftFromTemplate(overridden);
+    expect(buildTemplateUpdate(overridden, draft)).toBeNull();
+
+    const edited = {
+      ...draft,
+      actionLabel: 'Edited label',
+      action: { type: 'link' as const, url: 'https://example.com/new' },
+      extraLinks: [{ label: 'FAQ', url: '#/guides' }],
+    };
+    expect(buildTemplateUpdate(overridden, edited)).toEqual({
+      actionLabel: 'Edited label',
+      action: { type: 'link', url: 'https://example.com/new' },
+      extraLinks: [{ label: 'FAQ', url: '#/guides' }],
+    });
+
+    const resetAction = resetDraftField(overridden, draft, 'action');
+    const resetLabel = resetDraftField(overridden, resetAction, 'actionLabel');
+    const resetLinks = resetDraftField(overridden, resetLabel, 'extraLinks');
+    expect(buildTemplateUpdate(overridden, resetLinks)).toEqual({
+      actionLabel: null,
+      action: null,
+      extraLinks: null,
+    });
+  });
+
+  it('identifies editable actions and builds create payloads', () => {
+    expect(actionIsEditable({ type: 'link', url: 'https://example.com' })).toBe(true);
+    expect(actionIsEditable({ type: 'route', route: '#/account' })).toBe(true);
+    expect(actionIsEditable({ type: 'flow', flow: 'music.artist-picker' })).toBe(false);
+    expect(actionIsEditable({ type: 'guide', guide: 'kindle' })).toBe(false);
+    expect(slugifyOnboardingId('Get the Plex App!')).toBe('get-the-plex-app');
+
+    const draft = {
+      ...emptyNewCardDraft(),
+      id: 'get-plex',
+      serviceSlug: 'plex',
+      placements: ['discover' as const, 'music' as const],
+      title: 'Get Plex',
+      body: 'Install the client.',
+      actionLabel: 'Download',
+      action: { type: 'link' as const, url: 'https://plex.tv/downloads' },
+      extraLinks: [{ label: 'Guide', url: '#/guides' }],
+    };
+    expect(validateNewCardDraft(draft)).toBeNull();
+    expect(buildCreatePayload(draft)).toEqual({
+      id: 'get-plex',
+      serviceSlug: 'plex',
+      placements: ['discover', 'music'],
+      title: 'Get Plex',
+      body: 'Install the client.',
+      actionLabel: 'Download',
+      action: { type: 'link', url: 'https://plex.tv/downloads' },
+      extraLinks: [{ label: 'Guide', url: '#/guides' }],
+      enabled: true,
+    });
+  });
+});
+
+describe('AdminOnboardingSection authoring UI', () => {
+  it('renders editable action fields for link/route templates with actionOverridden', () => {
+    const html = renderToStaticMarkup(
+      <TemplateEditor
+        template={{
+          ...template,
+          actionOverridden: true,
+          actionLabel: 'Open Plexamp',
+          extraLinks: [{ label: 'iOS', url: 'https://apps.apple.com/app/id1' }],
+        }}
+        csrfToken="csrf-1"
+        onSaved={() => undefined}
+        onDeleted={() => undefined}
+      />,
+    );
+    expect(html).toContain('Primary button label');
+    expect(html).toContain('name="actionType"');
+    expect(html).toContain('name="actionTarget"');
+    expect(html).toContain('Extra links');
+    expect(html).toContain('Add Link');
+    expect(html).not.toContain('Action is fixed');
+  });
+
+  it('shows Action is fixed and hides editable action fields for flow/guide templates', () => {
+    const flowHtml = renderToStaticMarkup(
+      <TemplateEditor
+        template={{
+          ...template,
+          action: { type: 'flow', flow: 'music.artist-picker' },
+          defaultAction: { type: 'flow', flow: 'music.artist-picker' },
+        }}
+        csrfToken="csrf-1"
+        onSaved={() => undefined}
+        onDeleted={() => undefined}
+      />,
+    );
+    expect(flowHtml).toContain('Action is fixed');
+    expect(flowHtml).not.toContain('name="actionTarget"');
+    expect(flowHtml).not.toContain('Primary button label');
+
+    const guideHtml = renderToStaticMarkup(
+      <TemplateEditor
+        template={{
+          ...template,
+          action: { type: 'guide', guide: 'kindle' },
+          defaultAction: { type: 'guide', guide: 'kindle' },
+        }}
+        csrfToken="csrf-1"
+        onSaved={() => undefined}
+        onDeleted={() => undefined}
+      />,
+    );
+    expect(guideHtml).toContain('Action is fixed');
+    expect(guideHtml).not.toContain('name="actionTarget"');
+  });
+
+  it('renders Delete button only for custom templates and New card button in section header', () => {
+    const customHtml = renderToStaticMarkup(
+      <TemplateEditor
+        template={{ ...template, custom: true }}
+        csrfToken="csrf-1"
+        onSaved={() => undefined}
+        onDeleted={() => undefined}
+      />,
+    );
+    expect(customHtml).toContain('>Delete<');
+
+    const builtinHtml = renderToStaticMarkup(
+      <TemplateEditor
+        template={template}
+        csrfToken="csrf-1"
+        onSaved={() => undefined}
+        onDeleted={() => undefined}
+      />,
+    );
+    expect(builtinHtml).not.toContain('>Delete<');
+
+    const sectionHtml = renderToStaticMarkup(<AdminOnboardingSection csrfToken="csrf-1" />);
+    expect(sectionHtml).toContain('New card');
+
+    const formHtml = renderToStaticMarkup(
+      <NewCardForm csrfToken="csrf-1" onCreated={() => undefined} onCancel={() => undefined} />,
+    );
+    expect(formHtml).toContain('Create card');
+    expect(formHtml).toContain('name="serviceSlug"');
+    expect(formHtml).toContain('name="placement-discover"');
+  });
+
+  it('calls POST /api/admin/onboarding and DELETE /api/admin/onboarding/:id with CSRF token', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return new Response(JSON.stringify({ services: [] }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const payload = {
+      id: 'custom-card',
+      serviceSlug: 'plex',
+      placements: ['discover' as const],
+      title: 'Custom Card',
+      body: 'Welcome!',
+      actionLabel: 'Open',
+      action: { type: 'link' as const, url: 'https://example.com' },
+      enabled: true,
+    };
+    const created = await createAdminOnboardingTemplate(
+      payload,
+      'csrf-secret',
+      fetchMock as unknown as typeof fetch,
+    );
+    expect(created).toEqual({ services: [] });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/onboarding',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'csrf-secret' },
+        body: JSON.stringify(payload),
+      }),
+    );
+
+    await deleteAdminOnboardingTemplate('custom-card', 'csrf-secret', fetchMock as unknown as typeof fetch);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/onboarding/custom-card',
+      expect.objectContaining({
+        method: 'DELETE',
+        headers: { 'X-CSRF-Token': 'csrf-secret' },
+      }),
+    );
   });
 });

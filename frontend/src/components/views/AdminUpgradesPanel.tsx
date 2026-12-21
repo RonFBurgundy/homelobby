@@ -340,6 +340,349 @@ export function AdminUpgradesPanel({
     }
   };
 
+  const goalFormNode = showGoalForm ? (
+    <form
+      id={editingGoalId === null ? undefined : `${baseId}-goal-edit-${editingGoalId}`}
+      onSubmit={(event) => {
+        void handleGoalSubmit(event);
+      }}
+      className={`rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4${
+        editingGoalId !== null ? ' mt-3' : ''
+      }`}
+    >
+      <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
+          {editingGoalId === null ? 'New Upgrade Goal' : 'Edit Upgrade Goal'}
+        </h3>
+        <button
+          type="button"
+          onClick={closeGoalForm}
+          aria-label="Close goal form"
+          className="tape-deck-btn h-7 px-2 text-micro"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </div>
+
+      {goalFormError && (
+        <div
+          role="alert"
+          className="mb-3 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+        >
+          {goalFormError}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+        <div>
+          <label htmlFor={goalTitleId} className={labelClass}>
+            Title
+          </label>
+          <input
+            id={goalTitleId}
+            name="title"
+            type="text"
+            required
+            value={goalForm.title}
+            onChange={(event) => {
+              setGoalForm((prev) => ({ ...prev, title: event.target.value }));
+            }}
+            placeholder="18TB Parity Drive"
+            className={inputClass}
+          />
+        </div>
+
+        <div>
+          <label htmlFor={goalStatusId} className={labelClass}>
+            Status
+          </label>
+          <select
+            id={goalStatusId}
+            name="status"
+            value={goalForm.status}
+            onChange={(event) => {
+              const parsed = UpgradeGoalStatusSchema.safeParse(event.target.value);
+              if (parsed.success) {
+                setGoalForm((prev) => ({ ...prev, status: parsed.data }));
+              }
+            }}
+            className={inputClass}
+          >
+            {UpgradeGoalStatusSchema.options.map((status) => (
+              <option key={status} value={status}>
+                {GOAL_STATUS_LABELS[status]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor={goalPriorityId} className={labelClass}>
+            Priority
+          </label>
+          <input
+            id={goalPriorityId}
+            name="priority"
+            type="number"
+            min={0}
+            max={9999}
+            value={goalForm.priority}
+            onChange={(event) => {
+              setGoalForm((prev) => ({ ...prev, priority: event.target.value }));
+            }}
+            className={inputClass}
+          />
+        </div>
+
+        <div>
+          <label htmlFor={goalTargetId} className={labelClass}>
+            Target Amount (USD)
+          </label>
+          <input
+            id={goalTargetId}
+            name="targetDollars"
+            type="number"
+            step="0.01"
+            min="0.01"
+            required
+            value={goalForm.targetDollars}
+            onChange={(event) => {
+              setGoalForm((prev) => ({ ...prev, targetDollars: event.target.value }));
+            }}
+            className={inputClass}
+          />
+        </div>
+
+        <div>
+          <label htmlFor={goalCurrentId} className={labelClass}>
+            Current Funded (USD)
+          </label>
+          <input
+            id={goalCurrentId}
+            name="currentDollars"
+            type="number"
+            step="0.01"
+            min="0"
+            required
+            value={goalForm.currentDollars}
+            onChange={(event) => {
+              setGoalForm((prev) => ({ ...prev, currentDollars: event.target.value }));
+            }}
+            className={inputClass}
+          />
+        </div>
+
+        <div className="col-span-full">
+          <label htmlFor={goalDescriptionId} className={labelClass}>
+            Description
+          </label>
+          <textarea
+            id={goalDescriptionId}
+            name="description"
+            rows={2}
+            value={goalForm.description}
+            onChange={(event) => {
+              setGoalForm((prev) => ({ ...prev, description: event.target.value }));
+            }}
+            placeholder="Replace aging 8TB parity drive to unlock 18TB array expansion."
+            className={inputClass}
+          />
+        </div>
+
+        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
+          <button
+            type="button"
+            onClick={closeGoalForm}
+            disabled={mutating}
+            className="tape-deck-btn h-9 px-4 text-xs"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Cancel</span>
+          </button>
+          <button
+            type="submit"
+            disabled={mutating}
+            className="tape-deck-btn h-9 px-4 text-xs text-amber"
+          >
+            <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{mutating ? 'Saving...' : 'Save Goal'}</span>
+          </button>
+        </div>
+      </div>
+    </form>
+  ) : null;
+
+  const donationFormNode = showDonationForm ? (
+    <form
+      id={editingDonationId === null ? undefined : `${baseId}-donation-edit-${editingDonationId}`}
+      onSubmit={(event) => {
+        void handleDonationSubmit(event);
+      }}
+      className={`rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4${
+        editingDonationId !== null ? ' mt-3' : ''
+      }`}
+    >
+      <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
+          {editingDonationId === null ? 'New Donation Link' : 'Edit Donation Link'}
+        </h3>
+        <button
+          type="button"
+          onClick={closeDonationForm}
+          aria-label="Close donation form"
+          className="tape-deck-btn h-7 px-2 text-micro"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </div>
+
+      {donationFormError && (
+        <div
+          role="alert"
+          className="mb-3 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+        >
+          {donationFormError}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+        <div>
+          <label htmlFor={donationLabelId} className={labelClass}>
+            Label
+          </label>
+          <input
+            id={donationLabelId}
+            name="label"
+            type="text"
+            required
+            value={donationForm.label}
+            onChange={(event) => {
+              setDonationForm((prev) => ({ ...prev, label: event.target.value }));
+            }}
+            placeholder="Support on Ko-fi"
+            className={inputClass}
+          />
+        </div>
+
+        <div>
+          <label htmlFor={donationProviderId} className={labelClass}>
+            Provider
+          </label>
+          <select
+            id={donationProviderId}
+            name="provider"
+            value={donationForm.provider}
+            onChange={(event) => {
+              const parsed = DonationProviderSchema.safeParse(event.target.value);
+              if (parsed.success) {
+                setDonationForm((prev) => ({ ...prev, provider: parsed.data }));
+              }
+            }}
+            className={inputClass}
+          >
+            {DonationProviderSchema.options.map((provider) => (
+              <option key={provider} value={provider}>
+                {PROVIDER_LABELS[provider]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor={donationSortId} className={labelClass}>
+            Sort Order
+          </label>
+          <input
+            id={donationSortId}
+            name="sortOrder"
+            type="number"
+            min={0}
+            max={9999}
+            value={donationForm.sortOrder}
+            onChange={(event) => {
+              setDonationForm((prev) => ({ ...prev, sortOrder: event.target.value }));
+            }}
+            className={inputClass}
+          />
+        </div>
+
+        <div className="flex items-center gap-2 pt-4">
+          <input
+            id={donationEnabledId}
+            name="enabled"
+            type="checkbox"
+            checked={donationForm.enabled}
+            onChange={(event) => {
+              setDonationForm((prev) => ({ ...prev, enabled: event.target.checked }));
+            }}
+            className="h-4 w-4 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] accent-amber"
+          />
+          <label
+            htmlFor={donationEnabledId}
+            className="text-xs font-medium text-[var(--text-primary)]"
+          >
+            Enabled for users
+          </label>
+        </div>
+
+        <div className="col-span-full">
+          <label htmlFor={donationUrlId} className={labelClass}>
+            Donation URL
+          </label>
+          <input
+            id={donationUrlId}
+            name="url"
+            type="url"
+            required
+            value={donationForm.url}
+            onChange={(event) => {
+              setDonationForm((prev) => ({ ...prev, url: event.target.value }));
+            }}
+            placeholder="https://ko-fi.com/homelobby"
+            className={inputClass}
+          />
+        </div>
+
+        <div className="col-span-full">
+          <label htmlFor={donationDescriptionId} className={labelClass}>
+            Description
+          </label>
+          <textarea
+            id={donationDescriptionId}
+            name="description"
+            rows={2}
+            value={donationForm.description}
+            onChange={(event) => {
+              setDonationForm((prev) => ({ ...prev, description: event.target.value }));
+            }}
+            placeholder="One-time contributions toward storage and transcoding upgrades."
+            className={inputClass}
+          />
+        </div>
+
+        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
+          <button
+            type="button"
+            onClick={closeDonationForm}
+            disabled={mutating}
+            className="tape-deck-btn h-9 px-4 text-xs"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Cancel</span>
+          </button>
+          <button
+            type="submit"
+            disabled={mutating}
+            className="tape-deck-btn h-9 px-4 text-xs text-amber"
+          >
+            <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{mutating ? 'Saving...' : 'Save Link'}</span>
+          </button>
+        </div>
+      </div>
+    </form>
+  ) : null;
+
   return (
     <div className="space-y-6">
       {error && (
@@ -373,174 +716,7 @@ export function AdminUpgradesPanel({
           </button>
         </div>
 
-        {showGoalForm && (
-          <form
-            onSubmit={(event) => {
-              void handleGoalSubmit(event);
-            }}
-            className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4"
-          >
-            <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
-                {editingGoalId === null ? 'New Upgrade Goal' : 'Edit Upgrade Goal'}
-              </h3>
-              <button
-                type="button"
-                onClick={closeGoalForm}
-                aria-label="Close goal form"
-                className="tape-deck-btn h-7 px-2 text-micro"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-
-            {goalFormError && (
-              <div
-                role="alert"
-                className="mb-3 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-              >
-                {goalFormError}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-              <div>
-                <label htmlFor={goalTitleId} className={labelClass}>
-                  Title
-                </label>
-                <input
-                  id={goalTitleId}
-                  name="title"
-                  type="text"
-                  required
-                  value={goalForm.title}
-                  onChange={(event) => {
-                    setGoalForm((prev) => ({ ...prev, title: event.target.value }));
-                  }}
-                  placeholder="18TB Parity Drive"
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label htmlFor={goalStatusId} className={labelClass}>
-                  Status
-                </label>
-                <select
-                  id={goalStatusId}
-                  name="status"
-                  value={goalForm.status}
-                  onChange={(event) => {
-                    const parsed = UpgradeGoalStatusSchema.safeParse(event.target.value);
-                    if (parsed.success) {
-                      setGoalForm((prev) => ({ ...prev, status: parsed.data }));
-                    }
-                  }}
-                  className={inputClass}
-                >
-                  {UpgradeGoalStatusSchema.options.map((status) => (
-                    <option key={status} value={status}>
-                      {GOAL_STATUS_LABELS[status]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor={goalPriorityId} className={labelClass}>
-                  Priority
-                </label>
-                <input
-                  id={goalPriorityId}
-                  name="priority"
-                  type="number"
-                  min={0}
-                  max={9999}
-                  value={goalForm.priority}
-                  onChange={(event) => {
-                    setGoalForm((prev) => ({ ...prev, priority: event.target.value }));
-                  }}
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label htmlFor={goalTargetId} className={labelClass}>
-                  Target Amount (USD)
-                </label>
-                <input
-                  id={goalTargetId}
-                  name="targetDollars"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  required
-                  value={goalForm.targetDollars}
-                  onChange={(event) => {
-                    setGoalForm((prev) => ({ ...prev, targetDollars: event.target.value }));
-                  }}
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label htmlFor={goalCurrentId} className={labelClass}>
-                  Current Funded (USD)
-                </label>
-                <input
-                  id={goalCurrentId}
-                  name="currentDollars"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  required
-                  value={goalForm.currentDollars}
-                  onChange={(event) => {
-                    setGoalForm((prev) => ({ ...prev, currentDollars: event.target.value }));
-                  }}
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="col-span-full">
-                <label htmlFor={goalDescriptionId} className={labelClass}>
-                  Description
-                </label>
-                <textarea
-                  id={goalDescriptionId}
-                  name="description"
-                  rows={2}
-                  value={goalForm.description}
-                  onChange={(event) => {
-                    setGoalForm((prev) => ({ ...prev, description: event.target.value }));
-                  }}
-                  placeholder="Replace aging 8TB parity drive to unlock 18TB array expansion."
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
-                <button
-                  type="button"
-                  onClick={closeGoalForm}
-                  disabled={mutating}
-                  className="tape-deck-btn h-9 px-4 text-xs"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Cancel</span>
-                </button>
-                <button
-                  type="submit"
-                  disabled={mutating}
-                  className="tape-deck-btn h-9 px-4 text-xs text-amber"
-                >
-                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{mutating ? 'Saving...' : 'Save Goal'}</span>
-                </button>
-              </div>
-            </div>
-          </form>
-        )}
+        {editingGoalId === null ? goalFormNode : null}
 
         <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)]">
           {loading && goals.length === 0 ? (
@@ -553,11 +729,11 @@ export function AdminUpgradesPanel({
             </div>
           ) : (
             <ul className="divide-y divide-[var(--border-subtle)]">
-              {goals.map((goal) => (
-                <li
-                  key={goal.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                >
+              {goals.map((goal) => {
+                const isEditing = showGoalForm && editingGoalId === goal.id;
+                return (
+                <li key={goal.id} className="px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
@@ -583,6 +759,8 @@ export function AdminUpgradesPanel({
                   <div className="flex shrink-0 items-center gap-2">
                     <button
                       type="button"
+                      aria-expanded={isEditing}
+                      aria-controls={isEditing ? `${baseId}-goal-edit-${goal.id}` : undefined}
                       onClick={() => openEditGoal(goal)}
                       disabled={mutating}
                       className="tape-deck-btn h-8 px-2.5 text-micro"
@@ -600,8 +778,11 @@ export function AdminUpgradesPanel({
                       <span>Delete</span>
                     </button>
                   </div>
+                  </div>
+                  {isEditing ? goalFormNode : null}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>
@@ -629,173 +810,7 @@ export function AdminUpgradesPanel({
           </button>
         </div>
 
-        {showDonationForm && (
-          <form
-            onSubmit={(event) => {
-              void handleDonationSubmit(event);
-            }}
-            className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4"
-          >
-            <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
-                {editingDonationId === null ? 'New Donation Link' : 'Edit Donation Link'}
-              </h3>
-              <button
-                type="button"
-                onClick={closeDonationForm}
-                aria-label="Close donation form"
-                className="tape-deck-btn h-7 px-2 text-micro"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-
-            {donationFormError && (
-              <div
-                role="alert"
-                className="mb-3 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-              >
-                {donationFormError}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-              <div>
-                <label htmlFor={donationLabelId} className={labelClass}>
-                  Label
-                </label>
-                <input
-                  id={donationLabelId}
-                  name="label"
-                  type="text"
-                  required
-                  value={donationForm.label}
-                  onChange={(event) => {
-                    setDonationForm((prev) => ({ ...prev, label: event.target.value }));
-                  }}
-                  placeholder="Support on Ko-fi"
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label htmlFor={donationProviderId} className={labelClass}>
-                  Provider
-                </label>
-                <select
-                  id={donationProviderId}
-                  name="provider"
-                  value={donationForm.provider}
-                  onChange={(event) => {
-                    const parsed = DonationProviderSchema.safeParse(event.target.value);
-                    if (parsed.success) {
-                      setDonationForm((prev) => ({ ...prev, provider: parsed.data }));
-                    }
-                  }}
-                  className={inputClass}
-                >
-                  {DonationProviderSchema.options.map((provider) => (
-                    <option key={provider} value={provider}>
-                      {PROVIDER_LABELS[provider]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor={donationSortId} className={labelClass}>
-                  Sort Order
-                </label>
-                <input
-                  id={donationSortId}
-                  name="sortOrder"
-                  type="number"
-                  min={0}
-                  max={9999}
-                  value={donationForm.sortOrder}
-                  onChange={(event) => {
-                    setDonationForm((prev) => ({ ...prev, sortOrder: event.target.value }));
-                  }}
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-4">
-                <input
-                  id={donationEnabledId}
-                  name="enabled"
-                  type="checkbox"
-                  checked={donationForm.enabled}
-                  onChange={(event) => {
-                    setDonationForm((prev) => ({ ...prev, enabled: event.target.checked }));
-                  }}
-                  className="h-4 w-4 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] accent-amber"
-                />
-                <label
-                  htmlFor={donationEnabledId}
-                  className="text-xs font-medium text-[var(--text-primary)]"
-                >
-                  Enabled for users
-                </label>
-              </div>
-
-              <div className="col-span-full">
-                <label htmlFor={donationUrlId} className={labelClass}>
-                  Donation URL
-                </label>
-                <input
-                  id={donationUrlId}
-                  name="url"
-                  type="url"
-                  required
-                  value={donationForm.url}
-                  onChange={(event) => {
-                    setDonationForm((prev) => ({ ...prev, url: event.target.value }));
-                  }}
-                  placeholder="https://ko-fi.com/homelobby"
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="col-span-full">
-                <label htmlFor={donationDescriptionId} className={labelClass}>
-                  Description
-                </label>
-                <textarea
-                  id={donationDescriptionId}
-                  name="description"
-                  rows={2}
-                  value={donationForm.description}
-                  onChange={(event) => {
-                    setDonationForm((prev) => ({ ...prev, description: event.target.value }));
-                  }}
-                  placeholder="One-time contributions toward storage and transcoding upgrades."
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
-                <button
-                  type="button"
-                  onClick={closeDonationForm}
-                  disabled={mutating}
-                  className="tape-deck-btn h-9 px-4 text-xs"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Cancel</span>
-                </button>
-                <button
-                  type="submit"
-                  disabled={mutating}
-                  className="tape-deck-btn h-9 px-4 text-xs text-amber"
-                >
-                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{mutating ? 'Saving...' : 'Save Link'}</span>
-                </button>
-              </div>
-            </div>
-          </form>
-        )}
+        {editingDonationId === null ? donationFormNode : null}
 
         <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)]">
           {loading && donationLinks.length === 0 ? (
@@ -808,11 +823,11 @@ export function AdminUpgradesPanel({
             </div>
           ) : (
             <ul className="divide-y divide-[var(--border-subtle)]">
-              {donationLinks.map((link) => (
-                <li
-                  key={link.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                >
+              {donationLinks.map((link) => {
+                const isEditing = showDonationForm && editingDonationId === link.id;
+                return (
+                <li key={link.id} className="px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
@@ -839,6 +854,8 @@ export function AdminUpgradesPanel({
                   <div className="flex shrink-0 items-center gap-2">
                     <button
                       type="button"
+                      aria-expanded={isEditing}
+                      aria-controls={isEditing ? `${baseId}-donation-edit-${link.id}` : undefined}
                       onClick={() => openEditDonation(link)}
                       disabled={mutating}
                       className="tape-deck-btn h-8 px-2.5 text-micro"
@@ -856,8 +873,11 @@ export function AdminUpgradesPanel({
                       <span>Delete</span>
                     </button>
                   </div>
+                  </div>
+                  {isEditing ? donationFormNode : null}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>

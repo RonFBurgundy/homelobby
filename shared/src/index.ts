@@ -2359,6 +2359,12 @@ export const OnboardingActionSchema = z.discriminatedUnion('type', [
 ]);
 export type OnboardingAction = z.infer<typeof OnboardingActionSchema>;
 
+export const OnboardingExtraLinkSchema = z.object({
+  label: z.string().trim().min(1).max(60),
+  url: z.string().trim().min(1).max(500),
+});
+export type OnboardingExtraLink = z.infer<typeof OnboardingExtraLinkSchema>;
+
 export const OnboardingCardSchema = z.object({
   id: OnboardingTemplateIdSchema,
   serviceSlug: z.string().min(1).max(80),
@@ -2368,6 +2374,7 @@ export const OnboardingCardSchema = z.object({
   body: z.string().min(1).max(ONBOARDING_BODY_MAX),
   actionLabel: z.string().min(1).max(60),
   action: OnboardingActionSchema,
+  extraLinks: z.array(OnboardingExtraLinkSchema).max(6).optional(),
   dismissible: z.boolean(),
 });
 export type OnboardingCard = z.infer<typeof OnboardingCardSchema>;
@@ -2388,6 +2395,15 @@ export const OnboardingAdminTemplateSchema = z.object({
   enabledByDefault: z.boolean(),
   titleOverridden: z.boolean(),
   bodyOverridden: z.boolean(),
+  actionLabel: z.string(),
+  defaultActionLabel: z.string(),
+  action: OnboardingActionSchema,
+  defaultAction: OnboardingActionSchema,
+  actionOverridden: z.boolean(),
+  extraLinks: z.array(OnboardingExtraLinkSchema),
+  defaultExtraLinks: z.array(OnboardingExtraLinkSchema),
+  extraLinksOverridden: z.boolean(),
+  custom: z.boolean(),
   /** False when the owning service is not configured; still listed for admins. */
   applicable: z.boolean(),
 });
@@ -2409,9 +2425,34 @@ export const OnboardingTemplateUpdateSchema = z
     enabled: z.boolean().nullable().optional(),
     title: z.string().trim().min(1).max(ONBOARDING_TITLE_MAX).nullable().optional(),
     body: z.string().trim().min(1).max(ONBOARDING_BODY_MAX).nullable().optional(),
+    actionLabel: z.string().trim().min(1).max(60).nullable().optional(),
+    action: OnboardingActionSchema.nullable().optional(),
+    extraLinks: z.array(OnboardingExtraLinkSchema).max(6).nullable().optional(),
   })
   .strict();
 export type OnboardingTemplateUpdate = z.infer<typeof OnboardingTemplateUpdateSchema>;
+
+export const OnboardingCreateSchema = z
+  .object({
+    id: OnboardingTemplateIdSchema,
+    serviceSlug: z
+      .string()
+      .min(1)
+      .max(80)
+      .regex(/^[a-z0-9][a-z0-9-]*$/),
+    placements: z.array(OnboardingPlacementSchema).min(1).max(4),
+    title: z.string().trim().min(1).max(ONBOARDING_TITLE_MAX),
+    body: z.string().trim().min(1).max(ONBOARDING_BODY_MAX),
+    actionLabel: z.string().trim().min(1).max(60),
+    action: OnboardingActionSchema,
+    extraLinks: z.array(OnboardingExtraLinkSchema).max(6).optional(),
+    enabled: z.boolean().optional(),
+  })
+  .strict();
+export type OnboardingCreate = z.infer<typeof OnboardingCreateSchema>;
+
+export const OnboardingDeleteResponseSchema = z.object({ ok: z.literal(true) });
+export type OnboardingDeleteResponse = z.infer<typeof OnboardingDeleteResponseSchema>;
 
 export const OnboardingDismissResponseSchema = z.object({ ok: z.literal(true) });
 export type OnboardingDismissResponse = z.infer<typeof OnboardingDismissResponseSchema>;

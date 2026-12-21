@@ -4,6 +4,7 @@ DELETE /api/account/trackseerr/notifications/channels/:id
 DELETE /api/account/trackseerr/notifications/inbox/:id
 DELETE /api/admin/branding/login-art
 DELETE /api/admin/branding/logo
+DELETE /api/admin/onboarding/:templateId
 DELETE /api/admin/services/:id
 DELETE /api/admin/theme
 DELETE /api/admin/upgrades/donations/:id
@@ -135,6 +136,7 @@ POST /api/account/trackseerr/notifications/inbox/:id/read
 POST /api/account/trackseerr/notifications/inbox/read-all
 POST /api/admin/branding/login-art
 POST /api/admin/branding/logo
+POST /api/admin/onboarding
 POST /api/admin/services
 POST /api/admin/services/sync-env
 POST /api/admin/status/refresh

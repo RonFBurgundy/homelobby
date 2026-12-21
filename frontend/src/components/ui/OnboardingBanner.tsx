@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { BookOpen, Music, Radio, Sparkles, type LucideIcon } from 'lucide-react';
 import type { OnboardingCard } from '@homelobby/shared';
+import { navigate, parseRoute } from '../../navigation';
 import {
   getOnboardingFlowsVersion,
   renderLimitedMarkdown,
@@ -48,7 +49,7 @@ export function OnboardingCardView({
           </div>
         </div>
       </div>
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {card.dismissible && (
           <button
             type="button"
@@ -69,6 +70,22 @@ export function OnboardingCardView({
             {card.actionLabel}
           </button>
         )}
+        {card.extraLinks?.map((link, index) => (
+          <button
+            key={`${link.label}-${index}`}
+            type="button"
+            onClick={() => {
+              if (link.url.startsWith('#/')) {
+                navigate(parseRoute(link.url));
+              } else {
+                window.open(link.url, '_blank', 'noopener,noreferrer');
+              }
+            }}
+            className="tape-deck-btn h-9 px-3 text-micro text-neutral-300"
+          >
+            {link.label}
+          </button>
+        ))}
       </div>
     </section>
   );

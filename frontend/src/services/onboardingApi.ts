@@ -1,9 +1,11 @@
 import {
   OnboardingAdminResponseSchema,
   OnboardingCardsResponseSchema,
+  OnboardingDeleteResponseSchema,
   OnboardingDismissResponseSchema,
   type OnboardingAdminResponse,
   type OnboardingCard,
+  type OnboardingCreate,
   type OnboardingTemplateUpdate,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
@@ -56,4 +58,37 @@ export async function updateAdminOnboardingTemplate(
     fetchImpl,
   );
   return OnboardingAdminResponseSchema.parse(data);
+}
+
+export async function createAdminOnboardingTemplate(
+  input: OnboardingCreate,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<OnboardingAdminResponse> {
+  const data = await requestJson(
+    '/api/admin/onboarding',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify(input),
+    },
+    fetchImpl,
+  );
+  return OnboardingAdminResponseSchema.parse(data);
+}
+
+export async function deleteAdminOnboardingTemplate(
+  templateId: string,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const data = await requestJson(
+    `/api/admin/onboarding/${encodeURIComponent(templateId)}`,
+    {
+      method: 'DELETE',
+      headers: { 'X-CSRF-Token': csrfToken },
+    },
+    fetchImpl,
+  );
+  OnboardingDeleteResponseSchema.parse(data);
 }

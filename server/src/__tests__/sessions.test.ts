@@ -77,6 +77,7 @@ describe('db and sessions', () => {
       { version: 27, name: '027_user_feature_denials_identity' },
       { version: 28, name: '028_library_series_index' },
       { version: 29, name: '029_library_series_position' },
+      { version: 30, name: '030_onboarding_custom' },
     ]);
 
     const seriesCols = db

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { ChevronDown, Loader2, RefreshCw } from 'lucide-react';
 import type { AdminFeatureItem, FeatureAccessUser } from '@homelobby/shared';
 import { fetchAdminFeatures, fetchFeatureAccess, setFeatureAccess } from '../services/featuresApi';
 import { ListRow, StatusChip } from '../components/ui';
@@ -125,91 +125,103 @@ export function FeatureAccessList({
           No users found.
         </p>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
-          <section aria-labelledby="feature-access-users-heading" className="space-y-2">
-            <h3
-              id="feature-access-users-heading"
-              className="font-mono text-micro font-semibold uppercase tracking-wider text-ink-muted"
-            >
-              Users
-            </h3>
-            <ul className="space-y-2" aria-labelledby="feature-access-users-heading">
-              {users.map((user) => {
-                const isSelected = user.plexUserId === selectedPlexUserId;
-                const isAdmin = user.role === 'admin';
-                const email = user.email?.trim() ? user.email.trim() : undefined;
-                return (
-                  <ListRow
-                    key={user.plexUserId}
-                    className={isSelected ? 'border-amber/60 bg-elevated' : undefined}
-                    media={<UserAvatar username={user.username} thumb={user.thumb} />}
-                    title={
-                      <button
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => onSelectUser(user.plexUserId)}
-                        className="w-full truncate text-left text-sm font-semibold text-white focus:outline-none focus-visible:text-amber"
-                      >
-                        {user.username}
-                      </button>
-                    }
-                    subtitle={email}
-                    status={
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        {user.role !== null ? (
-                          <StatusChip
-                            tone={isAdmin ? 'attention' : 'neutral'}
-                            label={isAdmin ? 'Admin' : 'User'}
-                          />
-                        ) : null}
-                        {!user.signedIn ? (
-                          <StatusChip tone="neutral" label="Not signed in yet" />
-                        ) : null}
-                        {isAdmin ? (
-                          <StatusChip tone="neutral" label="always has access" />
-                        ) : null}
-                      </div>
-                    }
-                  />
-                );
-              })}
-            </ul>
-          </section>
-
-          <section aria-labelledby="feature-access-switches-heading" className="space-y-2">
-            <h3
-              id="feature-access-switches-heading"
-              className="font-mono text-micro font-semibold uppercase tracking-wider text-ink-muted"
-            >
-              {selectedUser ? `Denied features for ${selectedUser.username}` : 'Denied features'}
-            </h3>
-            {!selectedUser ? (
-              <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
-                Select a user to manage feature access.
-              </p>
-            ) : configuredFeatures.length === 0 ? (
-              <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
-                No configured features to manage.
-              </p>
-            ) : (
-              <ul className="space-y-2" aria-labelledby="feature-access-switches-heading">
-                {configuredFeatures.map((feature) => (
-                  <UserFeatureAccessRow
-                    key={feature.id}
-                    feature={feature}
-                    denied={selectedUser.deniedFeatureIds.includes(feature.id)}
-                    adminExempt={selectedUser.role === 'admin'}
-                    canSave={canSave}
-                    busy={pending.has(feature.id)}
-                    onToggle={(nextDenied) =>
-                      onToggle(selectedUser.plexUserId, feature.id, nextDenied)
-                    }
-                  />
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
+        <section aria-labelledby="feature-access-users-heading" className="space-y-2">
+          <h3
+            id="feature-access-users-heading"
+            className="font-mono text-micro font-semibold uppercase tracking-wider text-ink-muted"
+          >
+            Users
+          </h3>
+          {!selectedUser ? (
+            <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
+              Select a user to manage feature access.
+            </p>
+          ) : null}
+          <ul className="space-y-2" aria-labelledby="feature-access-users-heading">
+            {users.map((user) => {
+              const isSelected = user.plexUserId === selectedPlexUserId;
+              const isAdmin = user.role === 'admin';
+              const email = user.email?.trim() ? user.email.trim() : undefined;
+              const panelId = `feature-access-panel-${user.plexUserId.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+              return (
+                <ListRow
+                  key={user.plexUserId}
+                  className={isSelected ? 'border-amber/60 bg-elevated' : undefined}
+                  media={<UserAvatar username={user.username} thumb={user.thumb} />}
+                  title={
+                    <button
+                      type="button"
+                      aria-expanded={isSelected}
+                      aria-controls={panelId}
+                      onClick={() => onSelectUser(user.plexUserId)}
+                      className="flex w-full items-center gap-1.5 truncate text-left text-sm font-semibold text-white focus:outline-none focus-visible:text-amber"
+                    >
+                      <ChevronDown
+                        className={`h-4 w-4 shrink-0 text-amber transition-transform ${
+                          isSelected ? 'rotate-0' : '-rotate-90'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{user.username}</span>
+                    </button>
+                  }
+                  subtitle={email}
+                  status={
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      {user.role !== null ? (
+                        <StatusChip
+                          tone={isAdmin ? 'attention' : 'neutral'}
+                          label={isAdmin ? 'Admin' : 'User'}
+                        />
+                      ) : null}
+                      {!user.signedIn ? (
+                        <StatusChip tone="neutral" label="Not signed in yet" />
+                      ) : null}
+                      {isAdmin ? (
+                        <StatusChip tone="neutral" label="always has access" />
+                      ) : null}
+                    </div>
+                  }
+                >
+                  {isSelected ? (
+                    <div
+                      id={panelId}
+                      className="mt-2 space-y-2 border-t border-line-subtle pt-3"
+                    >
+                      <h4 className="font-mono text-micro font-semibold uppercase tracking-wider text-ink-muted">
+                        {`Denied features for ${user.username}`}
+                      </h4>
+                      {configuredFeatures.length === 0 ? (
+                        <p className="rounded-[4px] border border-line-subtle bg-card p-3 text-xs text-ink-secondary">
+                          No configured features to manage.
+                        </p>
+                      ) : (
+                        <ul
+                          className="space-y-2"
+                          aria-label={`Denied features for ${user.username}`}
+                        >
+                          {configuredFeatures.map((feature) => (
+                            <UserFeatureAccessRow
+                              key={feature.id}
+                              feature={feature}
+                              denied={user.deniedFeatureIds.includes(feature.id)}
+                              adminExempt={isAdmin}
+                              canSave={canSave}
+                              busy={pending.has(feature.id)}
+                              onToggle={(nextDenied) =>
+                                onToggle(user.plexUserId, feature.id, nextDenied)
+                              }
+                            />
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ) : null}
+                </ListRow>
+              );
+            })}
+          </ul>
+        </section>
       )}
     </div>
   );

@@ -3,6 +3,9 @@ import { ONBOARDING_BODY_MAX, ONBOARDING_TITLE_MAX } from '@homelobby/shared';
 export const DEFAULT_ONBOARDING_LINK_HOSTS: readonly string[] = [
   'www.plexamp.com',
   'plexamp.com',
+  'apps.apple.com',
+  'play.google.com',
+  'www.plex.tv',
   'listenbrainz.org',
   'www.amazon.com',
   'www.kobo.com',
@@ -55,6 +58,28 @@ export function validateOnboardingUrl(url: string, allowedHosts: readonly string
   return { ok: true };
 }
 
+/** Internal `#/...` route or https URL without credentials. */
+export function validateSafeUrl(url: string): ValidationResult {
+  if (url.startsWith('#/')) {
+    return INTERNAL_ROUTE.test(url) && !url.includes('..')
+      ? { ok: true }
+      : { ok: false, error: 'Internal link contains invalid characters' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return { ok: false, error: 'Link is not a valid URL' };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'Links must be https or an internal #/ route' };
+  }
+  if (parsed.username !== '' || parsed.password !== '') {
+    return { ok: false, error: 'Links must not contain credentials' };
+  }
+  return { ok: true };
+}
+
 /**
  * Accepts a small markdown subset: paragraphs, **bold**, *italic*, "- " lists
  * and [text](url). Raw HTML, images, and any other link target are rejected.
@@ -82,6 +107,43 @@ export function validateOnboardingBody(
   for (const match of body.matchAll(LINK)) {
     const url = match[2] ?? '';
     const result = validateOnboardingUrl(url, allowedHosts);
+    if (!result.ok) {
+      return result;
+    }
+  }
+  // After removing well-formed links, a leftover "](" means a malformed link.
+  if (body.replace(LINK, '').includes('](')) {
+    return { ok: false, error: 'Malformed link; use [text](url)' };
+  }
+  return { ok: true };
+}
+
+/**
+ * Accepts a small markdown subset: paragraphs, **bold**, *italic*, "- " lists
+ * and [text](url) for any safe URL. Raw HTML, images, and any other link target are rejected.
+ */
+export function validateSafeOnboardingBody(
+  body: string,
+  maxLength: number = ONBOARDING_BODY_MAX,
+): ValidationResult {
+  if (body.trim().length === 0) {
+    return { ok: false, error: 'Body must not be empty' };
+  }
+  if (body.length > maxLength) {
+    return { ok: false, error: `Body must be at most ${maxLength} characters` };
+  }
+  if (/[<>]/.test(body)) {
+    return { ok: false, error: 'HTML is not allowed in onboarding copy' };
+  }
+  if (CONTROL_CHARS.test(body)) {
+    return { ok: false, error: 'Body contains control characters' };
+  }
+  if (/!\[/.test(body)) {
+    return { ok: false, error: 'Images are not allowed in onboarding copy' };
+  }
+  for (const match of body.matchAll(LINK)) {
+    const url = match[2] ?? '';
+    const result = validateSafeUrl(url);
     if (!result.ok) {
       return result;
     }

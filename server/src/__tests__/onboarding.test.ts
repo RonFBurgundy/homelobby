@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   OnboardingAdminResponseSchema,
   OnboardingCardsResponseSchema,
+  OnboardingDeleteResponseSchema,
   type AuthUser,
 } from '@homelobby/shared';
 import { buildApp } from '../app.js';
@@ -82,6 +83,16 @@ describe('onboarding registry', () => {
     expect(() =>
       registry.register(tpl({ id: 'x.y', action: { type: 'route', route: '#/ok' }, defaultBody: '<i>x</i>' })),
     ).toThrow(/HTML/);
+    expect(() =>
+      registry.register(
+        tpl({ id: 'x.y', extraLinks: [{ label: '   ', url: 'https://www.plexamp.com' }] }),
+      ),
+    ).toThrow(/label/);
+    expect(() =>
+      registry.register(
+        tpl({ id: 'x.y', extraLinks: [{ label: 'Bad', url: 'https://evil.example.com' }] }),
+      ),
+    ).toThrow(/allowlist/);
     expect(registry.list().map((t) => t.id)).toEqual(['a.b']);
   });
 
@@ -250,6 +261,23 @@ describe('onboarding API', () => {
     });
   }
 
+  function postAdmin(h: Harness, actor: Actor, body: unknown) {
+    return h.app.inject({
+      method: 'POST',
+      url: '/api/admin/onboarding',
+      headers: actor.headers,
+      payload: body as Record<string, unknown>,
+    });
+  }
+
+  function delAdmin(h: Harness, actor: Actor, id: string) {
+    return h.app.inject({
+      method: 'DELETE',
+      url: `/api/admin/onboarding/${id}`,
+      headers: actor.headers,
+    });
+  }
+
   it('requires auth and a valid placement', async () => {
     const h = await setup();
     const anon = await h.app.inject({ method: 'GET', url: '/api/onboarding/cards?placement=music' });
@@ -317,7 +345,6 @@ describe('onboarding API', () => {
     for (const body of [
       { body: '<img src=x onerror=alert(1)>' },
       { body: '[x](javascript:alert(1))' },
-      { body: '[x](https://evil.example.com)' },
       { body: 'a'.repeat(601) },
       { title: 'a'.repeat(81) },
       { title: '<b>x</b>' },
@@ -328,12 +355,17 @@ describe('onboarding API', () => {
     }
     expect((await put(h, h.admin, 'nope.nope', { enabled: true })).statusCode).toBe(404);
     expect(h.db.prepare('SELECT COUNT(*) AS n FROM service_onboarding').get()).toEqual({ n: 0 });
+    expect((await put(h, h.admin, 'plex.plexamp', { body: '[x](https://evil.example.com)' })).statusCode).toBe(200);
   });
 
-  it('honours ONBOARDING_LINK_HOSTS for copy links', async () => {
-    const h = await setup({ env: { ONBOARDING_LINK_HOSTS: 'docs.example.org,www.plexamp.com' } });
+  it('allows any safe https link in admin copy', async () => {
+    const h = await setup({
+      env: { ONBOARDING_LINK_HOSTS: 'docs.example.org,apps.apple.com,play.google.com,www.plex.tv' },
+    });
     expect((await put(h, h.admin, 'plex.plexamp', { body: '[d](https://docs.example.org/a)' })).statusCode).toBe(200);
-    expect((await put(h, h.admin, 'plex.plexamp', { body: '[d](https://www.amazon.com)' })).statusCode).toBe(400);
+    expect((await put(h, h.admin, 'plex.plexamp', { body: '[d](https://www.amazon.com)' })).statusCode).toBe(200);
+    expect((await put(h, h.admin, 'plex.plexamp', { body: '[x](javascript:alert(1))' })).statusCode).toBe(400);
+    expect((await put(h, h.admin, 'plex.plexamp', { body: '[x](http://insecure.example.com)' })).statusCode).toBe(400);
   });
 
   it('boots and skips a built-in template whose link host is not allowed', async () => {
@@ -345,7 +377,7 @@ describe('onboarding API', () => {
     expect(registry.get('plex.plexamp')).toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      { templateId: 'plex.plexamp', host: 'www.plexamp.com' },
+      { templateId: 'plex.plexamp', host: 'apps.apple.com' },
       expect.stringContaining('ONBOARDING_LINK_HOSTS'),
     );
 
@@ -501,6 +533,189 @@ describe('onboarding API', () => {
     expect(res.statusCode).toBe(403);
     const anon = await h.app.inject({ method: 'GET', url: '/api/admin/onboarding' });
     expect(anon.statusCode).toBe(401);
+  });
+
+  it('creates, lists and deletes a custom card', async () => {
+    const h = await setup();
+    const created = await postAdmin(h, h.admin, {
+      id: 'custom.announce',
+      serviceSlug: 'plex',
+      placements: ['music'],
+      title: 'Announce',
+      body: 'A **custom** card.',
+      actionLabel: 'Go',
+      action: { type: 'route', route: '#/account' },
+    });
+    expect(created.statusCode).toBe(200);
+    const admin = OnboardingAdminResponseSchema.parse(created.json());
+    const plexGroup = admin.services.find((s) => s.serviceSlug === 'plex');
+    const customEntry = plexGroup?.templates.find((t) => t.id === 'custom.announce');
+    expect(customEntry).toMatchObject({
+      id: 'custom.announce',
+      custom: true,
+      title: 'Announce',
+      actionLabel: 'Go',
+      action: { type: 'route', route: '#/account' },
+      actionOverridden: false,
+      extraLinks: [],
+      extraLinksOverridden: false,
+    });
+
+    expect(await cards(h, h.alice, 'music')).toContain('custom.announce');
+
+    const dismissed = await h.app.inject({
+      method: 'POST',
+      url: '/api/onboarding/cards/custom.announce/dismiss',
+      headers: h.alice.headers,
+    });
+    expect(dismissed.statusCode).toBe(200);
+    expect(await cards(h, h.alice, 'music')).not.toContain('custom.announce');
+    expect(await cards(h, h.bob, 'music')).toContain('custom.announce');
+
+    const deleted = await delAdmin(h, h.admin, 'custom.announce');
+    expect(deleted.statusCode).toBe(200);
+    expect(OnboardingDeleteResponseSchema.parse(deleted.json())).toEqual({ ok: true });
+    expect(await cards(h, h.bob, 'music')).not.toContain('custom.announce');
+    expect((await delAdmin(h, h.admin, 'custom.announce')).statusCode).toBe(404);
+    expect((await delAdmin(h, h.admin, 'plex.plexamp')).statusCode).toBe(400);
+  });
+
+  it('rejects a duplicate custom id and unsafe links on create', async () => {
+    const h = await setup();
+    const base = {
+      id: 'custom.dup',
+      serviceSlug: 'plex',
+      placements: ['music'],
+      title: 'Dup',
+      body: 'Body copy.',
+      actionLabel: 'Open',
+      action: { type: 'route', route: '#/account' },
+    };
+    expect((await postAdmin(h, h.admin, base)).statusCode).toBe(200);
+    expect((await postAdmin(h, h.admin, base)).statusCode).toBe(400);
+    expect((await postAdmin(h, h.admin, { ...base, id: 'plex.plexamp' })).statusCode).toBe(400);
+
+    const anySafeHost = await postAdmin(h, h.admin, {
+      ...base,
+      id: 'custom.any-host',
+      action: { type: 'link', url: 'https://evil.example.com' },
+    });
+    expect(anySafeHost.statusCode).toBe(200);
+
+    const anySafeExtra = await postAdmin(h, h.admin, {
+      ...base,
+      id: 'custom.any-extra',
+      extraLinks: [{ label: 'Any', url: 'https://evil.example.com' }],
+    });
+    expect(anySafeExtra.statusCode).toBe(200);
+
+    const badScheme = await postAdmin(h, h.admin, {
+      ...base,
+      id: 'custom.bad-scheme',
+      action: { type: 'link', url: 'javascript:alert(1)' },
+    });
+    expect(badScheme.statusCode).toBe(400);
+
+    const badExtraScheme = await postAdmin(h, h.admin, {
+      ...base,
+      id: 'custom.bad-extra-scheme',
+      extraLinks: [{ label: 'x', url: 'data:text/html,hi' }],
+    });
+    expect(badExtraScheme.statusCode).toBe(400);
+
+    const badFlow = await postAdmin(h, h.admin, {
+      ...base,
+      id: 'custom.flow',
+      action: { type: 'flow', flow: 'music.artist-picker' },
+    });
+    expect(badFlow.statusCode).toBe(400);
+  });
+
+  it('edits a built-in card action, extraLinks and resets them', async () => {
+    const h = await setup();
+    const updated = await put(h, h.admin, 'plex.plexamp', {
+      action: { type: 'link', url: 'https://apps.apple.com/app/plexamp/id1452214826' },
+      actionLabel: 'Download on iOS',
+      extraLinks: [{ label: 'Web', url: 'https://www.plexamp.com' }],
+    });
+    expect(updated.statusCode).toBe(200);
+    const admin = OnboardingAdminResponseSchema.parse(updated.json());
+    const entry = admin.services.flatMap((s) => s.templates).find((t) => t.id === 'plex.plexamp');
+    expect(entry).toMatchObject({
+      actionOverridden: true,
+      actionLabel: 'Download on iOS',
+      defaultActionLabel: 'Get Plexamp',
+      extraLinks: [{ label: 'Web', url: 'https://www.plexamp.com' }],
+      extraLinksOverridden: true,
+      custom: false,
+    });
+
+    const reset = await put(h, h.admin, 'plex.plexamp', {
+      action: null,
+      actionLabel: null,
+      extraLinks: null,
+    });
+    expect(reset.statusCode).toBe(200);
+    const after = OnboardingAdminResponseSchema.parse(reset.json());
+    const resetEntry = after.services.flatMap((s) => s.templates).find((t) => t.id === 'plex.plexamp');
+    expect(resetEntry).toMatchObject({
+      actionOverridden: false,
+      actionLabel: 'Get Plexamp',
+      extraLinksOverridden: false,
+    });
+    expect(h.db.prepare('SELECT COUNT(*) AS n FROM service_onboarding').get()).toEqual({ n: 0 });
+  });
+
+  it('blocks non-admins from POST/DELETE and blocks flow/guide action edits', async () => {
+    const h = await setup();
+    const createRes = await postAdmin(h, h.alice, {
+      id: 'custom.nope',
+      serviceSlug: 'plex',
+      placements: ['music'],
+      title: 'Nope',
+      body: 'Body.',
+      actionLabel: 'Go',
+      action: { type: 'route', route: '#/account' },
+    });
+    expect(createRes.statusCode).toBe(403);
+    expect((await delAdmin(h, h.alice, 'plex.plexamp')).statusCode).toBe(403);
+
+    expect(
+      (await put(h, h.admin, 'plex.plexamp', { action: { type: 'flow', flow: 'x' } })).statusCode,
+    ).toBe(400);
+    expect(
+      (await put(h, h.admin, 'plex.plexamp', { action: { type: 'guide', guide: 'kindle' } }))
+        .statusCode,
+    ).toBe(400);
+  });
+
+  it('plexamp card exposes app-store extraLinks', async () => {
+    const h = await setup();
+    h.db
+      .prepare(
+        "INSERT OR REPLACE INTO services (slug, name, description, category, launch_url, enabled, created_at, updated_at) VALUES ('plex','Plex','','media','http://plex.lan',1,'x','x')",
+      )
+      .run();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/onboarding/cards?placement=music',
+      headers: h.alice.headers,
+    });
+    expect(res.statusCode).toBe(200);
+    const parsed = OnboardingCardsResponseSchema.parse(res.json());
+    const plexamp = parsed.cards.find((c) => c.id === 'plex.plexamp');
+    expect(plexamp).toMatchObject({
+      id: 'plex.plexamp',
+      actionLabel: 'Get Plexamp',
+      action: { type: 'link', url: 'https://apps.apple.com/app/plexamp/id1452214826' },
+      extraLinks: [
+        { label: 'Android', url: 'https://play.google.com/store/apps/details?id=tv.plex.labs.plexamp' },
+        { label: 'Desktop', url: 'https://www.plex.tv/plexamp/' },
+      ],
+    });
+    const scrobble = parsed.cards.find((c) => c.id === 'trackseerr.listenbrainz');
+    expect(scrobble).toBeDefined();
+    expect(scrobble && 'extraLinks' in scrobble).toBe(false);
   });
 });
 

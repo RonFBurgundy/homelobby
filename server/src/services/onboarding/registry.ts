@@ -64,6 +64,26 @@ export function createOnboardingRegistry(options: CreateOnboardingRegistryOption
           throw new Error(`Onboarding template ${template.id}: ${result.error}`);
         }
       }
+      if (template.extraLinks) {
+        for (const link of template.extraLinks) {
+          if (link.label.trim().length === 0) {
+            throw new Error(`Onboarding template ${template.id}: extra link label must not be empty`);
+          }
+          const result = validateOnboardingUrl(link.url, options.linkHosts);
+          if (!result.ok) {
+            if (link.url.startsWith('#/')) {
+              throw new Error(`Onboarding template ${template.id}: ${result.error}`);
+            }
+            let host = '';
+            try {
+              host = new URL(link.url).hostname;
+            } catch {
+              throw new Error(`Onboarding template ${template.id}: ${result.error}`);
+            }
+            throw new OnboardingLinkHostError(template.id, host, result.error);
+          }
+        }
+      }
       const title = validateOnboardingTitle(template.defaultTitle);
       if (!title.ok) {
         throw new Error(`Onboarding template ${template.id}: ${title.error}`);

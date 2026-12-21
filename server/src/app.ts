@@ -679,7 +679,6 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       features,
       ...(options.onboardingCacheTtlMs !== undefined ? { cacheTtlMs: options.onboardingCacheTtlMs } : {}),
     }),
-    linkHosts: onboardingLinkHosts,
     sessionSecret: config.sessionSecret,
   });
   await registerAccountRoutes(app, {

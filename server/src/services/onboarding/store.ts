@@ -1,9 +1,19 @@
 import type Database from 'better-sqlite3';
+import {
+  OnboardingActionSchema,
+  OnboardingExtraLinkSchema,
+  type OnboardingAction,
+  type OnboardingCreate,
+  type OnboardingExtraLink,
+} from '@homelobby/shared';
 
 export interface OnboardingOverride {
   readonly enabled: boolean | null;
   readonly title: string | null;
   readonly body: string | null;
+  readonly actionLabel: string | null;
+  readonly action: OnboardingAction | null;
+  readonly extraLinks: readonly OnboardingExtraLink[] | null;
 }
 
 interface OverrideRow {
@@ -11,12 +21,112 @@ interface OverrideRow {
   readonly enabled: number | null;
   readonly title_override: string | null;
   readonly body_override: string | null;
+  readonly action_label_override: string | null;
+  readonly action_override: string | null;
+  readonly extra_links_override: string | null;
+}
+
+export interface CustomTemplateRow {
+  readonly template_id: string;
+  readonly service_slug: string;
+  readonly placements: string;
+  readonly title: string;
+  readonly body: string;
+  readonly action_label: string;
+  readonly action: string;
+  readonly extra_links: string;
+  readonly enabled: number;
+  readonly sort_order: number;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface CustomTemplate {
+  readonly id: string;
+  readonly serviceSlug: string;
+  readonly placements: readonly string[];
+  readonly title: string;
+  readonly body: string;
+  readonly actionLabel: string;
+  readonly action: OnboardingAction;
+  readonly extraLinks: readonly OnboardingExtraLink[];
+  readonly enabledByDefault: boolean;
+  isApplicable(): boolean;
+}
+
+function safeJsonParseAction(raw: string, context: string): OnboardingAction | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const validated = OnboardingActionSchema.safeParse(parsed);
+    if (!validated.success) {
+      console.warn(`[onboarding/store] Invalid action JSON for ${context}`);
+      return null;
+    }
+    return validated.data;
+  } catch (err) {
+    console.warn(
+      `[onboarding/store] Failed to parse action JSON for ${context}:`,
+      err instanceof Error ? err.message : String(err),
+    );
+    return null;
+  }
+}
+
+function safeJsonParseExtraLinks(raw: string, context: string): readonly OnboardingExtraLink[] | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      console.warn(`[onboarding/store] Invalid extra_links JSON for ${context}`);
+      return null;
+    }
+    const links: OnboardingExtraLink[] = [];
+    for (const item of parsed) {
+      const validated = OnboardingExtraLinkSchema.safeParse(item);
+      if (!validated.success) {
+        console.warn(`[onboarding/store] Invalid extra_links entry for ${context}`);
+        return null;
+      }
+      links.push(validated.data);
+    }
+    return links;
+  } catch (err) {
+    console.warn(
+      `[onboarding/store] Failed to parse extra_links JSON for ${context}:`,
+      err instanceof Error ? err.message : String(err),
+    );
+    return null;
+  }
+}
+
+function safeJsonParsePlacements(raw: string, context: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      console.warn(`[onboarding/store] Invalid placements JSON for ${context}`);
+      return [];
+    }
+    const placements: string[] = [];
+    for (const item of parsed) {
+      if (typeof item === 'string') {
+        placements.push(item);
+      }
+    }
+    return placements;
+  } catch (err) {
+    console.warn(
+      `[onboarding/store] Failed to parse placements JSON for ${context}:`,
+      err instanceof Error ? err.message : String(err),
+    );
+    return [];
+  }
 }
 
 export function listOverrides(db: Database.Database): Map<string, OnboardingOverride> {
   const rows = db
     .prepare<[], OverrideRow>(
-      'SELECT template_id, enabled, title_override, body_override FROM service_onboarding',
+      `SELECT template_id, enabled, title_override, body_override,
+              action_label_override, action_override, extra_links_override
+       FROM service_onboarding`,
     )
     .all();
   return new Map(
@@ -26,6 +136,12 @@ export function listOverrides(db: Database.Database): Map<string, OnboardingOver
         enabled: r.enabled === null ? null : r.enabled === 1,
         title: r.title_override,
         body: r.body_override,
+        actionLabel: r.action_label_override,
+        action: r.action_override === null ? null : safeJsonParseAction(r.action_override, r.template_id),
+        extraLinks:
+          r.extra_links_override === null
+            ? null
+            : safeJsonParseExtraLinks(r.extra_links_override, r.template_id),
       },
     ]),
   );
@@ -35,33 +151,146 @@ export function listOverrides(db: Database.Database): Map<string, OnboardingOver
 export function saveOverride(
   db: Database.Database,
   templateId: string,
-  patch: { enabled?: boolean | null; title?: string | null; body?: string | null },
+  patch: {
+    enabled?: boolean | null;
+    title?: string | null;
+    body?: string | null;
+    actionLabel?: string | null;
+    action?: OnboardingAction | null;
+    extraLinks?: readonly OnboardingExtraLink[] | null;
+  },
 ): void {
-  const current = listOverrides(db).get(templateId) ?? { enabled: null, title: null, body: null };
+  const current = listOverrides(db).get(templateId) ?? {
+    enabled: null,
+    title: null,
+    body: null,
+    actionLabel: null,
+    action: null,
+    extraLinks: null,
+  };
   const next: OnboardingOverride = {
     enabled: patch.enabled === undefined ? current.enabled : patch.enabled,
     title: patch.title === undefined ? current.title : patch.title,
     body: patch.body === undefined ? current.body : patch.body,
+    actionLabel: patch.actionLabel === undefined ? current.actionLabel : patch.actionLabel,
+    action: patch.action === undefined ? current.action : patch.action,
+    extraLinks: patch.extraLinks === undefined ? current.extraLinks : patch.extraLinks,
   };
-  if (next.enabled === null && next.title === null && next.body === null) {
+  if (
+    next.enabled === null &&
+    next.title === null &&
+    next.body === null &&
+    next.actionLabel === null &&
+    next.action === null &&
+    next.extraLinks === null
+  ) {
     db.prepare('DELETE FROM service_onboarding WHERE template_id = ?').run(templateId);
     return;
   }
   db.prepare(
-    `INSERT INTO service_onboarding (template_id, enabled, title_override, body_override, updated_at)
-     VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO service_onboarding (
+       template_id, enabled, title_override, body_override,
+       action_label_override, action_override, extra_links_override, updated_at
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(template_id) DO UPDATE SET
        enabled = excluded.enabled,
        title_override = excluded.title_override,
        body_override = excluded.body_override,
+       action_label_override = excluded.action_label_override,
+       action_override = excluded.action_override,
+       extra_links_override = excluded.extra_links_override,
        updated_at = excluded.updated_at`,
   ).run(
     templateId,
     next.enabled === null ? null : next.enabled ? 1 : 0,
     next.title,
     next.body,
+    next.actionLabel,
+    next.action === null ? null : JSON.stringify(next.action),
+    next.extraLinks === null ? null : JSON.stringify(next.extraLinks),
     new Date().toISOString(),
   );
+}
+
+export function listCustomTemplates(db: Database.Database): CustomTemplate[] {
+  const rows = db
+    .prepare<[], CustomTemplateRow>(
+      `SELECT template_id, service_slug, placements, title, body, action_label,
+              action, extra_links, enabled, sort_order, created_at, updated_at
+       FROM service_onboarding_custom
+       ORDER BY sort_order, created_at`,
+    )
+    .all();
+  const result: CustomTemplate[] = [];
+  for (const r of rows) {
+    const action = safeJsonParseAction(r.action, r.template_id);
+    if (!action) {
+      continue;
+    }
+    const placements = safeJsonParsePlacements(r.placements, r.template_id);
+    if (placements.length === 0) {
+      continue;
+    }
+    const extraLinks = safeJsonParseExtraLinks(r.extra_links, r.template_id) ?? [];
+    result.push({
+      id: r.template_id,
+      serviceSlug: r.service_slug,
+      placements,
+      title: r.title,
+      body: r.body,
+      actionLabel: r.action_label,
+      action,
+      extraLinks,
+      enabledByDefault: r.enabled === 1,
+      isApplicable: () => true,
+    });
+  }
+  return result;
+}
+
+export function saveCustomTemplate(db: Database.Database, input: OnboardingCreate): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO service_onboarding_custom (
+       template_id, service_slug, placements, title, body,
+       action_label, action, extra_links, enabled, created_at, updated_at
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(template_id) DO UPDATE SET
+       service_slug = excluded.service_slug,
+       placements = excluded.placements,
+       title = excluded.title,
+       body = excluded.body,
+       action_label = excluded.action_label,
+       action = excluded.action,
+       extra_links = excluded.extra_links,
+       enabled = excluded.enabled,
+       updated_at = excluded.updated_at`,
+  ).run(
+    input.id,
+    input.serviceSlug,
+    JSON.stringify(input.placements),
+    input.title,
+    input.body,
+    input.actionLabel,
+    JSON.stringify(input.action),
+    JSON.stringify(input.extraLinks ?? []),
+    input.enabled === false ? 0 : 1,
+    now,
+    now,
+  );
+}
+
+export function deleteCustomTemplate(db: Database.Database, templateId: string): boolean {
+  const res = db
+    .prepare('DELETE FROM service_onboarding_custom WHERE template_id = ?')
+    .run(templateId);
+  if (res.changes > 0) {
+    db.prepare('DELETE FROM service_onboarding WHERE template_id = ?').run(templateId);
+    return true;
+  }
+  return false;
 }
 
 export function listDismissedTemplateIds(db: Database.Database, userId: number): Set<string> {

@@ -72,7 +72,11 @@ export const plexPlexampTemplate: OnboardingTemplate = {
   defaultTitle: 'Get Plexamp',
   defaultBody: 'For the best listening experience, use Plexamp, the dedicated Plex music player.',
   actionLabel: 'Get Plexamp',
-  action: { type: 'link', url: 'https://www.plexamp.com' },
+  action: { type: 'link', url: 'https://apps.apple.com/app/plexamp/id1452214826' },
+  extraLinks: [
+    { label: 'Android', url: 'https://play.google.com/store/apps/details?id=tv.plex.labs.plexamp' },
+    { label: 'Desktop', url: 'https://www.plex.tv/plexamp/' },
+  ],
   enabledByDefault: true,
   isApplicable: (ctx) => hasEnabledService(ctx.db, 'plex'),
 };

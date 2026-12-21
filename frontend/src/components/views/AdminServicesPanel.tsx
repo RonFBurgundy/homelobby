@@ -327,6 +327,379 @@ export function AdminServicesPanel({
   const labelClass =
     'block text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1';
 
+  const serviceForm = showForm ? (
+    <form
+      id={editingId === null ? undefined : `${baseId}-service-edit-${editingId}`}
+      onSubmit={(event) => {
+        void handleSubmit(event);
+      }}
+      className={`rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4${
+        editingId !== null ? ' mt-3' : ''
+      }`}
+    >
+      <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
+          {editingId === null ? 'New Service' : 'Edit Service'}
+        </h3>
+        <button
+          type="button"
+          onClick={closeForm}
+          aria-label="Close form"
+          className="tape-deck-btn h-8 px-2 text-xs"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+        <div>
+          <label htmlFor={nameId} className={labelClass}>
+            Name
+          </label>
+          <input
+            id={nameId}
+            name="name"
+            type="text"
+            required
+            maxLength={80}
+            value={form.name}
+            onChange={(event) => {
+              const nextName = event.target.value;
+              setForm((prev) => ({
+                ...prev,
+                name: nextName,
+                slug: !slugTouched && editingId === null ? slugifyName(nextName) : prev.slug,
+              }));
+            }}
+            placeholder="Plex Media Server"
+            className={inputClass}
+          />
+        </div>
+
+        <div>
+          <label htmlFor={slugId} className={labelClass}>
+            Slug
+          </label>
+          <input
+            id={slugId}
+            name="slug"
+            type="text"
+            required
+            maxLength={64}
+            pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            value={form.slug}
+            onChange={(event) => {
+              setSlugTouched(true);
+              setForm((prev) => ({ ...prev, slug: event.target.value }));
+            }}
+            placeholder="plex-media-server"
+            className={inputClass}
+          />
+        </div>
+
+        <fieldset className="col-span-full">
+          <legend className={labelClass}>Categories (Select One or More)</legend>
+          <div className="tape-transport-bay flex flex-wrap items-center gap-1.5">
+            {ServiceCategorySchema.options.map((option) => {
+              const selected = form.categories.includes(option);
+              const checkboxId = `${baseId}-cat-${option}`;
+              return (
+                <label
+                  key={option}
+                  htmlFor={checkboxId}
+                  data-active={selected}
+                  className="tape-deck-btn h-8 cursor-pointer px-2.5 text-micro"
+                >
+                  {selected && <span className="tape-deck-indicator" aria-hidden="true" />}
+                  <input
+                    id={checkboxId}
+                    name="categories"
+                    type="checkbox"
+                    value={option}
+                    checked={selected}
+                    onChange={() => toggleCategory(option)}
+                    className="sr-only"
+                  />
+                  <span>{CATEGORY_LABELS[option]}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <div>
+          <label htmlFor={iconId} className={labelClass}>
+            Icon
+          </label>
+          <select
+            id={iconId}
+            name="icon"
+            value={form.icon}
+            onChange={(event) => {
+              const parsed = ServiceIconSchema.safeParse(event.target.value);
+              if (parsed.success) {
+                setForm((prev) => ({ ...prev, icon: parsed.data }));
+              }
+            }}
+            className={inputClass}
+          >
+            {ServiceIconSchema.options.map((option) => (
+              <option key={option} value={option}>
+                {ICON_LABELS[option]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor={visibilityId} className={labelClass}>
+            Visibility
+          </label>
+          <select
+            id={visibilityId}
+            name="visibility"
+            value={form.visibility}
+            onChange={(event) => {
+              const parsed = ServiceVisibilitySchema.safeParse(event.target.value);
+              if (parsed.success) {
+                setForm((prev) => ({ ...prev, visibility: parsed.data }));
+              }
+            }}
+            className={inputClass}
+          >
+            {ServiceVisibilitySchema.options.map((option) => (
+              <option key={option} value={option}>
+                {VISIBILITY_LABELS[option]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor={sortOrderId} className={labelClass}>
+            Sort Order
+          </label>
+          <input
+            id={sortOrderId}
+            name="sortOrder"
+            type="number"
+            min={0}
+            max={9999}
+            value={form.sortOrder}
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, sortOrder: event.target.value }));
+            }}
+            className={inputClass}
+          />
+        </div>
+
+        <div className="flex items-center gap-2 pt-2">
+          <input
+            id={enabledId}
+            name="enabled"
+            type="checkbox"
+            checked={form.enabled}
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, enabled: event.target.checked }));
+            }}
+            className="h-4 w-4 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] accent-amber"
+          />
+          <label
+            htmlFor={enabledId}
+            className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]"
+          >
+            Enabled on Launchpad
+          </label>
+        </div>
+
+        <div className="col-span-full">
+          <label htmlFor={descriptionId} className={labelClass}>
+            Description
+          </label>
+          <textarea
+            id={descriptionId}
+            name="description"
+            rows={2}
+            maxLength={240}
+            value={form.description}
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, description: event.target.value }));
+            }}
+            placeholder="Stream movies, shows, and live TV"
+            className={inputClass}
+          />
+        </div>
+
+        <div className="lg:col-span-1 2xl:col-span-2">
+          <label htmlFor={launchUrlId} className={labelClass}>
+            Launch URL
+          </label>
+          <input
+            id={launchUrlId}
+            name="launchUrl"
+            type="url"
+            required
+            value={form.launchUrl}
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, launchUrl: event.target.value }));
+            }}
+            placeholder="https://plex.example.com"
+            className={inputClass}
+          />
+        </div>
+
+        <div>
+          <label htmlFor={actionLabelId} className={labelClass}>
+            Primary Button Label
+          </label>
+          <input
+            id={actionLabelId}
+            name="actionLabel"
+            type="text"
+            maxLength={32}
+            value={form.actionLabel}
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, actionLabel: event.target.value }));
+            }}
+            placeholder="Open (or Get the App)"
+            className={inputClass}
+          />
+        </div>
+
+        <div className="col-span-full space-y-2 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="block text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                Extra Links (Optional)
+              </span>
+              <span className="text-micro text-[var(--text-muted)]">
+                Add secondary buttons like Get the App, iOS, Android, or Docs.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={addExtraLink}
+              disabled={form.extraLinks.length >= MAX_EXTRA_LINKS}
+              className="tape-deck-btn h-8 px-2.5 text-micro text-amber disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Add Link</span>
+            </button>
+          </div>
+
+          {form.extraLinks.length > 0 && (
+            <div className="space-y-2 pt-1">
+              {form.extraLinks.map((draft, index) => {
+                const linkLabelId = `${baseId}-extra-label-${index}`;
+                const linkUrlId = `${baseId}-extra-url-${index}`;
+                return (
+                  <div
+                    key={index}
+                    className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]"
+                  >
+                    <div>
+                      <label htmlFor={linkLabelId} className="sr-only">
+                        Extra link {index + 1} label
+                      </label>
+                      <input
+                        id={linkLabelId}
+                        name={`extraLinks[${index}].label`}
+                        type="text"
+                        maxLength={32}
+                        value={draft.label}
+                        onChange={(event) => updateExtraLink(index, 'label', event.target.value)}
+                        placeholder="Get the App"
+                        className={inputClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={linkUrlId} className="sr-only">
+                        Extra link {index + 1} URL
+                      </label>
+                      <input
+                        id={linkUrlId}
+                        name={`extraLinks[${index}].url`}
+                        type="url"
+                        value={draft.url}
+                        onChange={(event) => updateExtraLink(index, 'url', event.target.value)}
+                        placeholder="https://www.plex.tv/media-server-downloads/#plex-app"
+                        className={inputClass}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeExtraLink(index)}
+                      aria-label={`Remove extra link ${index + 1}`}
+                      className="tape-deck-btn h-9 px-2.5 text-xs text-status-error"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="col-span-full">
+          <label htmlFor={healthProbeUrlId} className={labelClass}>
+            Health Probe URL (Optional)
+          </label>
+          <input
+            id={healthProbeUrlId}
+            name="healthProbeUrl"
+            type="url"
+            value={form.healthProbeUrl}
+            onChange={(event) => {
+              setForm((prev) => ({ ...prev, healthProbeUrl: event.target.value }));
+            }}
+            placeholder="https://plex.example.com/identity"
+            className={inputClass}
+          />
+        </div>
+
+        {form.visibility === 'allowlist' && (
+          <div className="col-span-full">
+            <label htmlFor={allowedUsersId} className={labelClass}>
+              Allowed Plex User IDs (Comma-Separated)
+            </label>
+            <input
+              id={allowedUsersId}
+              name="allowedPlexUserIds"
+              type="text"
+              value={form.allowedPlexUserIds}
+              onChange={(event) => {
+                setForm((prev) => ({ ...prev, allowedPlexUserIds: event.target.value }));
+              }}
+              placeholder="plex-user-1, plex-user-2"
+              className={inputClass}
+            />
+          </div>
+        )}
+
+        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
+          <button
+            type="button"
+            onClick={closeForm}
+            disabled={mutating}
+            className="tape-deck-btn h-9 px-4 text-xs"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Cancel</span>
+          </button>
+          <button
+            type="submit"
+            disabled={mutating}
+            className="tape-deck-btn h-9 px-4 text-xs text-amber"
+          >
+            <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{mutating ? 'Saving...' : 'Save Service'}</span>
+          </button>
+        </div>
+      </div>
+    </form>
+  ) : null;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
@@ -387,375 +760,7 @@ export function AdminServicesPanel({
         </div>
       )}
 
-      {showForm && (
-        <form
-          onSubmit={(event) => {
-            void handleSubmit(event);
-          }}
-          className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4"
-        >
-          <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
-              {editingId === null ? 'New Service' : 'Edit Service'}
-            </h3>
-            <button
-              type="button"
-              onClick={closeForm}
-              aria-label="Close form"
-              className="tape-deck-btn h-8 px-2 text-xs"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-            <div>
-              <label htmlFor={nameId} className={labelClass}>
-                Name
-              </label>
-              <input
-                id={nameId}
-                name="name"
-                type="text"
-                required
-                maxLength={80}
-                value={form.name}
-                onChange={(event) => {
-                  const nextName = event.target.value;
-                  setForm((prev) => ({
-                    ...prev,
-                    name: nextName,
-                    slug: !slugTouched && editingId === null ? slugifyName(nextName) : prev.slug,
-                  }));
-                }}
-                placeholder="Plex Media Server"
-                className={inputClass}
-              />
-            </div>
-
-            <div>
-              <label htmlFor={slugId} className={labelClass}>
-                Slug
-              </label>
-              <input
-                id={slugId}
-                name="slug"
-                type="text"
-                required
-                maxLength={64}
-                pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                value={form.slug}
-                onChange={(event) => {
-                  setSlugTouched(true);
-                  setForm((prev) => ({ ...prev, slug: event.target.value }));
-                }}
-                placeholder="plex-media-server"
-                className={inputClass}
-              />
-            </div>
-
-            <fieldset className="col-span-full">
-              <legend className={labelClass}>Categories (Select One or More)</legend>
-              <div className="tape-transport-bay flex flex-wrap items-center gap-1.5">
-                {ServiceCategorySchema.options.map((option) => {
-                  const selected = form.categories.includes(option);
-                  const checkboxId = `${baseId}-cat-${option}`;
-                  return (
-                    <label
-                      key={option}
-                      htmlFor={checkboxId}
-                      data-active={selected}
-                      className="tape-deck-btn h-8 cursor-pointer px-2.5 text-micro"
-                    >
-                      {selected && <span className="tape-deck-indicator" aria-hidden="true" />}
-                      <input
-                        id={checkboxId}
-                        name="categories"
-                        type="checkbox"
-                        value={option}
-                        checked={selected}
-                        onChange={() => toggleCategory(option)}
-                        className="sr-only"
-                      />
-                      <span>{CATEGORY_LABELS[option]}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-
-            <div>
-              <label htmlFor={iconId} className={labelClass}>
-                Icon
-              </label>
-              <select
-                id={iconId}
-                name="icon"
-                value={form.icon}
-                onChange={(event) => {
-                  const parsed = ServiceIconSchema.safeParse(event.target.value);
-                  if (parsed.success) {
-                    setForm((prev) => ({ ...prev, icon: parsed.data }));
-                  }
-                }}
-                className={inputClass}
-              >
-                {ServiceIconSchema.options.map((option) => (
-                  <option key={option} value={option}>
-                    {ICON_LABELS[option]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor={visibilityId} className={labelClass}>
-                Visibility
-              </label>
-              <select
-                id={visibilityId}
-                name="visibility"
-                value={form.visibility}
-                onChange={(event) => {
-                  const parsed = ServiceVisibilitySchema.safeParse(event.target.value);
-                  if (parsed.success) {
-                    setForm((prev) => ({ ...prev, visibility: parsed.data }));
-                  }
-                }}
-                className={inputClass}
-              >
-                {ServiceVisibilitySchema.options.map((option) => (
-                  <option key={option} value={option}>
-                    {VISIBILITY_LABELS[option]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor={sortOrderId} className={labelClass}>
-                Sort Order
-              </label>
-              <input
-                id={sortOrderId}
-                name="sortOrder"
-                type="number"
-                min={0}
-                max={9999}
-                value={form.sortOrder}
-                onChange={(event) => {
-                  setForm((prev) => ({ ...prev, sortOrder: event.target.value }));
-                }}
-                className={inputClass}
-              />
-            </div>
-
-            <div className="flex items-center gap-2 pt-2">
-              <input
-                id={enabledId}
-                name="enabled"
-                type="checkbox"
-                checked={form.enabled}
-                onChange={(event) => {
-                  setForm((prev) => ({ ...prev, enabled: event.target.checked }));
-                }}
-                className="h-4 w-4 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] accent-amber"
-              />
-              <label
-                htmlFor={enabledId}
-                className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]"
-              >
-                Enabled on Launchpad
-              </label>
-            </div>
-
-            <div className="col-span-full">
-              <label htmlFor={descriptionId} className={labelClass}>
-                Description
-              </label>
-              <textarea
-                id={descriptionId}
-                name="description"
-                rows={2}
-                maxLength={240}
-                value={form.description}
-                onChange={(event) => {
-                  setForm((prev) => ({ ...prev, description: event.target.value }));
-                }}
-                placeholder="Stream movies, shows, and live TV"
-                className={inputClass}
-              />
-            </div>
-
-            <div className="lg:col-span-1 2xl:col-span-2">
-              <label htmlFor={launchUrlId} className={labelClass}>
-                Launch URL
-              </label>
-              <input
-                id={launchUrlId}
-                name="launchUrl"
-                type="url"
-                required
-                value={form.launchUrl}
-                onChange={(event) => {
-                  setForm((prev) => ({ ...prev, launchUrl: event.target.value }));
-                }}
-                placeholder="https://plex.example.com"
-                className={inputClass}
-              />
-            </div>
-
-            <div>
-              <label htmlFor={actionLabelId} className={labelClass}>
-                Primary Button Label
-              </label>
-              <input
-                id={actionLabelId}
-                name="actionLabel"
-                type="text"
-                maxLength={32}
-                value={form.actionLabel}
-                onChange={(event) => {
-                  setForm((prev) => ({ ...prev, actionLabel: event.target.value }));
-                }}
-                placeholder="Open (or Get the App)"
-                className={inputClass}
-              />
-            </div>
-
-            <div className="col-span-full space-y-2 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="block text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                    Extra Links (Optional)
-                  </span>
-                  <span className="text-micro text-[var(--text-muted)]">
-                    Add secondary buttons like Get the App, iOS, Android, or Docs.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={addExtraLink}
-                  disabled={form.extraLinks.length >= MAX_EXTRA_LINKS}
-                  className="tape-deck-btn h-8 px-2.5 text-micro text-amber disabled:opacity-50"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Add Link</span>
-                </button>
-              </div>
-
-              {form.extraLinks.length > 0 && (
-                <div className="space-y-2 pt-1">
-                  {form.extraLinks.map((draft, index) => {
-                    const linkLabelId = `${baseId}-extra-label-${index}`;
-                    const linkUrlId = `${baseId}-extra-url-${index}`;
-                    return (
-                      <div
-                        key={index}
-                        className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]"
-                      >
-                        <div>
-                          <label htmlFor={linkLabelId} className="sr-only">
-                            Extra link {index + 1} label
-                          </label>
-                          <input
-                            id={linkLabelId}
-                            name={`extraLinks[${index}].label`}
-                            type="text"
-                            maxLength={32}
-                            value={draft.label}
-                            onChange={(event) => updateExtraLink(index, 'label', event.target.value)}
-                            placeholder="Get the App"
-                            className={inputClass}
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor={linkUrlId} className="sr-only">
-                            Extra link {index + 1} URL
-                          </label>
-                          <input
-                            id={linkUrlId}
-                            name={`extraLinks[${index}].url`}
-                            type="url"
-                            value={draft.url}
-                            onChange={(event) => updateExtraLink(index, 'url', event.target.value)}
-                            placeholder="https://www.plex.tv/media-server-downloads/#plex-app"
-                            className={inputClass}
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => removeExtraLink(index)}
-                          aria-label={`Remove extra link ${index + 1}`}
-                          className="tape-deck-btn h-9 px-2.5 text-xs text-status-error"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="col-span-full">
-              <label htmlFor={healthProbeUrlId} className={labelClass}>
-                Health Probe URL (Optional)
-              </label>
-              <input
-                id={healthProbeUrlId}
-                name="healthProbeUrl"
-                type="url"
-                value={form.healthProbeUrl}
-                onChange={(event) => {
-                  setForm((prev) => ({ ...prev, healthProbeUrl: event.target.value }));
-                }}
-                placeholder="https://plex.example.com/identity"
-                className={inputClass}
-              />
-            </div>
-
-            {form.visibility === 'allowlist' && (
-              <div className="col-span-full">
-                <label htmlFor={allowedUsersId} className={labelClass}>
-                  Allowed Plex User IDs (Comma-Separated)
-                </label>
-                <input
-                  id={allowedUsersId}
-                  name="allowedPlexUserIds"
-                  type="text"
-                  value={form.allowedPlexUserIds}
-                  onChange={(event) => {
-                    setForm((prev) => ({ ...prev, allowedPlexUserIds: event.target.value }));
-                  }}
-                  placeholder="plex-user-1, plex-user-2"
-                  className={inputClass}
-                />
-              </div>
-            )}
-
-            <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
-              <button
-                type="button"
-                onClick={closeForm}
-                disabled={mutating}
-                className="tape-deck-btn h-9 px-4 text-xs"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Cancel</span>
-              </button>
-              <button
-                type="submit"
-                disabled={mutating}
-                className="tape-deck-btn h-9 px-4 text-xs text-amber"
-              >
-                <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{mutating ? 'Saving...' : 'Save Service'}</span>
-              </button>
-            </div>
-          </div>
-        </form>
-      )}
+      {editingId === null ? serviceForm : null}
 
       <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)]">
         {loading && services.length === 0 ? (
@@ -768,11 +773,11 @@ export function AdminServicesPanel({
           </div>
         ) : (
           <ul className="divide-y divide-[var(--border-subtle)]">
-            {services.map((service) => (
-              <li
-                key={service.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-              >
+            {services.map((service) => {
+              const isEditing = showForm && editingId === service.id;
+              return (
+              <li key={service.id} className="px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
@@ -816,6 +821,8 @@ export function AdminServicesPanel({
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
+                    aria-expanded={isEditing}
+                    aria-controls={isEditing ? `${baseId}-service-edit-${service.id}` : undefined}
                     onClick={() => openEditForm(service)}
                     disabled={mutating}
                     className="tape-deck-btn h-8 px-2.5 text-micro"
@@ -833,8 +840,11 @@ export function AdminServicesPanel({
                     <span>Delete</span>
                   </button>
                 </div>
+                </div>
+                {isEditing ? serviceForm : null}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </div>

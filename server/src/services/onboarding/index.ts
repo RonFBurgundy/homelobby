@@ -5,6 +5,8 @@ export {
   validateOnboardingBody,
   validateOnboardingTitle,
   validateOnboardingUrl,
+  validateSafeOnboardingBody,
+  validateSafeUrl,
   type ValidationResult,
 } from './markdown.js';
 export { createOnboardingRegistry, OnboardingLinkHostError } from './registry.js';
@@ -14,5 +16,13 @@ export {
   type CreateOnboardingServiceOptions,
   type OnboardingService,
 } from './service.js';
-export { recordDismissal, saveOverride } from './store.js';
+export {
+  deleteCustomTemplate,
+  listCustomTemplates,
+  recordDismissal,
+  saveCustomTemplate,
+  saveOverride,
+  type CustomTemplate,
+  type CustomTemplateRow,
+} from './store.js';
 export { builtInOnboardingTemplates, TRACKSEERR_PICKS_TEMPLATE_ID } from './templates.js';

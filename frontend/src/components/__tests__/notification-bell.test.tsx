@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalNotificationItem, LocalNotificationSourceItem } from '@homelobby/shared';
 import * as services from '../../services';
+import { MarkAllReadButton } from '../layout/NotificationBell';
 import {
   TRACKSEERR_ADAPTER_ID,
   classifyLink,
@@ -292,5 +293,33 @@ describe('inbox adapters and feature requirements', () => {
     expect(comics.fetchUnread).toHaveBeenCalledTimes(1);
     expect(routeAction(off, 'comics:1')).toBeNull();
     expect(routeAction(on, 'comics:1')?.adapter.id).toBe('comics');
+  });
+});
+
+describe('MarkAllReadButton', () => {
+  it('renders disabled when unread is 0', () => {
+    const html = renderToStaticMarkup(
+      <MarkAllReadButton
+        mutating={false}
+        csrfToken="csrf-token"
+        unread={0}
+        onClick={() => undefined}
+      />,
+    );
+    expect(html).toContain('Mark All Read');
+    expect(html).toContain('disabled=""');
+  });
+
+  it('renders enabled when unread is greater than 0', () => {
+    const html = renderToStaticMarkup(
+      <MarkAllReadButton
+        mutating={false}
+        csrfToken="csrf-token"
+        unread={2}
+        onClick={() => undefined}
+      />,
+    );
+    expect(html).toContain('Mark All Read');
+    expect(html).not.toContain('disabled=""');
   });
 });

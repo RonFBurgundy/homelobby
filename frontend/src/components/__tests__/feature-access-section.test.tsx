@@ -87,8 +87,22 @@ describe('FeatureAccessList', () => {
     expect(html).toContain('User');
     expect(html).toContain('always has access');
     expect(html).toContain('Not signed in yet');
-    expect(html).toContain('aria-pressed="false"');
-    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-expanded="true"');
+  });
+
+  it('renders the denied features inline inside the selected user row and shows prompt when none selected', () => {
+    const htmlSelected = renderAccessList(USERS, 'plex-2');
+    const panelStart = htmlSelected.indexOf('id="feature-access-panel-plex-2"');
+    const carolStart = htmlSelected.indexOf('carol');
+    expect(panelStart).toBeGreaterThan(-1);
+    expect(panelStart).toBeLessThan(carolStart);
+    expect(htmlSelected).toContain('Denied features for bob');
+    expect(htmlSelected).not.toContain('Select a user to manage feature access.');
+
+    const htmlNone = renderAccessList(USERS, null);
+    expect(htmlNone).toContain('Select a user to manage feature access.');
+    expect(htmlNone.match(/role="switch"/g)).toBeNull();
   });
 
   it('shows deny switches only for configured features and reflects deniedFeatureIds in aria-checked', () => {

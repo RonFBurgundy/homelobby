@@ -6,7 +6,12 @@ import type {
   OnboardingCard,
 } from '@homelobby/shared';
 import { isVisible, type FeatureGate } from '../features/visibility.js';
-import { listDismissedTemplateIds, listOverrides, recordDismissal } from './store.js';
+import {
+  listCustomTemplates,
+  listDismissedTemplateIds,
+  listOverrides,
+  recordDismissal,
+} from './store.js';
 import type {
   OnboardingContext,
   OnboardingLogger,
@@ -116,20 +121,36 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
     return enabled ?? template.enabledByDefault;
   }
 
+  function allTemplates(): readonly OnboardingTemplate[] {
+    const custom = listCustomTemplates(db).map(
+      (c): OnboardingTemplate => ({
+        id: c.id,
+        serviceSlug: c.serviceSlug,
+        placements: c.placements,
+        defaultTitle: c.title,
+        defaultBody: c.body,
+        actionLabel: c.actionLabel,
+        action: c.action,
+        extraLinks: c.extraLinks,
+        enabledByDefault: c.enabledByDefault,
+        isApplicable: () => true,
+      }),
+    );
+    return [...registry.list(), ...custom];
+  }
+
   return {
     async cardsFor(user, placement): Promise<OnboardingCard[]> {
       const overrides = listOverrides(db);
       const dismissed = listDismissedTemplateIds(db, user.id);
       const ctx = contextFor(user);
-      const candidates = registry
-        .list()
-        .filter(
-          (t) =>
-            t.placements.includes(placement) &&
-            isEnabled(t, overrides.get(t.id)?.enabled) &&
-            !dismissed.has(t.id) &&
-            isVisible(options.features, t.featureIds, user),
-        );
+      const candidates = allTemplates().filter(
+        (t) =>
+          t.placements.includes(placement) &&
+          isEnabled(t, overrides.get(t.id)?.enabled) &&
+          !dismissed.has(t.id) &&
+          isVisible(options.features, t.featureIds, user),
+      );
       const results = await Promise.all(
         candidates.map(async (t): Promise<OnboardingCard | null> => {
           const applicable = await guarded(t, 'isApplicable', ctx, false, true);
@@ -141,14 +162,16 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
             return null;
           }
           const override = overrides.get(t.id);
+          const extraLinks = override?.extraLinks ?? t.extraLinks ?? [];
           return {
             id: t.id,
             serviceSlug: t.serviceSlug,
             placement,
             title: override?.title ?? t.defaultTitle,
             body: override?.body ?? t.defaultBody,
-            actionLabel: t.actionLabel,
-            action: t.action,
+            actionLabel: override?.actionLabel ?? t.actionLabel,
+            action: override?.action ?? t.action,
+            ...(extraLinks.length > 0 ? { extraLinks: [...extraLinks] } : {}),
             dismissible: true,
           };
         }),
@@ -157,7 +180,8 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
     },
 
     async dismiss(user, templateId): Promise<boolean> {
-      const template = registry.get(templateId);
+      const template =
+        registry.get(templateId) ?? allTemplates().find((t) => t.id === templateId);
       if (!template) {
         return false;
       }
@@ -181,9 +205,12 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
       const overrides = listOverrides(db);
       const ctx = contextFor(user);
       const entries = await Promise.all(
-        registry.list().map(async (t): Promise<[OnboardingTemplate, OnboardingAdminTemplate]> => {
+        allTemplates().map(async (t): Promise<[OnboardingTemplate, OnboardingAdminTemplate]> => {
           const override = overrides.get(t.id);
           const applicable = await guarded(t, 'isApplicable', ctx, false, false);
+          const custom = !registry.get(t.id);
+          const defaultExtraLinks = t.extraLinks ? [...t.extraLinks] : [];
+          const extraLinks = override?.extraLinks ? [...override.extraLinks] : defaultExtraLinks;
           return [
             t,
             {
@@ -197,6 +224,15 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
               enabledByDefault: t.enabledByDefault,
               titleOverridden: override?.title != null,
               bodyOverridden: override?.body != null,
+              actionLabel: override?.actionLabel ?? t.actionLabel,
+              defaultActionLabel: t.actionLabel,
+              action: override?.action ?? t.action,
+              defaultAction: t.action,
+              actionOverridden: override?.action != null,
+              extraLinks,
+              defaultExtraLinks,
+              extraLinksOverridden: override?.extraLinks != null,
+              custom,
               applicable,
             },
           ];
