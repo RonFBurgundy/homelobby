@@ -10,7 +10,7 @@ const LANGUAGES: readonly string[] = [
   'en', 'es', 'fr', 'de', 'it', 'ja', 'ko', 'hi', 'pt', 'sv', 'nl', 'zh',
 ];
 
-const SELECT_CLASS =
+const INPUT_CLASS =
   'w-full rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none';
 
 /** Region and language for the movies and shows discovery rows; loads and saves its own settings. */
@@ -49,7 +49,7 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
     setMessage(null);
     try {
       const saved = await updateSeerrDiscoverPrefs(
-        { region: region || null, originalLanguage: language || null },
+        { region: region.trim() || null, originalLanguage: language.trim() || null },
         csrfToken,
       );
       setRegion(saved.region ?? '');
@@ -62,6 +62,9 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
       setSaving(false);
     }
   };
+
+  const languageOptions =
+    language && !LANGUAGES.includes(language) ? [language, ...LANGUAGES] : LANGUAGES;
 
   return (
     <section className="rounded-[4px] border border-line-subtle bg-surface p-4 xl:col-span-2">
@@ -81,20 +84,21 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
                 <label htmlFor={`${formId}-region`} className="mb-1 block text-[11px] text-ink-secondary">
                   Region
                 </label>
-                <select
+                <input
                   id={`${formId}-region`}
                   name="seerrRegion"
+                  type="text"
+                  list={`${formId}-region-options`}
                   value={region}
                   onChange={(e) => setRegion(e.target.value)}
-                  className={SELECT_CLASS}
-                >
-                  <option value="">None</option>
+                  placeholder="e.g. US or United States (blank for none)"
+                  className={INPUT_CLASS}
+                />
+                <datalist id={`${formId}-region-options`}>
                   {REGIONS.map((code) => (
-                    <option key={code} value={code}>
-                      {code}
-                    </option>
+                    <option key={code} value={code} />
                   ))}
-                </select>
+                </datalist>
               </div>
               <div>
                 <label htmlFor={`${formId}-lang`} className="mb-1 block text-[11px] text-ink-secondary">
@@ -105,10 +109,10 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
                   name="seerrOriginalLanguage"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
-                  className={SELECT_CLASS}
+                  className={INPUT_CLASS}
                 >
                   <option value="">None</option>
-                  {LANGUAGES.map((code) => (
+                  {languageOptions.map((code) => (
                     <option key={code} value={code}>
                       {code}
                     </option>

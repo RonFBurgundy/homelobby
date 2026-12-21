@@ -1395,23 +1395,19 @@ export type UpdateSeerrUserNotificationSettings = z.infer<
   typeof UpdateSeerrUserNotificationSettingsSchema
 >;
 
-const SeerrRegionCodeSchema = z
-  .string()
-  .regex(/^[A-Z]{2}$/, 'Region must be a 2-letter uppercase code');
-const SeerrLanguageCodeSchema = z
-  .string()
-  .regex(/^[a-z]{2}(\|[a-z]{2})*$/, 'Language must be 2-letter codes separated by |');
+const SeerrDiscoverValueSchema = z.string().trim().min(1).max(100);
+const SeerrDiscoverPatchValueSchema = z.string().trim().max(100);
 
 export const SeerrDiscoverPrefsSchema = z.object({
-  region: SeerrRegionCodeSchema.nullable(),
-  originalLanguage: SeerrLanguageCodeSchema.nullable(),
+  region: SeerrDiscoverValueSchema.nullable(),
+  originalLanguage: SeerrDiscoverValueSchema.nullable(),
 });
 export type SeerrDiscoverPrefs = z.infer<typeof SeerrDiscoverPrefsSchema>;
 
 export const UpdateSeerrDiscoverPrefsSchema = z
   .object({
-    region: SeerrRegionCodeSchema.nullable().optional(),
-    originalLanguage: SeerrLanguageCodeSchema.nullable().optional(),
+    region: SeerrDiscoverPatchValueSchema.nullable().optional(),
+    originalLanguage: SeerrDiscoverPatchValueSchema.nullable().optional(),
   })
   .strict();
 export type UpdateSeerrDiscoverPrefs = z.infer<typeof UpdateSeerrDiscoverPrefsSchema>;

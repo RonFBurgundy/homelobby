@@ -3,11 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FEATURE_IDS } from '@homelobby/shared';
 import {
+  ACCOUNT_SECTION_DISCOVER,
   createAccountPanelRegistry,
   createDefaultAccountPanels,
+  createDefaultAccountSections,
   panelsWithData,
   parsePanelData,
   type AccountPanelDef,
+  type AccountSectionRenderProps,
   type PanelSchema,
   type AccountPanelPlacement,
 } from '../../account';
@@ -154,22 +157,26 @@ describe('built-in panels', () => {
     location: null,
   };
 
-  it('registers the same four panels in the same places', () => {
+  it('registers the four panels in profile, notifications, and discover', () => {
     const registry = createDefaultAccountPanels();
     const ids = (placement: AccountPanelPlacement): string[] =>
       registry.list(placement, ALL_FEATURES).map((d) => d.id);
-    expect(ids('notifications')).toEqual(['seerr.notifications', 'trackseerr.notifications', 'seerr.discovery']);
+    expect(ids('notifications')).toEqual(['seerr.notifications', 'trackseerr.notifications']);
+    expect(ids('discover')).toEqual(['seerr.discovery']);
     expect(ids('profile')).toEqual(['trackseerr.status']);
-    expect(ids('notifications').concat(ids('profile'))).toHaveLength(4);
+    expect(ids('notifications').concat(ids('discover'), ids('profile'))).toHaveLength(4);
   });
 
   it('hides each integration\'s panels while its feature is unavailable', () => {
     const registry = createDefaultAccountPanels();
     const none = new Set<string>();
     expect(registry.list('notifications', none)).toEqual([]);
+    expect(registry.list('discover', none)).toEqual([]);
     expect(registry.list('profile', none)).toEqual([]);
     expect(registry.list('notifications', new Set([FEATURE_IDS.moviesTv])).map((d) => d.id)).toEqual([
       'seerr.notifications',
+    ]);
+    expect(registry.list('discover', new Set([FEATURE_IDS.moviesTv])).map((d) => d.id)).toEqual([
       'seerr.discovery',
     ]);
     expect(registry.list('profile', new Set([FEATURE_IDS.music])).map((d) => d.id)).toEqual(['trackseerr.status']);
@@ -200,11 +207,39 @@ describe('built-in panels', () => {
     expect(renderToStaticMarkup(<SeerrNotificationsPanel data={{ nope: true }} {...PANEL_PROPS} />)).toBe('');
   });
 
-  it('Seerr discovery panel keeps its heading and selects', () => {
+  it('Seerr discovery panel keeps its heading and inputs', () => {
     const html = renderToStaticMarkup(<SeerrDiscoveryPanel data={seerrData} {...PANEL_PROPS} />);
     expect(html).toContain('Movies &amp; TV discovery');
     expect(html).toContain('name="seerrRegion"');
     expect(html).toContain('name="seerrOriginalLanguage"');
+  });
+
+  it('Discover tab renders Seerr discovery panel and Notifications tab does not', () => {
+    const sections = createDefaultAccountSections();
+    const panels = createDefaultAccountPanels();
+    const discoverSection = sections.get(ACCOUNT_SECTION_DISCOVER);
+    const notificationsSection = sections.get('notifications');
+    expect(discoverSection?.label).toBe('Discover');
+    const renderProps = {
+      summary: {
+        user: { id: 1, plexId: 'p', username: 'alice', email: null, thumb: null, role: 'user' },
+        integrations: { seerr: seerrData },
+        quotas: [],
+      },
+      account: {
+        reload: () => undefined,
+        notify: () => undefined,
+        updateIntegrationData: () => undefined,
+      },
+      csrfToken: 'csrf',
+      userId: 1,
+      availableFeatures: ALL_FEATURES,
+      panels,
+    } as unknown as AccountSectionRenderProps;
+    const discoverHtml = renderToStaticMarkup(<>{discoverSection?.render(renderProps)}</>);
+    const notificationsHtml = renderToStaticMarkup(<>{notificationsSection?.render(renderProps)}</>);
+    expect(discoverHtml).toContain('Movies &amp; TV discovery');
+    expect(notificationsHtml).not.toContain('Movies &amp; TV discovery');
   });
 
   it('TrackSeerr status panel shows the account, the role and the gateway-user warning', () => {

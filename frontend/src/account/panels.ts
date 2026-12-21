@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { FeatureRequirement } from '../features/availability';
 import { isFeatureMet } from '../features/availability';
 
-export type AccountPanelPlacement = 'profile' | 'notifications';
+export type AccountPanelPlacement = 'profile' | 'notifications' | 'discover';
 
 /** What a panel tells the account page: shown as the green or red banner above the sections. */
 export interface PanelNotice {

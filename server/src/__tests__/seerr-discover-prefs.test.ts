@@ -145,7 +145,71 @@ describe('Seerr discover prefs', () => {
     expect(posts[0]?.body['originalLanguage']).toBe('en');
   });
 
-  it('rejects missing CSRF and bad codes without calling Seerr', async () => {
+  it('round-trips non-ISO regions like "United States" and normalizes empty strings to null', async () => {
+    const posts: { user: string | undefined; body: Record<string, unknown> }[] = [];
+    let storedRegion = '  United States  ';
+    let storedLanguage = '';
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/settings/main')) {
+        if (init?.method === 'POST') {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          posts.push({ user: header(init, 'X-API-User'), body });
+          storedRegion = String(body['region'] ?? '');
+          storedLanguage = String(body['originalLanguage'] ?? '');
+          return json(body);
+        }
+        return json({
+          username: 'alice',
+          region: storedRegion,
+          originalLanguage: storedLanguage,
+        });
+      }
+      if (url.includes('/api/v1/user')) {
+        return json({ results: [{ id: 7, plexId: '66601', plexUsername: 'alice' }] });
+      }
+      return new Response('nf', { status: 404 });
+    });
+    const ctx = await setup(fetchMock);
+
+    const initial = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/account/seerr/discover-prefs',
+      headers: { cookie: ctx.alice.cookie },
+    });
+    expect(initial.statusCode).toBe(200);
+    expect(initial.json()).toEqual({ region: 'United States', originalLanguage: null });
+
+    const saved = await ctx.app.inject({
+      method: 'PUT',
+      url: '/api/account/seerr/discover-prefs',
+      headers: { cookie: ctx.alice.cookie, 'x-csrf-token': ctx.alice.csrf },
+      payload: { region: 'United States', originalLanguage: 'all' },
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toEqual({ region: 'United States', originalLanguage: 'all' });
+
+    const reloaded = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/account/seerr/discover-prefs',
+      headers: { cookie: ctx.alice.cookie },
+    });
+    expect(reloaded.statusCode).toBe(200);
+    expect(reloaded.json()).toEqual({ region: 'United States', originalLanguage: 'all' });
+
+    const cleared = await ctx.app.inject({
+      method: 'PUT',
+      url: '/api/account/seerr/discover-prefs',
+      headers: { cookie: ctx.alice.cookie, 'x-csrf-token': ctx.alice.csrf },
+      payload: { region: '', originalLanguage: '' },
+    });
+    expect(cleared.statusCode).toBe(200);
+    expect(cleared.json()).toEqual({ region: null, originalLanguage: null });
+    expect(posts[1]?.body['region']).toBe('');
+    expect(posts[1]?.body['originalLanguage']).toBe('');
+  });
+
+  it('rejects missing CSRF and invalid payloads without calling Seerr', async () => {
     const posts: { user: string | undefined; body: Record<string, unknown> }[] = [];
     const ctx = await setup(makeFetch(posts));
     const noCsrf = await ctx.app.inject({
@@ -156,10 +220,10 @@ describe('Seerr discover prefs', () => {
     });
     expect(noCsrf.statusCode).toBe(403);
     for (const payload of [
-      { region: 'gb' },
-      { region: 'USA' },
-      { originalLanguage: 'english' },
-      { originalLanguage: 'en|' },
+      { region: 123 },
+      { region: 'x'.repeat(101) },
+      { originalLanguage: 42 },
+      { originalLanguage: 'y'.repeat(101) },
       { region: 'GB', admin: true },
     ]) {
       const res = await ctx.app.inject({

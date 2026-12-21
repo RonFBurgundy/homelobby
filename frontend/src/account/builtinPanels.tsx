@@ -35,8 +35,8 @@ export function createDefaultAccountPanels(): AccountPanelRegistry {
   registry.register({
     id: 'seerr.discovery',
     integration: 'seerr',
-    placement: 'notifications',
-    order: 30,
+    placement: 'discover',
+    order: 10,
     requiresAnyFeature: [FEATURE_IDS.moviesTv],
     render: (props) => <SeerrDiscoveryPanel {...props} />,
   });

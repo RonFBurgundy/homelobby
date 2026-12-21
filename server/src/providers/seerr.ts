@@ -2465,15 +2465,19 @@ function normalizeQuotaBucket(raw: RawSeerrQuotaBucket | null | undefined): Quot
     return updated ? normalizeSeerrNotificationSettings(updated) : merged;
   }
 
+  function normalizeDiscoverValue(value: unknown): string | null {
+    if (typeof value !== 'string') {
+      return null;
+    }
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+
   function normalizeDiscoverPrefs(raw: Record<string, unknown>): SeerrDiscoverPrefs {
-    const region =
-      typeof raw['region'] === 'string' && /^[A-Z]{2}$/.test(raw['region']) ? raw['region'] : null;
-    const language =
-      typeof raw['originalLanguage'] === 'string' &&
-      /^[a-z]{2}(\|[a-z]{2})*$/.test(raw['originalLanguage'])
-        ? raw['originalLanguage']
-        : null;
-    return { region, originalLanguage: language };
+    return {
+      region: normalizeDiscoverValue(raw['region']),
+      originalLanguage: normalizeDiscoverValue(raw['originalLanguage']),
+    };
   }
 
   async function getDiscoverPrefs(user: AuthUser): Promise<SeerrDiscoverPrefs | null> {
@@ -2508,10 +2512,10 @@ function normalizeQuotaBucket(raw: RawSeerrQuotaBucket | null | undefined): Quot
     );
     const payload: Record<string, unknown> = { ...current };
     if (patch.region !== undefined) {
-      payload['region'] = patch.region ?? '';
+      payload['region'] = patch.region?.trim() || '';
     }
     if (patch.originalLanguage !== undefined) {
-      payload['originalLanguage'] = patch.originalLanguage ?? '';
+      payload['originalLanguage'] = patch.originalLanguage?.trim() || '';
     }
     const updated = await requestJson<Record<string, unknown> | null>(
       `/api/v1/user/${seerrUserId}/settings/main`,

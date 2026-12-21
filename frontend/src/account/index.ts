@@ -4,6 +4,7 @@ export type {
   AccountSectionRenderProps,
 } from './types';
 export {
+  ACCOUNT_SECTION_DISCOVER,
   ACCOUNT_SECTION_DISPLAY,
   ACCOUNT_SECTION_EREADERS,
   ACCOUNT_SECTION_MUSIC,

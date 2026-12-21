@@ -1,4 +1,4 @@
-import { Bell, BookOpen, Disc3, LayoutGrid, User } from 'lucide-react';
+import { Bell, BookOpen, Disc3, Globe, LayoutGrid, User } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { ConnectedDisplayTab } from '../components/views/account/DisplayTab';
 import { AccountPanels } from '../components/views/account/AccountPanels';
@@ -11,6 +11,7 @@ import type { AccountSectionDef, AccountSectionRegistry } from './types';
 
 export const ACCOUNT_SECTION_PROFILE = 'profile';
 export const ACCOUNT_SECTION_NOTIFICATIONS = 'notifications';
+export const ACCOUNT_SECTION_DISCOVER = 'discover';
 export const ACCOUNT_SECTION_MUSIC = 'music';
 export const ACCOUNT_SECTION_EREADERS = 'ereaders';
 export const ACCOUNT_SECTION_DISPLAY = 'display';
@@ -94,6 +95,27 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
           />
         }
       />
+    ),
+  });
+  registry.register({
+    id: ACCOUNT_SECTION_DISCOVER,
+    label: 'Discover',
+    icon: Globe,
+    order: 25,
+    render: ({ summary, account, csrfToken, userId, availableFeatures, panels }) => (
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <AccountPanels
+          registry={panels}
+          placement="discover"
+          available={availableFeatures}
+          integrations={summary?.integrations ?? {}}
+          csrfToken={csrfToken}
+          userId={userId}
+          reload={account.reload}
+          notify={account.notify}
+          updateIntegrationData={account.updateIntegrationData}
+        />
+      </div>
     ),
   });
   registry.register({
