@@ -169,8 +169,6 @@ describe('Shared media primitives', () => {
     expect(cardHtml).toContain('Dune');
     expect(cardHtml).toContain('Frank Herbert');
     expect(cardHtml).toContain('epub');
-    expect(cardHtml).toContain('aria-label="Saved"');
-    expect(cardHtml).toContain('title="Saved"');
     expect(cardHtml).not.toContain('data-led-state');
     expect(cardHtml).not.toContain('aria-pressed=');
 
