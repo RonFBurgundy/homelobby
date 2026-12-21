@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Bookmark, Headphones } from 'lucide-react';
+import { Bookmark } from 'lucide-react';
 import type { AudiobookItem } from '@homelobby/shared';
 import { ArtCard, StatusChip, ToolButton } from '../ui';
+import { AudiobookIcon } from './AudiobookIcon';
 
 export function formatAudiobookDuration(seconds: number | null): string | null {
   if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) {
@@ -40,7 +41,7 @@ export function AudiobookCover({
       <div
         className={`flex h-full w-full items-center justify-center bg-[var(--bg-surface-elevated)] text-[var(--text-muted)] ${className}`}
       >
-        <Headphones className="h-10 w-10 text-amber/60" aria-hidden="true" />
+        <AudiobookIcon className="h-10 w-10 text-amber/60" aria-hidden="true" />
       </div>
     );
   }
@@ -84,7 +85,7 @@ export function AudiobookCoverCard({
       aspect="square"
       imageUrl={item.coverUrl || null}
       imageAlt={`Cover for ${item.title}`}
-      placeholderIcon={<Headphones className="h-10 w-10 text-amber/60" aria-hidden="true" />}
+      placeholderIcon={<AudiobookIcon className="h-10 w-10 text-amber/60" aria-hidden="true" />}
       title={item.title}
       subtitle={item.authors.join(', ') || 'Unknown Author'}
       tag={<StatusChip tone="neutral" label="AUDIOBOOK" />}

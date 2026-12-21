@@ -6,7 +6,6 @@ import {
   Film,
   Gauge,
   Globe,
-  Headphones,
   Library,
   Music,
   Radio,
@@ -18,6 +17,7 @@ import {
   User,
   type LucideIcon,
 } from 'lucide-react';
+import { AudiobookIcon } from '../../media';
 
 export interface ProfileTabProps {
   readonly summary: AccountSummaryResponse | null;
@@ -80,7 +80,7 @@ const GROUP_ICONS: Readonly<Record<ServiceIcon, LucideIcon>> = {
   music: Music,
   film: Film,
   book: BookOpen,
-  headphones: Headphones,
+  headphones: AudiobookIcon,
   search: Search,
   server: Server,
   globe: Globe,
@@ -88,7 +88,7 @@ const GROUP_ICONS: Readonly<Record<ServiceIcon, LucideIcon>> = {
   sparkles: Sparkles,
 };
 const KIND_ICONS: Readonly<Record<string, LucideIcon>> = {
-  audiobook: Headphones,
+  audiobook: AudiobookIcon,
   movie: Film,
   tv: Tv,
   tracks: Music,

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { ArrowLeft, Bookmark, FolderOpen, Headphones, Layers, Search } from 'lucide-react';
+import { ArrowLeft, Bookmark, FolderOpen, Layers, Search } from 'lucide-react';
 import type { AudiobookCollection, AudiobookItem, AudiobookSort, SavedItem } from '@homelobby/shared';
 import { EBOOK_FORMAT, useLibraryFormats } from '../../hooks';
 import { deleteSavedItem, fetchAudiobooks, fetchSavedItems, saveItem } from '../../services';
 import { fetchAudiobookCollections } from '../../services/collectionsApi';
-import { AudiobookCoverCard, AudiobookDetailModal } from '../media';
+import { AudiobookCoverCard, AudiobookDetailModal, AudiobookIcon } from '../media';
 import { ArtCard, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
 import { GenreRows } from './GenreRows';
 
@@ -578,7 +578,7 @@ export function SavedAudiobooksGrid({
           aspect="square"
           imageUrl={item.coverUrl}
           imageAlt={`Cover for ${item.title}`}
-          placeholderIcon={<Headphones className="h-10 w-10 text-amber/60" aria-hidden="true" />}
+          placeholderIcon={<AudiobookIcon className="h-10 w-10 text-amber/60" aria-hidden="true" />}
           title={item.title}
           subtitle={item.authors.join(', ') || 'Unknown Author'}
           tag={<StatusChip tone="neutral" label="AUDIOBOOK" />}
@@ -634,7 +634,7 @@ function AudiobooksGridSection({
 
       {configured === false ? (
         <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-          <Headphones className="mx-auto h-8 w-8 text-amber/70" aria-hidden="true" />
+          <AudiobookIcon className="mx-auto h-8 w-8 text-amber/70" aria-hidden="true" />
           <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">
             Audiobookshelf is not configured yet
           </p>

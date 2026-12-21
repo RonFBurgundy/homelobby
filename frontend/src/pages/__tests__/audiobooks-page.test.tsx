@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { BookHeadphones } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { FEATURE_IDS } from '@homelobby/shared';
 import { Header, NavHub } from '../../components/layout';
+import { AudiobookIcon } from '../../components/media';
 import { parseRoute } from '../../navigation';
 import {
   createDefaultPageRegistry,
@@ -130,7 +130,7 @@ describe('audiobooks and books top-level page decoupling', () => {
     expect(isTabVisible('books', booksOnly, registry)).toBe(true);
   });
 
-  it('registers audiobooks with BookHeadphones icon, mobile flag, and #/audiobooks route', () => {
+  it('registers audiobooks with AudiobookIcon, mobile flag, and #/audiobooks route', () => {
     const registry = createDefaultPageRegistry();
     const audiobooksDef = registry.get('audiobooks');
     const booksDef = registry.get('books');
@@ -138,7 +138,7 @@ describe('audiobooks and books top-level page decoupling', () => {
     expect(audiobooksDef).toBeDefined();
     expect(audiobooksDef?.label).toBe('Audiobooks');
     expect(audiobooksDef?.description).toBe('Audiobooks library');
-    expect(audiobooksDef?.icon).toBe(BookHeadphones);
+    expect(audiobooksDef?.icon).toBe(AudiobookIcon);
     expect(audiobooksDef?.order).toBe(31);
     expect(audiobooksDef?.mobile).toBe(true);
     expect(audiobooksDef?.requiresAnyFeature).toEqual([FEATURE_IDS.audiobooks]);
