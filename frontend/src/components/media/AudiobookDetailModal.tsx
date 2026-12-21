@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, Bookmark, BookOpen, Check, Clock, Download, Flag, Layers, Loader2, X } from 'lucide-react';
+import { AlertCircle, Bookmark, BookOpen, Check, Clock, Download, Flag, Layers, Loader2, User, X } from 'lucide-react';
 import type { AudiobookItem } from '@homelobby/shared';
 import { postBookRequest } from '../../services';
 import { AudiobookCover, AudiobookCoverCard, formatAudiobookDuration } from './AudiobookCoverCard';
@@ -23,6 +23,39 @@ export interface AudiobookDetailModalProps {
   readonly seriesTitle?: string;
   readonly seriesItems?: readonly AudiobookItem[];
   readonly onOpenSeriesItem?: (item: AudiobookItem) => void;
+  readonly similarItems?: readonly AudiobookItem[];
+  readonly onOpenSimilarItem?: (item: AudiobookItem) => void;
+}
+
+export function parseAudiobookSeriesPosition(seriesName: string | null | undefined): number | null {
+  if (!seriesName) {
+    return null;
+  }
+  const match = /#(\d+(?:\.\d+)?)\s*$/.exec(seriesName.trim());
+  if (!match?.[1]) {
+    return null;
+  }
+  const parsed = Number.parseFloat(match[1]);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function sortAudiobooksBySeriesPosition(
+  items: readonly AudiobookItem[],
+): AudiobookItem[] {
+  return [...items].sort((a, b) => {
+    const aPos = parseAudiobookSeriesPosition(a.seriesName);
+    const bPos = parseAudiobookSeriesPosition(b.seriesName);
+    if (aPos !== null && bPos !== null) {
+      return aPos - bPos;
+    }
+    if (aPos !== null) {
+      return -1;
+    }
+    if (bPos !== null) {
+      return 1;
+    }
+    return 0;
+  });
 }
 
 function parsePublishYear(value: string | null | undefined): number | null {
@@ -64,6 +97,8 @@ export function AudiobookDetailModal({
   seriesTitle,
   seriesItems,
   onOpenSeriesItem,
+  similarItems,
+  onOpenSimilarItem,
 }: AudiobookDetailModalProps): JSX.Element | null {
   useHistoryLayer(item !== null && item !== undefined, onClose);
   const modalTitleId = useId();
@@ -96,7 +131,15 @@ export function AudiobookDetailModal({
   const durationLabel = formatAudiobookDuration(item.durationSeconds);
   const resolvedHasEbook = item.hasEbook ?? hasEbook;
   const resolvedEbookLookupPending = item.hasEbook === undefined ? ebookLookupPending : false;
-  const relatedSeriesItems = (seriesItems ?? []).filter((sibling) => sibling.id !== item.id);
+  const relatedSeriesItems = sortAudiobooksBySeriesPosition(
+    (seriesItems ?? []).filter((sibling) => sibling.id !== item.id),
+  );
+  const seriesIdSet = new Set(relatedSeriesItems.map((sibling) => sibling.id));
+  const relatedSimilarItems = (similarItems ?? []).filter(
+    (candidate) => candidate.id !== item.id && !seriesIdSet.has(candidate.id),
+  );
+  const firstAuthor = item.authors[0]?.trim() ?? '';
+  const similarHeading = firstAuthor ? `More by ${firstAuthor}` : 'More by this author';
 
   const handleRequestEbook = async (): Promise<void> => {
     if (!csrfToken || requestingEbook || ebookRequested) {
@@ -271,6 +314,30 @@ export function AudiobookDetailModal({
                     <AudiobookCoverCard
                       item={sibling}
                       onOpen={(clicked) => onOpenSeriesItem?.(clicked)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {relatedSimilarItems.length > 0 && (
+            <section
+              aria-label={similarHeading}
+              className="mt-5 border-t border-[var(--border-subtle)] pt-4"
+            >
+              <div className="mb-3 flex items-center gap-1.5">
+                <User className="h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
+                <h4 className="truncate text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  {similarHeading}
+                </h4>
+              </div>
+              <div className="flex gap-3 overflow-x-auto pb-2">
+                {relatedSimilarItems.map((similar) => (
+                  <div key={similar.id} className="w-32 shrink-0 sm:w-36">
+                    <AudiobookCoverCard
+                      item={similar}
+                      onOpen={(clicked) => onOpenSimilarItem?.(clicked)}
                     />
                   </div>
                 ))}

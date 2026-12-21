@@ -8,6 +8,10 @@ import {
   saveItem,
 } from '../../services/savedItemsApi';
 import { AudiobookCoverCard, AudiobookDetailModal } from '../media';
+import {
+  parseAudiobookSeriesPosition,
+  sortAudiobooksBySeriesPosition,
+} from '../media/AudiobookDetailModal';
 import { findAudiobookSeries, SavedAudiobooksGrid } from '../views/AudiobooksView';
 import { ALL_FEATURES } from './all-features';
 
@@ -166,6 +170,27 @@ describe('findAudiobookSeries', () => {
   it('returns null when the audiobook does not belong to any known series', () => {
     expect(findAudiobookSeries(SAMPLE_AUDIOBOOK, seriesList)).toBeNull();
     expect(findAudiobookSeries(null, seriesList)).toBeNull();
+  });
+
+  it('orders series audiobooks by parsed numeric position with unnumbered items last', () => {
+    const pos25: AudiobookItem = { ...book1, id: 'ab-25', title: 'Dune 2.5', seriesName: 'Dune Chronicles #2.5' };
+    const pos10: AudiobookItem = { ...book1, id: 'ab-100', title: 'Dune 10', seriesName: 'Dune Chronicles #10' };
+    const noPosA: AudiobookItem = { ...book1, id: 'ab-np1', title: 'Dune Companion A', seriesName: 'Dune Chronicles' };
+    const noPosB: AudiobookItem = { ...book1, id: 'ab-np2', title: 'Dune Companion B', seriesName: null };
+
+    expect(parseAudiobookSeriesPosition('Dune Chronicles #2.5')).toBe(2.5);
+    expect(parseAudiobookSeriesPosition('Dune Chronicles')).toBeNull();
+    expect(parseAudiobookSeriesPosition(null)).toBeNull();
+
+    const ordered = sortAudiobooksBySeriesPosition([noPosA, pos10, book2, noPosB, pos25, book1]);
+    expect(ordered.map((entry) => entry.id)).toEqual([
+      'ab-10',
+      'ab-11',
+      'ab-25',
+      'ab-100',
+      'ab-np1',
+      'ab-np2',
+    ]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, Bookmark, Check, Download, Flag, Layers, Loader2, Mail, Send, X } from 'lucide-react';
+import { AlertCircle, Bookmark, Check, Download, Flag, Layers, Loader2, Mail, Send, User, X } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
 import { getBookDownloadUrl, postBookRequest } from '../../services';
 import { AudiobookIcon } from './AudiobookIcon';
@@ -29,6 +29,27 @@ export interface BookDetailModalProps {
   readonly seriesTitle?: string;
   readonly seriesBooks?: readonly BookItem[];
   readonly onOpenSeriesBook?: (book: BookItem) => void;
+  readonly similarBooks?: readonly BookItem[];
+  readonly onOpenSimilarBook?: (book: BookItem) => void;
+}
+
+export function sortBooksBySeriesPosition(books: readonly BookItem[]): BookItem[] {
+  return [...books].sort((a, b) => {
+    const aPos = a.seriesPosition;
+    const bPos = b.seriesPosition;
+    const aValid = typeof aPos === 'number' && Number.isFinite(aPos);
+    const bValid = typeof bPos === 'number' && Number.isFinite(bPos);
+    if (aValid && bValid) {
+      return aPos - bPos;
+    }
+    if (aValid) {
+      return -1;
+    }
+    if (bValid) {
+      return 1;
+    }
+    return 0;
+  });
 }
 
 function parsePublishYear(value: string | null | undefined): number | null {
@@ -78,6 +99,8 @@ export function BookDetailModal({
   seriesTitle,
   seriesBooks,
   onOpenSeriesBook,
+  similarBooks,
+  onOpenSimilarBook,
 }: BookDetailModalProps): JSX.Element | null {
   useHistoryLayer(book !== null && book !== undefined, onClose);
   const modalTitleId = useId();
@@ -118,7 +141,15 @@ export function BookDetailModal({
   const canSend = smtpConfigured && hasSendableFormats && ereaderCount > 0 && onSendToEreader;
   const showManageEreaders =
     smtpConfigured && hasSendableFormats && ereaderCount === 0 && onOpenAccount;
-  const relatedSeriesBooks = (seriesBooks ?? []).filter((sibling) => sibling.id !== book.id);
+  const relatedSeriesBooks = sortBooksBySeriesPosition(
+    (seriesBooks ?? []).filter((sibling) => sibling.id !== book.id),
+  );
+  const seriesIdSet = new Set(relatedSeriesBooks.map((sibling) => sibling.id));
+  const relatedSimilarBooks = (similarBooks ?? []).filter(
+    (candidate) => candidate.id !== book.id && !seriesIdSet.has(candidate.id),
+  );
+  const firstAuthor = book.authors[0]?.trim() ?? '';
+  const similarHeading = firstAuthor ? `More by ${firstAuthor}` : 'More by this author';
 
   const handleRequestAudiobook = async (): Promise<void> => {
     if (!csrfToken || requestingAudiobook || audiobookRequested) {
@@ -262,6 +293,31 @@ export function BookDetailModal({
                       book={sibling}
                       showFormats={false}
                       onOpen={(clicked) => onOpenSeriesBook?.(clicked)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {relatedSimilarBooks.length > 0 && (
+            <section
+              aria-label={similarHeading}
+              className="mt-5 border-t border-[var(--border-subtle)] pt-4"
+            >
+              <div className="mb-3 flex items-center gap-1.5">
+                <User className="h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
+                <h4 className="truncate text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  {similarHeading}
+                </h4>
+              </div>
+              <div className="flex gap-3 overflow-x-auto pb-2">
+                {relatedSimilarBooks.map((similar) => (
+                  <div key={similar.id} className="w-28 shrink-0 sm:w-32">
+                    <BookCoverCard
+                      book={similar}
+                      showFormats={false}
+                      onOpen={(clicked) => onOpenSimilarBook?.(clicked)}
                     />
                   </div>
                 ))}

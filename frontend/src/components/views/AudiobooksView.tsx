@@ -5,6 +5,7 @@ import { EBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
 import { deleteSavedItem, fetchAudiobooks, fetchSavedItems, saveItem } from '../../services';
 import { fetchAudiobookCollections } from '../../services/collectionsApi';
 import { AudiobookCoverCard, AudiobookDetailModal, AudiobookIcon } from '../media';
+import { sortAudiobooksBySeriesPosition } from '../media/AudiobookDetailModal';
 import { ArtCard, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 
@@ -61,6 +62,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
   const [debouncedAudiobookQuery, setDebouncedAudiobookQuery] = useState<string>('');
   const [audiobooksRefreshTick, setAudiobooksRefreshTick] = useState<number>(0);
   const [selectedAudiobook, setSelectedAudiobook] = useState<AudiobookItem | null>(null);
+  const [authorAudiobooks, setAuthorAudiobooks] = useState<AudiobookItem[]>([]);
   const [audiobookCollections, setAudiobookCollections] = useState<AudiobookCollection[]>([]);
   const [audiobookSeries, setAudiobookSeries] = useState<AudiobookCollection[]>([]);
   const [selectedAudiobookCollection, setSelectedAudiobookCollection] =
@@ -241,10 +243,60 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
   const selectedAudiobookSeriesItems = useMemo(
     () =>
       selectedAudiobook && selectedAudiobookSeries
-        ? selectedAudiobookSeries.items.filter((entry) => entry.id !== selectedAudiobook.id)
+        ? sortAudiobooksBySeriesPosition(
+            selectedAudiobookSeries.items.filter((entry) => entry.id !== selectedAudiobook.id),
+          )
         : undefined,
     [selectedAudiobook, selectedAudiobookSeries],
   );
+
+  useEffect(() => {
+    setAuthorAudiobooks([]);
+    if (selectedAudiobook === null) {
+      return;
+    }
+    const firstAuthor = selectedAudiobook.authors[0]?.trim() ?? '';
+    if (firstAuthor.length === 0) {
+      return;
+    }
+    const normalizedAuthor = firstAuthor.toLowerCase();
+    const currentItemId = selectedAudiobook.id;
+    let cancelled = false;
+    void fetchAudiobooks({ q: firstAuthor, limit: 24 })
+      .then((response) => {
+        if (cancelled) {
+          return;
+        }
+        const matching = response.items.filter(
+          (candidate) =>
+            candidate.id !== currentItemId &&
+            candidate.authors.some(
+              (author) => author.trim().toLowerCase() === normalizedAuthor,
+            ),
+        );
+        setAuthorAudiobooks(matching);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          console.warn('[AudiobooksView] Failed to load audiobooks by author:', err);
+          setAuthorAudiobooks([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedAudiobook]);
+
+  const selectedAudiobookSimilarItems = useMemo(() => {
+    if (!selectedAudiobook || authorAudiobooks.length === 0) {
+      return undefined;
+    }
+    const seriesIds = new Set((selectedAudiobookSeries?.items ?? []).map((entry) => entry.id));
+    const filtered = authorAudiobooks.filter(
+      (candidate) => candidate.id !== selectedAudiobook.id && !seriesIds.has(candidate.id),
+    );
+    return filtered.length > 0 ? filtered.slice(0, 10) : undefined;
+  }, [selectedAudiobook, authorAudiobooks, selectedAudiobookSeries]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -484,6 +536,8 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
         seriesTitle={selectedAudiobookSeries?.name}
         seriesItems={selectedAudiobookSeriesItems}
         onOpenSeriesItem={setSelectedAudiobook}
+        similarItems={selectedAudiobookSimilarItems}
+        onOpenSimilarItem={setSelectedAudiobook}
       />
     </div>
   );
