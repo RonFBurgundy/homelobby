@@ -126,6 +126,7 @@ describe('brandingApi', () => {
     expect(result).toEqual({
       logoUrl: '/api/branding/asset/logo.png',
       loginArtUrl: null,
+      logoScale: 1,
     });
 
     const [url, init] = fetchImpl.mock.calls[0] ?? [];
@@ -149,6 +150,7 @@ describe('brandingApi', () => {
     expect(result).toEqual({
       logoUrl: null,
       loginArtUrl: '/api/branding/asset/login.jpg',
+      logoScale: 1,
     });
 
     const [url, init] = fetchImpl.mock.calls[0] ?? [];

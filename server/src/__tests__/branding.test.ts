@@ -116,6 +116,7 @@ describe('branding routes and asset service', () => {
     expect(BrandingResponseSchema.parse(upload.json())).toEqual({
       logoUrl: expectedUrl,
       loginArtUrl: null,
+      logoScale: 1,
     });
 
     const health = await h.app.inject({ method: 'GET', url: '/api/health' });
@@ -272,6 +273,7 @@ describe('branding routes and asset service', () => {
     expect(BrandingResponseSchema.parse(del.json())).toEqual({
       logoUrl: 'https://cdn.example.com/fallback.png',
       loginArtUrl: null,
+      logoScale: 1,
     });
 
     const health = await h.app.inject({ method: 'GET', url: '/api/health' });
@@ -279,5 +281,63 @@ describe('branding routes and asset service', () => {
 
     const oldAsset = await h.app.inject({ method: 'GET', url: uploadedUrl });
     expect(oldAsset.statusCode).toBe(404);
+  });
+
+  it('PUT /api/admin/branding/logo-scale persists scale and surfaces it in /api/health', async () => {
+    const h = await setup();
+
+    const res = await h.app.inject({
+      method: 'PUT',
+      url: '/api/admin/branding/logo-scale',
+      headers: { ...h.admin.withCsrf, 'content-type': 'application/json' },
+      payload: JSON.stringify({ scale: 1.6 }),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(BrandingResponseSchema.parse(res.json())).toEqual({
+      logoUrl: null,
+      loginArtUrl: null,
+      logoScale: 1.6,
+    });
+
+    const health = await h.app.inject({ method: 'GET', url: '/api/health' });
+    expect(health.statusCode).toBe(200);
+    expect(HealthResponseSchema.parse(health.json()).logoScale).toBe(1.6);
+  });
+
+  it('PUT /api/admin/branding/logo-scale rejects out-of-range scale (400) and unauthorized requests (401/403)', async () => {
+    const h = await setup();
+
+    const badScale = await h.app.inject({
+      method: 'PUT',
+      url: '/api/admin/branding/logo-scale',
+      headers: { ...h.admin.withCsrf, 'content-type': 'application/json' },
+      payload: JSON.stringify({ scale: 9 }),
+    });
+    expect(badScale.statusCode).toBe(400);
+
+    const noAuth = await h.app.inject({
+      method: 'PUT',
+      url: '/api/admin/branding/logo-scale',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ scale: 1.2 }),
+    });
+    expect(noAuth.statusCode).toBe(401);
+
+    const nonAdmin = await h.app.inject({
+      method: 'PUT',
+      url: '/api/admin/branding/logo-scale',
+      headers: { ...h.user.withCsrf, 'content-type': 'application/json' },
+      payload: JSON.stringify({ scale: 1.2 }),
+    });
+    expect(nonAdmin.statusCode).toBe(403);
+
+    const noCsrf = await h.app.inject({
+      method: 'PUT',
+      url: '/api/admin/branding/logo-scale',
+      headers: { ...h.admin.noCsrf, 'content-type': 'application/json' },
+      payload: JSON.stringify({ scale: 1.2 }),
+    });
+    expect(noCsrf.statusCode).toBe(403);
   });
 });

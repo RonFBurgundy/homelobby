@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
 import { BrandingResponseSchema, type BrandingResponse } from '@homelobby/shared';
 import { ipOnlyRateLimit } from '../security/rateLimit.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
@@ -12,6 +13,8 @@ export interface BrandingRoutesOptions {
 }
 
 type BrandingKind = 'logo' | 'login-art';
+
+const LogoScaleBodySchema = z.object({ scale: z.number().min(0.5).max(2.5) });
 
 function isMultipartClientError(err: unknown): boolean {
   if (typeof err !== 'object' || err === null) return false;
@@ -102,6 +105,24 @@ export async function registerBrandingRoutes(
       request.log.info(
         { adminUserId: request.authSession?.user.id, kind: 'login-art' },
         'Branding asset reset',
+      );
+      reply.header('Cache-Control', 'no-store');
+      return BrandingResponseSchema.parse(result);
+    },
+  );
+
+  app.put(
+    '/api/admin/branding/logo-scale',
+    { preHandler: [requireAuth, requireAdmin, requireCsrf] },
+    async (request, reply) => {
+      const parsed = LogoScaleBodySchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'scale must be a number between 0.5 and 2.5' });
+      }
+      const result = brandingAssets.setLogoScale(parsed.data.scale);
+      request.log.info(
+        { adminUserId: request.authSession?.user.id, scale: parsed.data.scale },
+        'Branding logo scale updated',
       );
       reply.header('Cache-Control', 'no-store');
       return BrandingResponseSchema.parse(result);

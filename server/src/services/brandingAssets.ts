@@ -19,6 +19,7 @@ const StoredAssetSchema = z.object({
 const StoredSchema = z.object({
   logo: StoredAssetSchema.nullable(),
   loginArt: StoredAssetSchema.nullable(),
+  logoScale: z.number().min(0.5).max(2.5).default(1),
 });
 type Stored = z.infer<typeof StoredSchema>;
 
@@ -35,8 +36,10 @@ export class BrandingAssetError extends Error {
 export interface BrandingAssets {
   logoUrl(): string | null;
   loginArtUrl(): string | null;
+  logoScale(): number;
   setLogo(buffer: Buffer, mime: string): BrandingResponse;
   setLoginArt(buffer: Buffer, mime: string): BrandingResponse;
+  setLogoScale(scale: number): BrandingResponse;
   resetLogo(): BrandingResponse;
   resetLoginArt(): BrandingResponse;
   asset(file: string): { buffer: Buffer; mime: string } | null;
@@ -428,16 +431,19 @@ export function createBrandingAssets(opts: CreateBrandingAssetsOptions): Brandin
   const brandingDir = path.resolve(dataDir, 'branding');
   fs.mkdirSync(brandingDir, { recursive: true });
 
-  let state: Stored =
-    (db
-      ? readSetting(db, BRANDING_SETTINGS_KEY, StoredSchema, (err) => {
-          logger?.warn({ key: BRANDING_SETTINGS_KEY, err: err.message }, 'Ignoring unreadable branding settings');
-        })
-      : null) ?? { logo: null, loginArt: null };
+  const loaded = db
+    ? readSetting(db, BRANDING_SETTINGS_KEY, StoredSchema, (err) => {
+        logger?.warn({ key: BRANDING_SETTINGS_KEY, err: err.message }, 'Ignoring unreadable branding settings');
+      })
+    : null;
+  let state: Stored = loaded
+    ? { ...loaded, logoScale: loaded.logoScale ?? 1 }
+    : { logo: null, loginArt: null, logoScale: 1 };
 
   const currentResponse = (): BrandingResponse => ({
     logoUrl: state.logo ? assetPublicUrl(state.logo.file) : (fallbackLogoUrl ?? null),
     loginArtUrl: state.loginArt ? assetPublicUrl(state.loginArt.file) : null,
+    logoScale: state.logoScale ?? 1,
   });
 
   const persist = (next: Stored): void => {
@@ -445,7 +451,7 @@ export function createBrandingAssets(opts: CreateBrandingAssetsOptions): Brandin
       state = next;
       return;
     }
-    if (next.logo === null && next.loginArt === null) {
+    if (next.logo === null && next.loginArt === null && (next.logoScale ?? 1) === 1) {
       deleteSetting(db, BRANDING_SETTINGS_KEY);
     } else {
       writeSetting(db, BRANDING_SETTINGS_KEY, next);
@@ -512,8 +518,13 @@ export function createBrandingAssets(opts: CreateBrandingAssetsOptions): Brandin
   return {
     logoUrl: () => currentResponse().logoUrl,
     loginArtUrl: () => currentResponse().loginArtUrl,
+    logoScale: () => currentResponse().logoScale,
     setLogo: (buffer, mime) => setSlot('logo', buffer, mime, MAX_LOGO_BYTES),
     setLoginArt: (buffer, mime) => setSlot('loginArt', buffer, mime, MAX_LOGIN_ART_BYTES),
+    setLogoScale: (scale) => {
+      persist({ ...state, logoScale: scale });
+      return currentResponse();
+    },
     resetLogo: () => resetSlot('logo'),
     resetLoginArt: () => resetSlot('loginArt'),
     asset(file) {
