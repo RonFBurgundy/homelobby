@@ -1,6 +1,49 @@
 import type Database from 'better-sqlite3';
-import { normalizeCrossFormatAuthor, normalizeCrossFormatTitle } from '@homelobby/shared';
+import { z } from 'zod';
+import {
+  normalizeCrossFormatAuthor,
+  normalizeCrossFormatTitle,
+  type LibraryGenre,
+  type LibraryGenreItem,
+} from '@homelobby/shared';
+import { warnCorruptValue } from '../../db/corruptData.js';
 import type { LibraryTitle } from './types.js';
+
+const AuthorsDbSchema = z.array(z.string().max(200)).max(20);
+
+interface GenreCountRow {
+  readonly genre: string;
+  readonly n: number;
+  readonly format: string;
+}
+
+interface GenreItemRow {
+  readonly external_id: string;
+  readonly title: string;
+  readonly authors: string;
+  readonly cover_url: string | null;
+  readonly format: string;
+}
+
+function parseAuthors(raw: string, rowId: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const result = AuthorsDbSchema.safeParse(parsed);
+    if (!result.success) {
+      warnCorruptValue('library_genre_index', 'authors', rowId, 'schema_mismatch');
+      return [];
+    }
+    return result.data;
+  } catch (err) {
+    warnCorruptValue(
+      'library_genre_index',
+      'authors',
+      rowId,
+      err instanceof Error ? err.name : 'parse_error',
+    );
+    return [];
+  }
+}
 
 export interface IndexedFormatState {
   readonly sourceId: string;
@@ -19,16 +62,24 @@ export interface LibraryIndexStore {
   formatsForEntries(
     entries: ReadonlyArray<{ readonly normTitle: string; readonly normAuthor: string }>,
   ): string[][];
+  listGenres(): LibraryGenre[];
+  itemsForGenre(genre: string): LibraryGenreItem[];
   states(): IndexedFormatState[];
 }
 
 export function createLibraryIndexStore(db: Database.Database): LibraryIndexStore {
   const deleteRows = db.prepare('DELETE FROM library_title_index WHERE source_id = ?');
+  const deleteGenreRows = db.prepare('DELETE FROM library_genre_index WHERE source_id = ?');
   const deleteState = db.prepare('DELETE FROM library_index_state WHERE source_id = ?');
   const insertRow = db.prepare(
     `INSERT OR REPLACE INTO library_title_index
        (source_id, format, external_id, norm_title, norm_author, updated_at)
      VALUES (?, ?, ?, ?, ?, ?)`,
+  );
+  const insertGenreRow = db.prepare(
+    `INSERT OR REPLACE INTO library_genre_index
+       (source_id, format, genre, external_id, title, authors, cover_url, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const upsertState = db.prepare(
     `INSERT INTO library_index_state (source_id, format, indexed_at, item_count)
@@ -39,6 +90,18 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
   const selectFormats = db.prepare<[string, string, string], { format: string }>(
     `SELECT DISTINCT format FROM library_title_index
      WHERE norm_title = ? AND (norm_author = ? OR norm_author = '' OR ? = '')`,
+  );
+  const selectGenres = db.prepare<[], GenreCountRow>(
+    `SELECT MIN(genre) AS genre, COUNT(*) AS n, format
+     FROM library_genre_index
+     GROUP BY genre COLLATE NOCASE, format
+     ORDER BY genre COLLATE NOCASE, format`,
+  );
+  const selectGenreItems = db.prepare<[string], GenreItemRow>(
+    `SELECT external_id, title, authors, cover_url, format
+     FROM library_genre_index
+     WHERE genre = ? COLLATE NOCASE
+     ORDER BY title COLLATE NOCASE, format, external_id`,
   );
   const selectStates = db.prepare<[], { source_id: string; format: string; indexed_at: string }>(
     'SELECT source_id, format, indexed_at FROM library_index_state',
@@ -62,12 +125,34 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
         count += 1;
       }
       upsertState.run(sourceId, format, now, count);
+
+      deleteGenreRows.run(sourceId);
+      for (const t of titles) {
+        const genres = t.genres;
+        if (!genres || genres.length === 0) continue;
+        const title = t.title.trim().slice(0, 500);
+        const externalId = t.externalId.trim().slice(0, 200);
+        if (title.length === 0 || externalId.length === 0) continue;
+        const authorsJson = JSON.stringify(t.authors.slice(0, 20).map((a) => a.slice(0, 200)));
+        const coverUrl = t.coverUrl && t.coverUrl.length > 0 ? t.coverUrl.slice(0, 2000) : null;
+        const seenGenres = new Set<string>();
+        for (const rawGenre of genres) {
+          const genre = rawGenre.trim().slice(0, 200);
+          if (genre.length === 0) continue;
+          const genreKey = genre.toLowerCase();
+          if (seenGenres.has(genreKey)) continue;
+          seenGenres.add(genreKey);
+          insertGenreRow.run(sourceId, format, genre, externalId, title, authorsJson, coverUrl, now);
+        }
+      }
+
       return count;
     },
   );
 
   const clear = db.transaction((sourceId: string) => {
     deleteRows.run(sourceId);
+    deleteGenreRows.run(sourceId);
     deleteState.run(sourceId);
   });
 
@@ -80,6 +165,23 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
           ? []
           : selectFormats.all(normTitle, normAuthor, normAuthor).map((r) => r.format),
       ),
+    listGenres: () =>
+      selectGenres.all().map((r) => ({
+        name: r.genre,
+        itemCount: r.n,
+        format: r.format,
+      })),
+    itemsForGenre: (genre) => {
+      const trimmed = genre.trim();
+      if (trimmed.length === 0) return [];
+      return selectGenreItems.all(trimmed).map((r) => ({
+        externalId: r.external_id,
+        title: r.title,
+        authors: parseAuthors(r.authors, `${r.format}:${r.external_id}`),
+        coverUrl: r.cover_url,
+        format: r.format,
+      }));
+    },
     states: () =>
       selectStates.all().map((r) => ({
         sourceId: r.source_id,

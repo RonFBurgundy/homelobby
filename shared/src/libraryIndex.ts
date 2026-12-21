@@ -89,3 +89,28 @@ export const LibraryFormatsResponseSchema = z.object({
   indexedAt: z.record(z.string(), z.string().nullable()),
 });
 export type LibraryFormatsResponse = z.infer<typeof LibraryFormatsResponseSchema>;
+
+export const LibraryGenreSchema = z.object({
+  name: z.string().min(1).max(200),
+  itemCount: z.number().int().nonnegative(),
+  format: z.string().min(1).max(40),
+});
+export type LibraryGenre = z.infer<typeof LibraryGenreSchema>;
+
+export const LibraryGenresResponseSchema = z.object({ genres: z.array(LibraryGenreSchema) });
+export type LibraryGenresResponse = z.infer<typeof LibraryGenresResponseSchema>;
+
+export const LibraryGenreItemSchema = z.object({
+  externalId: z.string().min(1).max(200),
+  title: z.string().min(1).max(500),
+  authors: z.array(z.string().max(200)).max(20),
+  coverUrl: z.string().max(2000).nullable(),
+  format: z.string().min(1).max(40),
+});
+export type LibraryGenreItem = z.infer<typeof LibraryGenreItemSchema>;
+
+export const LibraryGenreItemsResponseSchema = z.object({
+  genre: z.string().min(1).max(200),
+  items: z.array(LibraryGenreItemSchema),
+});
+export type LibraryGenreItemsResponse = z.infer<typeof LibraryGenreItemsResponseSchema>;

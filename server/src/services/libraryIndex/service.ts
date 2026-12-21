@@ -4,6 +4,8 @@ import {
   normalizeCrossFormatTitle,
   type LibraryFormatItem,
   type LibraryFormatsResponse,
+  type LibraryGenre,
+  type LibraryGenreItem,
 } from '@homelobby/shared';
 import { createLibraryIndexStore, type LibraryIndexStore } from './store.js';
 import type { LibraryTitle, LibraryTitleSource, LibraryTitleSourceRegistry } from './types.js';
@@ -21,6 +23,8 @@ export interface LibraryIndexService {
   refresh(filter?: { readonly format?: string; readonly sourceId?: string }): Promise<void>;
   /** Plain strings are title-only; items may carry authors, which must then agree with the index. */
   lookup(entries: ReadonlyArray<string | LibraryFormatItem>): LibraryFormatsResponse;
+  listGenres(): LibraryGenre[];
+  itemsForGenre(genre: string): LibraryGenreItem[];
   start(): void;
   stop(): Promise<void>;
 }
@@ -150,6 +154,8 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
   return {
     refresh,
     lookup,
+    listGenres: () => store.listGenres(),
+    itemsForGenre: (genre) => store.itemsForGenre(genre),
     start() {
       if (startTimer || intervalTimer) return;
       stopped = false;
