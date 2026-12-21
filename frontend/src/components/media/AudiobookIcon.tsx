@@ -36,11 +36,10 @@ export const AudiobookIcon = forwardRef<SVGSVGElement, LucideProps>(function Aud
       aria-hidden="true"
       {...rest}
     >
-      {/* Headphone band and two ear cups */}
-      <path d="M3 14h2a1.5 1.5 0 0 1 1.5 1.5v4A1.5 1.5 0 0 1 5 21h-.5A1.5 1.5 0 0 1 3 19.5V12a9 9 0 0 1 18 0v7.5A1.5 1.5 0 0 1 19.5 21H19a1.5 1.5 0 0 1-1.5-1.5v-4A1.5 1.5 0 0 1 19 14h2" />
-      {/* Vertical book spine centered between the cans */}
-      <path d="M12 8v11" />
-      <path d="M9 8h6v11H9z" />
+      {/* headphones: band + two ear cups */}
+      <path d="M3 13h2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a9 9 0 0 1 18 0v5a2 2 0 0 1-2 2h-.5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2H21" />
+      {/* single tall book (the "head") poking above the band */}
+      <rect x="8.75" y="2" width="6.5" height="19" rx="1" />
     </svg>
   );
 });
