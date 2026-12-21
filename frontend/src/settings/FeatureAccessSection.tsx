@@ -5,6 +5,43 @@ import { fetchAdminFeatures, fetchFeatureAccess, setFeatureAccess } from '../ser
 import { ListRow, StatusChip } from '../components/ui';
 import { FeatureSwitch } from './FeaturesSection';
 
+export interface UserAvatarProps {
+  readonly username: string;
+  readonly thumb: string | null;
+}
+
+/** Square avatar with lazy remote loading and a neutral initial fallback on missing/errored images. */
+export function UserAvatar({ username, thumb }: UserAvatarProps): JSX.Element {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const trimmedThumb = thumb?.trim() ?? '';
+  const showImage = trimmedThumb.length > 0 && failedUrl !== trimmedThumb;
+
+  if (showImage) {
+    return (
+      <img
+        src={trimmedThumb}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailedUrl(trimmedThumb)}
+        className="h-9 w-9 shrink-0 rounded-[4px] border border-line bg-elevated object-cover"
+      />
+    );
+  }
+
+  const initial = username.trim().charAt(0).toUpperCase() || '?';
+  return (
+    <div
+      aria-hidden="true"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-line bg-elevated font-mono text-xs font-semibold text-ink-secondary"
+    >
+      {initial}
+    </div>
+  );
+}
+
 export interface UserFeatureAccessRowProps {
   readonly feature: AdminFeatureItem;
   readonly denied: boolean;
@@ -100,10 +137,12 @@ export function FeatureAccessList({
               {users.map((user) => {
                 const isSelected = user.plexUserId === selectedPlexUserId;
                 const isAdmin = user.role === 'admin';
+                const email = user.email?.trim() ? user.email.trim() : undefined;
                 return (
                   <ListRow
                     key={user.plexUserId}
                     className={isSelected ? 'border-amber/60 bg-elevated' : undefined}
+                    media={<UserAvatar username={user.username} thumb={user.thumb} />}
                     title={
                       <button
                         type="button"
@@ -114,6 +153,7 @@ export function FeatureAccessList({
                         {user.username}
                       </button>
                     }
+                    subtitle={email}
                     status={
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
                         {user.role !== null ? (

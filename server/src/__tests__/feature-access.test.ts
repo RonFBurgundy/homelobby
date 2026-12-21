@@ -95,7 +95,7 @@ async function setup(
     plexUserId: 'plex-alice',
     username: 'alice',
     email: 'alice@example.com',
-    thumb: null,
+    thumb: 'https://plex.tv/users/alice/avatar',
     role: 'user',
   });
   const bob = upsertUser(db, {
@@ -351,6 +351,8 @@ describe('admin feature-access routes', () => {
       {
         plexUserId: h.alice.user.plexUserId,
         username: 'alice',
+        email: 'alice@example.com',
+        thumb: 'https://plex.tv/users/alice/avatar',
         role: 'user',
         signedIn: true,
         deniedFeatureIds: [],
@@ -358,6 +360,8 @@ describe('admin feature-access routes', () => {
       {
         plexUserId: h.bob.user.plexUserId,
         username: 'bob',
+        email: 'bob@example.com',
+        thumb: null,
         role: 'user',
         signedIn: true,
         deniedFeatureIds: [],
@@ -365,6 +369,8 @@ describe('admin feature-access routes', () => {
       {
         plexUserId: h.admin.user.plexUserId,
         username: 'root',
+        email: 'root@example.com',
+        thumb: null,
         role: 'admin',
         signedIn: true,
         deniedFeatureIds: [],
@@ -464,7 +470,7 @@ describe('admin feature-access routes', () => {
           externalId: 'plex-carol:42',
           username: 'carol',
           email: 'carol@example.com',
-          thumb: null,
+          thumb: 'https://plex.tv/users/carol/avatar',
           source: 'plex',
         },
         {
@@ -484,6 +490,8 @@ describe('admin feature-access routes', () => {
     expect(initial.users.find((u) => u.plexUserId === 'plex-carol:42')).toEqual({
       plexUserId: 'plex-carol:42',
       username: 'carol',
+      email: 'carol@example.com',
+      thumb: 'https://plex.tv/users/carol/avatar',
       role: null,
       signedIn: false,
       deniedFeatureIds: [],
@@ -498,6 +506,8 @@ describe('admin feature-access routes', () => {
     ).toEqual({
       plexUserId: 'plex-carol:42',
       username: 'carol',
+      email: 'carol@example.com',
+      thumb: 'https://plex.tv/users/carol/avatar',
       role: null,
       signedIn: false,
       deniedFeatureIds: ['music'],
@@ -508,7 +518,7 @@ describe('admin feature-access routes', () => {
       plexUserId: 'plex-carol:42',
       username: 'carol',
       email: 'carol@example.com',
-      thumb: null,
+      thumb: 'https://plex.tv/users/carol/avatar',
       role: 'user',
     });
     const config = loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false', ...ALL_ENV });
@@ -544,6 +554,8 @@ describe('admin feature-access routes', () => {
     expect(afterSignIn.users.find((u) => u.plexUserId === 'plex-carol:42')).toEqual({
       plexUserId: 'plex-carol:42',
       username: 'carol',
+      email: 'carol@example.com',
+      thumb: 'https://plex.tv/users/carol/avatar',
       role: 'user',
       signedIn: true,
       deniedFeatureIds: ['music'],
@@ -555,10 +567,22 @@ describe('admin feature-access routes', () => {
     const ok = await call(h, 'admin', 'GET', '/api/admin/feature-access');
     expect(ok.status).toBe(200);
     const parsed = FeatureAccessListResponseSchema.parse(ok.body);
-    expect(parsed.users.map((u) => ({ plexUserId: u.plexUserId, signedIn: u.signedIn }))).toEqual([
-      { plexUserId: 'plex-alice', signedIn: true },
-      { plexUserId: 'plex-bob', signedIn: true },
-      { plexUserId: 'plex-root', signedIn: true },
+    expect(
+      parsed.users.map((u) => ({
+        plexUserId: u.plexUserId,
+        email: u.email,
+        thumb: u.thumb,
+        signedIn: u.signedIn,
+      })),
+    ).toEqual([
+      {
+        plexUserId: 'plex-alice',
+        email: 'alice@example.com',
+        thumb: 'https://plex.tv/users/alice/avatar',
+        signedIn: true,
+      },
+      { plexUserId: 'plex-bob', email: 'bob@example.com', thumb: null, signedIn: true },
+      { plexUserId: 'plex-root', email: 'root@example.com', thumb: null, signedIn: true },
     ]);
   });
 });
