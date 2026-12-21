@@ -444,6 +444,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const libraryIndex = createLibraryIndexService({
     db,
     sources: registries.libraryTitleSources,
+    bookMetadata: providers.bookMetadata,
     logger: app.log,
     ...options.libraryIndexTiming,
   });

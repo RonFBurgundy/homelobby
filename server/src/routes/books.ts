@@ -28,6 +28,7 @@ import {
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { BookLibraryProvider } from '../providers/index.js';
 import type { LibraryIndexService } from '../services/libraryIndex/service.js';
+import type { IndexedSeriesEntry } from '../services/libraryIndex/store.js';
 import type { SmtpMailer } from '../services/smtpClient.js';
 
 export interface BooksRoutesOptions {
@@ -49,14 +50,23 @@ function parseBookIdParam(raw: unknown): number | null {
   return id;
 }
 
-function resolveBookSeriesName(
-  existing: string | null | undefined,
-  indexed: string | undefined,
-): string | null | undefined {
-  if (existing !== undefined && existing !== null && existing.trim().length > 0) {
-    return existing;
-  }
-  return indexed ?? existing;
+function resolveBookSeries(
+  existingName: string | null | undefined,
+  existingPosition: number | null | undefined,
+  indexed: IndexedSeriesEntry | undefined,
+): {
+  readonly seriesName: string | null | undefined;
+  readonly seriesPosition: number | null | undefined;
+} {
+  const seriesName =
+    existingName !== undefined && existingName !== null && existingName.trim().length > 0
+      ? existingName
+      : (indexed?.name ?? existingName);
+  const seriesPosition =
+    typeof existingPosition === 'number' && Number.isFinite(existingPosition)
+      ? existingPosition
+      : (indexed?.position ?? existingPosition);
+  return { seriesName, seriesPosition };
 }
 
 export async function registerBooksRoutes(
@@ -309,15 +319,17 @@ export async function registerBooksRoutes(
         const seriesById =
           result.books.length > 0
             ? opts.libraryIndex.seriesByExternalId('calibre-web')
-            : new Map<string, string>();
+            : new Map<string, IndexedSeriesEntry>();
         const books = result.books.map((book, i) => {
-          const seriesName = resolveBookSeriesName(
+          const { seriesName, seriesPosition } = resolveBookSeries(
             book.seriesName,
+            book.seriesPosition,
             seriesById.get(String(book.id)),
           );
           return {
             ...book,
             ...(seriesName !== undefined ? { seriesName } : {}),
+            ...(seriesPosition !== undefined ? { seriesPosition } : {}),
             hasAudiobook: (formats.itemResults[i] ?? []).includes('audiobook'),
           };
         });
@@ -381,15 +393,17 @@ export async function registerBooksRoutes(
         const seriesById =
           result.books.length > 0
             ? opts.libraryIndex.seriesByExternalId('calibre-web')
-            : new Map<string, string>();
+            : new Map<string, IndexedSeriesEntry>();
         const books = result.books.map((book) => {
-          const seriesName = resolveBookSeriesName(
+          const { seriesName, seriesPosition } = resolveBookSeries(
             book.seriesName,
+            book.seriesPosition,
             seriesById.get(String(book.id)),
           );
           return {
             ...book,
             ...(seriesName !== undefined ? { seriesName } : {}),
+            ...(seriesPosition !== undefined ? { seriesPosition } : {}),
           };
         });
         return BooksListResponseSchema.parse({ ...result, books });

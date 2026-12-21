@@ -76,7 +76,14 @@ describe('db and sessions', () => {
       { version: 26, name: '026_library_genre_index' },
       { version: 27, name: '027_user_feature_denials_identity' },
       { version: 28, name: '028_library_series_index' },
+      { version: 29, name: '029_library_series_position' },
     ]);
+
+    const seriesCols = db
+      .prepare<[], { name: string }>('PRAGMA table_info(library_series_index)')
+      .all()
+      .map((c) => c.name);
+    expect(seriesCols).toContain('series_position');
   });
 
   it('upsertUser creates and updates user role/profile without duplicating', () => {

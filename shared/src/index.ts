@@ -171,6 +171,7 @@ export const BookItemSchema = z.object({
   hasCover: z.boolean(),
   formats: z.array(BookDownloadFormatSchema),
   seriesName: z.string().nullable().optional(),
+  seriesPosition: z.number().nullable().optional(),
   hasAudiobook: z.boolean().optional(),
 });
 export type BookItem = z.infer<typeof BookItemSchema>;

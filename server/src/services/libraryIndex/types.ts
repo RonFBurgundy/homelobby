@@ -5,6 +5,7 @@ export interface LibraryTitle {
   readonly genres?: ReadonlyArray<string>;
   readonly coverUrl?: string | null;
   readonly seriesName?: string | null;
+  readonly seriesPosition?: number | null;
 }
 
 /**
