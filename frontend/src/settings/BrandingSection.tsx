@@ -3,6 +3,7 @@ import { Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
 import {
   fetchBranding,
   resetBrandingAsset,
+  setLogoScale,
   uploadBrandingAsset,
   type BrandingKind,
 } from '../services/brandingApi';
@@ -48,6 +49,7 @@ const BRANDING_CARDS: readonly BrandingCardConfig[] = [
 export interface BrandingFormProps {
   readonly logoUrl: string | null;
   readonly loginArtUrl: string | null;
+  readonly logoScale: number;
   readonly selectedFiles: Readonly<Record<BrandingKind, File | null>>;
   readonly busy: BrandingKind | null;
   readonly error: string | null;
@@ -56,12 +58,14 @@ export interface BrandingFormProps {
   readonly onFileChange: (kind: BrandingKind, file: File | null) => void;
   readonly onUpload: (kind: BrandingKind) => void;
   readonly onRemove: (kind: BrandingKind) => void;
+  readonly onLogoScaleChange: (scale: number) => void;
 }
 
 /** Pure presentation of the Logo and Login art upload cards; no fetching. */
 export function BrandingForm({
   logoUrl,
   loginArtUrl,
+  logoScale,
   selectedFiles,
   busy,
   error,
@@ -70,6 +74,7 @@ export function BrandingForm({
   onFileChange,
   onUpload,
   onRemove,
+  onLogoScaleChange,
 }: BrandingFormProps): JSX.Element {
   const urls: Readonly<Record<BrandingKind, string | null>> = {
     logo: logoUrl,
@@ -98,13 +103,57 @@ export function BrandingForm({
 
               <div className={card.previewFrameClass}>
                 {url ? (
-                  <img src={url} alt={card.previewAlt} className={card.previewImageClass} />
+                  <img
+                    src={url}
+                    alt={card.previewAlt}
+                    className={card.previewImageClass}
+                    style={card.kind === 'logo' ? { transform: `scale(${logoScale})` } : undefined}
+                  />
                 ) : (
                   <span className="text-micro uppercase tracking-wider text-ink-muted">
                     Default
                   </span>
                 )}
               </div>
+
+              {card.kind === 'logo' ? (
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[3px] border border-line-subtle bg-surface">
+                    {url ? (
+                      <img
+                        src={url}
+                        alt="Logo button preview"
+                        className="h-7 w-7 object-contain"
+                        style={{ transform: `scale(${logoScale})` }}
+                      />
+                    ) : (
+                      <img
+                        src="/logo-mark.svg"
+                        alt=""
+                        aria-hidden="true"
+                        className="h-7 w-7 object-contain"
+                        style={{ transform: `scale(${logoScale})` }}
+                      />
+                    )}
+                  </div>
+                  <input
+                    id="branding-logo-scale"
+                    name="branding-logo-scale"
+                    type="range"
+                    min="0.5"
+                    max="2.5"
+                    step="0.05"
+                    value={logoScale}
+                    disabled={isBusy || !canEdit}
+                    aria-label="Logo scale"
+                    onChange={(event) => onLogoScaleChange(Number(event.target.value))}
+                    className="h-2 w-full accent-amber"
+                  />
+                  <span className="shrink-0 font-mono text-xs text-ink-secondary">
+                    {logoScale.toFixed(2)}×
+                  </span>
+                </div>
+              ) : null}
 
               <div className="space-y-1">
                 <label htmlFor={card.inputId} className="text-xs text-ink-secondary">
@@ -174,6 +223,7 @@ export function BrandingSection({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [loginArtUrl, setLoginArtUrl] = useState<string | null>(null);
+  const [logoScale, setLogoScaleState] = useState<number>(1);
   const [selectedFiles, setSelectedFiles] = useState<Record<BrandingKind, File | null>>({
     logo: null,
     'login-art': null,
@@ -186,6 +236,8 @@ export function BrandingSection({
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef<boolean>(true);
   const inFlightRef = useRef<boolean>(false);
+  const scaleInFlightRef = useRef<boolean>(false);
+  const pendingScaleRef = useRef<number | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -201,6 +253,7 @@ export function BrandingSection({
         if (!mountedRef.current) return;
         setLogoUrl(next.logoUrl);
         setLoginArtUrl(next.loginArtUrl);
+        setLogoScaleState(next.logoScale);
         setLoaded(true);
       })
       .catch((err: unknown) => {
@@ -236,6 +289,7 @@ export function BrandingSection({
           } else {
             setLoginArtUrl(next.loginArtUrl);
           }
+          setLogoScaleState(next.logoScale);
           setSelectedFiles((prev) => ({ ...prev, [kind]: null }));
           setInputKeys((prev) => ({ ...prev, [kind]: prev[kind] + 1 }));
           onAppInfoChanged();
@@ -270,6 +324,7 @@ export function BrandingSection({
           } else {
             setLoginArtUrl(next.loginArtUrl);
           }
+          setLogoScaleState(next.logoScale);
           onAppInfoChanged();
         })
         .catch((err: unknown) => {
@@ -285,6 +340,49 @@ export function BrandingSection({
         });
     },
     [csrfToken, onAppInfoChanged],
+  );
+
+  const flushScaleSave = useCallback(
+    (scale: number): void => {
+      if (!csrfToken) return;
+      if (scaleInFlightRef.current) {
+        pendingScaleRef.current = scale;
+        return;
+      }
+      scaleInFlightRef.current = true;
+      setError(null);
+
+      void setLogoScale(scale, csrfToken)
+        .then((next) => {
+          if (!mountedRef.current) return;
+          if (pendingScaleRef.current === null) {
+            setLogoScaleState(next.logoScale);
+          }
+          onAppInfoChanged();
+        })
+        .catch((err: unknown) => {
+          console.error('Unable to update logo scale', err);
+          if (!mountedRef.current) return;
+          setError(err instanceof Error ? err.message : 'Unable to update logo scale.');
+        })
+        .finally(() => {
+          scaleInFlightRef.current = false;
+          const queued = pendingScaleRef.current;
+          pendingScaleRef.current = null;
+          if (mountedRef.current && queued !== null) {
+            flushScaleSave(queued);
+          }
+        });
+    },
+    [csrfToken, onAppInfoChanged],
+  );
+
+  const handleLogoScaleChange = useCallback(
+    (scale: number): void => {
+      setLogoScaleState(scale);
+      flushScaleSave(scale);
+    },
+    [flushScaleSave],
   );
 
   if (!loaded) {
@@ -315,6 +413,7 @@ export function BrandingSection({
     <BrandingForm
       logoUrl={logoUrl}
       loginArtUrl={loginArtUrl}
+      logoScale={logoScale}
       selectedFiles={selectedFiles}
       busy={busy}
       error={error}
@@ -323,6 +422,7 @@ export function BrandingSection({
       onFileChange={handleFileChange}
       onUpload={handleUpload}
       onRemove={handleRemove}
+      onLogoScaleChange={handleLogoScaleChange}
     />
   );
 }

@@ -113,6 +113,7 @@ export function App(): JSX.Element {
   const pageState = userPageStateRef.current.store;
   const appName = health?.appName ?? 'Home Lobby';
   const appLogoUrl = health?.appLogoUrl ?? null;
+  const logoScale = health?.logoScale ?? 1;
   const loginArtUrl = health?.loginArtUrl ?? null;
 
   useEffect(() => {
@@ -294,6 +295,7 @@ export function App(): JSX.Element {
       <LoginView
         appName={appName}
         appLogoUrl={appLogoUrl}
+        logoScale={logoScale}
         loginArtUrl={loginArtUrl}
         status={auth.status}
         authUrl={auth.authUrl}
@@ -311,6 +313,7 @@ export function App(): JSX.Element {
       <LoginView
         appName={appName}
         appLogoUrl={appLogoUrl}
+        logoScale={logoScale}
         loginArtUrl={loginArtUrl}
         status="unauthenticated"
         authUrl={auth.authUrl}
@@ -357,6 +360,7 @@ export function App(): JSX.Element {
       <Header
         appName={appName}
         appLogoUrl={appLogoUrl}
+        logoScale={logoScale}
         username={auth.user.username}
         role={auth.user.role}
         navItems={navItems}

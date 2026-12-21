@@ -34,15 +34,16 @@ async function readJsonResponse(response: Response): Promise<unknown> {
   return (await response.json()) as unknown;
 }
 
-/** Current logo and login-art URLs from the public health endpoint. */
+/** Current logo, login-art URLs, and logo scale from the public health endpoint. */
 export async function fetchBranding(
   fetchImpl: typeof fetch = fetch,
-): Promise<{ logoUrl: string | null; loginArtUrl: string | null }> {
+): Promise<{ logoUrl: string | null; loginArtUrl: string | null; logoScale: number }> {
   const response = await fetchImpl('/api/health', { method: 'GET' });
   const data = HealthResponseSchema.parse(await readJsonResponse(response));
   return {
     logoUrl: data.appLogoUrl,
     loginArtUrl: data.loginArtUrl,
+    logoScale: data.logoScale,
   };
 }
 
@@ -72,6 +73,20 @@ export async function resetBrandingAsset(
   const response = await fetchImpl(`/api/admin/branding/${kind}`, {
     method: 'DELETE',
     headers: { 'X-CSRF-Token': csrfToken },
+  });
+  return BrandingResponseSchema.parse(await readJsonResponse(response));
+}
+
+/** Update the custom logo scale (0.5–2.5). */
+export async function setLogoScale(
+  scale: number,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<BrandingResponse> {
+  const response = await fetchImpl('/api/admin/branding/logo-scale', {
+    method: 'PUT',
+    headers: { 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scale }),
   });
   return BrandingResponseSchema.parse(await readJsonResponse(response));
 }

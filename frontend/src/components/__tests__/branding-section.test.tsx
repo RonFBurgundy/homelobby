@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   fetchBranding,
   resetBrandingAsset,
+  setLogoScale,
   uploadBrandingAsset,
 } from '../../services/brandingApi';
 import { BrandingForm } from '../../settings/BrandingSection';
@@ -25,6 +26,7 @@ describe('BrandingForm rendering', () => {
       <BrandingForm
         logoUrl={null}
         loginArtUrl={null}
+        logoScale={1}
         selectedFiles={{ logo: null, 'login-art': null }}
         busy={null}
         error={null}
@@ -33,6 +35,7 @@ describe('BrandingForm rendering', () => {
         onFileChange={() => undefined}
         onUpload={() => undefined}
         onRemove={() => undefined}
+        onLogoScaleChange={() => undefined}
         {...over}
       />,
     );
@@ -46,7 +49,8 @@ describe('BrandingForm rendering', () => {
     expect(html).toContain('for="branding-logo-file"');
     expect(html).toContain('for="branding-login-art-file"');
     expect(html).toContain('accept="image/svg+xml,image/png,image/jpeg,image/webp,image/gif"');
-    expect(html).not.toContain('<img ');
+    expect(html).toContain('src="/logo-mark.svg"');
+    expect(html).not.toContain('src="/api/branding/asset/');
   });
 
   it('renders preview images when URLs are set', () => {
@@ -78,7 +82,7 @@ describe('BrandingForm rendering', () => {
   it('shows Uploading... and locks controls while busy', () => {
     const html = render({ busy: 'logo', logoUrl: '/api/branding/asset/logo.png' });
     expect(html).toContain('Uploading...');
-    expect(html.match(/<input[^>]*disabled=""/g)).toHaveLength(2);
+    expect(html.match(/<input[^>]*disabled=""/g)).toHaveLength(3);
   });
 
   it('renders an alert banner when error is set', () => {
@@ -86,10 +90,18 @@ describe('BrandingForm rendering', () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain('Unsupported image format');
   });
+
+  it('renders the logo scale slider and formatted multiplier', () => {
+    const html = render({ logoScale: 1.5 });
+    expect(html).toContain('type="range"');
+    expect(html).toContain('min="0.5"');
+    expect(html).toContain('max="2.5"');
+    expect(html).toContain('1.50×');
+  });
 });
 
 describe('brandingApi', () => {
-  it('fetchBranding GETs /api/health and extracts logoUrl and loginArtUrl', async () => {
+  it('fetchBranding GETs /api/health and extracts logoUrl, loginArtUrl, and logoScale', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       jsonResponse({
         status: 'ok',
@@ -97,6 +109,7 @@ describe('brandingApi', () => {
         appName: 'Home Lobby',
         appLogoUrl: '/api/branding/asset/logo.png',
         loginArtUrl: '/api/branding/asset/login.jpg',
+        logoScale: 1.25,
         landingPage: null,
         version: '0.1.0',
         timestamp: '2026-12-20T00:00:00.000Z',
@@ -107,6 +120,7 @@ describe('brandingApi', () => {
     expect(result).toEqual({
       logoUrl: '/api/branding/asset/logo.png',
       loginArtUrl: '/api/branding/asset/login.jpg',
+      logoScale: 1.25,
     });
     const [url, init] = fetchImpl.mock.calls[0] ?? [];
     expect(url).toBe('/api/health');
@@ -157,6 +171,28 @@ describe('brandingApi', () => {
     expect(url).toBe('/api/admin/branding/logo');
     expect(init?.method).toBe('DELETE');
     expect(init?.headers).toEqual({ 'X-CSRF-Token': 'csrf-tok' });
+  });
+
+  it('setLogoScale PUTs JSON with X-CSRF-Token and parses the response', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        logoUrl: null,
+        loginArtUrl: null,
+        logoScale: 1.6,
+      }),
+    );
+
+    const result = await setLogoScale(1.6, 'tok', fetchImpl);
+    expect(result.logoScale).toBe(1.6);
+
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(url).toBe('/api/admin/branding/logo-scale');
+    expect(init?.method).toBe('PUT');
+    expect(init?.headers).toEqual({
+      'X-CSRF-Token': 'tok',
+      'Content-Type': 'application/json',
+    });
+    expect(init?.body).toBe('{"scale":1.6}');
   });
 
   it('rejects with the server error message on failure', async () => {
