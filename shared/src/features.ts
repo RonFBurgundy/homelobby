@@ -49,9 +49,10 @@ export const UpdateFeatureRequestSchema = z.object({ enabled: z.boolean() }).str
 export type UpdateFeatureRequest = z.infer<typeof UpdateFeatureRequestSchema>;
 
 export const FeatureAccessUserSchema = z.object({
-  id: z.number().int().positive(),
+  plexUserId: z.string().min(1),
   username: z.string().min(1),
-  role: z.enum(['admin', 'user']),
+  role: z.enum(['admin', 'user']).nullable(),
+  signedIn: z.boolean(),
   deniedFeatureIds: z.array(FeatureIdSchema),
 });
 export type FeatureAccessUser = z.infer<typeof FeatureAccessUserSchema>;

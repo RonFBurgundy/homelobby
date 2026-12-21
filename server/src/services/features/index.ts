@@ -60,10 +60,10 @@ export interface FeatureService {
    * `canUse` only asks "is it denied?", so an unconfigured integration still passes it.
    */
   anyAvailable(ids: readonly string[], user?: AuthUser): boolean;
-  /** Sorted feature ids currently denied for the given user id. */
-  getUserDeniedIds(userId: number): string[];
-  /** Replace the full set of denied feature ids for the given user id. */
-  setUserDeniedFeatures(userId: number, featureIds: readonly string[]): void;
+  /** Sorted feature ids currently denied for the given Plex user id. */
+  getUserDeniedIds(plexUserId: string): string[];
+  /** Replace the full set of denied feature ids for the given Plex user id. */
+  setUserDeniedFeatures(plexUserId: string, featureIds: readonly string[]): void;
 }
 
 export interface FeatureLogger {
@@ -138,7 +138,7 @@ export function createFeatureService(options: CreateFeatureServiceOptions): Feat
   const userDenials = listUserFeatureDenials(db);
   const isDeniedFor = (id: string, user?: AuthUser): boolean => {
     if (disabled.has(id)) return true;
-    if (user && user.role !== 'admin') return userDenials.get(user.id)?.has(id) ?? false;
+    if (user && user.role !== 'admin') return userDenials.get(user.plexUserId)?.has(id) ?? false;
     return false;
   };
 
@@ -179,14 +179,14 @@ export function createFeatureService(options: CreateFeatureServiceOptions): Feat
     anyAvailable(ids, user) {
       return ids.length === 0 || ids.some((id) => isAvailable(id, user));
     },
-    getUserDeniedIds(userId) {
-      return [...(userDenials.get(userId) ?? [])].sort();
+    getUserDeniedIds(plexUserId) {
+      return [...(userDenials.get(plexUserId) ?? [])].sort();
     },
-    setUserDeniedFeatures(userId, featureIds) {
-      replaceUserDeniedFeatures(db, userId, featureIds);
+    setUserDeniedFeatures(plexUserId, featureIds) {
+      replaceUserDeniedFeatures(db, plexUserId, featureIds);
       const next = new Set(featureIds);
-      if (next.size === 0) userDenials.delete(userId);
-      else userDenials.set(userId, next);
+      if (next.size === 0) userDenials.delete(plexUserId);
+      else userDenials.set(plexUserId, next);
     },
   };
 }

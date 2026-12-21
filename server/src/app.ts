@@ -577,13 +577,18 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     collect,
     sessionSecret: config.sessionSecret,
   });
-  await registerFeaturesRoutes(app, { db, features, sessionSecret: config.sessionSecret });
   const userDirectory =
     options.userDirectory ??
     createUserDirectory([createPlexUserDirectoryAdapter(plexAuth)], app.log);
   for (const adapter of options.extraUserDirectoryAdapters ?? []) {
     userDirectory.register(adapter);
   }
+  await registerFeaturesRoutes(app, {
+    db,
+    features,
+    userDirectory,
+    sessionSecret: config.sessionSecret,
+  });
   await registerUserDirectoryRoutes(app, {
     db,
     userDirectory,
