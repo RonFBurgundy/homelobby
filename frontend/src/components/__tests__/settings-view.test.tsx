@@ -1,8 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Puzzle } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
-import { SettingsView, ServicesView } from '../views';
+import { SettingsView, ServicesView, filterSettingsSections } from '../views';
 import {
+  SETTINGS_SECTION_BRANDING,
+  SETTINGS_SECTION_CONNECTIONS,
+  SETTINGS_SECTION_FEATURES,
+  SETTINGS_SECTION_GENERAL,
+  SETTINGS_SECTION_NOTIFICATIONS,
+  SETTINGS_SECTION_USERS,
   createDefaultSettingsSections,
   createSettingsSectionRegistry,
   type SettingsSectionDef,
@@ -38,13 +44,13 @@ function fake(overrides: Partial<SettingsSectionDef> = {}): SettingsSectionDef {
 }
 
 describe('SettingsView features tab', () => {
-  it('lists Features between Connections and Launchpad with a description tooltip', () => {
+  it('lists Features between Connections and Users with a description tooltip', () => {
     const html = render();
     const connections = html.indexOf('>Connections<');
     const features = html.indexOf('>Features<');
-    const launchpad = html.indexOf('>Launchpad<');
+    const users = html.indexOf('>Users<');
     expect(features).toBeGreaterThan(connections);
-    expect(launchpad).toBeGreaterThan(features);
+    expect(users).toBeGreaterThan(features);
     expect(html).toContain('title="Switch set-up features on or off for everyone."');
   });
 
@@ -77,33 +83,94 @@ describe('SettingsView features tab', () => {
 });
 
 describe('SettingsView', () => {
-  it('lists tabs for the default sections in order', () => {
-    const html = render();
-    expect(html).toContain('role="tablist"');
-    const connections = html.indexOf('>Connections<');
-    const launchpad = html.indexOf('>Launchpad<');
-    expect(connections).toBeGreaterThan(-1);
-    expect(launchpad).toBeGreaterThan(connections);
-    const welcome = html.indexOf('>Welcome cards<');
-    const branding = html.indexOf('>Branding<');
-    expect(launchpad).toBeGreaterThan(-1);
-    expect(welcome).toBeGreaterThan(launchpad);
-    expect(branding).toBeGreaterThan(welcome);
+  it('registers exactly the 6 grouped default sections in order', () => {
+    const sections = createDefaultSettingsSections().list(NONE);
+    expect(sections.map((s) => s.id)).toEqual([
+      SETTINGS_SECTION_GENERAL,
+      SETTINGS_SECTION_CONNECTIONS,
+      SETTINGS_SECTION_FEATURES,
+      SETTINGS_SECTION_USERS,
+      SETTINGS_SECTION_NOTIFICATIONS,
+      SETTINGS_SECTION_BRANDING,
+    ]);
   });
 
-  it('shows General by default, first in the tab strip', () => {
+  it('renders both the mobile chip strip and the desktop left rail with all 6 sections', () => {
+    const html = render();
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('<nav aria-label="Settings sections"');
+    expect(html).toContain('aria-current="page"');
+
+    // Every default section appears in both the mobile tab strip and desktop left rail.
+    for (const label of ['General', 'Connections', 'Features', 'Users', 'Notifications', 'Branding']) {
+      expect(html.match(new RegExp(`>${label}<`, 'g'))?.length).toBeGreaterThanOrEqual(2);
+    }
+
+    const general = html.indexOf('>General<');
+    const connections = html.indexOf('>Connections<');
+    const features = html.indexOf('>Features<');
+    const users = html.indexOf('>Users<');
+    const notifications = html.indexOf('>Notifications<');
+    const branding = html.indexOf('>Branding<');
+    expect(general).toBeGreaterThan(-1);
+    expect(connections).toBeGreaterThan(general);
+    expect(features).toBeGreaterThan(connections);
+    expect(users).toBeGreaterThan(features);
+    expect(notifications).toBeGreaterThan(users);
+    expect(branding).toBeGreaterThan(notifications);
+  });
+
+  it('renders an accessible labelled search input and filters sections by label or description', () => {
+    const all = createDefaultSettingsSections().list(NONE);
+    expect(filterSettingsSections(all, '')).toHaveLength(6);
+    expect(filterSettingsSections(all, '   ')).toHaveLength(6);
+    expect(filterSettingsSections(all, 'USER').map((s) => s.id)).toEqual([SETTINGS_SECTION_USERS]);
+    expect(filterSettingsSections(all, 'request limits').map((s) => s.id)).toEqual([
+      SETTINGS_SECTION_USERS,
+    ]);
+    expect(filterSettingsSections(all, 'logo').map((s) => s.id)).toEqual([
+      SETTINGS_SECTION_BRANDING,
+    ]);
+    expect(filterSettingsSections(all, 'no-such-setting')).toHaveLength(0);
+
+    const unfilteredHtml = render();
+    expect(unfilteredHtml).toContain('type="search"');
+    expect(unfilteredHtml).toContain('name="settings-search"');
+    expect(unfilteredHtml).toContain('Search settings</label>');
+
+    const filteredHtml = render({ initialQuery: 'request limits' });
+    expect(filteredHtml).toContain('>Users<');
+    expect(filteredHtml).not.toContain('>Connections<');
+    expect(filteredHtml).not.toContain('>Branding<');
+    expect(filteredHtml).toContain('<h2 class="sr-only">Users</h2>');
+
+    const emptyHtml = render({ initialQuery: 'zzzz-unmatched' });
+    expect(emptyHtml).toContain('No matching sections.');
+    expect(emptyHtml).toContain('zzzz-unmatched');
+  });
+
+  it('shows General by default with General, Launchpad, and Onboarding content', () => {
     const html = render();
     expect(html).toContain('<h2 class="sr-only">General</h2>');
     expect(html).toContain('Loading general settings...');
+    expect(html).toContain('Launchpad cards');
+    expect(html).toContain('Add Service');
     expect(html).not.toContain('Services are set up with environment variables on your server');
-    expect(html.indexOf('>General<')).toBeLessThan(html.indexOf('>Connections<'));
     expect(html).toContain('title="Name and opening page."');
   });
 
-  it('lists Notifications between Features and Launchpad and opens it by deep link', () => {
+  it('opens Users by deep link with its grouped description and composite content', () => {
+    const html = render({ initialSection: 'users' });
+    expect(html).toContain('title="Members, feature access, and request limits."');
+    expect(html).toContain('<h2 class="sr-only">Users</h2>');
+    expect(html).toContain('Loading feature access...');
+    expect(html).toContain('Loading request limits...');
+  });
+
+  it('lists Notifications between Users and Branding and opens it by deep link', () => {
     const html = render({ initialSection: 'notifications' });
-    expect(html.indexOf('>Notifications<')).toBeGreaterThan(html.indexOf('>Features<'));
-    expect(html.indexOf('>Notifications<')).toBeLessThan(html.indexOf('>Launchpad<'));
+    expect(html.indexOf('>Notifications<')).toBeGreaterThan(html.indexOf('>Users<'));
+    expect(html.indexOf('>Notifications<')).toBeLessThan(html.indexOf('>Branding<'));
     expect(html).toContain('title="Which notifications are emailed by default."');
     expect(html).toContain('<h2 class="sr-only">Notifications</h2>');
     expect(html).toContain('Loading notification defaults...');
@@ -136,18 +203,10 @@ describe('SettingsView', () => {
     expect(seen[0]?.features).toBe(availableFeatures);
   });
 
-  it('opens the launchpad section by deep link with its description', () => {
-    const html = render({ initialSection: 'launchpad' });
-    expect(html).toContain('title="Cards shown on the Services launchpad."');
-    expect(html).toContain('<h2 class="sr-only">Launchpad</h2>');
-    // Static render runs no effects: the panel shell is the proof the launchpad section mounted.
-    expect(html).toContain('Launchpad cards');
-    expect(html).toContain('Add Service');
-  });
-
-  it('honours initialSection', () => {
+  it('honours initialSection for Branding and mounts Theme + Branding uploads', () => {
     const html = render({ initialSection: 'branding' });
     expect(html).toContain('<h2 class="sr-only">Branding</h2>');
+    expect(html).toContain('title="Theme, logo, and site identity."');
     expect(html).toContain('aria-label="Theme"');
     expect(html).not.toContain('Launchpad cards');
   });
