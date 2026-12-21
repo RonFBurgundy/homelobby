@@ -503,6 +503,7 @@ export function TrackseerrRequestsPanel({
         csrfToken={csrfToken}
         onClose={state.closeDetail}
         onOpenAlbum={(albumId) => state.openDetail('album', albumId)}
+        onOpenArtist={(artistId) => state.openDetail('artist', artistId)}
         onRequestDiscoveryItem={state.submitRequest}
         onRequestCustom={state.submitCustomRequest}
       />

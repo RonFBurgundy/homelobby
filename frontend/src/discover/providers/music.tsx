@@ -55,6 +55,7 @@ export function buildMusicRows(
                 item={item}
                 showRequestAction={false}
                 onOpenDetail={() => openMusicDetail(target.kind, target.id)}
+                onOpenArtist={(artistId) => openMusicDetail('artist', artistId)}
               />
             );
           })}
@@ -292,6 +293,7 @@ export function renderMusicFilterView({
                 item={item}
                 showRequestAction={false}
                 onOpenDetail={() => openMusicDetail(target.kind, target.id)}
+                onOpenArtist={(artistId) => openMusicDetail('artist', artistId)}
               />
             );
           })}
@@ -340,6 +342,7 @@ export function renderMusicFilterView({
                     item={item}
                     showRequestAction={false}
                     onOpenDetail={() => openMusicDetail(target.kind, target.id)}
+                    onOpenArtist={(artistId) => openMusicDetail('artist', artistId)}
                   />
                 );
               })}

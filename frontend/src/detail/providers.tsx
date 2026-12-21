@@ -196,6 +196,7 @@ function MusicDetail({
       csrfToken={ctx.csrfToken}
       onClose={ctx.onClose}
       onOpenAlbum={(albumId) => ctx.openDetail(musicRef('album', albumId))}
+      onOpenArtist={(artistId) => ctx.openDetail(musicRef('artist', artistId))}
       onRequestDiscoveryItem={deps.requestMusicItem}
       onRequestCustom={deps.requestCustomMusic}
       onViewRequest={ctx.onViewRequest}

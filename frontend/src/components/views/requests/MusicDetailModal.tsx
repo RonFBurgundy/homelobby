@@ -14,15 +14,20 @@ import { ArtistShowsSection, StoreLinksSection } from './MusicShowsAndStores';
 import { useHistoryLayer } from '../../../hooks/useHistoryLayer';
 import { useFeatureAvailable } from '../../../features/FeaturesContext';
 
+export type MusicDetailData = MusicDetailResponse & {
+  readonly artistDiscoveryId?: string | null;
+};
+
 export interface MusicDetailModalProps {
   readonly open: boolean;
-  readonly detail: MusicDetailResponse | null;
+  readonly detail: MusicDetailData | null;
   readonly loading: boolean;
   readonly error: string | null;
   readonly requestingId: string | null;
   readonly csrfToken?: string | null;
   readonly onClose: () => void;
   readonly onOpenAlbum: (albumId: string) => void;
+  readonly onOpenArtist?: (artistId: string) => void;
   readonly onRequestDiscoveryItem: (item: MusicDiscoveryItem) => Promise<void>;
   readonly onRequestCustom: (input: CreateMusicRequest, key: string) => Promise<boolean>;
   /** When set, a secondary "View request" action is shown (opened from a Recently Requested card). */
@@ -96,6 +101,7 @@ export function MusicDetailModal({
   csrfToken = null,
   onClose,
   onOpenAlbum,
+  onOpenArtist,
   onRequestDiscoveryItem,
   onRequestCustom,
   onViewRequest,
@@ -313,7 +319,18 @@ export function MusicDetailModal({
                     </h3>
                     {detail.artist && (
                       <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                        {detail.artist}
+                        {detail.kind === 'album' && detail.artistDiscoveryId ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenArtist?.(detail.artistDiscoveryId ?? detail.id)}
+                            aria-label="View artist"
+                            className="text-left text-xs text-[var(--text-secondary)] underline decoration-[var(--border-default)] underline-offset-2 transition-colors hover:text-amber hover:decoration-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
+                          >
+                            {detail.artist}
+                          </button>
+                        ) : (
+                          detail.artist
+                        )}
                       </p>
                     )}
                   </div>
@@ -482,7 +499,8 @@ export function MusicDetailModal({
                                 <button
                                   type="button"
                                   onClick={() => onOpenAlbum(targetAlbumId)}
-                                  className="line-clamp-2 text-left text-xs font-semibold text-[var(--text-primary)] hover:text-amber"
+                                  aria-label={`View album ${album.title}`}
+                                  className="line-clamp-2 text-left text-xs font-semibold text-[var(--text-primary)] underline decoration-transparent underline-offset-2 transition-colors hover:text-amber hover:decoration-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
                                 >
                                   {album.title}
                                 </button>
