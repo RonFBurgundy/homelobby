@@ -25,6 +25,7 @@ export interface LibraryIndexService {
   lookup(entries: ReadonlyArray<string | LibraryFormatItem>): LibraryFormatsResponse;
   listGenres(): LibraryGenre[];
   itemsForGenre(genre: string): LibraryGenreItem[];
+  seriesByExternalId(sourceId: string): Map<string, string>;
   start(): void;
   stop(): Promise<void>;
 }
@@ -156,6 +157,7 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
     lookup,
     listGenres: () => store.listGenres(),
     itemsForGenre: (genre) => store.itemsForGenre(genre),
+    seriesByExternalId: (sourceId) => store.seriesByExternalId(sourceId),
     start() {
       if (startTimer || intervalTimer) return;
       stopped = false;

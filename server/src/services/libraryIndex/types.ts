@@ -4,6 +4,7 @@ export interface LibraryTitle {
   readonly authors: ReadonlyArray<string>;
   readonly genres?: ReadonlyArray<string>;
   readonly coverUrl?: string | null;
+  readonly seriesName?: string | null;
 }
 
 /**

@@ -40,7 +40,11 @@ export interface CalibreWebClient {
   fetchCover(bookId: number): Promise<BookCoverPayload | null>;
   fetchDownload(bookId: number, format: BookFormat): Promise<BookDownloadPayload | null>;
   listCollections(): Promise<BookCollectionsResponse>;
-  listCollectionBooks(kind: BookCollectionKind, id: string): Promise<BooksListResponse>;
+  listCollectionBooks(
+    kind: BookCollectionKind,
+    id: string,
+    offset?: number,
+  ): Promise<BooksListResponse>;
 }
 
 export interface CreateCalibreWebClientOptions {
@@ -552,6 +556,7 @@ export function createCalibreWebClient(
   async function listCollectionBooks(
     kind: BookCollectionKind,
     id: string,
+    offset?: number,
   ): Promise<BooksListResponse> {
     if (!/^\d+$/.test(id)) {
       throw new Error('Invalid Calibre-Web collection ID');
@@ -568,7 +573,10 @@ export function createCalibreWebClient(
       };
     }
 
-    const url = resolveValidatedUrl(`/opds/${kind}/${id}`);
+    const normalizedOffset =
+      typeof offset === 'number' && Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
+    const searchParams = normalizedOffset > 0 ? { offset: String(normalizedOffset) } : undefined;
+    const url = resolveValidatedUrl(`/opds/${kind}/${id}`, searchParams);
     const response = await fetchImpl(url.toString(), {
       method: 'GET',
       headers: buildHeaders('application/atom+xml, application/xml, text/xml'),

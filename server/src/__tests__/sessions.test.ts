@@ -75,6 +75,7 @@ describe('db and sessions', () => {
       { version: 25, name: '025_saved_items' },
       { version: 26, name: '026_library_genre_index' },
       { version: 27, name: '027_user_feature_denials_identity' },
+      { version: 28, name: '028_library_series_index' },
     ]);
   });
 

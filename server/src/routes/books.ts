@@ -49,6 +49,16 @@ function parseBookIdParam(raw: unknown): number | null {
   return id;
 }
 
+function resolveBookSeriesName(
+  existing: string | null | undefined,
+  indexed: string | undefined,
+): string | null | undefined {
+  if (existing !== undefined && existing !== null && existing.trim().length > 0) {
+    return existing;
+  }
+  return indexed ?? existing;
+}
+
 export async function registerBooksRoutes(
   app: FastifyInstance,
   opts: BooksRoutesOptions,
@@ -296,10 +306,21 @@ export async function registerBooksRoutes(
         const formats = opts.libraryIndex.lookup(
           result.books.map((b) => ({ title: b.title, authors: b.authors })),
         );
-        const books = result.books.map((book, i) => ({
-          ...book,
-          hasAudiobook: (formats.itemResults[i] ?? []).includes('audiobook'),
-        }));
+        const seriesById =
+          result.books.length > 0
+            ? opts.libraryIndex.seriesByExternalId('calibre-web')
+            : new Map<string, string>();
+        const books = result.books.map((book, i) => {
+          const seriesName = resolveBookSeriesName(
+            book.seriesName,
+            seriesById.get(String(book.id)),
+          );
+          return {
+            ...book,
+            ...(seriesName !== undefined ? { seriesName } : {}),
+            hasAudiobook: (formats.itemResults[i] ?? []).includes('audiobook'),
+          };
+        });
         return BooksListResponseSchema.parse({ ...result, books });
       } catch (err) {
         request.log.warn(
@@ -357,7 +378,21 @@ export async function registerBooksRoutes(
               hasMore: false,
               nextOffset: null,
             };
-        return BooksListResponseSchema.parse(result);
+        const seriesById =
+          result.books.length > 0
+            ? opts.libraryIndex.seriesByExternalId('calibre-web')
+            : new Map<string, string>();
+        const books = result.books.map((book) => {
+          const seriesName = resolveBookSeriesName(
+            book.seriesName,
+            seriesById.get(String(book.id)),
+          );
+          return {
+            ...book,
+            ...(seriesName !== undefined ? { seriesName } : {}),
+          };
+        });
+        return BooksListResponseSchema.parse({ ...result, books });
       } catch (err) {
         request.log.warn(
           {

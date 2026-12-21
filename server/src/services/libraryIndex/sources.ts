@@ -3,6 +3,8 @@ import type { LibraryTitle, LibraryTitleSource } from './types.js';
 
 /** Safety caps so a misbehaving upstream (endless pages) cannot loop forever. */
 export const CALIBRE_MAX_PAGES = 2000;
+export const CALIBRE_MAX_SERIES = 500;
+export const CALIBRE_MAX_SERIES_PAGES = 50;
 export const AUDIOBOOKSHELF_MAX_PAGES = 500;
 export const AUDIOBOOKSHELF_PAGE_SIZE = 100;
 
@@ -10,26 +12,124 @@ export interface PagingLogger {
   warn(obj: Record<string, unknown>, msg: string): void;
 }
 
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : 'Unknown error';
+}
+
+async function buildCalibreSeriesMap(
+  bookLibrary: BookLibraryProvider,
+  logger: PagingLogger | undefined,
+  maxSeries: number,
+  maxSeriesPages: number,
+): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  const listCollections = bookLibrary.listCollections?.bind(bookLibrary);
+  const listCollectionBooks = bookLibrary.listCollectionBooks?.bind(bookLibrary);
+  if (!listCollections || !listCollectionBooks) {
+    logger?.warn(
+      { source: 'calibre-web' },
+      'Calibre-Web provider does not expose collection methods; continuing without series index',
+    );
+    return map;
+  }
+
+  let seriesList: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  try {
+    const collections = await listCollections();
+    seriesList = collections.series;
+  } catch (err) {
+    logger?.warn(
+      { source: 'calibre-web', err: errorMessage(err) },
+      'Failed to fetch Calibre-Web series collections; continuing without series index',
+    );
+    return map;
+  }
+
+  const limit = Math.min(seriesList.length, maxSeries);
+  if (seriesList.length > maxSeries) {
+    logger?.warn(
+      { source: 'calibre-web', seriesCount: seriesList.length, maxSeries },
+      'Library series index hit the series cap; series index may be partial',
+    );
+  }
+
+  for (let i = 0; i < limit; i += 1) {
+    const series = seriesList[i];
+    if (!series) continue;
+    const seriesName = series.name.trim();
+    if (seriesName.length === 0) continue;
+
+    try {
+      let offset = 0;
+      let hitPageCap = true;
+      for (let page = 0; page < maxSeriesPages; page += 1) {
+        const res =
+          offset > 0
+            ? await listCollectionBooks('series', series.id, offset)
+            : await listCollectionBooks('series', series.id);
+        for (const book of res.books) {
+          const key = String(book.id);
+          if (!map.has(key)) {
+            map.set(key, seriesName);
+          }
+        }
+        // Stop when the feed ends, or if the upstream fails to advance the cursor.
+        if (res.nextOffset === null || res.nextOffset <= offset) {
+          hitPageCap = false;
+          break;
+        }
+        offset = res.nextOffset;
+      }
+      if (hitPageCap && maxSeriesPages > 0) {
+        logger?.warn(
+          { source: 'calibre-web', seriesId: series.id, maxSeriesPages },
+          'Library series index hit the per-series page cap; series may be partial',
+        );
+      }
+    } catch (err) {
+      logger?.warn(
+        { source: 'calibre-web', seriesId: series.id, err: errorMessage(err) },
+        'Failed to fetch Calibre-Web series books; skipping series',
+      );
+    }
+  }
+
+  return map;
+}
+
 export function createCalibreWebTitleSource(
   bookLibrary: BookLibraryProvider,
   logger?: PagingLogger,
   maxPages: number = CALIBRE_MAX_PAGES,
+  maxSeries: number = CALIBRE_MAX_SERIES,
+  maxSeriesPages: number = CALIBRE_MAX_SERIES_PAGES,
 ): LibraryTitleSource {
   return {
     id: 'calibre-web',
     format: 'ebook',
     isConfigured: () => bookLibrary.isConfigured === true,
     async *listAllTitles(): AsyncGenerator<LibraryTitle> {
+      const seriesByBookId = await buildCalibreSeriesMap(
+        bookLibrary,
+        logger,
+        maxSeries,
+        maxSeriesPages,
+      );
       let offset = 0;
       for (let page = 0; page < maxPages; page += 1) {
         const res = await bookLibrary.listBooks({ feed: 'all', offset });
         for (const book of res.books) {
+          const existingSeries = book.seriesName?.trim();
           yield {
             externalId: String(book.id),
             title: book.title,
             authors: book.authors,
             genres: book.categories,
             coverUrl: book.hasCover ? `/api/books/${book.id}/cover` : null,
+            seriesName:
+              existingSeries && existingSeries.length > 0
+                ? existingSeries
+                : (seriesByBookId.get(String(book.id)) ?? null),
           };
         }
         // Stop when the feed ends, or if the upstream fails to advance the cursor.
@@ -62,6 +162,7 @@ export function createAudiobookshelfTitleSource(
             authors: item.authors,
             genres: item.genres,
             coverUrl: item.coverUrl,
+            seriesName: item.seriesName ?? null,
           };
         }
         if (!res.hasMore) return;

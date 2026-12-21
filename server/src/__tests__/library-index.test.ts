@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import {
+  BooksListResponseSchema,
   LibraryFormatsResponseSchema,
   normalizeCrossFormatAuthor,
   normalizeCrossFormatTitle,
@@ -12,12 +13,17 @@ import { openDatabase, upsertUser } from '../db/index.js';
 import { createBookRequest as insertBookRequest } from '../db/bookRequests.js';
 import { createDefaultIntegrationRegistry } from '../integrations/descriptors.js';
 import type { IntegrationDescriptor } from '../integrations/types.js';
-import type { AudiobookshelfClient, BookLibraryProvider } from '../providers/index.js';
+import {
+  createCalibreWebClient,
+  type AudiobookshelfClient,
+  type BookLibraryProvider,
+} from '../providers/index.js';
 import { createSession, SESSION_COOKIE_NAME } from '../security/sessions.js';
 import {
   createAudiobookshelfTitleSource,
   createCalibreWebTitleSource,
   createLibraryIndexService,
+  createLibraryIndexStore,
   createLibraryTitleSourceRegistry,
   type LibraryTitle,
   type LibraryTitleSource,
@@ -646,5 +652,370 @@ describe('POST /api/library/formats', () => {
     });
     expect(body.indexedAt['ebook']).not.toBeNull();
     expect(body.indexedAt['audiobook']).not.toBeNull();
+  });
+});
+
+describe('library series index', () => {
+  let app: FastifyInstance | undefined;
+  let db: Database.Database | undefined;
+
+  afterEach(async () => {
+    await app?.close();
+    app = undefined;
+    db?.close();
+    db = undefined;
+  });
+
+  function bookPage(
+    books: ReadonlyArray<{ readonly id: number; readonly title?: string; readonly seriesName?: string | null }>,
+    nextOffset: number | null,
+  ) {
+    return {
+      configured: true,
+      feed: 'all' as const,
+      query: '',
+      books: books.map((b) => ({
+        id: b.id,
+        title: b.title ?? `Book ${b.id}`,
+        authors: ['A. Author'],
+        summary: '',
+        published: null,
+        categories: [],
+        hasCover: false,
+        formats: [],
+        ...(b.seriesName !== undefined ? { seriesName: b.seriesName } : {}),
+      })),
+      hasMore: nextOffset !== null,
+      nextOffset,
+    };
+  }
+
+  async function drain(source: LibraryTitleSource): Promise<LibraryTitle[]> {
+    const out: LibraryTitle[] = [];
+    for await (const x of source.listAllTitles()) out.push(x);
+    return out;
+  }
+
+  it('writes, replaces, reads, and clears series rows in the store and service', async () => {
+    db = openDatabase(':memory:');
+    const store = createLibraryIndexStore(db);
+    const now = '2026-01-01T00:00:00.000Z';
+
+    store.replaceSource(
+      'calibre-web',
+      'ebook',
+      [
+        { externalId: '10', title: 'Dune', authors: ['Frank Herbert'], seriesName: 'Dune Chronicles' },
+        { externalId: '11', title: 'Dune Messiah', authors: ['Frank Herbert'], seriesName: '  Dune Chronicles  ' },
+        { externalId: '12', title: 'Standalone', authors: ['Someone'], seriesName: null },
+        { externalId: '13', title: 'Blank Series', authors: ['Someone'], seriesName: '   ' },
+      ],
+      now,
+    );
+
+    expect(store.seriesByExternalId('calibre-web')).toEqual(
+      new Map([
+        ['10', 'Dune Chronicles'],
+        ['11', 'Dune Chronicles'],
+      ]),
+    );
+    expect(store.seriesByExternalId('audiobookshelf')).toEqual(new Map());
+
+    // Replacing removes stale series entries and updates changed ones.
+    store.replaceSource(
+      'calibre-web',
+      'ebook',
+      [{ externalId: '11', title: 'Dune Messiah', authors: ['Frank Herbert'], seriesName: 'Dune' }],
+      now,
+    );
+    expect(store.seriesByExternalId('calibre-web')).toEqual(new Map([['11', 'Dune']]));
+
+    // Clearing the source removes all series entries for that source.
+    store.clearSource('calibre-web');
+    expect(store.seriesByExternalId('calibre-web')).toEqual(new Map());
+
+    // Service delegates seriesByExternalId to the store.
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('calibre-web', 'ebook', () => [
+          { externalId: '21', title: 'Leviathan Wakes', authors: ['James S. A. Corey'], seriesName: 'The Expanse' },
+        ]),
+      ]),
+      logger: silent,
+    });
+    await service.refresh();
+    expect(service.seriesByExternalId('calibre-web')).toEqual(new Map([['21', 'The Expanse']]));
+  });
+
+  it('enriches Calibre-Web titles with seriesName via listCollections and paged listCollectionBooks', async () => {
+    const listCollections = vi.fn(async () => ({
+      configured: true,
+      shelves: [],
+      series: [
+        { id: '100', kind: 'series' as const, name: 'The Expanse', itemCount: 2 },
+        { id: '200', kind: 'series' as const, name: 'Dune Chronicles', itemCount: 1 },
+      ],
+    }));
+    const listCollectionBooks = vi.fn(async (_kind: 'shelf' | 'series', id: string, offset?: number) => {
+      if (id === '100') {
+        return offset === undefined
+          ? bookPage([{ id: 1 }], 1)
+          : bookPage([{ id: 2 }], null);
+      }
+      if (id === '200') {
+        return bookPage([{ id: 3 }], null);
+      }
+      return bookPage([], null);
+    });
+    const listBooks = vi.fn(async () =>
+      bookPage(
+        [
+          { id: 1, title: 'Leviathan Wakes' },
+          { id: 2, title: "Caliban's War" },
+          { id: 3, title: 'Dune', seriesName: 'Original Series' },
+          { id: 4, title: 'Standalone' },
+        ],
+        null,
+      ),
+    );
+    const provider = {
+      isConfigured: true,
+      listBooks,
+      listCollections,
+      listCollectionBooks,
+    } as unknown as BookLibraryProvider;
+
+    const titles = await drain(createCalibreWebTitleSource(provider));
+    expect(listCollections).toHaveBeenCalledTimes(1);
+    expect(listCollectionBooks).toHaveBeenCalledWith('series', '100');
+    expect(listCollectionBooks).toHaveBeenCalledWith('series', '100', 1);
+    expect(listCollectionBooks).toHaveBeenCalledWith('series', '200');
+    expect(titles.map((x) => ({ id: x.externalId, seriesName: x.seriesName }))).toEqual([
+      { id: '1', seriesName: 'The Expanse' },
+      { id: '2', seriesName: 'The Expanse' },
+      // Existing book.seriesName must not be overridden.
+      { id: '3', seriesName: 'Original Series' },
+      { id: '4', seriesName: null },
+    ]);
+  });
+
+  it('degrades cleanly and logs when collection methods are absent or fail, and enforces series/page caps', async () => {
+    const warnMissing = vi.fn();
+    const withoutCollections = {
+      isConfigured: true,
+      listBooks: vi.fn(async () => bookPage([{ id: 1 }], null)),
+    } as unknown as BookLibraryProvider;
+    const missingTitles = await drain(createCalibreWebTitleSource(withoutCollections, { warn: warnMissing }));
+    expect(missingTitles[0]?.seriesName).toBeNull();
+    expect(warnMissing).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'calibre-web' }),
+      expect.stringContaining('collection methods'),
+    );
+
+    // Per-series failure logs a warning and still indexes other series.
+    const warnSeriesErr = vi.fn();
+    const partialErrorProvider = {
+      isConfigured: true,
+      listBooks: vi.fn(async () => bookPage([{ id: 1 }, { id: 2 }], null)),
+      listCollections: vi.fn(async () => ({
+        configured: true,
+        shelves: [],
+        series: [
+          { id: '10', kind: 'series' as const, name: 'Broken Series', itemCount: 1 },
+          { id: '11', kind: 'series' as const, name: 'Working Series', itemCount: 1 },
+        ],
+      })),
+      listCollectionBooks: vi.fn(async (_kind: 'shelf' | 'series', id: string) => {
+        if (id === '10') throw new Error('series 500');
+        return bookPage([{ id: 2 }], null);
+      }),
+    } as unknown as BookLibraryProvider;
+    const partialTitles = await drain(
+      createCalibreWebTitleSource(partialErrorProvider, { warn: warnSeriesErr }),
+    );
+    expect(partialTitles.map((x) => x.seriesName)).toEqual([null, 'Working Series']);
+    expect(warnSeriesErr).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'calibre-web', seriesId: '10', err: 'series 500' }),
+      expect.stringContaining('skipping series'),
+    );
+
+    // Caps on series count and pages per series stop endless loops and log warnings.
+    const warnCaps = vi.fn();
+    let seriesOffset = 0;
+    const cappedProvider = {
+      isConfigured: true,
+      listBooks: vi.fn(async () => bookPage([{ id: 1 }, { id: 2 }, { id: 3 }], null)),
+      listCollections: vi.fn(async () => ({
+        configured: true,
+        shelves: [],
+        series: [
+          { id: '1', kind: 'series' as const, name: 'Endless Series', itemCount: 999 },
+          { id: '2', kind: 'series' as const, name: 'Skipped Series', itemCount: 1 },
+        ],
+      })),
+      listCollectionBooks: vi.fn(async () => {
+        seriesOffset += 1;
+        return bookPage([{ id: seriesOffset }], seriesOffset);
+      }),
+    } as unknown as BookLibraryProvider;
+    const cappedTitles = await drain(
+      createCalibreWebTitleSource(cappedProvider, { warn: warnCaps }, 10, 1, 2),
+    );
+    expect(cappedTitles.map((x) => x.seriesName)).toEqual([
+      'Endless Series',
+      'Endless Series',
+      null,
+    ]);
+    expect(warnCaps).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'calibre-web', seriesCount: 2, maxSeries: 1 }),
+      expect.stringContaining('series cap'),
+    );
+    expect(warnCaps).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'calibre-web', seriesId: '1', maxSeriesPages: 2 }),
+      expect.stringContaining('per-series page cap'),
+    );
+  });
+
+  it('passes through seriesName from Audiobookshelf items', async () => {
+    const abs = {
+      isConfigured: () => true,
+      listItemsPage: vi.fn(async () => ({
+        configured: true,
+        items: [
+          { id: 'ab-1', title: 'Dune', authors: ['Frank Herbert'], genres: [], coverUrl: null, seriesName: 'Dune #1' },
+          { id: 'ab-2', title: 'Standalone', authors: ['Other'], genres: [], coverUrl: null, seriesName: null },
+        ],
+        hasMore: false,
+      })),
+    } as unknown as AudiobookshelfClient;
+    const titles = await drain(createAudiobookshelfTitleSource(abs));
+    expect(titles.map((x) => ({ id: x.externalId, seriesName: x.seriesName }))).toEqual([
+      { id: 'ab-1', seriesName: 'Dune #1' },
+      { id: 'ab-2', seriesName: null },
+    ]);
+  });
+
+  it('forwards offset query parameter in CalibreWebClient.listCollectionBooks when offset > 0', async () => {
+    const requestedUrls: string[] = [];
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      requestedUrls.push(String(input));
+      return new Response(
+        '<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>',
+        { status: 200, headers: { 'content-type': 'application/atom+xml' } },
+      );
+    }) as unknown as typeof fetch;
+
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      CALIBRE_WEB_URL: 'http://192.168.1.50:8083',
+    });
+    const client = createCalibreWebClient({ config, fetchImpl });
+
+    await client.listCollectionBooks('series', '42');
+    await client.listCollectionBooks('series', '42', 20);
+
+    expect(requestedUrls).toEqual([
+      'http://192.168.1.50:8083/opds/series/42',
+      'http://192.168.1.50:8083/opds/series/42?offset=20',
+    ]);
+  });
+
+  it('enriches /api/books and /api/books/collections/:kind/:id with indexed seriesName without overriding existing values', async () => {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      SESSION_SECRET: 'test-session-secret-0123456789abcdef',
+    });
+    db = openDatabase(':memory:');
+    const user = upsertUser(db, {
+      plexUserId: 'plex-series-route',
+      username: 'reader-series',
+      email: 'reader-series@example.com',
+      thumb: null,
+      role: 'user',
+    });
+    const session = createSession(db, { userId: user.id, sessionSecret: config.sessionSecret, ttlDays: 7 });
+    const cookie = `${SESSION_COOKIE_NAME}=${session.rawToken}`;
+
+    const calibreWeb = {
+      isConfigured: true,
+      listBooks: vi.fn(async () =>
+        bookPage(
+          [
+            { id: 1, title: 'Leviathan Wakes' },
+            { id: 2, title: 'Dune', seriesName: 'Book-Provided Series' },
+            { id: 3, title: 'Standalone', seriesName: null },
+          ],
+          null,
+        ),
+      ),
+      listCollections: vi.fn(async () => ({
+        configured: true,
+        shelves: [],
+        series: [
+          { id: '7', kind: 'series' as const, name: 'The Expanse', itemCount: 1 },
+          { id: '8', kind: 'series' as const, name: 'Indexed Dune', itemCount: 1 },
+        ],
+      })),
+      listCollectionBooks: vi.fn(async (_kind: 'shelf' | 'series', id: string) => {
+        if (id === '7') return bookPage([{ id: 1, title: 'Leviathan Wakes' }], null);
+        if (id === '8') return bookPage([{ id: 2, title: 'Dune' }], null);
+        return bookPage([], null);
+      }),
+    } as unknown as BookLibraryProvider;
+
+    app = await buildApp({
+      config,
+      db,
+      logger: false,
+      startBackgroundWorkers: true,
+      calibreWeb,
+      libraryTitleSources: createLibraryTitleSourceRegistry([
+        createCalibreWebTitleSource(calibreWeb),
+      ]),
+      libraryIndexTiming: { startupDelayMs: 5, intervalMs: 60_000 },
+      statusEngine: {
+        runOnce: async () => undefined,
+        start: () => undefined,
+        stop: async () => undefined,
+        getStatusForUser: () => ({ services: [] }) as never,
+      },
+    });
+
+    // Wait for the startup library index sweep to populate the series table.
+    await vi.waitFor(async () => {
+      const res = await app!.inject({
+        method: 'GET',
+        url: '/api/books?feed=all',
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      const parsed = BooksListResponseSchema.parse(res.json());
+      expect(parsed.books.find((b) => b.id === 1)?.seriesName).toBe('The Expanse');
+    });
+
+    const listRes = await app.inject({
+      method: 'GET',
+      url: '/api/books?feed=all',
+      headers: { cookie },
+    });
+    expect(listRes.statusCode).toBe(200);
+    const listBody = BooksListResponseSchema.parse(listRes.json());
+    expect(listBody.books.map((b) => ({ id: b.id, seriesName: b.seriesName }))).toEqual([
+      { id: 1, seriesName: 'The Expanse' },
+      { id: 2, seriesName: 'Book-Provided Series' },
+      { id: 3, seriesName: null },
+    ]);
+
+    const colRes = await app.inject({
+      method: 'GET',
+      url: '/api/books/collections/series/7',
+      headers: { cookie },
+    });
+    expect(colRes.statusCode).toBe(200);
+    const colBody = BooksListResponseSchema.parse(colRes.json());
+    expect(colBody.books.map((b) => ({ id: b.id, seriesName: b.seriesName }))).toEqual([
+      { id: 1, seriesName: 'The Expanse' },
+    ]);
   });
 });

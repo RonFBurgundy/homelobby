@@ -141,7 +141,11 @@ export interface BookLibraryProvider {
   fetchCover(bookId: number): Promise<BookCoverPayload | null>;
   fetchDownload(bookId: number, format: BookFormat): Promise<BookDownloadPayload | null>;
   listCollections?(): Promise<BookCollectionsResponse>;
-  listCollectionBooks?(kind: BookCollectionKind, id: string): Promise<BooksListResponse>;
+  listCollectionBooks?(
+    kind: BookCollectionKind,
+    id: string,
+    offset?: number,
+  ): Promise<BooksListResponse>;
 }
 
 export interface MediaDiscoverParams {
