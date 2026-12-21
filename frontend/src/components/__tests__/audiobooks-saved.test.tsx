@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { AudiobookItem, SavedItem } from '@homelobby/shared';
+import type { AudiobookCollection, AudiobookItem, SavedItem } from '@homelobby/shared';
 import { FeaturesProvider } from '../../features';
 import {
   deleteSavedItem,
@@ -8,7 +8,7 @@ import {
   saveItem,
 } from '../../services/savedItemsApi';
 import { AudiobookCoverCard, AudiobookDetailModal } from '../media';
-import { SavedAudiobooksGrid } from '../views/AudiobooksView';
+import { findAudiobookSeries, SavedAudiobooksGrid } from '../views/AudiobooksView';
 import { ALL_FEATURES } from './all-features';
 
 const SAMPLE_AUDIOBOOK: AudiobookItem = {
@@ -137,6 +137,35 @@ describe('AudiobookDetailModal save button', () => {
     );
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('>Saved<');
+  });
+});
+
+describe('findAudiobookSeries', () => {
+  const book1: AudiobookItem = { ...SAMPLE_AUDIOBOOK, id: 'ab-10', title: 'Dune', seriesName: 'Dune Chronicles #1' };
+  const book2: AudiobookItem = { ...SAMPLE_AUDIOBOOK, id: 'ab-11', title: 'Dune Messiah', seriesName: 'Dune Chronicles #2' };
+  const seriesList: readonly AudiobookCollection[] = [
+    {
+      id: 'ser-1',
+      kind: 'series',
+      name: 'Dune Chronicles',
+      description: null,
+      itemCount: 2,
+      items: [book1, book2],
+    },
+  ];
+
+  it('matches an audiobook by series membership', () => {
+    expect(findAudiobookSeries(book1, seriesList)?.id).toBe('ser-1');
+  });
+
+  it('falls back to matching by seriesName with sequence suffix stripped', () => {
+    const unlisted: AudiobookItem = { ...book1, id: 'ab-99', seriesName: 'Dune Chronicles #3' };
+    expect(findAudiobookSeries(unlisted, seriesList)?.id).toBe('ser-1');
+  });
+
+  it('returns null when the audiobook does not belong to any known series', () => {
+    expect(findAudiobookSeries(SAMPLE_AUDIOBOOK, seriesList)).toBeNull();
+    expect(findAudiobookSeries(null, seriesList)).toBeNull();
   });
 });
 

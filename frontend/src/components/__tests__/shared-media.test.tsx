@@ -1254,3 +1254,120 @@ describe('Issues and book request rows', () => {
     expect(html.indexOf('Pending')).toBeLessThan(html.indexOf('aria-label="Cancel"'));
   });
 });
+
+describe('More in this series row in detail modals', () => {
+  const dune1: BookItem = {
+    id: 101,
+    title: 'Dune',
+    authors: ['Frank Herbert'],
+    summary: 'Desert planet Arrakis.',
+    published: '1965-08-01',
+    categories: ['Sci-Fi'],
+    hasCover: false,
+    formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
+    seriesName: 'Dune Chronicles',
+  };
+  const dune2: BookItem = {
+    ...dune1,
+    id: 102,
+    title: 'Dune Messiah',
+  };
+  const dune3: BookItem = {
+    ...dune1,
+    id: 103,
+    title: 'Children of Dune',
+  };
+
+  const audio1: AudiobookItem = {
+    id: 'ab-101',
+    libraryId: 'lib-1',
+    title: 'Leviathan Wakes',
+    subtitle: null,
+    authors: ['James S. A. Corey'],
+    narrators: ['Jefferson Mays'],
+    seriesName: 'The Expanse #1',
+    publishedYear: '2011',
+    description: 'Humanity has colonized the solar system.',
+    genres: ['Sci-Fi'],
+    durationSeconds: 72000,
+    numChapters: 55,
+    addedAt: '2026-04-01T12:00:00.000Z',
+    coverUrl: 'https://example.com/lw.jpg',
+    downloadUrl: '/api/audiobooks/ab-101/download',
+  };
+  const audio2: AudiobookItem = {
+    ...audio1,
+    id: 'ab-102',
+    title: "Caliban's War",
+    seriesName: 'The Expanse #2',
+    downloadUrl: '/api/audiobooks/ab-102/download',
+  };
+
+  it('BookDetailModal renders More in this series with sibling cards and excludes the current book', () => {
+    const html = renderToStaticMarkup(
+      <BookDetailModal
+        book={dune1}
+        onClose={vi.fn()}
+        seriesTitle="Dune Chronicles"
+        seriesBooks={[dune1, dune2, dune3]}
+        onOpenSeriesBook={vi.fn()}
+      />,
+    );
+    expect(html).toContain('More in this series');
+    expect(html).toContain('Dune Chronicles');
+    expect(html).toContain('aria-label="More in Dune Chronicles"');
+    expect(html).toContain('Dune Messiah');
+    expect(html).toContain('Children of Dune');
+    // Current book should not be duplicated as a cover card inside the series section.
+    const seriesSection = html.slice(html.indexOf('More in this series'));
+    expect(seriesSection).not.toContain('Cover for Dune"');
+    expect(seriesSection).toContain('Dune Messiah');
+    expect(seriesSection).toContain('Children of Dune');
+  });
+
+  it('BookDetailModal omits More in this series when seriesBooks is empty, undefined, or self-only', () => {
+    const withoutSeries = renderToStaticMarkup(
+      <BookDetailModal book={dune1} onClose={vi.fn()} />,
+    );
+    expect(withoutSeries).not.toContain('More in this series');
+
+    const emptySeries = renderToStaticMarkup(
+      <BookDetailModal book={dune1} onClose={vi.fn()} seriesTitle="Dune Chronicles" seriesBooks={[]} />,
+    );
+    expect(emptySeries).not.toContain('More in this series');
+
+    const selfOnly = renderToStaticMarkup(
+      <BookDetailModal book={dune1} onClose={vi.fn()} seriesTitle="Dune Chronicles" seriesBooks={[dune1]} />,
+    );
+    expect(selfOnly).not.toContain('More in this series');
+  });
+
+  it('AudiobookDetailModal renders More in this series with sibling cards and excludes the current item', () => {
+    const html = renderToStaticMarkup(
+      <AudiobookDetailModal
+        item={audio1}
+        onClose={vi.fn()}
+        seriesTitle="The Expanse"
+        seriesItems={[audio1, audio2]}
+        onOpenSeriesItem={vi.fn()}
+      />,
+    );
+    expect(html).toContain('More in this series');
+    expect(html).toContain('aria-label="More in The Expanse"');
+    expect(html).toContain('Caliban&#x27;s War');
+    const seriesSection = html.slice(html.indexOf('More in this series'));
+    expect(seriesSection).not.toContain('Leviathan Wakes');
+  });
+
+  it('AudiobookDetailModal omits More in this series when seriesItems is empty, undefined, or self-only', () => {
+    const withoutSeries = renderToStaticMarkup(
+      <AudiobookDetailModal item={audio1} onClose={vi.fn()} />,
+    );
+    expect(withoutSeries).not.toContain('More in this series');
+
+    const selfOnly = renderToStaticMarkup(
+      <AudiobookDetailModal item={audio1} onClose={vi.fn()} seriesTitle="The Expanse" seriesItems={[audio1]} />,
+    );
+    expect(selfOnly).not.toContain('More in this series');
+  });
+});
