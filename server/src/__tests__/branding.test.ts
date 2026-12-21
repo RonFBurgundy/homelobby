@@ -188,6 +188,35 @@ describe('branding routes and asset service', () => {
     }
   });
 
+  it('sanitizeSvg preserves local <use> references into <defs>', () => {
+    const res = sanitizeSvg(
+      Buffer.from('<svg><defs><path id="letters" d="M1 2 L3 4"/></defs><use href="#letters"/></svg>', 'utf8'),
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const out = res.data.toString('utf8');
+      expect(out).toContain('<use');
+      expect(out).toContain('id="letters"');
+      expect(out).toContain('d="M1 2 L3 4"');
+    }
+  });
+
+  it('sanitizeSvg preserves SVG filter primitives', () => {
+    const res = sanitizeSvg(
+      Buffer.from(
+        '<svg><filter id="b"><feGaussianBlur stdDeviation="2"/><feMerge><feMergeNode in="SourceGraphic"/></feMerge></filter><rect width="10" height="10" filter="url(#b)"/></svg>',
+        'utf8',
+      ),
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const out = res.data.toString('utf8');
+      expect(out).toContain('<feGaussianBlur');
+      expect(out).toContain('<feMerge');
+      expect(out).toContain('<feMergeNode');
+    }
+  });
+
   it('rejects oversized logo (>2 MB), oversized login-art (>10 MB), and invalid magic bytes', async () => {
     const h = await setup();
 
