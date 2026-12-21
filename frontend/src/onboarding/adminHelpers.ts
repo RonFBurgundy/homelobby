@@ -25,6 +25,7 @@ export const ONBOARDING_PLACEMENTS: readonly OnboardingPlacement[] = [
 
 export interface TemplateDraft {
   readonly enabled: boolean;
+  readonly placements: OnboardingPlacement[];
   readonly title: string;
   readonly body: string;
   readonly actionLabel: string;
@@ -51,6 +52,7 @@ function actionsEqual(a: OnboardingAction, b: OnboardingAction): boolean {
 export function draftFromTemplate(template: OnboardingAdminTemplate): TemplateDraft {
   return {
     enabled: template.enabled,
+    placements: [...template.placements],
     title: template.title,
     body: template.body,
     actionLabel: template.actionLabel,
@@ -70,6 +72,7 @@ export function buildTemplateUpdate(
 ): OnboardingTemplateUpdate | null {
   const update: {
     enabled?: boolean | null;
+    placements?: OnboardingPlacement[];
     title?: string | null;
     body?: string | null;
     actionLabel?: string | null;
@@ -98,6 +101,9 @@ export function buildTemplateUpdate(
     update.extraLinks = arraysEqual(draft.extraLinks, template.defaultExtraLinks)
       ? null
       : draft.extraLinks;
+  }
+  if (!arraysEqual(draft.placements, template.placements)) {
+    update.placements = [...draft.placements];
   }
   return Object.keys(update).length === 0 ? null : update;
 }
@@ -169,6 +175,9 @@ function validateExtraLinks(links: readonly OnboardingExtraLink[]): string | nul
 
 /** Null when the draft can be saved. */
 export function validateDraft(draft: TemplateDraft): string | null {
+  if (draft.placements.length === 0 || draft.placements.length > ONBOARDING_PLACEMENTS_MAX) {
+    return `Select 1 to ${ONBOARDING_PLACEMENTS_MAX} placements.`;
+  }
   if (draft.title.trim().length === 0) return 'Title cannot be empty.';
   if (titleCounter(draft.title).over) return `Title must be at most ${ONBOARDING_TITLE_MAX} characters.`;
   if (draft.body.trim().length === 0) return 'Body cannot be empty.';
@@ -253,6 +262,7 @@ export function validateNewCardDraft(draft: NewCardDraft): string | null {
   }
   return validateDraft({
     enabled: draft.enabled,
+    placements: draft.placements,
     title: draft.title,
     body: draft.body,
     actionLabel: draft.actionLabel,

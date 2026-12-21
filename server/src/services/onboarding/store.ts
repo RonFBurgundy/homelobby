@@ -293,6 +293,19 @@ export function deleteCustomTemplate(db: Database.Database, templateId: string):
   return false;
 }
 
+export function updateCustomPlacements(
+  db: Database.Database,
+  templateId: string,
+  placements: readonly string[],
+): boolean {
+  const res = db
+    .prepare(
+      'UPDATE service_onboarding_custom SET placements = ?, updated_at = ? WHERE template_id = ?',
+    )
+    .run(JSON.stringify(placements), new Date().toISOString(), templateId);
+  return res.changes > 0;
+}
+
 export function listDismissedTemplateIds(db: Database.Database, userId: number): Set<string> {
   return new Set(
     db

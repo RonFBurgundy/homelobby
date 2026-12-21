@@ -85,6 +85,7 @@ const TRACKSEERR_ADMIN_SIGNED_REFUSAL =
   'Admin accounts sign in on TrackSeerr Core, not the Requests site';
 const KEY_MODE_TTL_MS = 6 * 60 * 60 * 1000;
 const KEY_MODE_MAX_ENTRIES = 1000;
+const DISCOVER_CACHE_TTL_MS = 30_000;
 const REQUEST_ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
 const PLEX_RATING_KEY_RE = /^[0-9]{1,20}$/;
 const PLEX_PLAYLIST_ITEM_CAP = 500;
@@ -734,6 +735,18 @@ export function createTrackseerrClient(
   const { config } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
   const keyModeUsers = new Map<string, number>();
+  const discoverCache = new Map<string, { readonly value: unknown; readonly expiresAt: number }>();
+
+  function discoverCacheGet<T>(key: string): T | undefined {
+    const hit = discoverCache.get(key);
+    if (hit && hit.expiresAt > Date.now()) return hit.value as T;
+    discoverCache.delete(key);
+    return undefined;
+  }
+
+  function discoverCacheSet(key: string, value: unknown): void {
+    discoverCache.set(key, { value, expiresAt: Date.now() + DISCOVER_CACHE_TTL_MS });
+  }
 
   const trimmedUrl = config.trackseerrUrl.trim();
   const apiKey = config.trackseerrApiKey.trim();
@@ -1006,6 +1019,12 @@ export function createTrackseerrClient(
       pathname = '/api/discovery/trending';
     }
 
+    const cacheKey = `discover:${user.id}:${pathname}:${searchParams['q'] ?? ''}:${searchParams['type'] ?? ''}`;
+    const cached = discoverCacheGet<MusicDiscoverResponse>(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
     const payload = await requestJson<RawTrackseerrListResponse>(user, pathname, { searchParams });
     const rawItems = Array.isArray(payload.items) ? payload.items : [];
 
@@ -1017,12 +1036,14 @@ export function createTrackseerrClient(
       }
     }
 
-    return {
+    const result: MusicDiscoverResponse = {
       configured: true,
       feed: params.feed,
       query,
       items,
     };
+    discoverCacheSet(cacheKey, result);
+    return result;
   }
 
   function toUpstreamMusicRequest(input: CreateMusicRequest): Record<string, unknown> {
@@ -1187,6 +1208,12 @@ export function createTrackseerrClient(
       };
     }
 
+    const cacheKey = `forMe:${user.id}`;
+    const cached = discoverCacheGet<MusicForMeResponse>(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
     const payload = await requestJson<RawTrackseerrForMeResponse | RawTrackseerrRow[]>(
       user,
       '/api/discovery/for-me',
@@ -1230,11 +1257,13 @@ export function createTrackseerrClient(
       });
     }
 
-    return {
+    const result: MusicForMeResponse = {
       configured: true,
       rows,
       setup: Array.isArray(payload) ? null : normalizeForMeSetup(payload.setup),
     };
+    discoverCacheSet(cacheKey, result);
+    return result;
   }
 
   async function getDetail(

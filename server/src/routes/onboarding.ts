@@ -18,6 +18,7 @@ import {
   listCustomTemplates,
   saveCustomTemplate,
   saveOverride,
+  updateCustomPlacements,
   validateOnboardingTitle,
   validateSafeOnboardingBody,
   validateSafeUrl,
@@ -212,7 +213,7 @@ export async function registerOnboardingRoutes(
           fields: parsed.error.flatten().fieldErrors,
         });
       }
-      const { title, body, enabled, actionLabel, action, extraLinks } = parsed.data;
+      const { title, body, enabled, actionLabel, action, extraLinks, placements } = parsed.data;
       if (typeof title === 'string') {
         const result = validateOnboardingTitle(title);
         if (!result.ok) {
@@ -245,6 +246,17 @@ export async function registerOnboardingRoutes(
           return reply
             .code(400)
             .send({ error: result.error, fields: { extraLinks: [result.error] } });
+        }
+      }
+      if (placements !== undefined) {
+        if (opts.registry.get(templateId)) {
+          return reply.code(400).send({
+            error: 'Placements are fixed on built-in cards.',
+            fields: { placements: ['Placements are fixed on built-in cards.'] },
+          });
+        }
+        if (!updateCustomPlacements(opts.db, templateId, placements)) {
+          return reply.code(404).send({ error: 'Onboarding template not found' });
         }
       }
       saveOverride(opts.db, template.id, {

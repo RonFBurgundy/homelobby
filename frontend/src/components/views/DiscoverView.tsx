@@ -234,21 +234,26 @@ export function DiscoverView({
       },
     });
     const steps = [...instances.map((instance) => instance.load), layoutLoad];
-
-    void Promise.allSettled(steps.map((step) => step.start())).then((results) => {
-      if (cancelled) {
-        return;
+    let remaining = steps.length;
+    const settle = (): void => {
+      remaining -= 1;
+      if (remaining === 0 && !cancelled) {
+        setLoading(false);
       }
-
-      steps.forEach((step, index) => {
-        const result = results[index];
-        if (result) {
-          step.apply(result);
-        }
-      });
-
-      setLoading(false);
-    });
+    };
+    for (const step of steps) {
+      step
+        .start()
+        .then(
+          (value) => {
+            if (!cancelled) step.apply({ status: 'fulfilled', value });
+          },
+          (reason: unknown) => {
+            if (!cancelled) step.apply({ status: 'rejected', reason });
+          },
+        )
+        .finally(settle);
+    }
 
     return () => {
       cancelled = true;

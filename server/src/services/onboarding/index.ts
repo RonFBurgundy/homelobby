@@ -22,6 +22,7 @@ export {
   recordDismissal,
   saveCustomTemplate,
   saveOverride,
+  updateCustomPlacements,
   type CustomTemplate,
   type CustomTemplateRow,
 } from './store.js';

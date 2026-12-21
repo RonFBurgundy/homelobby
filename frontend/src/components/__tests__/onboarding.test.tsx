@@ -218,6 +218,10 @@ describe('admin template helpers', () => {
     const overridden = { ...template, enabled: false };
     const back = resetDraftField(overridden, draftFromTemplate(overridden), 'enabled');
     expect(buildTemplateUpdate(overridden, back)).toEqual({ enabled: null });
+    const withPlacements = { ...draftFromTemplate(template), placements: ['discover', 'music'] as const };
+    expect(buildTemplateUpdate(template, { ...withPlacements, placements: [...withPlacements.placements] })).toEqual({
+      placements: ['discover', 'music'],
+    });
   });
 
   it('counts and validates lengths', () => {
@@ -232,6 +236,7 @@ describe('admin template helpers', () => {
       /https:\/\//,
     );
     expect(validateDraft({ ...base, action: { type: 'route', route: 'bad' } })).toMatch(/#\//);
+    expect(validateDraft({ ...base, placements: [] })).toMatch(/Select 1 to/);
     expect(validateDraft({ ...base, title: 't', body: 'b' })).toBeNull();
   });
 
@@ -368,6 +373,8 @@ describe('AdminOnboardingSection authoring UI', () => {
       />,
     );
     expect(customHtml).toContain('>Delete<');
+    expect(customHtml).toContain('name="placement-discover"');
+    expect(customHtml).not.toContain('Placements: music');
 
     const builtinHtml = renderToStaticMarkup(
       <TemplateEditor
@@ -378,6 +385,8 @@ describe('AdminOnboardingSection authoring UI', () => {
       />,
     );
     expect(builtinHtml).not.toContain('>Delete<');
+    expect(builtinHtml).toContain('Placements: music');
+    expect(builtinHtml).not.toContain('name="placement-discover"');
 
     const sectionHtml = renderToStaticMarkup(<AdminOnboardingSection csrfToken="csrf-1" />);
     expect(sectionHtml).toContain('New card');

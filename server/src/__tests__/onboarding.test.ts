@@ -717,6 +717,53 @@ describe('onboarding API', () => {
     expect(scrobble).toBeDefined();
     expect(scrobble && 'extraLinks' in scrobble).toBe(false);
   });
+
+  it('updates placements on a custom card', async () => {
+    const h = await setup();
+    const created = await postAdmin(h, h.admin, {
+      id: 'custom.movable',
+      serviceSlug: 'plex',
+      placements: ['discover'],
+      title: 'Movable card',
+      body: 'Start here',
+      actionLabel: 'Open',
+      action: { type: 'route', route: '#/music' },
+    });
+    expect(created.statusCode).toBe(200);
+    expect(await cards(h, h.alice, 'music')).not.toContain('custom.movable');
+
+    const updated = await put(h, h.admin, 'custom.movable', { placements: ['music', 'books'] });
+    expect(updated.statusCode).toBe(200);
+    const adminParsed = OnboardingAdminResponseSchema.parse(updated.json());
+    const card = adminParsed.services
+      .flatMap((s) => s.templates)
+      .find((t) => t.id === 'custom.movable');
+    expect(card?.placements).toEqual(['music', 'books']);
+    expect(await cards(h, h.alice, 'music')).toContain('custom.movable');
+  });
+
+  it('rejects placements edits on built-in cards', async () => {
+    const h = await setup();
+    const res = await put(h, h.admin, 'plex.plexamp', { placements: ['music'] });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('rejects empty placements on update', async () => {
+    const h = await setup();
+    const created = await postAdmin(h, h.admin, {
+      id: 'custom.empty-placements',
+      serviceSlug: 'plex',
+      placements: ['discover'],
+      title: 'Card',
+      body: 'Body',
+      actionLabel: 'Open',
+      action: { type: 'route', route: '#/music' },
+    });
+    expect(created.statusCode).toBe(200);
+
+    const res = await put(h, h.admin, 'custom.empty-placements', { placements: [] });
+    expect(res.statusCode).toBe(400);
+  });
 });
 
 describe('onboarding service check budget', () => {

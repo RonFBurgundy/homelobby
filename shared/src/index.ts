@@ -2428,6 +2428,7 @@ export const OnboardingTemplateUpdateSchema = z
     actionLabel: z.string().trim().min(1).max(60).nullable().optional(),
     action: OnboardingActionSchema.nullable().optional(),
     extraLinks: z.array(OnboardingExtraLinkSchema).max(6).nullable().optional(),
+    placements: z.array(OnboardingPlacementSchema).min(1).max(4).optional(),
   })
   .strict();
 export type OnboardingTemplateUpdate = z.infer<typeof OnboardingTemplateUpdateSchema>;

@@ -517,4 +517,127 @@ describe('TrackSeerr Gateway Assertions, unified search, layout, and playlist CR
       expect(b?.body).toContain('recent');
     });
   });
+
+  describe('discover and discoverForMe TTL cache', () => {
+    const mkUser = (id: number, plexUserId: string, name: string) => ({
+      id,
+      plexUserId,
+      username: name,
+      email: null,
+      thumb: null,
+      role: 'user' as const,
+    });
+    const user1 = mkUser(1, '2001', 'user1');
+    const user2 = mkUser(2, '2002', 'user2');
+
+    const json = (body: unknown): Response =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+    function makeDiscoverClient() {
+      const calls: string[] = [];
+      const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString());
+        const h = new Headers(init?.headers);
+        const uid = h.get('X-TS-User-Id') ?? '';
+        calls.push(`${uid}:${url.pathname}${url.search}`);
+
+        if (url.pathname === '/api/discovery/for-me') {
+          return json({
+            rows: [
+              {
+                key: 'picks',
+                title: `Picks for ${uid}`,
+                kind: 'albums',
+                items: [{ id: `a-${uid}`, item_type: 'album', title: `Album ${uid}` }],
+              },
+            ],
+            setup: null,
+          });
+        }
+
+        return json({
+          items: [
+            {
+              id: `item-${uid}-${url.pathname}-${url.searchParams.get('q') ?? ''}`,
+              item_type: url.searchParams.get('type') ?? 'album',
+              title: `Result ${calls.length}`,
+            },
+          ],
+        });
+      });
+
+      const config = loadConfig({
+        NODE_ENV: 'test',
+        COOKIE_SECURE: 'false',
+        TRACKSEERR_URL: 'http://192.168.1.10:5251',
+        TRACKSEERR_API_KEY: '',
+        TRACKSEERR_INTERNAL_SECRET: TEST_SECRET,
+      });
+
+      return { calls, client: createTrackseerrClient({ config, fetchImpl }) };
+    }
+
+    it('caches discover per user, feed, and query within TTL and expires after 30s', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+      try {
+        const { calls, client } = makeDiscoverClient();
+
+        const first = await client.discover(user1, { feed: 'trending' });
+        const second = await client.discover(user1, { feed: 'trending' });
+        expect(second).toEqual(first);
+        expect(calls).toHaveLength(1);
+
+        // Distinct user gets its own cache entry
+        const otherUser = await client.discover(user2, { feed: 'trending' });
+        expect(otherUser).not.toEqual(first);
+        expect(calls).toHaveLength(2);
+
+        // Distinct feed gets its own cache entry
+        await client.discover(user1, { feed: 'new_releases' });
+        expect(calls).toHaveLength(3);
+
+        // Distinct query/type gets its own cache entry, then hits cache on repeat
+        const search1 = await client.discover(user1, { feed: 'trending', query: 'daft', type: 'artist' });
+        const search2 = await client.discover(user1, { feed: 'trending', query: 'daft', type: 'artist' });
+        expect(search2).toEqual(search1);
+        expect(calls).toHaveLength(4);
+
+        // Expires after 30s TTL
+        vi.advanceTimersByTime(30_001);
+        await client.discover(user1, { feed: 'trending' });
+        expect(calls).toHaveLength(5);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('caches discoverForMe per user within TTL and expires after 30s', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+      try {
+        const { calls, client } = makeDiscoverClient();
+
+        const first = await client.discoverForMe(user1);
+        const second = await client.discoverForMe(user1);
+        expect(second).toEqual(first);
+        expect(calls).toHaveLength(1);
+
+        // Distinct user gets its own cache entry
+        const otherUser = await client.discoverForMe(user2);
+        expect(otherUser.rows[0]?.title).toBe('Picks for 2002');
+        expect(calls).toHaveLength(2);
+
+        // Expires after 30s TTL
+        vi.advanceTimersByTime(30_001);
+        await client.discoverForMe(user1);
+        expect(calls).toHaveLength(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });

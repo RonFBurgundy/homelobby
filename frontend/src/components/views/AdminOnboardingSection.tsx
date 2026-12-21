@@ -322,6 +322,16 @@ export function TemplateEditor({
       .finally(() => setSaving(false));
   };
 
+  const togglePlacement = (placement: OnboardingPlacement): void => {
+    const exists = draft.placements.includes(placement);
+    if (exists) {
+      setDraft({ ...draft, placements: draft.placements.filter((item) => item !== placement) });
+      return;
+    }
+    if (draft.placements.length >= ONBOARDING_PLACEMENTS_MAX) return;
+    setDraft({ ...draft, placements: [...draft.placements, placement] });
+  };
+
   const handleDelete = (): void => {
     if (!csrfToken || !template.custom) return;
     if (typeof window !== 'undefined' && !window.confirm(`Delete custom card "${template.title}"?`)) {
@@ -436,6 +446,39 @@ export function TemplateEditor({
           Supports **bold**, *italic*, - lists and [links](https://example.com) or [app routes](#/guides).
         </p>
       </div>
+
+      {template.custom ? (
+        <fieldset className="space-y-1.5">
+          <legend className={LABEL_CLASS}>Placements (1–{ONBOARDING_PLACEMENTS_MAX})</legend>
+          <div className="flex flex-wrap gap-2">
+            {ONBOARDING_PLACEMENTS.map((placement) => {
+              const checkboxId = `${baseId}-placement-${placement}`;
+              const checked = draft.placements.includes(placement);
+              return (
+                <label
+                  key={placement}
+                  htmlFor={checkboxId}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-micro text-[var(--text-primary)]"
+                >
+                  <input
+                    id={checkboxId}
+                    name={`placement-${placement}`}
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => togglePlacement(placement)}
+                    className="accent-[var(--accent-amber)]"
+                  />
+                  <span>{placement}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      ) : (
+        <p className="text-xs text-[var(--text-secondary)]">
+          Placements: {template.placements.join(', ')}
+        </p>
+      )}
 
       {editableAction ? (
         <ActionFieldsEditor
