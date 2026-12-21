@@ -172,6 +172,21 @@ describe('Shared media primitives', () => {
     expect(cardHtml).toContain('aria-label="Saved"');
     expect(cardHtml).toContain('title="Saved"');
     expect(cardHtml).not.toContain('data-led-state');
+    expect(cardHtml).not.toContain('aria-pressed=');
+
+    const savedCardWithToggleHtml = renderToStaticMarkup(
+      <BookCoverCard book={book} saved={true} onOpen={vi.fn()} onToggleBookmark={vi.fn()} />,
+    );
+    expect(savedCardWithToggleHtml).toContain('aria-pressed="true"');
+    expect(savedCardWithToggleHtml).toContain('aria-label="Remove from saved"');
+    expect(savedCardWithToggleHtml).toContain('Saved');
+
+    const unsavedCardWithToggleHtml = renderToStaticMarkup(
+      <BookCoverCard book={book} saved={false} onOpen={vi.fn()} onToggleBookmark={vi.fn()} />,
+    );
+    expect(unsavedCardWithToggleHtml).toContain('aria-pressed="false"');
+    expect(unsavedCardWithToggleHtml).toContain('aria-label="Save book"');
+    expect(unsavedCardWithToggleHtml).toContain('Save');
 
     const modalHtml = renderToStaticMarkup(
       <BookDetailModal
@@ -887,7 +902,7 @@ describe('Unified hybrid issues UI', () => {
         <BooksView state={state} availableFeatures={new Set(features)} csrfToken="csrf-1" userId={1} />,
       );
     const withDelivery = render(['books', 'ereader_delivery']);
-    expect(withDelivery).toContain('Send Sendable to e-reader');
+    expect(withDelivery).toContain('Save book');
     expect(withDelivery).toContain('Target e-reader device');
     const without = render(['books']);
     expect(without).toContain('Sendable');

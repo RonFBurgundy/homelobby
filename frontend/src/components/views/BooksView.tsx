@@ -415,11 +415,12 @@ export function BooksView({
             loading={collectionBooksLoading}
             error={collectionBooksError}
             bookmarkedIds={state.bookmarkedIds}
-            smtpConfigured={smtpReady}
-            sendingBookId={state.sendingBookId}
+            bookmarkBusy={togglingBookmark}
             onBack={() => setSelectedBookCollection(null)}
             onOpen={setSelectedBook}
-            onSend={handleSendBook}
+            onToggleBookmark={(book) => {
+              void state.toggleBookmark(book);
+            }}
           />
         ) : isSavedView ? (
           <SavedBooksGrid
@@ -484,10 +485,11 @@ export function BooksView({
                   key={book.id}
                   book={book}
                   saved={state.bookmarkedIds.has(book.id)}
-                  canSend={smtpReady && book.formats.length > 0}
-                  isSending={state.sendingBookId === book.id}
+                  onToggleBookmark={(b) => {
+                    void state.toggleBookmark(b);
+                  }}
+                  bookmarkBusy={togglingBookmark}
                   onOpen={setSelectedBook}
-                  onSend={handleSendBook}
                 />
               ))}
             </div>
@@ -820,27 +822,20 @@ function BookCollectionView({
   loading,
   error,
   bookmarkedIds,
-  smtpConfigured,
-  sendingBookId,
+  bookmarkBusy,
   onBack,
   onOpen,
-  onSend,
+  onToggleBookmark,
 }: {
   readonly collection: BookCollectionSummary;
   readonly books: readonly BookItem[];
   readonly loading: boolean;
   readonly error: string | null;
   readonly bookmarkedIds: ReadonlySet<number>;
-  readonly smtpConfigured: boolean;
-  readonly sendingBookId: number | null;
+  readonly bookmarkBusy: boolean;
   readonly onBack: () => void;
   readonly onOpen: (book: BookItem) => void;
-  readonly onSend: (book: {
-    readonly id: number;
-    readonly title: string;
-    readonly authors: readonly string[];
-    readonly formats: ReadonlyArray<{ readonly format: BookFormat }>;
-  }) => void;
+  readonly onToggleBookmark: (book: BookItem) => void;
 }): JSX.Element {
   const density = useDensity();
   const prefix = collection.kind === 'shelf' ? 'Shelf' : 'Series';
@@ -894,10 +889,9 @@ function BookCollectionView({
               key={book.id}
               book={book}
               saved={bookmarkedIds.has(book.id)}
-              canSend={smtpConfigured && book.formats.length > 0}
-              isSending={sendingBookId === book.id}
+              onToggleBookmark={onToggleBookmark}
+              bookmarkBusy={bookmarkBusy}
               onOpen={onOpen}
-              onSend={onSend}
             />
           ))}
         </div>
