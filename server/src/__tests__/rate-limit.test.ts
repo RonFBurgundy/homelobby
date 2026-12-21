@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { loadConfig } from '../config.js';
 import { buildApp } from '../app.js';
 import { openDatabase, upsertUser } from '../db/index.js';
+import type { PlexAuthClient } from '../services/plexAuth.js';
 import {
   createRateLimitOptions,
   ipOnlyRateLimit,
@@ -212,7 +213,23 @@ describe('real app wiring', () => {
     const config = loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' });
     const database = openDatabase(':memory:');
     db = database;
-    app = await buildApp({ config, db: database, logger: false });
+    const plexAuth: PlexAuthClient = {
+      createPin: async () => ({
+        pinId: 123,
+        code: 'ABCD',
+        authUrl: 'https://app.plex.tv/auth#?clientID=test&code=ABCD',
+      }),
+      checkPin: async () => ({ authToken: null }),
+      getPlexUser: async () => ({
+        plexUserId: '1',
+        username: 'owner',
+        email: null,
+        thumb: null,
+      }),
+      verifyServerAccess: async () => ({ allowed: true, role: 'admin' }),
+      listDirectoryUsers: async () => [],
+    };
+    app = await buildApp({ config, db: database, plexAuth, logger: false });
     const a = createSession(database, { userId: addUser(database, 'a'), ttlDays: 7 }, config.sessionSecret).rawToken;
     const b = createSession(database, { userId: addUser(database, 'b'), ttlDays: 7 }, config.sessionSecret).rawToken;
 

@@ -206,6 +206,7 @@ describe('sign-in', () => {
         thumb: null,
       }),
       verifyServerAccess: async () => ({ allowed: true, role: 'admin' }),
+      listDirectoryUsers: async () => [],
     };
     app = await buildApp({
       config: loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' }),

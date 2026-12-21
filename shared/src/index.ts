@@ -2412,3 +2412,21 @@ export type OnboardingTemplateUpdate = z.infer<typeof OnboardingTemplateUpdateSc
 
 export const OnboardingDismissResponseSchema = z.object({ ok: z.literal(true) });
 export type OnboardingDismissResponse = z.infer<typeof OnboardingDismissResponseSchema>;
+
+// --- Admin User Directory ---
+
+export const DirectoryUserEntrySchema = z.object({
+  externalId: z.string().min(1),
+  username: z.string().min(1),
+  email: z.string().nullable(),
+  thumb: z.string().nullable(),
+  source: z.string().min(1),
+  signedIn: z.boolean(),
+  role: UserRoleSchema.nullable(),
+});
+export type DirectoryUserEntry = z.infer<typeof DirectoryUserEntrySchema>;
+
+export const AdminUserDirectoryResponseSchema = z.object({
+  users: z.array(DirectoryUserEntrySchema),
+});
+export type AdminUserDirectoryResponse = z.infer<typeof AdminUserDirectoryResponseSchema>;

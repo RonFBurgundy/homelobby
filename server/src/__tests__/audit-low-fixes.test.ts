@@ -210,6 +210,7 @@ describe('plex sign-in identity source (finding 16)', () => {
       checkPin: async () => ({ authToken: 'tok' }),
       getPlexUser: async () => ({ plexUserId: '1001', username: 'alice', email: 'alice@example.com', thumb: null }),
       verifyServerAccess: async () => ({ allowed: true, role: 'admin' }),
+      listDirectoryUsers: async () => [],
     };
     const app = await buildApp({
       config: loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' }),
