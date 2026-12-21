@@ -13,6 +13,7 @@ export interface ToolButtonProps {
   readonly ariaExpanded?: boolean;
   readonly ariaControls?: string;
   readonly ariaLabel?: string;
+  readonly ariaPressed?: boolean;
 }
 
 const VARIANT_CLASSES: Record<ToolButtonVariant, string> = {
@@ -32,6 +33,7 @@ export function ToolButton({
   ariaExpanded,
   ariaControls,
   ariaLabel,
+  ariaPressed,
 }: ToolButtonProps) {
   const shown = busy ? (busyLabel ?? label) : label;
   return (
@@ -41,6 +43,7 @@ export function ToolButton({
       aria-busy={busy ? 'true' : undefined}
       aria-expanded={ariaExpanded}
       aria-controls={ariaControls}
+      aria-pressed={ariaPressed}
       disabled={disabled || busy}
       onClick={onClick}
       className={`tape-deck-btn inline-flex min-h-[40px] sm:min-h-0 items-center gap-1 px-2.5 py-1 text-[11px] disabled:opacity-50 ${VARIANT_CLASSES[variant]}`}

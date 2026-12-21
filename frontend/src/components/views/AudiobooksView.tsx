@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { ArrowLeft, FolderOpen, Headphones, Layers, Search } from 'lucide-react';
-import type { AudiobookCollection, AudiobookItem, AudiobookSort } from '@homelobby/shared';
+import { ArrowLeft, Bookmark, FolderOpen, Headphones, Layers, Search } from 'lucide-react';
+import type { AudiobookCollection, AudiobookItem, AudiobookSort, SavedItem } from '@homelobby/shared';
 import { EBOOK_FORMAT, useLibraryFormats } from '../../hooks';
-import { fetchAudiobooks } from '../../services';
+import { deleteSavedItem, fetchAudiobooks, fetchSavedItems, saveItem } from '../../services';
 import { fetchAudiobookCollections } from '../../services/collectionsApi';
 import { AudiobookCoverCard, AudiobookDetailModal } from '../media';
-import { ViewToolbar, cardGridClass, useDensity } from '../ui';
+import { ArtCard, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
 
 const NO_LOCAL_TITLES: readonly string[] = [];
 
@@ -40,11 +40,88 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
   const [audiobookSeries, setAudiobookSeries] = useState<AudiobookCollection[]>([]);
   const [selectedAudiobookCollection, setSelectedAudiobookCollection] =
     useState<AudiobookCollection | null>(null);
+  const [savedItems, setSavedItems] = useState<SavedItem[]>([]);
+  const [savedError, setSavedError] = useState<string | null>(null);
+  const [showSaved, setShowSaved] = useState<boolean>(false);
   const searchId = useId();
 
   useEffect(() => {
     setSelectedAudiobookCollection(null);
   }, [userId]);
+
+  useEffect(() => {
+    if (userId === null) {
+      setSavedItems([]);
+      return;
+    }
+    let cancelled = false;
+    void fetchSavedItems()
+      .then((items) => {
+        if (!cancelled) {
+          setSavedItems(items.filter((entry) => entry.kind === 'audiobook'));
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          console.warn('[AudiobooksView] Failed to load saved audiobooks:', err);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, audiobooksRefreshTick]);
+
+  const savedIds = useMemo(
+    () => new Set(savedItems.map((entry) => entry.itemId)),
+    [savedItems],
+  );
+
+  const toggleSaved = useCallback(
+    async (item: AudiobookItem): Promise<void> => {
+      if (!csrfToken) {
+        return;
+      }
+      setSavedError(null);
+      try {
+        const items = savedIds.has(item.id)
+          ? await deleteSavedItem('audiobook', item.id, csrfToken)
+          : await saveItem(
+              {
+                kind: 'audiobook',
+                itemId: item.id,
+                title: item.title,
+                authors: item.authors,
+                coverUrl: item.coverUrl || null,
+              },
+              csrfToken,
+            );
+        setSavedItems(items.filter((entry) => entry.kind === 'audiobook'));
+      } catch (err: unknown) {
+        setSavedError(
+          err instanceof Error ? err.message : 'Unable to update saved audiobooks.',
+        );
+      }
+    },
+    [csrfToken, savedIds],
+  );
+
+  const handleUnsave = useCallback(
+    async (itemId: string): Promise<void> => {
+      if (!csrfToken) {
+        return;
+      }
+      setSavedError(null);
+      try {
+        const items = await deleteSavedItem('audiobook', itemId, csrfToken);
+        setSavedItems(items.filter((entry) => entry.kind === 'audiobook'));
+      } catch (err: unknown) {
+        setSavedError(
+          err instanceof Error ? err.message : 'Unable to remove saved audiobook.',
+        );
+      }
+    },
+    [csrfToken],
+  );
 
   useEffect(() => {
     if (userId === null) {
@@ -137,6 +214,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
               value={audiobookQuery}
               onChange={(event) => {
                 setSelectedAudiobookCollection(null);
+                setShowSaved(false);
                 setAudiobookQuery(event.target.value);
               }}
               placeholder="Search audiobooks..."
@@ -156,7 +234,8 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
           className="tape-transport-bay flex max-w-full items-center gap-1 overflow-x-auto"
         >
           {AUDIOBOOK_SORT_OPTIONS.map((option) => {
-            const engaged = audiobookSort === option.id && selectedAudiobookCollection === null;
+            const engaged =
+              !showSaved && audiobookSort === option.id && selectedAudiobookCollection === null;
             return (
               <button
                 key={option.id}
@@ -164,6 +243,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
                 data-active={engaged}
                 onClick={() => {
                   setSelectedAudiobookCollection(null);
+                  setShowSaved(false);
                   setAudiobookSort(option.id);
                 }}
                 className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
@@ -173,24 +253,66 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
               </button>
             );
           })}
+          <button
+            type="button"
+            data-active={showSaved && selectedAudiobookCollection === null}
+            aria-pressed={showSaved && selectedAudiobookCollection === null}
+            onClick={() => {
+              setSelectedAudiobookCollection(null);
+              setShowSaved(true);
+            }}
+            className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
+          >
+            {showSaved && selectedAudiobookCollection === null && (
+              <span className="tape-deck-indicator" aria-hidden="true" />
+            )}
+            <span>Saved ({savedItems.length})</span>
+          </button>
         </div>
         {(audiobookCollections.length > 0 || audiobookSeries.length > 0) && (
           <AudiobookCollectionsStrip
             collections={audiobookCollections}
             series={audiobookSeries}
             selected={selectedAudiobookCollection}
-            onSelect={setSelectedAudiobookCollection}
-            onClear={() => setSelectedAudiobookCollection(null)}
+            onSelect={(collection) => {
+              setShowSaved(false);
+              setSelectedAudiobookCollection(collection);
+            }}
+            onClear={() => {
+              setShowSaved(false);
+              setSelectedAudiobookCollection(null);
+            }}
           />
         )}
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto pt-4">
+        {savedError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-[3px] border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
+          >
+            {savedError}
+          </div>
+        )}
         {selectedAudiobookCollection !== null ? (
           <AudiobookCollectionView
             collection={selectedAudiobookCollection}
             onBack={() => setSelectedAudiobookCollection(null)}
             onOpen={setSelectedAudiobook}
+            savedIds={savedIds}
+            onToggleSaved={(item) => {
+              void toggleSaved(item);
+            }}
+            saveDisabled={!csrfToken}
+          />
+        ) : showSaved ? (
+          <SavedAudiobooksGrid
+            items={savedItems}
+            onUnsave={(itemId) => {
+              void handleUnsave(itemId);
+            }}
+            saveDisabled={!csrfToken}
           />
         ) : (
           <AudiobooksGridSection
@@ -200,6 +322,11 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
             error={audiobooksError}
             showingSearch={debouncedAudiobookQuery.length > 0}
             onOpen={setSelectedAudiobook}
+            savedIds={savedIds}
+            onToggleSaved={(item) => {
+              void toggleSaved(item);
+            }}
+            saveDisabled={!csrfToken}
           />
         )}
       </div>
@@ -208,6 +335,15 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
         item={selectedAudiobook}
         onClose={() => setSelectedAudiobook(null)}
         csrfToken={csrfToken ?? null}
+        saved={selectedAudiobook !== null && savedIds.has(selectedAudiobook.id)}
+        onToggleSaved={
+          selectedAudiobook
+            ? () => {
+                void toggleSaved(selectedAudiobook);
+              }
+            : undefined
+        }
+        saveDisabled={!csrfToken}
         hasEbook={
           selectedAudiobook !== null &&
           libraryFormats.has(selectedAudiobook.title, EBOOK_FORMAT, selectedAudiobook.authors)
@@ -300,10 +436,16 @@ function AudiobookCollectionView({
   collection,
   onBack,
   onOpen,
+  savedIds,
+  onToggleSaved,
+  saveDisabled,
 }: {
   readonly collection: AudiobookCollection;
   readonly onBack: () => void;
   readonly onOpen: (item: AudiobookItem) => void;
+  readonly savedIds: ReadonlySet<string>;
+  readonly onToggleSaved: (item: AudiobookItem) => void;
+  readonly saveDisabled: boolean;
 }): JSX.Element {
   const density = useDensity();
   const prefix = collection.kind === 'collection' ? 'Collection' : 'Series';
@@ -345,11 +487,71 @@ function AudiobookCollectionView({
       ) : (
         <div className={cardGridClass(density, 'poster')}>
           {collection.items.map((item) => (
-            <AudiobookCoverCard key={item.id} item={item} onOpen={onOpen} />
+            <AudiobookCoverCard
+              key={item.id}
+              item={item}
+              saved={savedIds.has(item.id)}
+              onToggleSaved={onToggleSaved}
+              saveDisabled={saveDisabled}
+              onOpen={onOpen}
+            />
           ))}
         </div>
       )}
     </>
+  );
+}
+
+export interface SavedAudiobooksGridProps {
+  readonly items: readonly SavedItem[];
+  readonly onUnsave: (itemId: string) => void;
+  readonly saveDisabled?: boolean;
+}
+
+export function SavedAudiobooksGrid({
+  items,
+  onUnsave,
+  saveDisabled = false,
+}: SavedAudiobooksGridProps): JSX.Element {
+  const density = useDensity();
+  if (items.length === 0) {
+    return (
+      <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
+        <Bookmark className="mx-auto h-7 w-7 text-amber/60" aria-hidden="true" />
+        <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">Nothing saved yet.</p>
+        <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          Save any audiobook from the library or detail view to keep your listening list here.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className={cardGridClass(density, 'poster')}>
+      {items.map((item) => (
+        <ArtCard
+          key={item.itemId}
+          aspect="square"
+          imageUrl={item.coverUrl}
+          imageAlt={`Cover for ${item.title}`}
+          placeholderIcon={<Headphones className="h-10 w-10 text-amber/60" aria-hidden="true" />}
+          title={item.title}
+          subtitle={item.authors.join(', ') || 'Unknown Author'}
+          tag={<StatusChip tone="neutral" label="AUDIOBOOK" />}
+          tools={
+            <ToolButton
+              icon={<Bookmark className="fill-current text-amber" />}
+              label="Unsave"
+              ariaLabel={`Remove ${item.title} from saved`}
+              ariaPressed={true}
+              variant="accent"
+              disabled={saveDisabled}
+              onClick={() => onUnsave(item.itemId)}
+            />
+          }
+        />
+      ))}
+    </div>
   );
 }
 
@@ -360,6 +562,9 @@ function AudiobooksGridSection({
   error,
   showingSearch,
   onOpen,
+  savedIds,
+  onToggleSaved,
+  saveDisabled,
 }: {
   readonly items: readonly AudiobookItem[];
   readonly configured: boolean | null;
@@ -367,6 +572,9 @@ function AudiobooksGridSection({
   readonly error: string | null;
   readonly showingSearch: boolean;
   readonly onOpen: (item: AudiobookItem) => void;
+  readonly savedIds: ReadonlySet<string>;
+  readonly onToggleSaved: (item: AudiobookItem) => void;
+  readonly saveDisabled: boolean;
 }): JSX.Element {
   const density = useDensity();
   return (
@@ -409,7 +617,14 @@ function AudiobooksGridSection({
       ) : (
         <div className={cardGridClass(density, 'poster')}>
           {items.map((item) => (
-            <AudiobookCoverCard key={item.id} item={item} onOpen={onOpen} />
+            <AudiobookCoverCard
+              key={item.id}
+              item={item}
+              saved={savedIds.has(item.id)}
+              onToggleSaved={onToggleSaved}
+              saveDisabled={saveDisabled}
+              onOpen={onOpen}
+            />
           ))}
         </div>
       )}

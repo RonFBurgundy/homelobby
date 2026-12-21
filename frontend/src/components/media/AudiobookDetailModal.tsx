@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, BookOpen, Check, Clock, Download, Flag, Headphones, Layers, Loader2, X } from 'lucide-react';
+import { AlertCircle, Bookmark, BookOpen, Check, Clock, Download, Flag, Headphones, Layers, Loader2, X } from 'lucide-react';
 import type { AudiobookItem } from '@homelobby/shared';
 import { postBookRequest } from '../../services';
 import { AudiobookCover, formatAudiobookDuration } from './AudiobookCoverCard';
@@ -16,6 +16,9 @@ export interface AudiobookDetailModalProps {
   /** True while the cross-format lookup is unresolved; hides the request button. */
   readonly ebookLookupPending?: boolean;
   readonly onEbookRequested?: () => void;
+  readonly saved?: boolean;
+  readonly onToggleSaved?: () => void;
+  readonly saveDisabled?: boolean;
 }
 
 function parsePublishYear(value: string | null | undefined): number | null {
@@ -51,6 +54,9 @@ export function AudiobookDetailModal({
   hasEbook = false,
   ebookLookupPending = false,
   onEbookRequested,
+  saved = false,
+  onToggleSaved,
+  saveDisabled = false,
 }: AudiobookDetailModalProps): JSX.Element | null {
   useHistoryLayer(item !== null && item !== undefined, onClose);
   const modalTitleId = useId();
@@ -239,6 +245,23 @@ export function AudiobookDetailModal({
             Open the downloaded file in your preferred audiobook player app.
           </p>
           <div className="flex flex-wrap items-center gap-2">
+            {onToggleSaved && (
+              <button
+                type="button"
+                disabled={saveDisabled}
+                aria-pressed={saved}
+                data-active={saved}
+                onClick={onToggleSaved}
+                className="tape-deck-btn h-9 px-3 text-xs disabled:opacity-50"
+              >
+                {saved && <span className="tape-deck-indicator" aria-hidden="true" />}
+                <Bookmark
+                  className={`h-3.5 w-3.5 ${saved ? 'fill-amber text-amber' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{saved ? 'Saved' : 'Save'}</span>
+              </button>
+            )}
             {csrfToken && issuesAvailable && (
               <button
                 type="button"

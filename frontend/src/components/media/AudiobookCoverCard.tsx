@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Headphones } from 'lucide-react';
+import { Bookmark, Headphones } from 'lucide-react';
 import type { AudiobookItem } from '@homelobby/shared';
-import { ArtCard, StatusChip } from '../ui';
+import { ArtCard, StatusChip, ToolButton } from '../ui';
 
 export function formatAudiobookDuration(seconds: number | null): string | null {
   if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) {
@@ -60,6 +60,9 @@ export function AudiobookCover({
 export interface AudiobookCoverCardProps {
   readonly item: AudiobookItem;
   readonly onOpen: (item: AudiobookItem) => void;
+  readonly saved?: boolean;
+  readonly onToggleSaved?: (item: AudiobookItem) => void;
+  readonly saveDisabled?: boolean;
   readonly className?: string;
 }
 
@@ -69,6 +72,9 @@ export interface AudiobookCoverCardProps {
 export function AudiobookCoverCard({
   item,
   onOpen,
+  saved = false,
+  onToggleSaved,
+  saveDisabled = false,
   className = '',
 }: AudiobookCoverCardProps): JSX.Element {
   const durationLabel = formatAudiobookDuration(item.durationSeconds);
@@ -91,6 +97,19 @@ export function AudiobookCoverCard({
         </>
       }
       onOpen={() => onOpen(item)}
+      tools={
+        onToggleSaved ? (
+          <ToolButton
+            icon={<Bookmark className={saved ? 'fill-current text-amber' : undefined} />}
+            label={saved ? 'Saved' : 'Save'}
+            ariaLabel={saved ? 'Remove from saved' : 'Save audiobook'}
+            ariaPressed={saved}
+            variant={saved ? 'accent' : 'default'}
+            disabled={saveDisabled}
+            onClick={() => onToggleSaved(item)}
+          />
+        ) : undefined
+      }
       className={className}
     />
   );
