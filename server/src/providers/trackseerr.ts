@@ -154,12 +154,16 @@ interface RawTrackseerrDetailResponse {
   readonly title?: string;
   readonly name?: string;
   readonly artist?: string | null;
+  readonly artist_id?: string | null;
+  readonly artist_discovery_id?: string | null;
   readonly cover_url?: string | null;
   readonly release_date?: string | null;
   readonly status?: string | null;
   readonly tracks?: RawTrackseerrDetailTrack[];
   readonly top_tracks?: RawTrackseerrDetailTrack[];
   readonly albums?: RawTrackseerrItem[];
+  readonly singles_eps?: RawTrackseerrItem[];
+  readonly compilations?: RawTrackseerrItem[];
 }
 
 interface RawTrackseerrRequest {
@@ -1293,12 +1297,21 @@ export function createTrackseerrClient(
       }
     }
 
+    const artistDiscoveryId =
+      normalizeOptionalString(payload.artist_discovery_id) ??
+      normalizeOptionalString(payload.artist_id);
+
     const albums: MusicDiscoveryItem[] = [];
-    if (kind === 'artist' && Array.isArray(payload.albums)) {
-      for (const rawAlbum of payload.albums) {
-        const normalized = normalizeDiscoveryItem(rawAlbum);
-        if (normalized) {
-          albums.push(normalized);
+    if (kind === 'artist') {
+      const seenAlbumIds = new Set<string>();
+      for (const group of [payload.albums, payload.singles_eps, payload.compilations]) {
+        if (!Array.isArray(group)) continue;
+        for (const rawAlbum of group) {
+          const normalized = normalizeDiscoveryItem(rawAlbum);
+          if (normalized && !seenAlbumIds.has(normalized.id)) {
+            seenAlbumIds.add(normalized.id);
+            albums.push(normalized);
+          }
         }
       }
     }
@@ -1311,6 +1324,7 @@ export function createTrackseerrClient(
       coverUrl: normalizeTrackseerrCoverUrl(payload.cover_url),
       releaseDate: normalizeOptionalString(payload.release_date),
       status: typeof payload.status === 'string' ? payload.status : null,
+      artistDiscoveryId,
       tracks,
       albums,
     };
