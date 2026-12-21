@@ -265,6 +265,7 @@ describe('/api/auth routes', () => {
         thumb: 'https://plex.tv/avatar.png',
       }),
       verifyServerAccess: async () => ({ allowed: true, role: 'admin' }),
+      listDirectoryUsers: async () => [],
       ...overrides,
     };
   }
@@ -937,6 +938,7 @@ describe('/api/auth/plex/poll onSignIn hook', () => {
       thumb: null,
     }),
     verifyServerAccess: async () => ({ allowed: true, role: 'user' }),
+    listDirectoryUsers: async () => [],
   };
 
   async function pollWith(onSignIn: (user: AuthUser) => void): Promise<{

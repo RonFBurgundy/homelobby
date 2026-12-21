@@ -22,6 +22,7 @@ export interface PlexAuthClient {
   checkPin(pinId: number, code?: string): Promise<{ readonly authToken: string | null }>;
   getPlexUser(userToken: string): Promise<PlexUserProfile>;
   verifyServerAccess(plexUserId: string): Promise<PlexAccessResult>;
+  listDirectoryUsers(): Promise<PlexUserProfile[]>;
 }
 
 const PlexPinResponseSchema = z.object({
@@ -183,16 +184,16 @@ export function createPlexAuthClient(
     return cachedMachineId;
   }
 
-  async function verifyServerAccess(plexUserId: string): Promise<PlexAccessResult> {
-    if (!config.plexServerToken) {
-      throw new Error('PLEX_SERVER_TOKEN is not configured');
-    }
+  function decodeXmlAttr(value: string): string {
+    return value
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>');
+  }
 
-    const owner = await getPlexUser(config.plexServerToken);
-    if (owner.plexUserId === plexUserId) {
-      return { allowed: true, role: 'admin' };
-    }
-
+  async function fetchSharedServerUsers(): Promise<PlexUserProfile[]> {
     const machineId = await resolveMachineId();
     const response = await fetchImpl(
       `https://plex.tv/api/servers/${encodeURIComponent(machineId)}/shared_servers`,
@@ -213,25 +214,76 @@ export function createPlexAuthClient(
     }
 
     const xmlBody = await response.text();
-    const sharedUserIds = new Set<string>();
+    const seenUserIds = new Set<string>();
+    const users: PlexUserProfile[] = [];
     const sharedServerRegex = /<SharedServer\b([^>]*)\/?>/g;
     let match: RegExpExecArray | null;
     while ((match = sharedServerRegex.exec(xmlBody)) !== null) {
       const attrs = match[1] ?? '';
       const userIdMatch = /\buserID="([^"]+)"/.exec(attrs);
       const acceptedAtMatch = /\bacceptedAt="([^"]*)"/.exec(attrs);
-      const id = userIdMatch?.[1];
+      const id = userIdMatch?.[1]?.trim();
       const acceptedAt = acceptedAtMatch?.[1] ?? '';
-      if (id && /^\d+$/.test(acceptedAt)) {
-        sharedUserIds.add(id);
+      if (!id || !/^\d+$/.test(acceptedAt) || seenUserIds.has(id)) {
+        continue;
       }
+      seenUserIds.add(id);
+
+      const usernameAttr = /\busername="([^"]*)"/.exec(attrs)?.[1];
+      const titleAttr = /\btitle="([^"]*)"/.exec(attrs)?.[1];
+      const emailAttr = /\bemail="([^"]*)"/.exec(attrs)?.[1];
+      const thumbAttr = /\bthumb="([^"]*)"/.exec(attrs)?.[1];
+
+      const rawName =
+        decodeXmlAttr(usernameAttr ?? '').trim() || decodeXmlAttr(titleAttr ?? '').trim();
+      const username = rawName.length > 0 ? rawName : 'plex-user';
+      const rawEmail = decodeXmlAttr(emailAttr ?? '').trim();
+      const rawThumb = decodeXmlAttr(thumbAttr ?? '').trim();
+
+      users.push({
+        plexUserId: id,
+        username,
+        email: rawEmail.length > 0 ? rawEmail : null,
+        thumb: rawThumb.length > 0 ? rawThumb : null,
+      });
     }
 
-    if (sharedUserIds.has(plexUserId)) {
+    return users;
+  }
+
+  async function verifyServerAccess(plexUserId: string): Promise<PlexAccessResult> {
+    if (!config.plexServerToken) {
+      throw new Error('PLEX_SERVER_TOKEN is not configured');
+    }
+
+    const owner = await getPlexUser(config.plexServerToken);
+    if (owner.plexUserId === plexUserId) {
+      return { allowed: true, role: 'admin' };
+    }
+
+    const sharedUsers = await fetchSharedServerUsers();
+    if (sharedUsers.some((u) => u.plexUserId === plexUserId)) {
       return { allowed: true, role: 'user' };
     }
 
     return { allowed: false };
+  }
+
+  async function listDirectoryUsers(): Promise<PlexUserProfile[]> {
+    if (!config.plexServerToken) {
+      throw new Error('PLEX_SERVER_TOKEN is not configured');
+    }
+
+    const owner = await getPlexUser(config.plexServerToken);
+    const sharedUsers = await fetchSharedServerUsers();
+
+    const users: PlexUserProfile[] = [owner];
+    for (const user of sharedUsers) {
+      if (user.plexUserId !== owner.plexUserId) {
+        users.push(user);
+      }
+    }
+    return users;
   }
 
   return {
@@ -239,5 +291,6 @@ export function createPlexAuthClient(
     checkPin,
     getPlexUser,
     verifyServerAccess,
+    listDirectoryUsers,
   };
 }

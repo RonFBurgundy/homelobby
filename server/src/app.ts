@@ -42,6 +42,13 @@ import { registerBooksRoutes } from './routes/books.js';
 import { registerSavedRoutes } from './routes/saved.js';
 import { createCollectService } from './services/collect/index.js';
 import { registerFeaturesRoutes } from './routes/features.js';
+import { registerUserDirectoryRoutes } from './routes/userDirectory.js';
+import {
+  createPlexUserDirectoryAdapter,
+  createUserDirectory,
+  type UserDirectoryAdapter,
+  type UserDirectoryRegistry,
+} from './services/userDirectory/index.js';
 import { registerNotificationDefaultsRoutes } from './routes/notificationDefaults.js';
 import { registerQuotaSettingsRoutes } from './routes/quotaSettings.js';
 import { registerGeneralSettingsRoutes } from './routes/generalSettings.js';
@@ -165,6 +172,10 @@ export interface BuildAppOptions {
   readonly inboundWebhookEnv?: Record<string, string | undefined>;
   /** Override the collect kind list (tests register extra kinds). */
   readonly collectKinds?: readonly string[];
+  /** Override the user directory registry (tests register extra adapters). */
+  readonly userDirectory?: UserDirectoryRegistry;
+  /** Extra user directory adapters registered after the built-in Plex adapter (tests). */
+  readonly extraUserDirectoryAdapters?: readonly UserDirectoryAdapter[];
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
@@ -567,6 +578,17 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     sessionSecret: config.sessionSecret,
   });
   await registerFeaturesRoutes(app, { db, features, sessionSecret: config.sessionSecret });
+  const userDirectory =
+    options.userDirectory ??
+    createUserDirectory([createPlexUserDirectoryAdapter(plexAuth)], app.log);
+  for (const adapter of options.extraUserDirectoryAdapters ?? []) {
+    userDirectory.register(adapter);
+  }
+  await registerUserDirectoryRoutes(app, {
+    db,
+    userDirectory,
+    sessionSecret: config.sessionSecret,
+  });
   await registerGeneralSettingsRoutes(app, { db, generalSettings, sessionSecret: config.sessionSecret });
   await registerQuotaSettingsRoutes(app, {
     db,

@@ -45,6 +45,7 @@ GET /api/admin/onboarding
 GET /api/admin/quotas
 GET /api/admin/services
 GET /api/admin/upgrades
+GET /api/admin/users/directory
 GET /api/audiobooks
 GET /api/audiobooks/:id/cover
 GET /api/audiobooks/:id/download
