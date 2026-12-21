@@ -153,7 +153,8 @@ describe('default pages', () => {
     expect(rows).toEqual([
       ['discover', 'Discover', 'media', 10, null, true, false, true, false],
       ['music', 'Music', 'media', 20, ['music'], true, false, false, false],
-      ['books', 'Books', 'media', 30, ['books', 'audiobooks'], true, false, false, false],
+      ['books', 'Books', 'media', 30, ['books'], true, false, false, false],
+      ['audiobooks', 'Audiobooks', 'media', 31, ['audiobooks'], true, false, false, false],
       ['requests', 'My Requests', 'media', 40, null, true, false, true, false],
       ['issues', 'Issues', 'media', 50, ['issues'], false, false, true, false],
       ['services', 'Services', 'homelab', 60, null, false, false, false, false],

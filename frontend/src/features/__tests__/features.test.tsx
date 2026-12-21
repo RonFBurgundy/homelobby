@@ -99,7 +99,10 @@ describe('visibleNavItems', () => {
     expect(ids([FEATURE_IDS.books, ...on], media)).toEqual([
       'discover', 'books', 'requests', 'issues', 'services', 'status', 'upgrades',
     ]);
-    expect(ids([FEATURE_IDS.audiobooks], media)).toContain('books');
+    expect(ids([FEATURE_IDS.audiobooks, ...on], media)).toEqual([
+      'discover', 'audiobooks', 'requests', 'issues', 'services', 'status', 'upgrades',
+    ]);
+    expect(ids([FEATURE_IDS.audiobooks], media)).not.toContain('books');
     expect(ids([FEATURE_IDS.stats, FEATURE_IDS.status, FEATURE_IDS.upgrades], media)).toEqual([
       'services', 'status', 'stats', 'upgrades',
     ]);

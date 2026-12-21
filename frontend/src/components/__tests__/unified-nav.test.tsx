@@ -13,15 +13,15 @@ const ALL_ITEMS = NAV_ITEMS;
 const PLEX_ONLY_ITEMS = visibleNavItems(NAV_ITEMS, new Set<string>(), ['movies_tv', 'music', 'books', 'audiobooks'], 'user');
 
 describe('Unified media-first navigation', () => {
-  it('partitions NAV_ITEMS into 5 media tabs and 6 homelab tabs', () => {
+  it('partitions NAV_ITEMS into 6 media tabs and 6 homelab tabs', () => {
     const mediaIds = NAV_ITEMS.filter((item) => item.group === 'media').map((item) => item.id);
     const homelabIds = NAV_ITEMS.filter((item) => item.group === 'homelab').map((item) => item.id);
 
-    expect(mediaIds).toEqual(['discover', 'music', 'books', 'requests', 'issues']);
+    expect(mediaIds).toEqual(['discover', 'music', 'books', 'audiobooks', 'requests', 'issues']);
     expect(homelabIds).toEqual(['services', 'status', 'stats', 'upgrades', 'guides', 'settings']);
   });
 
-  it('parseTabFromHash defaults to discover, aliases #/movies to discover, and supports all 11 tabs', () => {
+  it('parseTabFromHash defaults to discover, aliases #/movies to discover, and supports all 12 tabs', () => {
     expect(parseTabFromHash('')).toBe('discover');
     expect(parseTabFromHash('#/')).toBe('discover');
     expect(parseTabFromHash('#/unknown-route')).toBe('discover');
@@ -94,6 +94,7 @@ describe('Unified media-first navigation', () => {
     expect(html).not.toContain('aria-label="Movies &amp; TV"');
     expect(html).toContain('aria-label="Music"');
     expect(html).toContain('aria-label="Books"');
+    expect(html).toContain('aria-label="Audiobooks"');
     expect(html).toContain('aria-label="My Requests"');
     expect(html).toContain('aria-label="Issues"');
     expect(html).not.toContain('aria-label="Services"');
@@ -177,7 +178,7 @@ describe('Unified media-first navigation', () => {
         homeTab="services"
       />,
     );
-    for (const label of ['Discover', 'Music', 'Books', 'My Requests', 'Issues']) {
+    for (const label of ['Discover', 'Music', 'Books', 'Audiobooks', 'My Requests', 'Issues']) {
       expect(header).not.toContain(`aria-label="${label}"`);
     }
     expect(header).toContain('aria-label="Account settings for alice"');
@@ -200,7 +201,7 @@ describe('Unified media-first navigation', () => {
     expect(hub).not.toContain('>Media</p>');
     expect(hub).toContain('>Homelab</p>');
     expect(hub).toContain('Services');
-    for (const label of ['Discover', 'Music', 'Books', 'Stats', 'Guides', 'Issues', 'Status', 'Upgrades']) {
+    for (const label of ['Discover', 'Music', 'Books', 'Audiobooks', 'Stats', 'Guides', 'Issues', 'Status', 'Upgrades']) {
       expect(hub).not.toContain(`>${label}</span>`);
     }
   });
