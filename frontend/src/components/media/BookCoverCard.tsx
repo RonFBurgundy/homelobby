@@ -80,18 +80,6 @@ export function BookCoverCard({
           </>
         ) : undefined
       }
-      status={
-        saved ? (
-          <span
-            role="img"
-            aria-label="Saved"
-            title="Saved"
-            className="inline-flex rounded-full bg-obsidian/90 p-1"
-          >
-            <Bookmark className="h-3.5 w-3.5 fill-current text-amber" aria-hidden="true" />
-          </span>
-        ) : undefined
-      }
       tools={
         onToggleBookmark ? (
           <ToolButton
