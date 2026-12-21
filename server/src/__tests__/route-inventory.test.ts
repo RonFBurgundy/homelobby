@@ -20,7 +20,11 @@ afterEach(async () => {
 describe('route inventory', () => {
 
   it('registers exactly the routes recorded before routes moved into integration modules', async () => {
-    app = await buildApp({ config: loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' }) });
+    app = await buildApp({
+      config: loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' }),
+      db: openDatabase(':memory:'),
+      startBackgroundWorkers: false,
+    });
     const expected = readFileSync(FIXTURE, 'utf8').trimEnd().split('\n');
     expect(listRoutes(app)).toEqual(expected);
   });
