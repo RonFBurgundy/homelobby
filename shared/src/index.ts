@@ -170,6 +170,7 @@ export const BookItemSchema = z.object({
   categories: z.array(z.string().min(1)),
   hasCover: z.boolean(),
   formats: z.array(BookDownloadFormatSchema),
+  hasAudiobook: z.boolean().optional(),
 });
 export type BookItem = z.infer<typeof BookItemSchema>;
 
@@ -2259,6 +2260,7 @@ export const AudiobookItemSchema = z.object({
   addedAt: z.string().nullable(),
   coverUrl: z.string().min(1),
   downloadUrl: z.string().min(1),
+  hasEbook: z.boolean().optional(),
 });
 export type AudiobookItem = z.infer<typeof AudiobookItemSchema>;
 

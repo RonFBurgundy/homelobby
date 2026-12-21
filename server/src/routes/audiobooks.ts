@@ -8,6 +8,7 @@ import {
   AudiobooksResponseSchema,
 } from '@homelobby/shared';
 import type { AudiobookshelfClient } from '../providers/index.js';
+import type { LibraryIndexService } from '../services/libraryIndex/service.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 
 const ITEM_ID_REGEX = /^[A-Za-z0-9_-]{1,128}$/;
@@ -17,6 +18,7 @@ const MAX_LIMIT = 100;
 export interface AudiobooksRoutesOptions {
   readonly db: Database.Database;
   readonly audiobookshelf: AudiobookshelfClient;
+  readonly libraryIndex: LibraryIndexService;
   readonly sessionSecret?: string;
 }
 
@@ -57,7 +59,14 @@ export async function registerAudiobooksRoutes(
 
       try {
         const result = await opts.audiobookshelf.listAudiobooks({ q, sort, limit });
-        return AudiobooksResponseSchema.parse(result);
+        const formats = opts.libraryIndex.lookup(
+          result.items.map((item) => ({ title: item.title, authors: item.authors })),
+        );
+        const items = result.items.map((item, i) => ({
+          ...item,
+          hasEbook: (formats.itemResults[i] ?? []).includes('ebook'),
+        }));
+        return AudiobooksResponseSchema.parse({ ...result, items });
       } catch (err) {
         request.log.warn(
           { err: err instanceof Error ? err.message : 'Unknown error' },
