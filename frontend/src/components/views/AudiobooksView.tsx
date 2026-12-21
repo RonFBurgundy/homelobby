@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { ArrowLeft, Bookmark, FolderOpen, Layers, Search } from 'lucide-react';
 import type { AudiobookCollection, AudiobookItem, AudiobookSort, SavedItem } from '@homelobby/shared';
-import { EBOOK_FORMAT, useLibraryFormats } from '../../hooks';
+import { EBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
 import { deleteSavedItem, fetchAudiobooks, fetchSavedItems, saveItem } from '../../services';
 import { fetchAudiobookCollections } from '../../services/collectionsApi';
 import { AudiobookCoverCard, AudiobookDetailModal, AudiobookIcon } from '../media';
 import { ArtCard, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
-import { GenreRows } from './GenreRows';
+import { LibraryGenresPanel } from './LibraryGenresPanel';
 
 const NO_LOCAL_TITLES: readonly string[] = [];
 
@@ -180,6 +180,16 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
     void loadAudiobooks();
   }, [loadAudiobooks, audiobooksRefreshTick]);
 
+  const isGenresActive =
+    showGenres &&
+    !showSaved &&
+    selectedAudiobookCollection === null &&
+    audiobooksConfigured !== false;
+  const libraryGenres = useLibraryGenres({
+    enabled: isGenresActive,
+    refreshTick: audiobooksRefreshTick,
+  });
+
   const localFormatTitles = useMemo(
     () => ({
       ebook: NO_LOCAL_TITLES,
@@ -189,7 +199,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
   );
   const openTitles = useMemo(
     () =>
-      selectedAudiobook !== null
+      selectedAudiobook !== null && selectedAudiobook.hasEbook === undefined
         ? [{ title: selectedAudiobook.title, authors: selectedAudiobook.authors }]
         : [],
     [selectedAudiobook],
@@ -226,7 +236,10 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
           </div>
         }
         onRefresh={() => setAudiobooksRefreshTick((n) => n + 1)}
-        refreshing={audiobooksLoading}
+        refreshing={
+          audiobooksLoading ||
+          (isGenresActive && (libraryGenres.loading || libraryGenres.itemsLoading))
+        }
         refreshLabel="Refresh audiobooks"
       />
 
@@ -340,23 +353,18 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
             }}
             saveDisabled={!csrfToken}
           />
-        ) : showGenres && audiobooks.length > 0 && !audiobooksError && audiobooksConfigured !== false ? (
-          <GenreRows
-            items={audiobooks.map((item) => ({ ...item, genreTags: item.genres }))}
-            emptyText="Not enough categorized audiobooks in this library to build genre rows yet."
-            renderItem={(item) => (
-              <AudiobookCoverCard
-                key={item.id}
-                item={item}
-                saved={savedIds.has(item.id)}
-                onToggleSaved={(entry) => {
-                  void toggleSaved(entry);
-                }}
-                saveDisabled={!csrfToken}
-                onOpen={setSelectedAudiobook}
-                className="w-36 shrink-0 sm:w-40"
-              />
-            )}
+        ) : showGenres && audiobooksConfigured !== false ? (
+          <LibraryGenresPanel
+            format="audiobook"
+            genres={libraryGenres.genres}
+            loading={libraryGenres.loading}
+            error={libraryGenres.error}
+            selectedGenre={libraryGenres.selectedGenre}
+            items={libraryGenres.items}
+            itemsLoading={libraryGenres.itemsLoading}
+            itemsError={libraryGenres.itemsError}
+            onSelectGenre={libraryGenres.selectGenre}
+            onBack={libraryGenres.clearGenre}
           />
         ) : (
           <AudiobooksGridSection
@@ -389,11 +397,13 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
         }
         saveDisabled={!csrfToken}
         hasEbook={
-          selectedAudiobook !== null &&
-          libraryFormats.has(selectedAudiobook.title, EBOOK_FORMAT, selectedAudiobook.authors)
+          selectedAudiobook?.hasEbook ??
+          (selectedAudiobook !== null &&
+            libraryFormats.has(selectedAudiobook.title, EBOOK_FORMAT, selectedAudiobook.authors))
         }
         ebookLookupPending={
           selectedAudiobook !== null &&
+          selectedAudiobook.hasEbook === undefined &&
           libraryFormats.isPending(selectedAudiobook.title, EBOOK_FORMAT, selectedAudiobook.authors)
         }
       />

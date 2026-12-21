@@ -6,6 +6,11 @@ export {
   type LibraryFormatsLookup,
 } from './useLibraryFormats';
 export {
+  useLibraryGenres,
+  type UseLibraryGenresOptions,
+  type UseLibraryGenresResult,
+} from './useLibraryGenres';
+export {
   reusableBooksList,
   useBooks,
   usableBooksSnapshot,

@@ -21,13 +21,13 @@ import type {
   BookFormat,
   BookItem,
 } from '@homelobby/shared';
-import { AUDIOBOOK_FORMAT, useLibraryFormats } from '../../hooks';
+import { AUDIOBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
 import type { BooksTabMode, UseBooksResult } from '../../hooks';
 import { getBookDownloadUrl } from '../../services';
 import { fetchBookCollectionItems, fetchBookCollections } from '../../services/collectionsApi';
 import { BookCover, BookCoverCard, BookDetailModal } from '../media';
 import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity } from '../ui';
-import { GenreRows } from './GenreRows';
+import { LibraryGenresPanel } from './LibraryGenresPanel';
 
 const NO_DEVICES: UseBooksResult['ereaderDevices'] = [];
 const NO_LOCAL_TITLES: readonly string[] = [];
@@ -176,6 +176,12 @@ export function BooksView({
   const showingSearch = state.query.trim().length > 0;
   const isSavedView = !showingSearch && !showGenres && state.mode === 'saved';
   const isDownloadsView = !showingSearch && !showGenres && state.mode === 'downloads';
+  const isGenresActive =
+    showGenres && !showingSearch && selectedBookCollection === null && state.configured !== false;
+  const libraryGenres = useLibraryGenres({
+    enabled: isGenresActive,
+    refreshTick: bookCollectionsRefreshTick,
+  });
 
   const localFormatTitles = useMemo(
     () => ({
@@ -185,7 +191,10 @@ export function BooksView({
     [state.books, collectionBooks],
   );
   const openTitles = useMemo(
-    () => (selectedBook !== null ? [{ title: selectedBook.title, authors: selectedBook.authors }] : []),
+    () =>
+      selectedBook !== null && selectedBook.hasAudiobook === undefined
+        ? [{ title: selectedBook.title, authors: selectedBook.authors }]
+        : [],
     [selectedBook],
   );
   const libraryFormats = useLibraryFormats({ titles: openTitles, local: localFormatTitles });
@@ -338,7 +347,11 @@ export function BooksView({
           state.refresh();
           setBookCollectionsRefreshTick((n) => n + 1);
         }}
-        refreshing={state.loading || collectionBooksLoading}
+        refreshing={
+          state.loading ||
+          collectionBooksLoading ||
+          (isGenresActive && (libraryGenres.loading || libraryGenres.itemsLoading))
+        }
         refreshLabel="Refresh eBooks"
       />
 
@@ -435,6 +448,19 @@ export function BooksView({
               the Home Lobby container to browse and download books directly here.
             </p>
           </div>
+        ) : showGenres ? (
+          <LibraryGenresPanel
+            format="ebook"
+            genres={libraryGenres.genres}
+            loading={libraryGenres.loading}
+            error={libraryGenres.error}
+            selectedGenre={libraryGenres.selectedGenre}
+            items={libraryGenres.items}
+            itemsLoading={libraryGenres.itemsLoading}
+            itemsError={libraryGenres.itemsError}
+            onSelectGenre={libraryGenres.selectGenre}
+            onBack={libraryGenres.clearGenre}
+          />
         ) : state.loading && state.books.length === 0 ? (
           <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
             Loading library...
@@ -450,23 +476,6 @@ export function BooksView({
                 : 'Check back once books are added to your Calibre library.'}
             </p>
           </div>
-        ) : showGenres ? (
-          <GenreRows
-            items={state.books.map((book) => ({ ...book, genreTags: book.categories }))}
-            emptyText="Not enough categorized books in this feed to build genre rows yet."
-            renderItem={(book) => (
-              <BookCoverCard
-                key={book.id}
-                book={book}
-                saved={state.bookmarkedIds.has(book.id)}
-                canSend={smtpReady && book.formats.length > 0}
-                isSending={state.sendingBookId === book.id}
-                onOpen={setSelectedBook}
-                onSend={handleSendBook}
-                className="w-36 shrink-0 sm:w-40"
-              />
-            )}
-          />
         ) : (
           <>
             <div className={cardGridClass(density, 'poster')}>
@@ -514,9 +523,15 @@ export function BooksView({
         onOpenAccount={onOpenAccount}
         onDownloadClick={handleDownloadClick}
         csrfToken={csrfToken ?? null}
-        hasAudiobook={selectedBook !== null && libraryFormats.has(selectedBook.title, AUDIOBOOK_FORMAT, selectedBook.authors)}
+        hasAudiobook={
+          selectedBook?.hasAudiobook ??
+          (selectedBook !== null &&
+            libraryFormats.has(selectedBook.title, AUDIOBOOK_FORMAT, selectedBook.authors))
+        }
         audiobookLookupPending={
-          selectedBook !== null && libraryFormats.isPending(selectedBook.title, AUDIOBOOK_FORMAT, selectedBook.authors)
+          selectedBook !== null &&
+          selectedBook.hasAudiobook === undefined &&
+          libraryFormats.isPending(selectedBook.title, AUDIOBOOK_FORMAT, selectedBook.authors)
         }
       />
     </div>

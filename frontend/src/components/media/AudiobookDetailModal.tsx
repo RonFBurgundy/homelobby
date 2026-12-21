@@ -88,6 +88,8 @@ export function AudiobookDetailModal({
   }
 
   const durationLabel = formatAudiobookDuration(item.durationSeconds);
+  const resolvedHasEbook = item.hasEbook ?? hasEbook;
+  const resolvedEbookLookupPending = item.hasEbook === undefined ? ebookLookupPending : false;
 
   const handleRequestEbook = async (): Promise<void> => {
     if (!csrfToken || requestingEbook || ebookRequested) {
@@ -273,12 +275,12 @@ export function AudiobookDetailModal({
                 <span>Report Issue</span>
               </button>
             )}
-            {hasEbook ? (
+            {resolvedHasEbook ? (
               <span className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success">
                 <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>In Ebook Library</span>
               </span>
-            ) : csrfToken && !ebookLookupPending ? (
+            ) : csrfToken && !resolvedEbookLookupPending ? (
               <button
                 type="button"
                 disabled={requestingEbook || ebookRequested}

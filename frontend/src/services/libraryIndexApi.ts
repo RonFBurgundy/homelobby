@@ -1,8 +1,12 @@
 import {
   LibraryFormatsRequestSchema,
   LibraryFormatsResponseSchema,
+  LibraryGenreItemsResponseSchema,
+  LibraryGenresResponseSchema,
   type LibraryFormatItem,
   type LibraryFormatsResponse,
+  type LibraryGenre,
+  type LibraryGenreItem,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
 
@@ -31,4 +35,29 @@ export async function fetchLibraryFormats(
     fetchImpl,
   );
   return LibraryFormatsResponseSchema.parse(data);
+}
+
+/**
+ * Fetches indexed library genres across formats (ebook, audiobook) from the server-side library index.
+ */
+export async function fetchLibraryGenres(
+  fetchImpl: typeof fetch = fetch,
+): Promise<LibraryGenre[]> {
+  const data = await requestJson('/api/library/genres', { method: 'GET' }, fetchImpl);
+  return LibraryGenresResponseSchema.parse(data).genres;
+}
+
+/**
+ * Fetches denormalised library items belonging to a specific genre from the server-side library index.
+ */
+export async function fetchLibraryGenreItems(
+  genre: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LibraryGenreItem[]> {
+  const data = await requestJson(
+    `/api/library/genres/${encodeURIComponent(genre)}`,
+    { method: 'GET' },
+    fetchImpl,
+  );
+  return LibraryGenreItemsResponseSchema.parse(data).items;
 }
