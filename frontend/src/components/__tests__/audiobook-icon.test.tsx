@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { AudiobookIcon } from '../media';
 
 describe('AudiobookIcon', () => {
-  it('renders an SVG with 24x24 viewBox, currentColor stroke, headphone path, and a single rect book', () => {
+  it('renders an SVG with 24x24 viewBox, currentColor stroke, over-the-top headband, and two book rects', () => {
     const html = renderToStaticMarkup(<AudiobookIcon />);
 
     expect(html).toContain('<svg');
@@ -15,10 +15,8 @@ describe('AudiobookIcon', () => {
     expect(html).toContain('stroke-width="2"');
     expect(html).toContain('aria-hidden="true"');
 
-    // Headphone band and ear cups path
-    expect(html).toContain(
-      'd="M3 13h2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a9 9 0 0 1 18 0v5a2 2 0 0 1-2 2h-.5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2H21"',
-    );
+    // Over-the-top headband path
+    expect(html).toContain('d="M4.5 13C4.5 7.7 7.7 4.5 12 4.5S19.5 7.7 19.5 13"');
     // Single tall rect book (no separate spine or second book path)
     expect(html).toContain('<rect');
     expect(html).not.toContain('M12 8v11');
