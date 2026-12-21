@@ -50,6 +50,10 @@ CALIBRE_WEB_USERNAME=homelobby-reader
 CALIBRE_WEB_PASSWORD=your-reader-password
 ```
 
+### Series and similar books
+
+A book's detail view shows **More in this series** and **More by {author}** rows. Series names and order come from Shelfmark's Hardcover-backed metadata when Shelfmark is connected, and otherwise from Calibre-Web's own series. Home Lobby indexes this in the background at startup and every six hours, so newly added books get series info after the next refresh. When neither source knows a book's series, the row is simply hidden.
+
 ---
 
 ## Audiobookshelf (Books & Audiobooks Library)

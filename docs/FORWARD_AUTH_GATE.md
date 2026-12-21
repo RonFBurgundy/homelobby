@@ -157,7 +157,7 @@ location @homelobby_login {
 }
 ```
 
-> Replace `audiobookshelf` with the matching service **slug** from Home Lobby's Settings > Launchpad (or omit `?service=...` to allow any signed-in Plex member).
+> Replace `audiobookshelf` with the matching service **slug** from Home Lobby's Settings > General (or omit `?service=...` to allow any signed-in Plex member).
 
 ### Verify Forward-Auth Lock-Down
 1. Open an **Incognito / Private** browser window.

@@ -72,6 +72,14 @@ Settings has a Features tab where an admin can turn off any feature that is set 
 
 A switch can only turn off something that is already set up. It cannot turn on a feature whose variables are missing; those are listed under "Not set up", with a shortcut to Connections. Turning a feature off keeps its data: requests, issues, history and settings are all still there when you turn it back on.
 
+## Users
+
+**Settings > Users** is where an admin manages who can use Home Lobby.
+
+- The list shows every user on your Plex server (the owner plus everyone the server is shared with), whether they have signed in yet or not, with their sign-in status and role. It is read from Plex live when the page loads, not stored in Home Lobby.
+- **Feature access** denies individual features to a user. It can be set before that user has ever signed in, and takes effect on their first sign-in. Admins always keep access.
+- **Request limits** for ebook and audiobook requests are set here too (see [Request quotas](#request-quotas)).
+
 ## Books and e-readers
 
 These send ebooks to a Kindle or Kobo by email. See [SMTP e-reader delivery](INTEGRATIONS_SETUP.md#smtp-e-reader-delivery-send-to-kindle--kobo).
