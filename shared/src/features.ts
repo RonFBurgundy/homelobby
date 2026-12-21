@@ -51,6 +51,8 @@ export type UpdateFeatureRequest = z.infer<typeof UpdateFeatureRequestSchema>;
 export const FeatureAccessUserSchema = z.object({
   plexUserId: z.string().min(1),
   username: z.string().min(1),
+  email: z.string().nullable(),
+  thumb: z.string().nullable(),
   role: z.enum(['admin', 'user']).nullable(),
   signedIn: z.boolean(),
   deniedFeatureIds: z.array(FeatureIdSchema),

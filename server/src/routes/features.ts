@@ -42,6 +42,8 @@ export async function registerFeaturesRoutes(
       users.push({
         plexUserId: entry.externalId,
         username: entry.username,
+        email: entry.email ?? dbUser?.email ?? null,
+        thumb: entry.thumb ?? dbUser?.thumb ?? null,
         role: dbUser?.role ?? null,
         signedIn: dbUser !== undefined,
         deniedFeatureIds: opts.features.getUserDeniedIds(entry.externalId),
@@ -54,6 +56,8 @@ export async function registerFeaturesRoutes(
       users.push({
         plexUserId: dbUser.plexUserId,
         username: dbUser.username,
+        email: dbUser.email,
+        thumb: dbUser.thumb,
         role: dbUser.role,
         signedIn: true,
         deniedFeatureIds: opts.features.getUserDeniedIds(dbUser.plexUserId),

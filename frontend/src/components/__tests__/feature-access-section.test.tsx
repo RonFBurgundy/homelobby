@@ -19,6 +19,8 @@ function user(plexUserId: string, over: Partial<FeatureAccessUser> = {}): Featur
   return {
     plexUserId,
     username: `user-${plexUserId}`,
+    email: null,
+    thumb: null,
     role: 'user',
     signedIn: true,
     deniedFeatureIds: [],
@@ -33,9 +35,29 @@ const FEATURES: readonly AdminFeatureItem[] = [
 ];
 
 const USERS: readonly FeatureAccessUser[] = [
-  user('plex-1', { username: 'alice', role: 'admin', signedIn: true }),
-  user('plex-2', { username: 'bob', role: 'user', signedIn: true, deniedFeatureIds: ['music'] }),
-  user('plex-3', { username: 'carol', role: null, signedIn: false, deniedFeatureIds: ['movies_tv'] }),
+  user('plex-1', {
+    username: 'alice',
+    email: 'alice@example.com',
+    thumb: 'https://plex.tv/users/alice/avatar',
+    role: 'admin',
+    signedIn: true,
+  }),
+  user('plex-2', {
+    username: 'bob',
+    email: 'bob@example.com',
+    thumb: null,
+    role: 'user',
+    signedIn: true,
+    deniedFeatureIds: ['music'],
+  }),
+  user('plex-3', {
+    username: 'carol',
+    email: null,
+    thumb: null,
+    role: null,
+    signedIn: false,
+    deniedFeatureIds: ['movies_tv'],
+  }),
 ];
 
 function renderAccessList(
@@ -101,6 +123,18 @@ describe('FeatureAccessList', () => {
     expect(html).toContain('Admin — always has access');
   });
 
+  it('renders lazy remote avatars, initial fallbacks when thumb is null, and emails beneath usernames', () => {
+    const html = renderAccessList(USERS, 'plex-2');
+    expect(html).toContain('src="https://plex.tv/users/alice/avatar"');
+    expect(html).toContain('loading="lazy"');
+    expect(html.match(/<img\b/g)).toHaveLength(1);
+    expect(html).toContain('alice@example.com');
+    expect(html).toContain('bob@example.com');
+    // Fallback initials for bob and carol (thumb: null)
+    expect(html).toContain('>B</div>');
+    expect(html).toContain('>C</div>');
+  });
+
   it('renders an empty state when there are no users', () => {
     const html = renderAccessList([], null);
     expect(html).toContain('No users found.');
@@ -120,6 +154,8 @@ describe('featuresApi.setFeatureAccess', () => {
             {
               plexUserId: 'plex:carol',
               username: 'carol',
+              email: 'carol@example.com',
+              thumb: 'https://plex.tv/users/carol/avatar',
               role: null,
               signedIn: false,
               deniedFeatureIds: ['music'],
@@ -136,6 +172,8 @@ describe('featuresApi.setFeatureAccess', () => {
       {
         plexUserId: 'plex:carol',
         username: 'carol',
+        email: 'carol@example.com',
+        thumb: 'https://plex.tv/users/carol/avatar',
         role: null,
         signedIn: false,
         deniedFeatureIds: ['music'],
