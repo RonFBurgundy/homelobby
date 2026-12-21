@@ -16,11 +16,10 @@ describe('AudiobookIcon', () => {
     expect(html).toContain('aria-hidden="true"');
 
     // Over-the-top headband path
-    expect(html).toContain('d="M4.5 13C4.5 7.7 7.7 4.5 12 4.5S19.5 7.7 19.5 13"');
-    // Single tall rect book (no separate spine or second book path)
+    expect(html).toContain('d="M4.25 7.5C4.25 3.5 8 2 12 2C16 2 19.75 3.5 19.75 7.5"');
     expect(html).toContain('<rect');
-    expect(html).not.toContain('M12 8v11');
-    expect(html).not.toContain('M9 8h6v11H9z');
+    expect(html).toContain('x="7.5"');
+    expect(html).toContain('x="13"');
   });
 
   it('honours size, className, color, and absoluteStrokeWidth props', () => {
