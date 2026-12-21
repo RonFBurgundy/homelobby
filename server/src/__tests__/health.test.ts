@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { HealthResponseSchema } from '@homelobby/shared';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
+import { openDatabase } from '../db/index.js';
 import type { FastifyInstance } from 'fastify';
 
 describe('GET /api/health', () => {
@@ -16,7 +17,12 @@ describe('GET /api/health', () => {
 
   it('returns 200 with canonical health payload and security headers', async () => {
     const config = loadConfig({ NODE_ENV: 'test' });
-    app = await buildApp({ config, logger: false });
+    app = await buildApp({
+      config,
+      logger: false,
+      db: openDatabase(':memory:'),
+      startBackgroundWorkers: false,
+    });
 
     const res = await app.inject({ method: 'GET', url: '/api/health' });
     expect(res.statusCode).toBe(200);

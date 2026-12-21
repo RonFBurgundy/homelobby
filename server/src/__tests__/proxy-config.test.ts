@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
+import { openDatabase } from '../db/index.js';
 
 describe('TRUST_PROXY config and Fastify trustProxy', () => {
   let app: FastifyInstance | undefined;
@@ -34,7 +35,12 @@ describe('TRUST_PROXY config and Fastify trustProxy', () => {
 
   it('respects X-Forwarded-For from 127.0.0.1 when TRUST_PROXY=127.0.0.1', async () => {
     const config = loadConfig({ NODE_ENV: 'test', TRUST_PROXY: '127.0.0.1' });
-    app = await buildApp({ config, logger: false });
+    app = await buildApp({
+      config,
+      logger: false,
+      db: openDatabase(':memory:'),
+      startBackgroundWorkers: false,
+    });
     app.get('/__test-ip', async (request) => ({ ip: request.ip }));
 
     const trustedRes = await app.inject({
@@ -58,7 +64,12 @@ describe('TRUST_PROXY config and Fastify trustProxy', () => {
 
   it('ignores X-Forwarded-For when TRUST_PROXY=false', async () => {
     const config = loadConfig({ NODE_ENV: 'test', TRUST_PROXY: 'false' });
-    app = await buildApp({ config, logger: false });
+    app = await buildApp({
+      config,
+      logger: false,
+      db: openDatabase(':memory:'),
+      startBackgroundWorkers: false,
+    });
     app.get('/__test-ip', async (request) => ({ ip: request.ip }));
 
     const res = await app.inject({
@@ -92,7 +103,12 @@ describe('TRUST_PROXY config and Fastify trustProxy', () => {
 
   it('sets Permissions-Policy header on responses', async () => {
     const config = loadConfig({ NODE_ENV: 'test' });
-    app = await buildApp({ config, logger: false });
+    app = await buildApp({
+      config,
+      logger: false,
+      db: openDatabase(':memory:'),
+      startBackgroundWorkers: false,
+    });
 
     const res = await app.inject({ method: 'GET', url: '/api/health' });
     expect(res.statusCode).toBe(200);
