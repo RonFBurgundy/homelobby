@@ -77,9 +77,44 @@ describe('normalizeCrossFormatTitle', () => {
     expect(normalizeCrossFormatTitle('1984')).toBe('1984');
   });
 
-  it('normalises author order', () => {
-    expect(normalizeCrossFormatAuthor(['Dinniman, Matt'])).toBe(normalizeCrossFormatAuthor(['Matt Dinniman']));
-    expect(normalizeCrossFormatAuthor([])).toBe('');
+  it('normalises author order, initials, multi-author first entry, and diacritics', () => {
+    const a = normalizeCrossFormatAuthor;
+    expect(a(['Dinniman, Matt'])).toBe(a(['Matt Dinniman']));
+    expect(a([])).toBe('');
+
+    expect(a(['J.R.R. Tolkien'])).toBe('jrr tolkien');
+    expect(a(['JRR Tolkien'])).toBe('jrr tolkien');
+    expect(a(['J. R. R. Tolkien'])).toBe('jrr tolkien');
+    expect(a(['Tolkien, J.R.R.'])).toBe('jrr tolkien');
+
+    expect(a(['C. S. Lewis'])).toBe('cs lewis');
+    expect(a(['C.S. Lewis'])).toBe('cs lewis');
+    expect(a(['CS Lewis'])).toBe('cs lewis');
+
+    expect(a(['George R. R. Martin'])).toBe(a(['George R.R. Martin']));
+    expect(a(['George R. R. Martin'])).toBe(a(['George RR Martin']));
+    expect(a(['George R. R. Martin'])).toBe(a(['Martin, George R.R.']));
+
+    expect(a(['J.R.R. Tolkien', 'Christopher Tolkien'])).toBe(a(['JRR Tolkien', 'Alan Lee']));
+    expect(a(['Tolkien, J. R. R.', 'Christopher Tolkien'])).toBe(a(['JRR Tolkien']));
+
+    expect(a(['José'])).toBe(a(['Jose']));
+    expect(normalizeCrossFormatTitle('José')).toBe(normalizeCrossFormatTitle('Jose'));
+  });
+
+  it('drops colon and dash subtitles, collapses title initials, and preserves volume distinctions', () => {
+    const k = normalizeCrossFormatTitle;
+    expect(k('Dune: Part One')).toBe(k('Dune'));
+    expect(k('Dune – Part One')).toBe(k('Dune'));
+    expect(k('Dune — Part One')).toBe(k('Dune'));
+
+    expect(k('The Two Towers')).toBe(k('The Two Towers (Unabridged)'));
+    expect(k('The Two Towers (Book 2)')).not.toBe(k('The Two Towers (Book 3)'));
+    expect(k('The Two Towers (Book 2)')).not.toBe(k('The Two Towers'));
+
+    expect(k('The A.B.C. Murders')).toBe(k('The ABC Murders'));
+    expect(k('The A. B. C. Murders')).toBe(k('The ABC Murders'));
+    expect(k('Plan A')).not.toBe(k('Plan B'));
   });
 });
 
@@ -266,6 +301,30 @@ describe('library index service', () => {
       'Shared Title',
     ]);
     expect(res.itemResults).toEqual([['audiobook'], [], ['audiobook'], ['audiobook'], ['audiobook']]);
+    db.close();
+  });
+
+  it('pairs ebook and audiobook rows when providers punctuate author initials differently', async () => {
+    const db = openDatabase(':memory:');
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('calibre-web', 'ebook', () => [t('1', 'The Two Towers', ['J.R.R. Tolkien'])]),
+        fakeSource('audiobookshelf', 'audiobook', () => [t('a', 'The Two Towers', ['JRR Tolkien'])]),
+      ]),
+      logger: silent,
+    });
+    await service.refresh();
+    const res = service.lookup([
+      { title: 'The Two Towers', authors: ['J. R. R. Tolkien'] },
+      { title: 'The Two Towers', authors: ['Tolkien, J.R.R.'] },
+      { title: 'The Two Towers', authors: ['Someone Else'] },
+    ]);
+    expect(res.itemResults).toEqual([
+      ['audiobook', 'ebook'],
+      ['audiobook', 'ebook'],
+      [],
+    ]);
     db.close();
   });
 
