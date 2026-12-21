@@ -51,6 +51,11 @@ export interface IndexedFormatState {
   readonly indexedAt: string;
 }
 
+export interface IndexedSeriesEntry {
+  readonly name: string;
+  readonly position: number | null;
+}
+
 export interface LibraryIndexStore {
   /** Atomically swaps every row of one source for `titles` and stamps its state. */
   replaceSource(sourceId: string, format: string, titles: readonly LibraryTitle[], now: string): number;
@@ -64,7 +69,7 @@ export interface LibraryIndexStore {
   ): string[][];
   listGenres(): LibraryGenre[];
   itemsForGenre(genre: string): LibraryGenreItem[];
-  seriesByExternalId(sourceId: string): Map<string, string>;
+  seriesByExternalId(sourceId: string): Map<string, IndexedSeriesEntry>;
   states(): IndexedFormatState[];
 }
 
@@ -85,8 +90,8 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
   );
   const insertSeriesRow = db.prepare(
     `INSERT OR REPLACE INTO library_series_index
-       (source_id, external_id, series_name, updated_at)
-     VALUES (?, ?, ?, ?)`,
+       (source_id, external_id, series_name, series_position, updated_at)
+     VALUES (?, ?, ?, ?, ?)`,
   );
   const upsertState = db.prepare(
     `INSERT INTO library_index_state (source_id, format, indexed_at, item_count)
@@ -110,8 +115,11 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
      WHERE genre = ? COLLATE NOCASE
      ORDER BY title COLLATE NOCASE, format, external_id`,
   );
-  const selectSeries = db.prepare<[string], { external_id: string; series_name: string }>(
-    `SELECT external_id, series_name
+  const selectSeries = db.prepare<
+    [string],
+    { external_id: string; series_name: string; series_position: number | null }
+  >(
+    `SELECT external_id, series_name, series_position
      FROM library_series_index
      WHERE source_id = ?`,
   );
@@ -163,7 +171,11 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
         const seriesName = t.seriesName?.trim().slice(0, 200) ?? '';
         const externalId = t.externalId.trim().slice(0, 200);
         if (seriesName.length === 0 || externalId.length === 0) continue;
-        insertSeriesRow.run(sourceId, externalId, seriesName, now);
+        const seriesPosition =
+          typeof t.seriesPosition === 'number' && Number.isInteger(t.seriesPosition)
+            ? t.seriesPosition
+            : null;
+        insertSeriesRow.run(sourceId, externalId, seriesName, seriesPosition, now);
       }
 
       return count;
@@ -204,9 +216,12 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
       }));
     },
     seriesByExternalId: (sourceId) => {
-      const map = new Map<string, string>();
+      const map = new Map<string, IndexedSeriesEntry>();
       for (const row of selectSeries.all(sourceId)) {
-        map.set(row.external_id, row.series_name);
+        map.set(row.external_id, {
+          name: row.series_name,
+          position: row.series_position,
+        });
       }
       return map;
     },

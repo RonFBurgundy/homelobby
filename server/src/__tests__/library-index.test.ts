@@ -17,6 +17,7 @@ import {
   createCalibreWebClient,
   type AudiobookshelfClient,
   type BookLibraryProvider,
+  type BookMetadataProvider,
 } from '../providers/index.js';
 import { createSession, SESSION_COOKIE_NAME } from '../security/sessions.js';
 import {
@@ -667,7 +668,13 @@ describe('library series index', () => {
   });
 
   function bookPage(
-    books: ReadonlyArray<{ readonly id: number; readonly title?: string; readonly seriesName?: string | null }>,
+    books: ReadonlyArray<{
+      readonly id: number;
+      readonly title?: string;
+      readonly authors?: string[];
+      readonly seriesName?: string | null;
+      readonly seriesPosition?: number | null;
+    }>,
     nextOffset: number | null,
   ) {
     return {
@@ -677,13 +684,14 @@ describe('library series index', () => {
       books: books.map((b) => ({
         id: b.id,
         title: b.title ?? `Book ${b.id}`,
-        authors: ['A. Author'],
+        authors: b.authors ?? ['A. Author'],
         summary: '',
         published: null,
         categories: [],
         hasCover: false,
         formats: [],
         ...(b.seriesName !== undefined ? { seriesName: b.seriesName } : {}),
+        ...(b.seriesPosition !== undefined ? { seriesPosition: b.seriesPosition } : {}),
       })),
       hasMore: nextOffset !== null,
       nextOffset,
@@ -696,7 +704,7 @@ describe('library series index', () => {
     return out;
   }
 
-  it('writes, replaces, reads, and clears series rows in the store and service', async () => {
+  it('writes, replaces, reads, and clears series rows (including integer series_position) in the store and service', async () => {
     db = openDatabase(':memory:');
     const store = createLibraryIndexStore(db);
     const now = '2026-01-01T00:00:00.000Z';
@@ -705,18 +713,50 @@ describe('library series index', () => {
       'calibre-web',
       'ebook',
       [
-        { externalId: '10', title: 'Dune', authors: ['Frank Herbert'], seriesName: 'Dune Chronicles' },
-        { externalId: '11', title: 'Dune Messiah', authors: ['Frank Herbert'], seriesName: '  Dune Chronicles  ' },
-        { externalId: '12', title: 'Standalone', authors: ['Someone'], seriesName: null },
-        { externalId: '13', title: 'Blank Series', authors: ['Someone'], seriesName: '   ' },
+        {
+          externalId: '10',
+          title: 'Dune',
+          authors: ['Frank Herbert'],
+          seriesName: 'Dune Chronicles',
+          seriesPosition: 1,
+        },
+        {
+          externalId: '11',
+          title: 'Dune Messiah',
+          authors: ['Frank Herbert'],
+          seriesName: '  Dune Chronicles  ',
+          seriesPosition: 2.5,
+        },
+        {
+          externalId: '12',
+          title: 'Standalone',
+          authors: ['Someone'],
+          seriesName: null,
+          seriesPosition: 3,
+        },
+        {
+          externalId: '13',
+          title: 'Blank Series',
+          authors: ['Someone'],
+          seriesName: '   ',
+          seriesPosition: 1,
+        },
+        {
+          externalId: '14',
+          title: 'Children of Dune',
+          authors: ['Frank Herbert'],
+          seriesName: 'Dune Chronicles',
+          seriesPosition: Number.NaN,
+        },
       ],
       now,
     );
 
     expect(store.seriesByExternalId('calibre-web')).toEqual(
       new Map([
-        ['10', 'Dune Chronicles'],
-        ['11', 'Dune Chronicles'],
+        ['10', { name: 'Dune Chronicles', position: 1 }],
+        ['11', { name: 'Dune Chronicles', position: null }],
+        ['14', { name: 'Dune Chronicles', position: null }],
       ]),
     );
     expect(store.seriesByExternalId('audiobookshelf')).toEqual(new Map());
@@ -725,10 +765,20 @@ describe('library series index', () => {
     store.replaceSource(
       'calibre-web',
       'ebook',
-      [{ externalId: '11', title: 'Dune Messiah', authors: ['Frank Herbert'], seriesName: 'Dune' }],
+      [
+        {
+          externalId: '11',
+          title: 'Dune Messiah',
+          authors: ['Frank Herbert'],
+          seriesName: 'Dune',
+          seriesPosition: 2,
+        },
+      ],
       now,
     );
-    expect(store.seriesByExternalId('calibre-web')).toEqual(new Map([['11', 'Dune']]));
+    expect(store.seriesByExternalId('calibre-web')).toEqual(
+      new Map([['11', { name: 'Dune', position: 2 }]]),
+    );
 
     // Clearing the source removes all series entries for that source.
     store.clearSource('calibre-web');
@@ -739,13 +789,21 @@ describe('library series index', () => {
       db,
       sources: createLibraryTitleSourceRegistry([
         fakeSource('calibre-web', 'ebook', () => [
-          { externalId: '21', title: 'Leviathan Wakes', authors: ['James S. A. Corey'], seriesName: 'The Expanse' },
+          {
+            externalId: '21',
+            title: 'Leviathan Wakes',
+            authors: ['James S. A. Corey'],
+            seriesName: 'The Expanse',
+            seriesPosition: 1,
+          },
         ]),
       ]),
       logger: silent,
     });
     await service.refresh();
-    expect(service.seriesByExternalId('calibre-web')).toEqual(new Map([['21', 'The Expanse']]));
+    expect(service.seriesByExternalId('calibre-web')).toEqual(
+      new Map([['21', { name: 'The Expanse', position: 1 }]]),
+    );
   });
 
   it('enriches Calibre-Web titles with seriesName via listCollections and paged listCollectionBooks', async () => {
@@ -921,7 +979,255 @@ describe('library series index', () => {
     ]);
   });
 
-  it('enriches /api/books and /api/books/collections/:kind/:id with indexed seriesName without overriding existing values', async () => {
+  it('enriches seriesName and seriesPosition from bookMetadata without overwriting existing seriesName', async () => {
+    db = openDatabase(':memory:');
+    const search = vi.fn(async (query: string) => {
+      if (query === 'Leviathan Wakes James S. A. Corey') {
+        return {
+          query,
+          source: 'shelfmark' as const,
+          results: [
+            {
+              externalId: 'shelfmark:other',
+              title: 'Unrelated Book',
+              authors: ['Someone'],
+              publishYear: 2011,
+              isbn: null,
+              coverUrl: null,
+              seriesName: 'Wrong Series',
+              seriesPosition: 9,
+            },
+            {
+              externalId: 'shelfmark:1',
+              title: 'Leviathan Wakes: A Novel',
+              authors: ['James S. A. Corey'],
+              publishYear: 2011,
+              isbn: null,
+              coverUrl: null,
+              seriesName: 'The Expanse',
+              seriesPosition: 1,
+            },
+          ],
+        };
+      }
+      if (query === "Caliban's War James S. A. Corey") {
+        return {
+          query,
+          source: 'shelfmark' as const,
+          results: [
+            {
+              externalId: 'shelfmark:2',
+              title: "Caliban's War",
+              authors: ['James S. A. Corey'],
+              publishYear: 2012,
+              isbn: null,
+              coverUrl: null,
+              seriesName: 'Hardcover Different Name',
+              seriesPosition: 2,
+            },
+          ],
+        };
+      }
+      if (query === 'No Match Book Some Author') {
+        return {
+          query,
+          source: 'shelfmark' as const,
+          results: [
+            {
+              externalId: 'shelfmark:3',
+              title: 'Completely Different Title',
+              authors: ['Some Author'],
+              publishYear: 2020,
+              isbn: null,
+              coverUrl: null,
+              seriesName: 'Should Not Apply',
+              seriesPosition: 4,
+            },
+          ],
+        };
+      }
+      return { query, source: 'shelfmark' as const, results: [] };
+    });
+
+    const bookMetadata = {
+      shelfmarkUrl: 'http://shelfmark.local',
+      search,
+    } as unknown as BookMetadataProvider;
+
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('calibre-web', 'ebook', () => [
+          {
+            externalId: '1',
+            title: 'Leviathan Wakes',
+            authors: ['James S. A. Corey'],
+            seriesName: null,
+          },
+          {
+            externalId: '2',
+            title: "Caliban's War",
+            authors: ['James S. A. Corey'],
+            seriesName: 'Calibre Expanse',
+          },
+          {
+            externalId: '3',
+            title: "Abaddon's Gate",
+            authors: ['James S. A. Corey'],
+            seriesName: 'Already Complete',
+            seriesPosition: 3,
+          },
+          {
+            externalId: '4',
+            title: 'No Match Book',
+            authors: ['Some Author'],
+            seriesName: null,
+          },
+        ]),
+        fakeSource('audiobookshelf', 'audiobook', () => [
+          {
+            externalId: 'ab-1',
+            title: 'Audio Book',
+            authors: ['Voice'],
+            seriesName: null,
+          },
+        ]),
+      ]),
+      bookMetadata,
+      logger: silent,
+    });
+
+    await service.refresh();
+
+    // Title 3 already had both seriesName + seriesPosition, and audiobookshelf is not ebook.
+    expect(search).toHaveBeenCalledTimes(3);
+    expect(search).toHaveBeenCalledWith('Leviathan Wakes James S. A. Corey');
+    expect(search).toHaveBeenCalledWith("Caliban's War James S. A. Corey");
+    expect(search).toHaveBeenCalledWith('No Match Book Some Author');
+
+    expect(service.seriesByExternalId('calibre-web')).toEqual(
+      new Map([
+        ['1', { name: 'The Expanse', position: 1 }],
+        // Existing Calibre seriesName preserved; metadata fills missing position.
+        ['2', { name: 'Calibre Expanse', position: 2 }],
+        ['3', { name: 'Already Complete', position: 3 }],
+      ]),
+    );
+  });
+
+  it('skips metadata enrichment when bookMetadata is absent or unconfigured, caps attempts, and degrades on errors', async () => {
+    db = openDatabase(':memory:');
+
+    // Unconfigured bookMetadata (shelfmarkUrl: null) must not call search.
+    const unconfiguredSearch = vi.fn();
+    const unconfiguredService = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('calibre-web', 'ebook', () => [
+          { externalId: '1', title: 'Dune', authors: ['Frank Herbert'], seriesName: 'Dune' },
+        ]),
+      ]),
+      bookMetadata: {
+        shelfmarkUrl: null,
+        search: unconfiguredSearch,
+      } as unknown as BookMetadataProvider,
+      logger: silent,
+    });
+    await unconfiguredService.refresh();
+    expect(unconfiguredSearch).not.toHaveBeenCalled();
+    expect(unconfiguredService.seriesByExternalId('calibre-web')).toEqual(
+      new Map([['1', { name: 'Dune', position: null }]]),
+    );
+
+    // Attempt cap stops enrichment cleanly and logs a warning while still indexing all titles.
+    const warnCap = vi.fn();
+    const cappedSearch = vi.fn(async (query: string) => ({
+      query,
+      source: 'shelfmark' as const,
+      results: [
+        {
+          externalId: 's',
+          title: query.replace(' Author', ''),
+          authors: ['Author'],
+          publishYear: 2020,
+          isbn: null,
+          coverUrl: null,
+          seriesName: 'Capped Series',
+          seriesPosition: 1,
+        },
+      ],
+    }));
+    const cappedService = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('calibre-web', 'ebook', () => [
+          { externalId: '1', title: 'Book One', authors: ['Author'], seriesName: null },
+          { externalId: '2', title: 'Book Two', authors: ['Author'], seriesName: null },
+          { externalId: '3', title: 'Book Three', authors: ['Author'], seriesName: 'Fallback' },
+        ]),
+      ]),
+      bookMetadata: {
+        shelfmarkUrl: 'http://shelfmark.local',
+        search: cappedSearch,
+      } as unknown as BookMetadataProvider,
+      maxEnrichAttempts: 2,
+      logger: { info: vi.fn(), warn: warnCap },
+    });
+    await cappedService.refresh();
+    expect(cappedSearch).toHaveBeenCalledTimes(2);
+    expect(warnCap).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'calibre-web', maxEnrich: 2 }),
+      expect.stringContaining('attempt cap'),
+    );
+    expect(cappedService.seriesByExternalId('calibre-web')).toEqual(
+      new Map([
+        ['1', { name: 'Capped Series', position: 1 }],
+        ['2', { name: 'Capped Series', position: 1 }],
+        ['3', { name: 'Fallback', position: null }],
+      ]),
+    );
+
+    // Repeated upstream errors log warnings, abort remaining enrichment, and keep sweep intact.
+    const warnErr = vi.fn();
+    const failingSearch = vi.fn(async () => {
+      throw new Error('HTTP 429 rate limited');
+    });
+    const failingService = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('calibre-web', 'ebook', () => [
+          { externalId: '1', title: 'Book 1', authors: ['Author'], seriesName: 'Fallback 1' },
+          { externalId: '2', title: 'Book 2', authors: ['Author'], seriesName: 'Fallback 2' },
+          { externalId: '3', title: 'Book 3', authors: ['Author'], seriesName: 'Fallback 3' },
+        ]),
+      ]),
+      bookMetadata: {
+        shelfmarkUrl: 'http://shelfmark.local',
+        search: failingSearch,
+      } as unknown as BookMetadataProvider,
+      maxConsecutiveEnrichFailures: 2,
+      logger: { info: vi.fn(), warn: warnErr },
+    });
+    await failingService.refresh();
+    expect(failingSearch).toHaveBeenCalledTimes(2);
+    expect(warnErr).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'calibre-web', err: 'HTTP 429 rate limited' }),
+      expect.stringContaining('skipping title'),
+    );
+    expect(warnErr).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'calibre-web', consecutiveFailures: 2 }),
+      expect.stringContaining('repeated failures'),
+    );
+    expect(failingService.seriesByExternalId('calibre-web')).toEqual(
+      new Map([
+        ['1', { name: 'Fallback 1', position: null }],
+        ['2', { name: 'Fallback 2', position: null }],
+        ['3', { name: 'Fallback 3', position: null }],
+      ]),
+    );
+  });
+
+  it('enriches /api/books and /api/books/collections/:kind/:id with indexed seriesName and seriesPosition without overriding existing values', async () => {
     const config = loadConfig({
       NODE_ENV: 'test',
       SESSION_SECRET: 'test-session-secret-0123456789abcdef',
@@ -942,9 +1248,16 @@ describe('library series index', () => {
       listBooks: vi.fn(async () =>
         bookPage(
           [
-            { id: 1, title: 'Leviathan Wakes' },
-            { id: 2, title: 'Dune', seriesName: 'Book-Provided Series' },
-            { id: 3, title: 'Standalone', seriesName: null },
+            { id: 1, title: 'Leviathan Wakes', authors: ['James S. A. Corey'] },
+            {
+              id: 2,
+              title: 'Dune',
+              authors: ['Frank Herbert'],
+              seriesName: 'Book-Provided Series',
+              seriesPosition: 9,
+            },
+            { id: 3, title: 'Standalone', authors: ['Someone'], seriesName: null },
+            { id: 4, title: "Caliban's War", authors: ['James S. A. Corey'] },
           ],
           null,
         ),
@@ -958,11 +1271,74 @@ describe('library series index', () => {
         ],
       })),
       listCollectionBooks: vi.fn(async (_kind: 'shelf' | 'series', id: string) => {
-        if (id === '7') return bookPage([{ id: 1, title: 'Leviathan Wakes' }], null);
-        if (id === '8') return bookPage([{ id: 2, title: 'Dune' }], null);
+        if (id === '7') {
+          return bookPage([{ id: 1, title: 'Leviathan Wakes', authors: ['James S. A. Corey'] }], null);
+        }
+        if (id === '8') return bookPage([{ id: 2, title: 'Dune', authors: ['Frank Herbert'] }], null);
         return bookPage([], null);
       }),
     } as unknown as BookLibraryProvider;
+
+    const bookMetadata = {
+      shelfmarkUrl: 'http://shelfmark.local',
+      search: vi.fn(async (query: string) => {
+        if (query === 'Leviathan Wakes James S. A. Corey') {
+          return {
+            query,
+            source: 'shelfmark' as const,
+            results: [
+              {
+                externalId: 'shelfmark:1',
+                title: 'Leviathan Wakes',
+                authors: ['James S. A. Corey'],
+                publishYear: 2011,
+                isbn: null,
+                coverUrl: null,
+                seriesName: 'Hardcover Expanse',
+                seriesPosition: 1,
+              },
+            ],
+          };
+        }
+        if (query === "Caliban's War James S. A. Corey") {
+          return {
+            query,
+            source: 'shelfmark' as const,
+            results: [
+              {
+                externalId: 'shelfmark:4',
+                title: "Caliban's War",
+                authors: ['James S. A. Corey'],
+                publishYear: 2012,
+                isbn: null,
+                coverUrl: null,
+                seriesName: 'The Expanse',
+                seriesPosition: 2,
+              },
+            ],
+          };
+        }
+        if (query === 'Dune Frank Herbert') {
+          return {
+            query,
+            source: 'shelfmark' as const,
+            results: [
+              {
+                externalId: 'shelfmark:2',
+                title: 'Dune',
+                authors: ['Frank Herbert'],
+                publishYear: 1965,
+                isbn: null,
+                coverUrl: null,
+                seriesName: 'Dune',
+                seriesPosition: 1,
+              },
+            ],
+          };
+        }
+        return { query, source: 'shelfmark' as const, results: [] };
+      }),
+    } as unknown as BookMetadataProvider;
 
     app = await buildApp({
       config,
@@ -970,6 +1346,7 @@ describe('library series index', () => {
       logger: false,
       startBackgroundWorkers: true,
       calibreWeb,
+      bookMetadata,
       libraryTitleSources: createLibraryTitleSourceRegistry([
         createCalibreWebTitleSource(calibreWeb),
       ]),
@@ -991,7 +1368,7 @@ describe('library series index', () => {
       });
       expect(res.statusCode).toBe(200);
       const parsed = BooksListResponseSchema.parse(res.json());
-      expect(parsed.books.find((b) => b.id === 1)?.seriesName).toBe('The Expanse');
+      expect(parsed.books.find((b) => b.id === 4)?.seriesPosition).toBe(2);
     });
 
     const listRes = await app.inject({
@@ -1001,10 +1378,17 @@ describe('library series index', () => {
     });
     expect(listRes.statusCode).toBe(200);
     const listBody = BooksListResponseSchema.parse(listRes.json());
-    expect(listBody.books.map((b) => ({ id: b.id, seriesName: b.seriesName }))).toEqual([
-      { id: 1, seriesName: 'The Expanse' },
-      { id: 2, seriesName: 'Book-Provided Series' },
-      { id: 3, seriesName: null },
+    expect(
+      listBody.books.map((b) => ({
+        id: b.id,
+        seriesName: b.seriesName,
+        seriesPosition: b.seriesPosition,
+      })),
+    ).toEqual([
+      { id: 1, seriesName: 'The Expanse', seriesPosition: 1 },
+      { id: 2, seriesName: 'Book-Provided Series', seriesPosition: 9 },
+      { id: 3, seriesName: null, seriesPosition: undefined },
+      { id: 4, seriesName: 'The Expanse', seriesPosition: 2 },
     ]);
 
     const colRes = await app.inject({
@@ -1014,8 +1398,12 @@ describe('library series index', () => {
     });
     expect(colRes.statusCode).toBe(200);
     const colBody = BooksListResponseSchema.parse(colRes.json());
-    expect(colBody.books.map((b) => ({ id: b.id, seriesName: b.seriesName }))).toEqual([
-      { id: 1, seriesName: 'The Expanse' },
-    ]);
+    expect(
+      colBody.books.map((b) => ({
+        id: b.id,
+        seriesName: b.seriesName,
+        seriesPosition: b.seriesPosition,
+      })),
+    ).toEqual([{ id: 1, seriesName: 'The Expanse', seriesPosition: 1 }]);
   });
 });

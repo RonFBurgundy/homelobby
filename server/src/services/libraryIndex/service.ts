@@ -7,11 +7,18 @@ import {
   type LibraryGenre,
   type LibraryGenreItem,
 } from '@homelobby/shared';
-import { createLibraryIndexStore, type LibraryIndexStore } from './store.js';
+import type { BookMetadataProvider } from '../../providers/index.js';
+import {
+  createLibraryIndexStore,
+  type IndexedSeriesEntry,
+  type LibraryIndexStore,
+} from './store.js';
 import type { LibraryTitle, LibraryTitleSource, LibraryTitleSourceRegistry } from './types.js';
 
 export const LIBRARY_INDEX_STARTUP_DELAY_MS = 30_000;
 export const LIBRARY_INDEX_INTERVAL_MS = 6 * 60 * 60 * 1000;
+export const CALIBRE_MAX_ENRICH = 2000;
+export const MAX_CONSECUTIVE_ENRICH_FAILURES = 5;
 
 export interface LibraryIndexLogger {
   info(obj: Record<string, unknown>, msg: string): void;
@@ -25,7 +32,7 @@ export interface LibraryIndexService {
   lookup(entries: ReadonlyArray<string | LibraryFormatItem>): LibraryFormatsResponse;
   listGenres(): LibraryGenre[];
   itemsForGenre(genre: string): LibraryGenreItem[];
-  seriesByExternalId(sourceId: string): Map<string, string>;
+  seriesByExternalId(sourceId: string): Map<string, IndexedSeriesEntry>;
   start(): void;
   stop(): Promise<void>;
 }
@@ -34,6 +41,9 @@ export interface CreateLibraryIndexServiceOptions {
   readonly db: Database.Database;
   readonly sources: LibraryTitleSourceRegistry;
   readonly logger: LibraryIndexLogger;
+  readonly bookMetadata?: BookMetadataProvider;
+  readonly maxEnrichAttempts?: number;
+  readonly maxConsecutiveEnrichFailures?: number;
   readonly startupDelayMs?: number;
   readonly intervalMs?: number;
   readonly now?: () => Date;
@@ -44,7 +54,10 @@ function errorMessage(err: unknown): string {
 }
 
 export function createLibraryIndexService(options: CreateLibraryIndexServiceOptions): LibraryIndexService {
-  const { sources, logger } = options;
+  const { sources, logger, bookMetadata } = options;
+  const maxEnrichAttempts = options.maxEnrichAttempts ?? CALIBRE_MAX_ENRICH;
+  const maxConsecutiveEnrichFailures =
+    options.maxConsecutiveEnrichFailures ?? MAX_CONSECUTIVE_ENRICH_FAILURES;
   const store: LibraryIndexStore = createLibraryIndexStore(options.db);
   const now = options.now ?? (() => new Date());
   const inFlight = new Map<string, Promise<void>>();
@@ -62,6 +75,130 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
     return titles;
   }
 
+  async function enrichSeriesMetadata(
+    source: LibraryTitleSource,
+    titles: readonly LibraryTitle[],
+  ): Promise<LibraryTitle[]> {
+    if (
+      source.format !== 'ebook' ||
+      !bookMetadata ||
+      bookMetadata.shelfmarkUrl === null ||
+      bookMetadata.shelfmarkUrl === '' ||
+      maxEnrichAttempts <= 0
+    ) {
+      return [...titles];
+    }
+
+    const enriched: LibraryTitle[] = [];
+    let attempts = 0;
+    let consecutiveFailures = 0;
+    let totalFailures = 0;
+    let aborted = false;
+
+    for (let i = 0; i < titles.length; i += 1) {
+      const title = titles[i];
+      if (!title) continue;
+
+      if (aborted || stopped) {
+        enriched.push(title);
+        continue;
+      }
+
+      const existingSeriesName = title.seriesName?.trim() ?? '';
+      const hasSeriesName = existingSeriesName.length > 0;
+      const hasSeriesPosition =
+        typeof title.seriesPosition === 'number' && Number.isInteger(title.seriesPosition);
+
+      if (hasSeriesName && hasSeriesPosition) {
+        enriched.push(title);
+        continue;
+      }
+
+      const normTitle = normalizeCrossFormatTitle(title.title);
+      if (normTitle.length === 0) {
+        enriched.push(title);
+        continue;
+      }
+
+      if (attempts >= maxEnrichAttempts) {
+        logger.warn(
+          { source: source.id, maxEnrich: maxEnrichAttempts, remaining: titles.length - i },
+          'Library series metadata enrichment hit attempt cap; skipping remaining titles',
+        );
+        aborted = true;
+        enriched.push(title);
+        continue;
+      }
+
+      const firstAuthor = title.authors[0]?.trim() ?? '';
+      const query =
+        firstAuthor.length > 0 ? `${title.title.trim()} ${firstAuthor}` : title.title.trim();
+      attempts += 1;
+
+      try {
+        const res = await bookMetadata.search(query);
+        consecutiveFailures = 0;
+
+        const match = res.results.find((candidate) => {
+          const candidateNorm = normalizeCrossFormatTitle(candidate.title);
+          return candidateNorm.length > 0 && candidateNorm === normTitle;
+        });
+
+        if (!match) {
+          enriched.push(title);
+          continue;
+        }
+
+        const matchedName = match.seriesName?.trim() ?? '';
+        const matchedPosition =
+          typeof match.seriesPosition === 'number' && Number.isInteger(match.seriesPosition)
+            ? match.seriesPosition
+            : null;
+
+        const nextSeriesName = hasSeriesName
+          ? title.seriesName
+          : matchedName.length > 0
+            ? matchedName
+            : (title.seriesName ?? null);
+        const nextSeriesPosition = hasSeriesPosition ? title.seriesPosition : matchedPosition;
+
+        enriched.push({
+          ...title,
+          seriesName: nextSeriesName,
+          seriesPosition: nextSeriesPosition,
+        });
+      } catch (err) {
+        consecutiveFailures += 1;
+        totalFailures += 1;
+        logger.warn(
+          {
+            source: source.id,
+            externalId: title.externalId,
+            consecutiveFailures,
+            err: errorMessage(err),
+          },
+          'Book metadata series enrichment lookup failed; skipping title',
+        );
+        enriched.push(title);
+
+        if (consecutiveFailures >= maxConsecutiveEnrichFailures) {
+          logger.warn(
+            {
+              source: source.id,
+              consecutiveFailures,
+              totalFailures,
+              remaining: titles.length - i - 1,
+            },
+            'Aborting library series metadata enrichment after repeated failures',
+          );
+          aborted = true;
+        }
+      }
+    }
+
+    return enriched;
+  }
+
   async function rebuild(source: LibraryTitleSource): Promise<void> {
     if (!source.isConfigured()) {
       store.clearSource(source.id);
@@ -70,7 +207,8 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
     const startedAt = Date.now();
     try {
       // Fully read before touching the DB so a mid-way failure keeps the previous rows.
-      const titles = await collect(source);
+      const collected = await collect(source);
+      const titles = await enrichSeriesMetadata(source, collected);
       const count = store.replaceSource(source.id, source.format, titles, now().toISOString());
       logger.info(
         { source: source.id, format: source.format, indexed: count, durationMs: Date.now() - startedAt },
