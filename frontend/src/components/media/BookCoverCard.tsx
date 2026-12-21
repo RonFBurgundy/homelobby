@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bookmark, BookOpen, Send } from 'lucide-react';
+import { Bookmark, BookOpen } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
 import { getBookCoverUrl } from '../../services';
 import { ArtCard, StatusChip, ToolButton } from '../ui';
@@ -45,27 +45,24 @@ export interface BookCoverCardProps {
   readonly book: BookItem;
   readonly onOpen: (book: BookItem) => void;
   readonly saved?: boolean;
-  readonly canSend?: boolean;
-  readonly isSending?: boolean;
-  readonly onSend?: (book: BookItem) => void;
+  readonly onToggleBookmark?: (book: BookItem) => void;
+  readonly bookmarkBusy?: boolean;
   readonly showFormats?: boolean;
   readonly className?: string;
 }
 
 /**
- * Shared Calibre-Web book cover card (2:3 cover, saved badge, title, authors, optional format chips & quick Send).
+ * Shared Calibre-Web book cover card (2:3 cover, saved badge, title, authors, optional format chips & Save toggle).
  */
 export function BookCoverCard({
   book,
   onOpen,
   saved = false,
-  canSend = false,
-  isSending = false,
-  onSend,
+  onToggleBookmark,
+  bookmarkBusy = false,
   showFormats = true,
   className = '',
 }: BookCoverCardProps): JSX.Element {
-  const showSend = showFormats && canSend && onSend !== undefined;
   return (
     <ArtCard
       aspect="book"
@@ -96,14 +93,15 @@ export function BookCoverCard({
         ) : undefined
       }
       tools={
-        showSend ? (
+        onToggleBookmark ? (
           <ToolButton
-            icon={<Send />}
-            label="Send"
-            ariaLabel={`Send ${book.title} to e-reader`}
-            busy={isSending}
-            busyLabel="Sending..."
-            onClick={() => onSend(book)}
+            icon={<Bookmark className={saved ? 'fill-current text-amber' : undefined} />}
+            label={saved ? 'Saved' : 'Save'}
+            ariaLabel={saved ? 'Remove from saved' : 'Save book'}
+            ariaPressed={saved}
+            variant={saved ? 'accent' : 'default'}
+            disabled={bookmarkBusy}
+            onClick={() => onToggleBookmark(book)}
           />
         ) : undefined
       }
