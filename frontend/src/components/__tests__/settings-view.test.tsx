@@ -149,14 +149,15 @@ describe('SettingsView', () => {
     expect(emptyHtml).toContain('zzzz-unmatched');
   });
 
-  it('shows General by default with General, Launchpad, and Onboarding content', () => {
+  it('shows General by default with Launchpad and Onboarding content only', () => {
     const html = render();
     expect(html).toContain('<h2 class="sr-only">General</h2>');
-    expect(html).toContain('Loading general settings...');
+    expect(html).not.toContain('Loading site identity...');
+    expect(html).not.toContain('Loading general settings...');
     expect(html).toContain('Launchpad cards');
     expect(html).toContain('Add Service');
     expect(html).not.toContain('Services are set up with environment variables on your server');
-    expect(html).toContain('title="Name and opening page."');
+    expect(html).toContain('title="Welcome cards and launchpad."');
   });
 
   it('opens Users by deep link with its grouped description and composite content', () => {
@@ -203,11 +204,16 @@ describe('SettingsView', () => {
     expect(seen[0]?.features).toBe(availableFeatures);
   });
 
-  it('honours initialSection for Branding and mounts Theme + Branding uploads', () => {
+  it('honours initialSection for Branding and mounts Theme, Site identity, and Branding uploads in order', () => {
     const html = render({ initialSection: 'branding' });
     expect(html).toContain('<h2 class="sr-only">Branding</h2>');
     expect(html).toContain('title="Theme, logo, and site identity."');
-    expect(html).toContain('aria-label="Theme"');
+    const themeAt = html.indexOf('aria-label="Theme"');
+    const siteIdentityAt = html.indexOf('Loading site identity...');
+    const brandingAt = html.indexOf('Loading branding assets...');
+    expect(themeAt).toBeGreaterThan(-1);
+    expect(siteIdentityAt).toBeGreaterThan(themeAt);
+    expect(brandingAt).toBeGreaterThan(siteIdentityAt);
     expect(html).not.toContain('Launchpad cards');
   });
 

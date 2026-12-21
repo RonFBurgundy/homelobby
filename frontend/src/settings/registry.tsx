@@ -6,10 +6,10 @@ import { BrandingSection } from './BrandingSection';
 import { ConnectionsSection } from './ConnectionsSection';
 import { FeatureAccessSection } from './FeatureAccessSection';
 import { FeaturesSection } from './FeaturesSection';
-import { GeneralSection } from './GeneralSection';
 import { LaunchpadSection } from './LaunchpadSection';
 import { NotificationDefaultsSection } from './NotificationDefaultsSection';
 import { QuotasSection } from './QuotasSection';
+import { SiteIdentitySection } from './SiteIdentitySection';
 import type { SettingsSectionDef, SettingsSectionRegistry } from './types';
 
 export const SETTINGS_SECTION_GENERAL = 'general';
@@ -53,16 +53,11 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
   registry.register({
     id: SETTINGS_SECTION_GENERAL,
     label: 'General',
-    description: 'Name and opening page.',
+    description: 'Welcome cards and launchpad.',
     icon: SlidersHorizontal,
     order: 5,
-    render: ({ csrfToken, userId, availableFeatures, onAppInfoChanged }) => (
+    render: ({ csrfToken, userId }) => (
       <>
-        <GeneralSection
-          csrfToken={csrfToken}
-          availableFeatures={availableFeatures}
-          onAppInfoChanged={onAppInfoChanged}
-        />
         <LaunchpadSection csrfToken={csrfToken} userId={userId} />
         <AdminOnboardingSection csrfToken={csrfToken} />
       </>
@@ -117,9 +112,14 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
     description: 'Theme, logo, and site identity.',
     icon: Palette,
     order: 40,
-    render: ({ csrfToken, onAppInfoChanged }) => (
+    render: ({ csrfToken, availableFeatures, onAppInfoChanged }) => (
       <>
         <AdminThemeSection csrfToken={csrfToken} />
+        <SiteIdentitySection
+          csrfToken={csrfToken}
+          availableFeatures={availableFeatures}
+          onAppInfoChanged={onAppInfoChanged}
+        />
         <BrandingSection csrfToken={csrfToken} onAppInfoChanged={onAppInfoChanged} />
       </>
     ),
