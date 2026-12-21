@@ -33,13 +33,15 @@ export function FeatureSwitch({ labelId, checked, disabled, busy, onChange }: Fe
     >
       <span
         aria-hidden="true"
-        className={`relative inline-block h-6 w-10 rounded-full border transition-colors ${
-          checked ? 'border-amber/60 bg-amber/30' : 'border-line bg-elevated'
+        className={`relative inline-block h-6 w-11 rounded-[4px] border bg-elevated shadow-[inset_0_2px_4px_rgb(var(--c-black)/0.85),0_1px_0_rgb(var(--c-white)/0.04)] transition-colors ${
+          checked ? 'border-amber/60' : 'border-line'
         }`}
       >
         <span
-          className={`absolute top-0.5 h-4 w-4 rounded-full transition-all ${
-            checked ? 'left-[22px] bg-amber shadow-led-amber-soft' : 'left-0.5 bg-ink-muted'
+          className={`absolute top-0.5 h-[18px] w-[18px] rounded-[3px] border transition-all ${
+            checked
+              ? 'left-[22px] border-amber/80 border-t-ink/40 bg-amber shadow-led-amber-soft'
+              : 'left-0.5 border-line border-t-ink/20 bg-ink-muted shadow-[0_2px_3px_rgb(var(--c-black)/0.85)]'
           }`}
         />
       </span>

@@ -391,9 +391,12 @@ export function TrackseerrRequestsPanel({
     state.loading || state.requestsLoading || state.playlistsLoading || state.accountLoading;
 
   return (
-    <div className="space-y-4">
-      <OnboardingBanner placement="music" csrfToken={csrfToken} />
-      <ViewToolbar
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="shrink-0 empty:hidden [&:not(:empty)]:pb-3">
+        <OnboardingBanner placement="music" csrfToken={csrfToken} />
+      </div>
+      <div className="shrink-0 pb-4">
+        <ViewToolbar
         left={
           <nav
             aria-label="TrackSeerr sections"
@@ -432,7 +435,9 @@ export function TrackseerrRequestsPanel({
         refreshing={refreshing}
         refreshLabel="Refresh music"
       />
+      </div>
 
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
       {state.error && (
         <div
           role="alert"
@@ -480,6 +485,7 @@ export function TrackseerrRequestsPanel({
           onOpenAccount={onOpenAccount ?? (() => {})}
         />
       )}
+      </div>
 
       <AddPlaylistModal
         open={addPlaylistOpen}
