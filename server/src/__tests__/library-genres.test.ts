@@ -325,6 +325,7 @@ describe('real source adapters emit genres and coverUrl', () => {
         authors: ['Author A'],
         genres: ['Sci-Fi', 'Space Opera'],
         coverUrl: '/api/books/7/cover',
+        seriesName: null,
       },
       {
         externalId: '8',
@@ -332,6 +333,7 @@ describe('real source adapters emit genres and coverUrl', () => {
         authors: ['Author B'],
         genres: ['Biography'],
         coverUrl: null,
+        seriesName: null,
       },
     ]);
   });
@@ -369,6 +371,7 @@ describe('real source adapters emit genres and coverUrl', () => {
         authors: ['Narrated Author'],
         genres: ['Fantasy', 'Adventure'],
         coverUrl: '/api/audiobooks/li-1/cover',
+        seriesName: null,
       },
     ]);
   });

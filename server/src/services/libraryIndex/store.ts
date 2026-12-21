@@ -64,12 +64,14 @@ export interface LibraryIndexStore {
   ): string[][];
   listGenres(): LibraryGenre[];
   itemsForGenre(genre: string): LibraryGenreItem[];
+  seriesByExternalId(sourceId: string): Map<string, string>;
   states(): IndexedFormatState[];
 }
 
 export function createLibraryIndexStore(db: Database.Database): LibraryIndexStore {
   const deleteRows = db.prepare('DELETE FROM library_title_index WHERE source_id = ?');
   const deleteGenreRows = db.prepare('DELETE FROM library_genre_index WHERE source_id = ?');
+  const deleteSeriesRows = db.prepare('DELETE FROM library_series_index WHERE source_id = ?');
   const deleteState = db.prepare('DELETE FROM library_index_state WHERE source_id = ?');
   const insertRow = db.prepare(
     `INSERT OR REPLACE INTO library_title_index
@@ -80,6 +82,11 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
     `INSERT OR REPLACE INTO library_genre_index
        (source_id, format, genre, external_id, title, authors, cover_url, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insertSeriesRow = db.prepare(
+    `INSERT OR REPLACE INTO library_series_index
+       (source_id, external_id, series_name, updated_at)
+     VALUES (?, ?, ?, ?)`,
   );
   const upsertState = db.prepare(
     `INSERT INTO library_index_state (source_id, format, indexed_at, item_count)
@@ -102,6 +109,11 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
      FROM library_genre_index
      WHERE genre = ? COLLATE NOCASE
      ORDER BY title COLLATE NOCASE, format, external_id`,
+  );
+  const selectSeries = db.prepare<[string], { external_id: string; series_name: string }>(
+    `SELECT external_id, series_name
+     FROM library_series_index
+     WHERE source_id = ?`,
   );
   const selectStates = db.prepare<[], { source_id: string; format: string; indexed_at: string }>(
     'SELECT source_id, format, indexed_at FROM library_index_state',
@@ -146,6 +158,14 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
         }
       }
 
+      deleteSeriesRows.run(sourceId);
+      for (const t of titles) {
+        const seriesName = t.seriesName?.trim().slice(0, 200) ?? '';
+        const externalId = t.externalId.trim().slice(0, 200);
+        if (seriesName.length === 0 || externalId.length === 0) continue;
+        insertSeriesRow.run(sourceId, externalId, seriesName, now);
+      }
+
       return count;
     },
   );
@@ -153,6 +173,7 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
   const clear = db.transaction((sourceId: string) => {
     deleteRows.run(sourceId);
     deleteGenreRows.run(sourceId);
+    deleteSeriesRows.run(sourceId);
     deleteState.run(sourceId);
   });
 
@@ -181,6 +202,13 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
         coverUrl: r.cover_url,
         format: r.format,
       }));
+    },
+    seriesByExternalId: (sourceId) => {
+      const map = new Map<string, string>();
+      for (const row of selectSeries.all(sourceId)) {
+        map.set(row.external_id, row.series_name);
+      }
+      return map;
     },
     states: () =>
       selectStates.all().map((r) => ({
