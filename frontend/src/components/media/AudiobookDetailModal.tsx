@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { AlertCircle, Bookmark, BookOpen, Check, Clock, Download, Flag, Layers, Loader2, X } from 'lucide-react';
 import type { AudiobookItem } from '@homelobby/shared';
 import { postBookRequest } from '../../services';
-import { AudiobookCover, formatAudiobookDuration } from './AudiobookCoverCard';
+import { AudiobookCover, AudiobookCoverCard, formatAudiobookDuration } from './AudiobookCoverCard';
 import { AudiobookIcon } from './AudiobookIcon';
 import { ReportIssueModal } from './ReportIssueModal';
 import { buildBookReport } from '../views/issues/issuesRegistry';
@@ -20,6 +20,9 @@ export interface AudiobookDetailModalProps {
   readonly saved?: boolean;
   readonly onToggleSaved?: () => void;
   readonly saveDisabled?: boolean;
+  readonly seriesTitle?: string;
+  readonly seriesItems?: readonly AudiobookItem[];
+  readonly onOpenSeriesItem?: (item: AudiobookItem) => void;
 }
 
 function parsePublishYear(value: string | null | undefined): number | null {
@@ -58,6 +61,9 @@ export function AudiobookDetailModal({
   saved = false,
   onToggleSaved,
   saveDisabled = false,
+  seriesTitle,
+  seriesItems,
+  onOpenSeriesItem,
 }: AudiobookDetailModalProps): JSX.Element | null {
   useHistoryLayer(item !== null && item !== undefined, onClose);
   const modalTitleId = useId();
@@ -90,6 +96,7 @@ export function AudiobookDetailModal({
   const durationLabel = formatAudiobookDuration(item.durationSeconds);
   const resolvedHasEbook = item.hasEbook ?? hasEbook;
   const resolvedEbookLookupPending = item.hasEbook === undefined ? ebookLookupPending : false;
+  const relatedSeriesItems = (seriesItems ?? []).filter((sibling) => sibling.id !== item.id);
 
   const handleRequestEbook = async (): Promise<void> => {
     if (!csrfToken || requestingEbook || ebookRequested) {
@@ -241,6 +248,35 @@ export function AudiobookDetailModal({
               )}
             </div>
           </div>
+
+          {relatedSeriesItems.length > 0 && (
+            <section
+              aria-label={seriesTitle ? `More in ${seriesTitle}` : 'More in this series'}
+              className="mt-5 border-t border-[var(--border-subtle)] pt-4"
+            >
+              <div className="mb-3 flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
+                <h4 className="truncate text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  More in this series
+                  {seriesTitle ? (
+                    <span className="ml-1.5 font-normal normal-case tracking-normal text-[var(--text-muted)]">
+                      — {seriesTitle}
+                    </span>
+                  ) : null}
+                </h4>
+              </div>
+              <div className="flex gap-3 overflow-x-auto pb-2">
+                {relatedSeriesItems.map((sibling) => (
+                  <div key={sibling.id} className="w-32 shrink-0 sm:w-36">
+                    <AudiobookCoverCard
+                      item={sibling}
+                      onOpen={(clicked) => onOpenSeriesItem?.(clicked)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] px-5 py-3.5">

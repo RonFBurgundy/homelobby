@@ -19,6 +19,30 @@ const AUDIOBOOK_SORT_OPTIONS: ReadonlyArray<{
   { id: 'author', label: 'Author' },
 ];
 
+export function findAudiobookSeries(
+  item: AudiobookItem | null,
+  seriesList: readonly AudiobookCollection[],
+): AudiobookCollection | null {
+  if (!item) {
+    return null;
+  }
+  const byMembership = seriesList.find((series) =>
+    series.items.some((entry) => entry.id === item.id),
+  );
+  if (byMembership) {
+    return byMembership;
+  }
+  if (!item.seriesName) {
+    return null;
+  }
+  const strippedName = item.seriesName.replace(/\s+#[\d.]+$/, '').trim();
+  return (
+    seriesList.find(
+      (series) => series.name === item.seriesName || series.name === strippedName,
+    ) ?? null
+  );
+}
+
 export interface AudiobooksViewProps {
   readonly availableFeatures: ReadonlySet<string>;
   readonly userId: number | null;
@@ -209,6 +233,18 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
     [selectedAudiobook],
   );
   const libraryFormats = useLibraryFormats({ titles: openTitles, local: localFormatTitles });
+
+  const selectedAudiobookSeries = useMemo(
+    () => findAudiobookSeries(selectedAudiobook, audiobookSeries),
+    [selectedAudiobook, audiobookSeries],
+  );
+  const selectedAudiobookSeriesItems = useMemo(
+    () =>
+      selectedAudiobook && selectedAudiobookSeries
+        ? selectedAudiobookSeries.items.filter((entry) => entry.id !== selectedAudiobook.id)
+        : undefined,
+    [selectedAudiobook, selectedAudiobookSeries],
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -445,6 +481,9 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
           selectedAudiobook.hasEbook === undefined &&
           libraryFormats.isPending(selectedAudiobook.title, EBOOK_FORMAT, selectedAudiobook.authors)
         }
+        seriesTitle={selectedAudiobookSeries?.name}
+        seriesItems={selectedAudiobookSeriesItems}
+        onOpenSeriesItem={setSelectedAudiobook}
       />
     </div>
   );

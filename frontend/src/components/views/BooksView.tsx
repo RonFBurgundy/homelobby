@@ -95,6 +95,11 @@ export function BooksView({
   const [selectedBookCollection, setSelectedBookCollection] =
     useState<BookCollectionSummary | null>(null);
   const [collectionBooks, setCollectionBooks] = useState<BookItem[]>([]);
+  const [modalSeries, setModalSeries] = useState<{
+    readonly id: string;
+    readonly name: string;
+    readonly books: readonly BookItem[];
+  } | null>(null);
   const [collectionBooksLoading, setCollectionBooksLoading] = useState<boolean>(false);
   const [collectionBooksError, setCollectionBooksError] = useState<string | null>(null);
   const [bookCollectionsRefreshTick, setBookCollectionsRefreshTick] = useState<number>(0);
@@ -172,6 +177,72 @@ export function BooksView({
       cancelled = true;
     };
   }, [selectedBookCollection, bookCollectionsRefreshTick]);
+
+  useEffect(() => {
+    if (selectedBook === null) {
+      setModalSeries(null);
+      return;
+    }
+
+    const matchedByName = selectedBook.seriesName
+      ? bookSeries.find((series) => series.name === selectedBook.seriesName)
+      : undefined;
+
+    if (matchedByName) {
+      if (
+        selectedBookCollection?.kind === 'series' &&
+        selectedBookCollection.id === matchedByName.id &&
+        collectionBooks.length > 0
+      ) {
+        setModalSeries({
+          id: matchedByName.id,
+          name: matchedByName.name,
+          books: collectionBooks,
+        });
+        return;
+      }
+
+      let cancelled = false;
+      void fetchBookCollectionItems('series', matchedByName.id)
+        .then((response) => {
+          if (cancelled) {
+            return;
+          }
+          setModalSeries({
+            id: matchedByName.id,
+            name: matchedByName.name,
+            books: response.books,
+          });
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            console.warn('[BooksView] Failed to load series siblings:', err);
+            setModalSeries(null);
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (
+      selectedBookCollection?.kind === 'series' &&
+      collectionBooks.some((entry) => entry.id === selectedBook.id)
+    ) {
+      setModalSeries({
+        id: selectedBookCollection.id,
+        name: selectedBookCollection.name,
+        books: collectionBooks,
+      });
+      return;
+    }
+
+    setModalSeries((current) =>
+      current && current.books.some((entry) => entry.id === selectedBook.id)
+        ? current
+        : null,
+    );
+  }, [selectedBook, bookSeries, selectedBookCollection, collectionBooks]);
 
   const showingSearch = state.query.trim().length > 0;
   const isSavedView = !showingSearch && !showGenres && state.mode === 'saved';
@@ -535,6 +606,13 @@ export function BooksView({
           selectedBook.hasAudiobook === undefined &&
           libraryFormats.isPending(selectedBook.title, AUDIOBOOK_FORMAT, selectedBook.authors)
         }
+        seriesTitle={modalSeries?.name}
+        seriesBooks={
+          selectedBook && modalSeries
+            ? modalSeries.books.filter((entry) => entry.id !== selectedBook.id)
+            : undefined
+        }
+        onOpenSeriesBook={setSelectedBook}
       />
     </div>
   );

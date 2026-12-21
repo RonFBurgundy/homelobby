@@ -1,9 +1,9 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, Bookmark, Check, Download, Flag, Loader2, Mail, Send, X } from 'lucide-react';
+import { AlertCircle, Bookmark, Check, Download, Flag, Layers, Loader2, Mail, Send, X } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
 import { getBookDownloadUrl, postBookRequest } from '../../services';
 import { AudiobookIcon } from './AudiobookIcon';
-import { BookCover } from './BookCoverCard';
+import { BookCover, BookCoverCard } from './BookCoverCard';
 import { ReportIssueModal } from './ReportIssueModal';
 import { buildBookReport } from '../views/issues/issuesRegistry';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
@@ -26,6 +26,9 @@ export interface BookDetailModalProps {
   /** True while the cross-format lookup is unresolved; hides the request button. */
   readonly audiobookLookupPending?: boolean;
   readonly onAudiobookRequested?: () => void;
+  readonly seriesTitle?: string;
+  readonly seriesBooks?: readonly BookItem[];
+  readonly onOpenSeriesBook?: (book: BookItem) => void;
 }
 
 function parsePublishYear(value: string | null | undefined): number | null {
@@ -72,6 +75,9 @@ export function BookDetailModal({
   hasAudiobook = false,
   audiobookLookupPending = false,
   onAudiobookRequested,
+  seriesTitle,
+  seriesBooks,
+  onOpenSeriesBook,
 }: BookDetailModalProps): JSX.Element | null {
   useHistoryLayer(book !== null && book !== undefined, onClose);
   const modalTitleId = useId();
@@ -112,6 +118,7 @@ export function BookDetailModal({
   const canSend = smtpConfigured && hasSendableFormats && ereaderCount > 0 && onSendToEreader;
   const showManageEreaders =
     smtpConfigured && hasSendableFormats && ereaderCount === 0 && onOpenAccount;
+  const relatedSeriesBooks = (seriesBooks ?? []).filter((sibling) => sibling.id !== book.id);
 
   const handleRequestAudiobook = async (): Promise<void> => {
     if (!csrfToken || requestingAudiobook || audiobookRequested) {
@@ -231,6 +238,36 @@ export function BookDetailModal({
               )}
             </div>
           </div>
+
+          {relatedSeriesBooks.length > 0 && (
+            <section
+              aria-label={seriesTitle ? `More in ${seriesTitle}` : 'More in this series'}
+              className="mt-5 border-t border-[var(--border-subtle)] pt-4"
+            >
+              <div className="mb-3 flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
+                <h4 className="truncate text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  More in this series
+                  {seriesTitle ? (
+                    <span className="ml-1.5 font-normal normal-case tracking-normal text-[var(--text-muted)]">
+                      — {seriesTitle}
+                    </span>
+                  ) : null}
+                </h4>
+              </div>
+              <div className="flex gap-3 overflow-x-auto pb-2">
+                {relatedSeriesBooks.map((sibling) => (
+                  <div key={sibling.id} className="w-28 shrink-0 sm:w-32">
+                    <BookCoverCard
+                      book={sibling}
+                      showFormats={false}
+                      onOpen={(clicked) => onOpenSeriesBook?.(clicked)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] px-5 py-3.5">
