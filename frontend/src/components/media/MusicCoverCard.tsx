@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Music, Plus, Search } from 'lucide-react';
 import type { MusicDiscoveryItem } from '@homelobby/shared';
 import { ArtCard, StatusChip, StatusLed, ToolButton, ledForMusicItemStatus, type LedState } from '../ui';
@@ -5,6 +6,7 @@ import { ArtCard, StatusChip, StatusLed, ToolButton, ledForMusicItemStatus, type
 export interface MusicCoverCardProps {
   readonly item: MusicDiscoveryItem;
   readonly onOpenDetail: (kind: 'album' | 'artist', id: string) => void;
+  readonly onOpenArtist?: (artistId: string) => void;
   readonly onRequest?: (item: MusicDiscoveryItem) => Promise<void>;
   readonly requestingId?: string | null;
   readonly showRequestAction?: boolean;
@@ -62,6 +64,7 @@ function musicItemState(item: MusicDiscoveryItem): {
 export function MusicCoverCard({
   item,
   onOpenDetail,
+  onOpenArtist,
   onRequest,
   requestingId = null,
   showRequestAction = true,
@@ -75,6 +78,24 @@ export function MusicCoverCard({
     item.itemType === 'album' ||
     item.itemType === 'artist';
   const openDetail = (): void => onOpenDetail(target.kind, target.id);
+  const artistLabel = item.artist || 'Unknown Artist';
+  const artistDiscoveryId =
+    item.itemType !== 'artist' && item.artistDiscoveryId ? item.artistDiscoveryId : null;
+  const subtitle: ReactNode = artistDiscoveryId ? (
+    <button
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpenArtist?.(artistDiscoveryId);
+      }}
+      aria-label={`View artist ${artistLabel}`}
+      className="relative z-20 max-w-full truncate text-left text-micro text-[var(--text-secondary)] underline decoration-transparent underline-offset-2 transition-colors hover:text-amber hover:decoration-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
+    >
+      {artistLabel}
+    </button>
+  ) : (
+    artistLabel
+  );
 
   let tools: JSX.Element | undefined;
   if (showRequestAction && onRequest) {
@@ -103,7 +124,7 @@ export function MusicCoverCard({
       imageAlt={`Cover for ${item.title}`}
       placeholderIcon={<Music className="h-9 w-9 text-amber/50" aria-hidden="true" />}
       title={item.title}
-      subtitle={item.artist || 'Unknown Artist'}
+      subtitle={subtitle}
       tag={<StatusChip tone="neutral" label={item.itemType} />}
       status={
         chip.led !== null && chip.label ? (

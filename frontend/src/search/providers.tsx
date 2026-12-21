@@ -136,6 +136,7 @@ function trackseerrMusicProvider(deps: SearchProviderDeps): SearchProvider {
                   requestingId={ctx.musicRequestingId}
                   onRequest={ctx.onRequestMusicItem}
                   onOpenDetail={() => ctx.onOpenMusicDetail(target.kind, target.id)}
+                  onOpenArtist={(artistId) => ctx.onOpenMusicDetail('artist', artistId)}
                 />
               );
             })}

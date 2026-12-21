@@ -12,6 +12,7 @@ export {
 } from './TrackseerrRequestsPanel';
 export {
   MusicDetailModal,
+  type MusicDetailData,
   type MusicDetailModalProps,
 } from './MusicDetailModal';
 export {
