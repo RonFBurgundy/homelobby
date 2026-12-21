@@ -5,6 +5,7 @@ import {
   BookOpen,
   Clock,
   Download,
+  Eye,
   FolderOpen,
   Layers,
   Search,
@@ -96,11 +97,15 @@ export function BooksView({
   const [collectionBooksLoading, setCollectionBooksLoading] = useState<boolean>(false);
   const [collectionBooksError, setCollectionBooksError] = useState<string | null>(null);
   const [bookCollectionsRefreshTick, setBookCollectionsRefreshTick] = useState<number>(0);
+  const [showCollectionFilter, setShowCollectionFilter] = useState<boolean>(false);
+  const [collectionFilterQuery, setCollectionFilterQuery] = useState<string>('');
   const searchId = useId();
   const deviceSelectId = useId();
 
   useEffect(() => {
     setSelectedBookCollection(null);
+    setShowCollectionFilter(false);
+    setCollectionFilterQuery('');
     setCollectionBooks([]);
     setCollectionBooksError(null);
   }, [userId]);
@@ -263,6 +268,47 @@ export function BooksView({
                 className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
               />
             </div>
+            {(bookShelves.length > 0 || bookSeries.length > 0) && (
+              <CollectionFilterControl
+                shelves={bookShelves}
+                series={bookSeries}
+                selected={selectedBookCollection}
+                open={showCollectionFilter}
+                query={collectionFilterQuery}
+                onQueryChange={setCollectionFilterQuery}
+                onToggle={() => {
+                  if (selectedBookCollection !== null) {
+                    setSelectedBookCollection(null);
+                    setShowCollectionFilter(false);
+                    setCollectionFilterQuery('');
+                    return;
+                  }
+                  setShowCollectionFilter((prev) => {
+                    if (prev) {
+                      setCollectionFilterQuery('');
+                    }
+                    return !prev;
+                  });
+                }}
+                onClose={() => {
+                  setShowCollectionFilter(false);
+                  setCollectionFilterQuery('');
+                }}
+                onSelect={(item) => {
+                  if (showingSearch) {
+                    state.setQuery('');
+                  }
+                  setSelectedBookCollection(item);
+                  setShowCollectionFilter(false);
+                  setCollectionFilterQuery('');
+                }}
+                onClear={() => {
+                  setSelectedBookCollection(null);
+                  setShowCollectionFilter(false);
+                  setCollectionFilterQuery('');
+                }}
+              />
+            )}
             {smtpReady && ereaderDevices.length > 1 && (
               <select
                 id={deviceSelectId}
@@ -293,57 +339,20 @@ export function BooksView({
       />
 
       <div className="flex shrink-0 flex-col border-b border-line-subtle py-2">
-        <div
-          role="group"
-          aria-label="Book views"
-          className="tape-transport-bay flex max-w-full items-center gap-1 overflow-x-auto"
-        >
-          {MODE_OPTIONS.map((option) => {
-            const engaged =
-              state.mode === option.id && !showingSearch && selectedBookCollection === null;
-            const badgeCount =
-              option.id === 'saved'
-                ? state.bookmarks.length
-                : option.id === 'downloads'
-                  ? state.downloads.length
-                  : null;
-            return (
-              <button
-                key={option.id}
-                type="button"
-                data-active={engaged}
-                onClick={() => {
-                  setSelectedBookCollection(null);
-                  if (showingSearch) {
-                    state.setQuery('');
-                  }
-                  state.setMode(option.id);
-                }}
-                className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-              >
-                {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-                <span>
-                  {option.label}
-                  {badgeCount !== null && badgeCount > 0 ? ` (${badgeCount})` : ''}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {(bookShelves.length > 0 || bookSeries.length > 0) && (
-          <BookCollectionsStrip
-            shelves={bookShelves}
-            series={bookSeries}
-            selected={selectedBookCollection}
-            onSelect={(item) => {
-              if (showingSearch) {
-                state.setQuery('');
-              }
-              setSelectedBookCollection(item);
-            }}
-            onClear={() => setSelectedBookCollection(null)}
-          />
-        )}
+        <BooksModeTabs
+          activeMode={state.mode}
+          showingSearch={showingSearch}
+          hasSelectedCollection={selectedBookCollection !== null}
+          savedCount={state.bookmarks.length}
+          downloadsCount={state.downloads.length}
+          onSelectMode={(mode) => {
+            setSelectedBookCollection(null);
+            if (showingSearch) {
+              state.setQuery('');
+            }
+            state.setMode(mode);
+          }}
+        />
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto pt-4">
@@ -484,37 +493,221 @@ export function BooksView({
   );
 }
 
-function BookCollectionsStrip({
+export interface BooksModeTabsProps {
+  readonly activeMode: BooksTabMode;
+  readonly showingSearch: boolean;
+  readonly hasSelectedCollection: boolean;
+  readonly savedCount: number;
+  readonly downloadsCount: number;
+  readonly onSelectMode: (mode: BooksTabMode) => void;
+}
+
+export function BooksModeTabs({
+  activeMode,
+  showingSearch,
+  hasSelectedCollection,
+  savedCount,
+  downloadsCount,
+  onSelectMode,
+}: BooksModeTabsProps): JSX.Element {
+  return (
+    <div
+      role="group"
+      aria-label="Book views"
+      className="tape-transport-bay flex max-w-full items-center gap-1 overflow-x-auto"
+    >
+      {MODE_OPTIONS.map((option) => {
+        const engaged =
+          activeMode === option.id && !showingSearch && !hasSelectedCollection;
+        const badgeCount =
+          option.id === 'saved'
+            ? savedCount
+            : option.id === 'downloads'
+              ? downloadsCount
+              : null;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            data-active={engaged}
+            onClick={() => onSelectMode(option.id)}
+            className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
+          >
+            {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
+            <span>
+              {option.label}
+              {badgeCount !== null && badgeCount > 0 ? ` (${badgeCount})` : ''}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export interface CollectionFilterControlProps {
+  readonly shelves: readonly BookCollectionSummary[];
+  readonly series: readonly BookCollectionSummary[];
+  readonly selected: BookCollectionSummary | null;
+  readonly open: boolean;
+  readonly query: string;
+  readonly onQueryChange: (query: string) => void;
+  readonly onToggle: () => void;
+  readonly onClose: () => void;
+  readonly onSelect: (item: BookCollectionSummary) => void;
+  readonly onClear: () => void;
+}
+
+export function CollectionFilterControl({
+  shelves,
+  series,
+  selected,
+  open,
+  query,
+  onQueryChange,
+  onToggle,
+  onClose,
+  onSelect,
+  onClear,
+}: CollectionFilterControlProps): JSX.Element {
+  const isFiltered = selected !== null;
+  return (
+    <div
+      className="relative shrink-0"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          onClose();
+        }
+      }}
+    >
+      <button
+        type="button"
+        data-active={isFiltered}
+        aria-expanded={open}
+        aria-label="Filter by shelf or series"
+        onClick={onToggle}
+        className={`tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 px-2.5 text-micro sm:text-xs ${
+          isFiltered ? 'border-amber text-amber' : ''
+        }`}
+      >
+        {isFiltered && <span className="tape-deck-indicator" aria-hidden="true" />}
+        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+        {isFiltered && <span className="tabular-nums">(1)</span>}
+      </button>
+      {open && (
+        <CollectionFilterDropdown
+          shelves={shelves}
+          series={series}
+          selected={selected}
+          query={query}
+          onQueryChange={onQueryChange}
+          onSelect={onSelect}
+          onClear={onClear}
+        />
+      )}
+    </div>
+  );
+}
+
+export interface CollectionFilterDropdownProps {
+  readonly shelves: readonly BookCollectionSummary[];
+  readonly series: readonly BookCollectionSummary[];
+  readonly selected: BookCollectionSummary | null;
+  readonly query: string;
+  readonly onQueryChange: (query: string) => void;
+  readonly onSelect: (item: BookCollectionSummary) => void;
+  readonly onClear: () => void;
+}
+
+export function CollectionFilterDropdown({
+  shelves,
+  series,
+  selected,
+  query,
+  onQueryChange,
+  onSelect,
+  onClear,
+}: CollectionFilterDropdownProps): JSX.Element {
+  const filterSearchId = useId();
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredShelves = normalizedQuery
+    ? shelves.filter((shelf) => shelf.name.toLowerCase().includes(normalizedQuery))
+    : shelves;
+  const filteredSeries = normalizedQuery
+    ? series.filter((entry) => entry.name.toLowerCase().includes(normalizedQuery))
+    : series;
+  const hasMatches = filteredShelves.length > 0 || filteredSeries.length > 0;
+
+  return (
+    <div
+      role="region"
+      aria-label="Shelves and series filter"
+      className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] p-2 shadow-lg sm:w-80"
+    >
+      <div className="relative">
+        <label htmlFor={filterSearchId} className="sr-only">
+          Filter shelves and series
+        </label>
+        <Search
+          className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+          aria-hidden="true"
+        />
+        <input
+          id={filterSearchId}
+          name="collectionFilterSearch"
+          type="search"
+          aria-label="Filter shelves and series"
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+          placeholder="Filter shelves & series..."
+          className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+        />
+      </div>
+      {selected !== null && (
+        <button
+          type="button"
+          onClick={onClear}
+          className="tape-deck-btn mt-2 h-7 w-full justify-center px-2.5 text-micro text-amber"
+        >
+          <X className="h-3 w-3" aria-hidden="true" />
+          <span>Clear filter</span>
+        </button>
+      )}
+      <div className="mt-2 max-h-64 overflow-y-auto">
+        {hasMatches ? (
+          <BookCollectionsStrip
+            shelves={filteredShelves}
+            series={filteredSeries}
+            selected={selected}
+            onSelect={onSelect}
+          />
+        ) : (
+          <p className="px-2 py-3 text-center text-xs text-[var(--text-muted)]">
+            No matching shelves or series.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function BookCollectionsStrip({
   shelves,
   series,
   selected,
   onSelect,
-  onClear,
 }: {
   readonly shelves: readonly BookCollectionSummary[];
   readonly series: readonly BookCollectionSummary[];
   readonly selected: BookCollectionSummary | null;
   readonly onSelect: (item: BookCollectionSummary) => void;
-  readonly onClear: () => void;
 }): JSX.Element {
   return (
     <div
       role="group"
       aria-label="Collections and Series"
-      className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5"
+      className="flex flex-col gap-1"
     >
-      <span className="shrink-0 text-micro font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-        Collections &amp; Series
-      </span>
-      {selected !== null && (
-        <button
-          type="button"
-          onClick={onClear}
-          className="tape-deck-btn h-7 shrink-0 whitespace-nowrap px-2.5 text-micro text-amber"
-        >
-          <span>All Books</span>
-        </button>
-      )}
       {shelves.map((shelf) => {
         const engaged = selected?.kind === 'shelf' && selected.id === shelf.id;
         return (
@@ -523,13 +716,13 @@ function BookCollectionsStrip({
             type="button"
             data-active={engaged}
             onClick={() => onSelect(shelf)}
-            className={`tape-deck-btn h-7 shrink-0 whitespace-nowrap px-2.5 text-micro ${
+            className={`tape-deck-btn h-7 w-full justify-start whitespace-nowrap px-2.5 text-micro ${
               engaged ? 'border-amber text-amber' : ''
             }`}
           >
             {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <FolderOpen className="h-3 w-3 text-amber/80" aria-hidden="true" />
-            <span>
+            <FolderOpen className="h-3 w-3 shrink-0 text-amber/80" aria-hidden="true" />
+            <span className="truncate">
               {shelf.name}
               {shelf.itemCount !== null ? ` (${shelf.itemCount})` : ''}
             </span>
@@ -544,13 +737,13 @@ function BookCollectionsStrip({
             type="button"
             data-active={engaged}
             onClick={() => onSelect(entry)}
-            className={`tape-deck-btn h-7 shrink-0 whitespace-nowrap px-2.5 text-micro ${
+            className={`tape-deck-btn h-7 w-full justify-start whitespace-nowrap px-2.5 text-micro ${
               engaged ? 'border-amber text-amber' : ''
             }`}
           >
             {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <Layers className="h-3 w-3 text-amber/80" aria-hidden="true" />
-            <span>
+            <Layers className="h-3 w-3 shrink-0 text-amber/80" aria-hidden="true" />
+            <span className="truncate">
               {entry.name}
               {entry.itemCount !== null ? ` (${entry.itemCount})` : ''}
             </span>
