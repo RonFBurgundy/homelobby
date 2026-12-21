@@ -7,6 +7,13 @@ const SUBTITLE_SEPARATOR = /[:–—]/;
  */
 const BRACKETED_SUFFIX = /\s*[([][^)\]\d]*[)\]]\s*$/;
 
+/**
+ * Runs of two or more space-separated single-letter tokens (e.g. "j r r" -> "jrr",
+ * "c s" -> "cs", "a b c" -> "abc") so dotted/spaced initials and acronyms match compact
+ * forms across providers while standalone single letters and digits stay intact.
+ */
+const INITIALS_RUN = /\b[a-z](?: [a-z])+\b/g;
+
 function squash(value: string): string {
   return value
     .normalize('NFKD')
@@ -14,7 +21,8 @@ function squash(value: string): string {
     .toLowerCase()
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+    .trim()
+    .replace(INITIALS_RUN, (run) => run.replace(/ /g, ''));
 }
 
 /**
