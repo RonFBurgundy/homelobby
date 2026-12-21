@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { ArrowLeft, Bookmark, FolderOpen, Layers, Search } from 'lucide-react';
+import { ArrowLeft, Bookmark, Eye, FolderOpen, Layers, Search, X } from 'lucide-react';
 import type { AudiobookCollection, AudiobookItem, AudiobookSort, SavedItem } from '@homelobby/shared';
 import { EBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
 import { deleteSavedItem, fetchAudiobooks, fetchSavedItems, saveItem } from '../../services';
@@ -41,6 +41,8 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
   const [audiobookSeries, setAudiobookSeries] = useState<AudiobookCollection[]>([]);
   const [selectedAudiobookCollection, setSelectedAudiobookCollection] =
     useState<AudiobookCollection | null>(null);
+  const [showCollectionFilter, setShowCollectionFilter] = useState<boolean>(false);
+  const [collectionFilterQuery, setCollectionFilterQuery] = useState<string>('');
   const [savedItems, setSavedItems] = useState<SavedItem[]>([]);
   const [savedError, setSavedError] = useState<string | null>(null);
   const [showSaved, setShowSaved] = useState<boolean>(false);
@@ -49,6 +51,8 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
 
   useEffect(() => {
     setSelectedAudiobookCollection(null);
+    setShowCollectionFilter(false);
+    setCollectionFilterQuery('');
   }, [userId]);
 
   useEffect(() => {
@@ -210,30 +214,76 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
     <div className="flex h-full min-h-0 flex-col">
       <ViewToolbar
         right={
-          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
-            <label htmlFor={searchId} className="sr-only">
-              Search audiobooks
-            </label>
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
-              aria-hidden="true"
-            />
-            <input
-              id={searchId}
-              name="audiobookSearch"
-              type="search"
-              aria-label="Search audiobooks"
-              value={audiobookQuery}
-              onChange={(event) => {
-                setSelectedAudiobookCollection(null);
-                setShowSaved(false);
-                setShowGenres(false);
-                setAudiobookQuery(event.target.value);
-              }}
-              placeholder="Search audiobooks..."
-              className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
-            />
-          </div>
+          <>
+            <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
+              <label htmlFor={searchId} className="sr-only">
+                Search audiobooks
+              </label>
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                id={searchId}
+                name="audiobookSearch"
+                type="search"
+                aria-label="Search audiobooks"
+                value={audiobookQuery}
+                onChange={(event) => {
+                  setSelectedAudiobookCollection(null);
+                  setShowCollectionFilter(false);
+                  setCollectionFilterQuery('');
+                  setShowSaved(false);
+                  setShowGenres(false);
+                  setAudiobookQuery(event.target.value);
+                }}
+                placeholder="Search audiobooks..."
+                className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+              />
+            </div>
+            {(audiobookCollections.length > 0 || audiobookSeries.length > 0) && (
+              <AudiobookCollectionFilterControl
+                collections={audiobookCollections}
+                series={audiobookSeries}
+                selected={selectedAudiobookCollection}
+                open={showCollectionFilter}
+                query={collectionFilterQuery}
+                onQueryChange={setCollectionFilterQuery}
+                onToggle={() => {
+                  if (selectedAudiobookCollection !== null) {
+                    setSelectedAudiobookCollection(null);
+                    setShowCollectionFilter(false);
+                    setCollectionFilterQuery('');
+                    return;
+                  }
+                  setShowCollectionFilter((prev) => {
+                    if (prev) {
+                      setCollectionFilterQuery('');
+                    }
+                    return !prev;
+                  });
+                }}
+                onClose={() => {
+                  setShowCollectionFilter(false);
+                  setCollectionFilterQuery('');
+                }}
+                onSelect={(item) => {
+                  setShowSaved(false);
+                  setShowGenres(false);
+                  setSelectedAudiobookCollection(item);
+                  setShowCollectionFilter(false);
+                  setCollectionFilterQuery('');
+                }}
+                onClear={() => {
+                  setShowSaved(false);
+                  setShowGenres(false);
+                  setSelectedAudiobookCollection(null);
+                  setShowCollectionFilter(false);
+                  setCollectionFilterQuery('');
+                }}
+              />
+            )}
+          </>
         }
         onRefresh={() => setAudiobooksRefreshTick((n) => n + 1)}
         refreshing={
@@ -262,6 +312,8 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
                 data-active={engaged}
                 onClick={() => {
                   setSelectedAudiobookCollection(null);
+                  setShowCollectionFilter(false);
+                  setCollectionFilterQuery('');
                   setShowSaved(false);
                   setShowGenres(false);
                   setAudiobookSort(option.id);
@@ -279,6 +331,8 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
             aria-pressed={showGenres && !showSaved && selectedAudiobookCollection === null}
             onClick={() => {
               setSelectedAudiobookCollection(null);
+              setShowCollectionFilter(false);
+              setCollectionFilterQuery('');
               setShowSaved(false);
               setShowGenres(true);
             }}
@@ -295,6 +349,8 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
             aria-pressed={showSaved && selectedAudiobookCollection === null}
             onClick={() => {
               setSelectedAudiobookCollection(null);
+              setShowCollectionFilter(false);
+              setCollectionFilterQuery('');
               setShowGenres(false);
               setShowSaved(true);
             }}
@@ -306,23 +362,6 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
             <span>Saved ({savedItems.length})</span>
           </button>
         </div>
-        {(audiobookCollections.length > 0 || audiobookSeries.length > 0) && (
-          <AudiobookCollectionsStrip
-            collections={audiobookCollections}
-            series={audiobookSeries}
-            selected={selectedAudiobookCollection}
-            onSelect={(collection) => {
-              setShowSaved(false);
-              setShowGenres(false);
-              setSelectedAudiobookCollection(collection);
-            }}
-            onClear={() => {
-              setShowSaved(false);
-              setShowGenres(false);
-              setSelectedAudiobookCollection(null);
-            }}
-          />
-        )}
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto pt-4">
@@ -411,37 +450,169 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
   );
 }
 
-function AudiobookCollectionsStrip({
+export interface AudiobookCollectionFilterControlProps {
+  readonly collections: readonly AudiobookCollection[];
+  readonly series: readonly AudiobookCollection[];
+  readonly selected: AudiobookCollection | null;
+  readonly open: boolean;
+  readonly query: string;
+  readonly onQueryChange: (query: string) => void;
+  readonly onToggle: () => void;
+  readonly onClose: () => void;
+  readonly onSelect: (item: AudiobookCollection) => void;
+  readonly onClear: () => void;
+}
+
+export function AudiobookCollectionFilterControl({
+  collections,
+  series,
+  selected,
+  open,
+  query,
+  onQueryChange,
+  onToggle,
+  onClose,
+  onSelect,
+  onClear,
+}: AudiobookCollectionFilterControlProps): JSX.Element {
+  const isFiltered = selected !== null;
+  return (
+    <div
+      className="relative shrink-0"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          onClose();
+        }
+      }}
+    >
+      <button
+        type="button"
+        data-active={isFiltered}
+        aria-expanded={open}
+        aria-label="Filter by collection or series"
+        onClick={onToggle}
+        className={`tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 px-2.5 text-micro sm:text-xs ${
+          isFiltered ? 'border-amber text-amber' : ''
+        }`}
+      >
+        {isFiltered && <span className="tape-deck-indicator" aria-hidden="true" />}
+        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+        {isFiltered && <span className="tabular-nums">(1)</span>}
+      </button>
+      {open && (
+        <AudiobookCollectionFilterDropdown
+          collections={collections}
+          series={series}
+          selected={selected}
+          query={query}
+          onQueryChange={onQueryChange}
+          onSelect={onSelect}
+          onClear={onClear}
+        />
+      )}
+    </div>
+  );
+}
+
+export interface AudiobookCollectionFilterDropdownProps {
+  readonly collections: readonly AudiobookCollection[];
+  readonly series: readonly AudiobookCollection[];
+  readonly selected: AudiobookCollection | null;
+  readonly query: string;
+  readonly onQueryChange: (query: string) => void;
+  readonly onSelect: (item: AudiobookCollection) => void;
+  readonly onClear: () => void;
+}
+
+export function AudiobookCollectionFilterDropdown({
+  collections,
+  series,
+  selected,
+  query,
+  onQueryChange,
+  onSelect,
+  onClear,
+}: AudiobookCollectionFilterDropdownProps): JSX.Element {
+  const filterSearchId = useId();
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredCollections = normalizedQuery
+    ? collections.filter((collection) => collection.name.toLowerCase().includes(normalizedQuery))
+    : collections;
+  const filteredSeries = normalizedQuery
+    ? series.filter((entry) => entry.name.toLowerCase().includes(normalizedQuery))
+    : series;
+  const hasMatches = filteredCollections.length > 0 || filteredSeries.length > 0;
+
+  return (
+    <div
+      role="region"
+      aria-label="Collections and series filter"
+      className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] p-2 shadow-lg sm:w-80"
+    >
+      <div className="relative">
+        <label htmlFor={filterSearchId} className="sr-only">
+          Filter collections and series
+        </label>
+        <Search
+          className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+          aria-hidden="true"
+        />
+        <input
+          id={filterSearchId}
+          name="audiobookCollectionFilterSearch"
+          type="search"
+          aria-label="Filter collections and series"
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+          placeholder="Filter collections & series..."
+          className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+        />
+      </div>
+      {selected !== null && (
+        <button
+          type="button"
+          onClick={onClear}
+          className="tape-deck-btn mt-2 h-7 w-full justify-center px-2.5 text-micro text-amber"
+        >
+          <X className="h-3 w-3" aria-hidden="true" />
+          <span>Clear filter</span>
+        </button>
+      )}
+      <div className="mt-2 max-h-64 overflow-y-auto">
+        {hasMatches ? (
+          <AudiobookCollectionsStrip
+            collections={filteredCollections}
+            series={filteredSeries}
+            selected={selected}
+            onSelect={onSelect}
+          />
+        ) : (
+          <p className="px-2 py-3 text-center text-xs text-[var(--text-muted)]">
+            No matching collections or series.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function AudiobookCollectionsStrip({
   collections,
   series,
   selected,
   onSelect,
-  onClear,
 }: {
   readonly collections: readonly AudiobookCollection[];
   readonly series: readonly AudiobookCollection[];
   readonly selected: AudiobookCollection | null;
   readonly onSelect: (item: AudiobookCollection) => void;
-  readonly onClear: () => void;
 }): JSX.Element {
   return (
     <div
       role="group"
       aria-label="Audiobook Collections and Series"
-      className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5"
+      className="flex flex-col gap-1"
     >
-      <span className="shrink-0 text-micro font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-        Collections &amp; Series
-      </span>
-      {selected !== null && (
-        <button
-          type="button"
-          onClick={onClear}
-          className="tape-deck-btn h-7 shrink-0 whitespace-nowrap px-2.5 text-micro text-amber"
-        >
-          <span>All Audiobooks</span>
-        </button>
-      )}
       {collections.map((collection) => {
         const engaged = selected?.kind === 'collection' && selected.id === collection.id;
         return (
@@ -450,13 +621,13 @@ function AudiobookCollectionsStrip({
             type="button"
             data-active={engaged}
             onClick={() => onSelect(collection)}
-            className={`tape-deck-btn h-7 shrink-0 whitespace-nowrap px-2.5 text-micro ${
+            className={`tape-deck-btn h-7 w-full justify-start whitespace-nowrap px-2.5 text-micro ${
               engaged ? 'border-amber text-amber' : ''
             }`}
           >
             {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <FolderOpen className="h-3 w-3 text-amber/80" aria-hidden="true" />
-            <span>
+            <FolderOpen className="h-3 w-3 shrink-0 text-amber/80" aria-hidden="true" />
+            <span className="truncate">
               {collection.name} ({collection.itemCount})
             </span>
           </button>
@@ -470,13 +641,13 @@ function AudiobookCollectionsStrip({
             type="button"
             data-active={engaged}
             onClick={() => onSelect(entry)}
-            className={`tape-deck-btn h-7 shrink-0 whitespace-nowrap px-2.5 text-micro ${
+            className={`tape-deck-btn h-7 w-full justify-start whitespace-nowrap px-2.5 text-micro ${
               engaged ? 'border-amber text-amber' : ''
             }`}
           >
             {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <Layers className="h-3 w-3 text-amber/80" aria-hidden="true" />
-            <span>
+            <Layers className="h-3 w-3 shrink-0 text-amber/80" aria-hidden="true" />
+            <span className="truncate">
               {entry.name} ({entry.itemCount})
             </span>
           </button>
