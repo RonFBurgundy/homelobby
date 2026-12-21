@@ -1368,4 +1368,128 @@ describe('More in this series row in detail modals', () => {
     );
     expect(selfOnly).not.toContain('More in this series');
   });
+
+  it('BookDetailModal orders More in this series by seriesPosition ascending with null/undefined last', () => {
+    const pos2: BookItem = { ...dune2, id: 202, title: 'Dune Messiah', seriesPosition: 2 };
+    const pos3: BookItem = { ...dune3, id: 203, title: 'Children of Dune', seriesPosition: 3 };
+    const posNull: BookItem = { ...dune1, id: 204, title: 'God Emperor of Dune', seriesPosition: null };
+    const posUndef: BookItem = { ...dune1, id: 205, title: 'Heretics of Dune' };
+
+    const html = renderToStaticMarkup(
+      <BookDetailModal
+        book={{ ...dune1, seriesPosition: 1 }}
+        onClose={vi.fn()}
+        seriesTitle="Dune Chronicles"
+        seriesBooks={[posNull, pos3, posUndef, pos2]}
+        onOpenSeriesBook={vi.fn()}
+      />,
+    );
+    const seriesSection = html.slice(html.indexOf('More in this series'));
+    const idx2 = seriesSection.indexOf('Dune Messiah');
+    const idx3 = seriesSection.indexOf('Children of Dune');
+    const idxNull = seriesSection.indexOf('God Emperor of Dune');
+    const idxUndef = seriesSection.indexOf('Heretics of Dune');
+    expect(idx2).toBeGreaterThan(-1);
+    expect(idx2).toBeLessThan(idx3);
+    expect(idx3).toBeLessThan(idxNull);
+    expect(idxNull).toBeLessThan(idxUndef);
+  });
+
+  it('BookDetailModal renders More by {author}, omits current book and series duplicates, and hides when empty', () => {
+    const otherBook: BookItem = {
+      ...dune1,
+      id: 301,
+      title: 'The Dosadi Experiment',
+      seriesName: null,
+      seriesPosition: null,
+    };
+    const html = renderToStaticMarkup(
+      <BookDetailModal
+        book={dune1}
+        onClose={vi.fn()}
+        seriesTitle="Dune Chronicles"
+        seriesBooks={[dune2]}
+        similarBooks={[dune1, dune2, otherBook]}
+        onOpenSimilarBook={vi.fn()}
+      />,
+    );
+    expect(html).toContain('More by Frank Herbert');
+    expect(html).toContain('aria-label="More by Frank Herbert"');
+    const authorSection = html.slice(html.indexOf('More by Frank Herbert'));
+    expect(authorSection).toContain('The Dosadi Experiment');
+    expect(authorSection).not.toContain('Cover for Dune"');
+    expect(authorSection).not.toContain('Dune Messiah');
+
+    const emptySimilar = renderToStaticMarkup(
+      <BookDetailModal book={dune1} onClose={vi.fn()} similarBooks={[]} />,
+    );
+    expect(emptySimilar).not.toContain('More by Frank Herbert');
+
+    const selfAndSeriesOnly = renderToStaticMarkup(
+      <BookDetailModal
+        book={dune1}
+        onClose={vi.fn()}
+        seriesTitle="Dune Chronicles"
+        seriesBooks={[dune2]}
+        similarBooks={[dune1, dune2]}
+      />,
+    );
+    expect(selfAndSeriesOnly).not.toContain('More by Frank Herbert');
+  });
+
+  it('AudiobookDetailModal orders More in this series by numeric position and renders More by {author}', () => {
+    const audio10: AudiobookItem = {
+      ...audio1,
+      id: 'ab-110',
+      title: 'Persepolis Rising',
+      seriesName: 'The Expanse #10',
+    };
+    const audioUnnumbered: AudiobookItem = {
+      ...audio1,
+      id: 'ab-111',
+      title: 'The Expanse Companion',
+      seriesName: 'The Expanse',
+    };
+    const otherByAuthor: AudiobookItem = {
+      ...audio1,
+      id: 'ab-201',
+      title: 'The Mercy of Gods',
+      seriesName: null,
+    };
+
+    const html = renderToStaticMarkup(
+      <AudiobookDetailModal
+        item={audio1}
+        onClose={vi.fn()}
+        seriesTitle="The Expanse"
+        seriesItems={[audioUnnumbered, audio10, audio2]}
+        similarItems={[audio1, audio2, otherByAuthor]}
+        onOpenSeriesItem={vi.fn()}
+        onOpenSimilarItem={vi.fn()}
+      />,
+    );
+
+    const seriesStart = html.indexOf('More in this series');
+    const authorStart = html.indexOf('More by James S. A. Corey');
+    expect(seriesStart).toBeGreaterThan(-1);
+    expect(authorStart).toBeGreaterThan(seriesStart);
+
+    const seriesSection = html.slice(seriesStart, authorStart);
+    const idx2 = seriesSection.indexOf('Caliban&#x27;s War');
+    const idx10 = seriesSection.indexOf('Persepolis Rising');
+    const idxUnnum = seriesSection.indexOf('The Expanse Companion');
+    expect(idx2).toBeGreaterThan(-1);
+    expect(idx2).toBeLessThan(idx10);
+    expect(idx10).toBeLessThan(idxUnnum);
+
+    const authorSection = html.slice(authorStart);
+    expect(authorSection).toContain('The Mercy of Gods');
+    expect(authorSection).not.toContain('Leviathan Wakes');
+    expect(authorSection).not.toContain('Caliban&#x27;s War');
+
+    const noSimilar = renderToStaticMarkup(
+      <AudiobookDetailModal item={audio1} onClose={vi.fn()} similarItems={[audio1]} />,
+    );
+    expect(noSimilar).not.toContain('More by James S. A. Corey');
+  });
 });

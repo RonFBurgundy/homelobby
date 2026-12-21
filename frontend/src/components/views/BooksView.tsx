@@ -23,9 +23,10 @@ import type {
 } from '@homelobby/shared';
 import { AUDIOBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
 import type { BooksTabMode, UseBooksResult } from '../../hooks';
-import { getBookDownloadUrl } from '../../services';
+import { fetchBooks, getBookDownloadUrl } from '../../services';
 import { fetchBookCollectionItems, fetchBookCollections } from '../../services/collectionsApi';
 import { BookCover, BookCoverCard, BookDetailModal } from '../media';
+import { sortBooksBySeriesPosition } from '../media/BookDetailModal';
 import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 
@@ -100,6 +101,7 @@ export function BooksView({
     readonly name: string;
     readonly books: readonly BookItem[];
   } | null>(null);
+  const [authorBooks, setAuthorBooks] = useState<BookItem[]>([]);
   const [collectionBooksLoading, setCollectionBooksLoading] = useState<boolean>(false);
   const [collectionBooksError, setCollectionBooksError] = useState<string | null>(null);
   const [bookCollectionsRefreshTick, setBookCollectionsRefreshTick] = useState<number>(0);
@@ -197,7 +199,7 @@ export function BooksView({
         setModalSeries({
           id: matchedByName.id,
           name: matchedByName.name,
-          books: collectionBooks,
+          books: sortBooksBySeriesPosition(collectionBooks),
         });
         return;
       }
@@ -211,7 +213,7 @@ export function BooksView({
           setModalSeries({
             id: matchedByName.id,
             name: matchedByName.name,
-            books: response.books,
+            books: sortBooksBySeriesPosition(response.books),
           });
         })
         .catch((err: unknown) => {
@@ -232,7 +234,7 @@ export function BooksView({
       setModalSeries({
         id: selectedBookCollection.id,
         name: selectedBookCollection.name,
-        books: collectionBooks,
+        books: sortBooksBySeriesPosition(collectionBooks),
       });
       return;
     }
@@ -243,6 +245,64 @@ export function BooksView({
         : null,
     );
   }, [selectedBook, bookSeries, selectedBookCollection, collectionBooks]);
+
+  useEffect(() => {
+    setAuthorBooks([]);
+    if (selectedBook === null) {
+      return;
+    }
+    const firstAuthor = selectedBook.authors[0]?.trim() ?? '';
+    if (firstAuthor.length === 0) {
+      return;
+    }
+    const normalizedAuthor = firstAuthor.toLowerCase();
+    const currentBookId = selectedBook.id;
+    let cancelled = false;
+    void fetchBooks({ query: firstAuthor })
+      .then((response) => {
+        if (cancelled) {
+          return;
+        }
+        const matching = response.books.filter(
+          (candidate) =>
+            candidate.id !== currentBookId &&
+            candidate.authors.some(
+              (author) => author.trim().toLowerCase() === normalizedAuthor,
+            ),
+        );
+        setAuthorBooks(matching);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          console.warn('[BooksView] Failed to load books by author:', err);
+          setAuthorBooks([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedBook]);
+
+  const orderedSeriesBooks = useMemo(
+    () =>
+      selectedBook && modalSeries
+        ? sortBooksBySeriesPosition(
+            modalSeries.books.filter((entry) => entry.id !== selectedBook.id),
+          )
+        : undefined,
+    [selectedBook, modalSeries],
+  );
+
+  const similarBooks = useMemo(() => {
+    if (!selectedBook || authorBooks.length === 0) {
+      return undefined;
+    }
+    const seriesIds = new Set((modalSeries?.books ?? []).map((entry) => entry.id));
+    const filtered = authorBooks.filter(
+      (candidate) => candidate.id !== selectedBook.id && !seriesIds.has(candidate.id),
+    );
+    return filtered.length > 0 ? filtered.slice(0, 10) : undefined;
+  }, [selectedBook, authorBooks, modalSeries]);
 
   const showingSearch = state.query.trim().length > 0;
   const isSavedView = !showingSearch && !showGenres && state.mode === 'saved';
@@ -607,12 +667,10 @@ export function BooksView({
           libraryFormats.isPending(selectedBook.title, AUDIOBOOK_FORMAT, selectedBook.authors)
         }
         seriesTitle={modalSeries?.name}
-        seriesBooks={
-          selectedBook && modalSeries
-            ? modalSeries.books.filter((entry) => entry.id !== selectedBook.id)
-            : undefined
-        }
+        seriesBooks={orderedSeriesBooks}
         onOpenSeriesBook={setSelectedBook}
+        similarBooks={similarBooks}
+        onOpenSimilarBook={setSelectedBook}
       />
     </div>
   );
