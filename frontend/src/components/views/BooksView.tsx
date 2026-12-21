@@ -27,6 +27,7 @@ import { getBookDownloadUrl } from '../../services';
 import { fetchBookCollectionItems, fetchBookCollections } from '../../services/collectionsApi';
 import { BookCover, BookCoverCard, BookDetailModal } from '../media';
 import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity } from '../ui';
+import { GenreRows } from './GenreRows';
 
 const NO_DEVICES: UseBooksResult['ereaderDevices'] = [];
 const NO_LOCAL_TITLES: readonly string[] = [];
@@ -99,6 +100,7 @@ export function BooksView({
   const [bookCollectionsRefreshTick, setBookCollectionsRefreshTick] = useState<number>(0);
   const [showCollectionFilter, setShowCollectionFilter] = useState<boolean>(false);
   const [collectionFilterQuery, setCollectionFilterQuery] = useState<string>('');
+  const [showGenres, setShowGenres] = useState<boolean>(false);
   const searchId = useId();
   const deviceSelectId = useId();
 
@@ -172,8 +174,8 @@ export function BooksView({
   }, [selectedBookCollection, bookCollectionsRefreshTick]);
 
   const showingSearch = state.query.trim().length > 0;
-  const isSavedView = !showingSearch && state.mode === 'saved';
-  const isDownloadsView = !showingSearch && state.mode === 'downloads';
+  const isSavedView = !showingSearch && !showGenres && state.mode === 'saved';
+  const isDownloadsView = !showingSearch && !showGenres && state.mode === 'downloads';
 
   const localFormatTitles = useMemo(
     () => ({
@@ -262,6 +264,7 @@ export function BooksView({
                 value={state.query}
                 onChange={(event) => {
                   setSelectedBookCollection(null);
+                  setShowGenres(false);
                   state.setQuery(event.target.value);
                 }}
                 placeholder="Search eBooks..."
@@ -298,6 +301,7 @@ export function BooksView({
                   if (showingSearch) {
                     state.setQuery('');
                   }
+                  setShowGenres(false);
                   setSelectedBookCollection(item);
                   setShowCollectionFilter(false);
                   setCollectionFilterQuery('');
@@ -343,14 +347,23 @@ export function BooksView({
           activeMode={state.mode}
           showingSearch={showingSearch}
           hasSelectedCollection={selectedBookCollection !== null}
+          showGenres={showGenres}
           savedCount={state.bookmarks.length}
           downloadsCount={state.downloads.length}
           onSelectMode={(mode) => {
             setSelectedBookCollection(null);
+            setShowGenres(false);
             if (showingSearch) {
               state.setQuery('');
             }
             state.setMode(mode);
+          }}
+          onSelectGenres={() => {
+            setSelectedBookCollection(null);
+            if (showingSearch) {
+              state.setQuery('');
+            }
+            setShowGenres(true);
           }}
         />
       </div>
@@ -437,6 +450,23 @@ export function BooksView({
                 : 'Check back once books are added to your Calibre library.'}
             </p>
           </div>
+        ) : showGenres ? (
+          <GenreRows
+            items={state.books.map((book) => ({ ...book, genreTags: book.categories }))}
+            emptyText="Not enough categorized books in this feed to build genre rows yet."
+            renderItem={(book) => (
+              <BookCoverCard
+                key={book.id}
+                book={book}
+                saved={state.bookmarkedIds.has(book.id)}
+                canSend={smtpReady && book.formats.length > 0}
+                isSending={state.sendingBookId === book.id}
+                onOpen={setSelectedBook}
+                onSend={handleSendBook}
+                className="w-36 shrink-0 sm:w-40"
+              />
+            )}
+          />
         ) : (
           <>
             <div className={cardGridClass(density, 'poster')}>
@@ -497,19 +527,24 @@ export interface BooksModeTabsProps {
   readonly activeMode: BooksTabMode;
   readonly showingSearch: boolean;
   readonly hasSelectedCollection: boolean;
+  readonly showGenres?: boolean;
   readonly savedCount: number;
   readonly downloadsCount: number;
   readonly onSelectMode: (mode: BooksTabMode) => void;
+  readonly onSelectGenres?: () => void;
 }
 
 export function BooksModeTabs({
   activeMode,
   showingSearch,
   hasSelectedCollection,
+  showGenres = false,
   savedCount,
   downloadsCount,
   onSelectMode,
+  onSelectGenres,
 }: BooksModeTabsProps): JSX.Element {
+  const genresEngaged = showGenres && !showingSearch && !hasSelectedCollection;
   return (
     <div
       role="group"
@@ -518,7 +553,7 @@ export function BooksModeTabs({
     >
       {MODE_OPTIONS.map((option) => {
         const engaged =
-          activeMode === option.id && !showingSearch && !hasSelectedCollection;
+          !showGenres && activeMode === option.id && !showingSearch && !hasSelectedCollection;
         const badgeCount =
           option.id === 'saved'
             ? savedCount
@@ -541,6 +576,16 @@ export function BooksModeTabs({
           </button>
         );
       })}
+      <button
+        type="button"
+        data-active={genresEngaged}
+        aria-pressed={genresEngaged}
+        onClick={() => onSelectGenres?.()}
+        className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
+      >
+        {genresEngaged && <span className="tape-deck-indicator" aria-hidden="true" />}
+        <span>Genres</span>
+      </button>
     </div>
   );
 }

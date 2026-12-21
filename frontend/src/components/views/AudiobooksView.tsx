@@ -6,6 +6,7 @@ import { deleteSavedItem, fetchAudiobooks, fetchSavedItems, saveItem } from '../
 import { fetchAudiobookCollections } from '../../services/collectionsApi';
 import { AudiobookCoverCard, AudiobookDetailModal } from '../media';
 import { ArtCard, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
+import { GenreRows } from './GenreRows';
 
 const NO_LOCAL_TITLES: readonly string[] = [];
 
@@ -43,6 +44,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
   const [savedItems, setSavedItems] = useState<SavedItem[]>([]);
   const [savedError, setSavedError] = useState<string | null>(null);
   const [showSaved, setShowSaved] = useState<boolean>(false);
+  const [showGenres, setShowGenres] = useState<boolean>(false);
   const searchId = useId();
 
   useEffect(() => {
@@ -215,6 +217,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
               onChange={(event) => {
                 setSelectedAudiobookCollection(null);
                 setShowSaved(false);
+                setShowGenres(false);
                 setAudiobookQuery(event.target.value);
               }}
               placeholder="Search audiobooks..."
@@ -235,7 +238,10 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
         >
           {AUDIOBOOK_SORT_OPTIONS.map((option) => {
             const engaged =
-              !showSaved && audiobookSort === option.id && selectedAudiobookCollection === null;
+              !showSaved &&
+              !showGenres &&
+              audiobookSort === option.id &&
+              selectedAudiobookCollection === null;
             return (
               <button
                 key={option.id}
@@ -244,6 +250,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
                 onClick={() => {
                   setSelectedAudiobookCollection(null);
                   setShowSaved(false);
+                  setShowGenres(false);
                   setAudiobookSort(option.id);
                 }}
                 className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
@@ -255,10 +262,27 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
           })}
           <button
             type="button"
+            data-active={showGenres && !showSaved && selectedAudiobookCollection === null}
+            aria-pressed={showGenres && !showSaved && selectedAudiobookCollection === null}
+            onClick={() => {
+              setSelectedAudiobookCollection(null);
+              setShowSaved(false);
+              setShowGenres(true);
+            }}
+            className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
+          >
+            {showGenres && !showSaved && selectedAudiobookCollection === null && (
+              <span className="tape-deck-indicator" aria-hidden="true" />
+            )}
+            <span>Genres</span>
+          </button>
+          <button
+            type="button"
             data-active={showSaved && selectedAudiobookCollection === null}
             aria-pressed={showSaved && selectedAudiobookCollection === null}
             onClick={() => {
               setSelectedAudiobookCollection(null);
+              setShowGenres(false);
               setShowSaved(true);
             }}
             className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
@@ -276,10 +300,12 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
             selected={selectedAudiobookCollection}
             onSelect={(collection) => {
               setShowSaved(false);
+              setShowGenres(false);
               setSelectedAudiobookCollection(collection);
             }}
             onClear={() => {
               setShowSaved(false);
+              setShowGenres(false);
               setSelectedAudiobookCollection(null);
             }}
           />
@@ -313,6 +339,24 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
               void handleUnsave(itemId);
             }}
             saveDisabled={!csrfToken}
+          />
+        ) : showGenres && audiobooks.length > 0 && !audiobooksError && audiobooksConfigured !== false ? (
+          <GenreRows
+            items={audiobooks.map((item) => ({ ...item, genreTags: item.genres }))}
+            emptyText="Not enough categorized audiobooks in this library to build genre rows yet."
+            renderItem={(item) => (
+              <AudiobookCoverCard
+                key={item.id}
+                item={item}
+                saved={savedIds.has(item.id)}
+                onToggleSaved={(entry) => {
+                  void toggleSaved(entry);
+                }}
+                saveDisabled={!csrfToken}
+                onOpen={setSelectedAudiobook}
+                className="w-36 shrink-0 sm:w-40"
+              />
+            )}
           />
         ) : (
           <AudiobooksGridSection
