@@ -704,6 +704,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       landingPage: generalSettings.landingPage(),
       appLogoUrl: brandingAssets.logoUrl(),
       loginArtUrl: brandingAssets.loginArtUrl(),
+      logoScale: brandingAssets.logoScale(),
       version: APP_VERSION,
       timestamp: new Date().toISOString(),
     };

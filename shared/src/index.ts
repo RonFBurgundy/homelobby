@@ -1119,6 +1119,7 @@ export const HealthResponseSchema = z.object({
   appName: z.string().min(1).default('Home Lobby'),
   appLogoUrl: z.string().nullable().default(null),
   loginArtUrl: z.string().nullable().default(null),
+  logoScale: z.number().min(0.5).max(2.5).default(1),
   landingPage: z.string().nullable().default(null),
   version: z.string(),
   timestamp: z.string(),
@@ -1128,6 +1129,7 @@ export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 export const BrandingResponseSchema = z.object({
   logoUrl: z.string().nullable(),
   loginArtUrl: z.string().nullable(),
+  logoScale: z.number().min(0.5).max(2.5).default(1),
 });
 export type BrandingResponse = z.infer<typeof BrandingResponseSchema>;
 
