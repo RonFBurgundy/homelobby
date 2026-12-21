@@ -557,6 +557,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerBooksRoutes(app, {
     db,
     calibreWeb: providers.bookLibrary,
+    libraryIndex,
     smtpMailer,
     sessionSecret: config.sessionSecret,
   });
@@ -604,6 +605,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerAudiobooksRoutes(app, {
     db,
     audiobookshelf: providers.audiobookshelf,
+    libraryIndex,
     sessionSecret: config.sessionSecret,
   });
   await registerRequestsRoutes(app, {

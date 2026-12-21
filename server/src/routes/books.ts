@@ -27,11 +27,13 @@ import {
 } from '../db/books.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { BookLibraryProvider } from '../providers/index.js';
+import type { LibraryIndexService } from '../services/libraryIndex/service.js';
 import type { SmtpMailer } from '../services/smtpClient.js';
 
 export interface BooksRoutesOptions {
   readonly db: Database.Database;
   readonly calibreWeb: BookLibraryProvider;
+  readonly libraryIndex: LibraryIndexService;
   readonly smtpMailer?: SmtpMailer;
   readonly sessionSecret?: string;
 }
@@ -291,7 +293,14 @@ export async function registerBooksRoutes(
 
       try {
         const result = await opts.calibreWeb.listBooks({ feed, query, offset });
-        return BooksListResponseSchema.parse(result);
+        const formats = opts.libraryIndex.lookup(
+          result.books.map((b) => ({ title: b.title, authors: b.authors })),
+        );
+        const books = result.books.map((book, i) => ({
+          ...book,
+          hasAudiobook: (formats.itemResults[i] ?? []).includes('audiobook'),
+        }));
+        return BooksListResponseSchema.parse({ ...result, books });
       } catch (err) {
         request.log.warn(
           { err: err instanceof Error ? err.message : 'Unknown error' },
