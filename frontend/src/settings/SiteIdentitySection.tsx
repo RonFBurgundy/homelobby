@@ -22,7 +22,7 @@ import {
 const CONTROL_CLASS =
   'h-11 w-full rounded-[3px] border border-line bg-elevated px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
 
-export interface GeneralFormProps {
+export interface SiteIdentityFormProps {
   readonly settings: AdminGeneralSettings;
   readonly draft: GeneralDraft;
   readonly options: readonly LandingOption[];
@@ -34,8 +34,8 @@ export interface GeneralFormProps {
   readonly onSave: () => void;
 }
 
-/** Pure presentation of the General card; no fetching. */
-export function GeneralForm({
+/** Pure presentation of the Site identity card; no fetching. */
+export function SiteIdentityForm({
   settings,
   draft,
   options,
@@ -45,7 +45,7 @@ export function GeneralForm({
   canSave,
   onChange,
   onSave,
-}: GeneralFormProps): JSX.Element {
+}: SiteIdentityFormProps): JSX.Element {
   const nameError = validateName(draft);
   const blank = draft.nameText.trim() === '';
   const changed = isGeneralChanged(draft, settings);
@@ -56,7 +56,7 @@ export function GeneralForm({
       className="space-y-4 rounded-[4px] border border-line-subtle bg-card p-3"
     >
       <h3 id="general-title" className="text-sm font-semibold text-ink">
-        General
+        Site identity
       </h3>
       <div className="space-y-1">
         <label htmlFor="general-app-name" className="text-xs text-ink-secondary">
@@ -147,7 +147,7 @@ export function GeneralForm({
   );
 }
 
-export interface GeneralSectionProps {
+export interface SiteIdentitySectionProps {
   readonly csrfToken: string | null;
   readonly availableFeatures: ReadonlySet<string>;
   /** Tell the app to reload the public app info so the header and tab title update at once. */
@@ -155,7 +155,11 @@ export interface GeneralSectionProps {
 }
 
 /** Admin editor for the app name and the page the app opens on. */
-export function GeneralSection({ csrfToken, availableFeatures, onAppInfoChanged }: GeneralSectionProps): JSX.Element {
+export function SiteIdentitySection({
+  csrfToken,
+  availableFeatures,
+  onAppInfoChanged,
+}: SiteIdentitySectionProps): JSX.Element {
   const [settings, setSettings] = useState<AdminGeneralSettings | null>(null);
   const [draft, setDraft] = useState<GeneralDraft | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
@@ -181,9 +185,9 @@ export function GeneralSection({ csrfToken, availableFeatures, onAppInfoChanged 
         setDraft(draftFromSettings(next));
       })
       .catch((err: unknown) => {
-        console.error('Unable to load general settings', err);
+        console.error('Unable to load site identity settings', err);
         if (mountedRef.current) {
-          setLoadError(err instanceof Error ? err.message : 'Unable to load general settings.');
+          setLoadError(err instanceof Error ? err.message : 'Unable to load site identity settings.');
         }
       });
   }, []);
@@ -219,7 +223,7 @@ export function GeneralSection({ csrfToken, availableFeatures, onAppInfoChanged 
       })
       .catch((err: unknown) => {
         inFlightRef.current = false;
-        console.error('Unable to save general settings', err);
+        console.error('Unable to save site identity settings', err);
         if (!mountedRef.current) return;
         const reason = err instanceof Error && err.message ? ` ${err.message}` : '';
         setSaving(false);
@@ -246,7 +250,7 @@ export function GeneralSection({ csrfToken, availableFeatures, onAppInfoChanged 
     ) : (
       <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
         <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading general settings...
+        Loading site identity...
       </div>
     );
   }
@@ -262,7 +266,7 @@ export function GeneralSection({ csrfToken, availableFeatures, onAppInfoChanged 
   const options = landingOptions(visible, settings.landingPage, pages);
 
   return (
-    <GeneralForm
+    <SiteIdentityForm
       settings={settings}
       draft={draft}
       options={options}

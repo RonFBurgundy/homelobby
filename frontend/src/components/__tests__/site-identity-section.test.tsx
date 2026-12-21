@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Compass, Settings } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AdminGeneralSettings } from '@homelobby/shared';
-import { GeneralForm } from '../../settings/GeneralSection';
+import { SiteIdentityForm, SiteIdentitySection } from '../../settings/SiteIdentitySection';
 import {
   buildGeneralPatch,
   draftFromSettings,
@@ -171,13 +171,13 @@ describe('opening page options', () => {
   });
 });
 
-describe('GeneralForm rendering', () => {
+describe('SiteIdentityForm rendering', () => {
   const base = settings();
   const options = landingOptions([page({ id: 'services', label: 'Services' })], null);
 
-  function render(over: Partial<React.ComponentProps<typeof GeneralForm>> = {}): string {
+  function render(over: Partial<React.ComponentProps<typeof SiteIdentityForm>> = {}): string {
     return renderToStaticMarkup(
-      <GeneralForm
+      <SiteIdentityForm
         settings={base}
         draft={draftFromSettings(base)}
         options={options}
@@ -192,8 +192,10 @@ describe('GeneralForm rendering', () => {
     );
   }
 
-  it('renders labelled fields and the hints', () => {
+  it('renders labelled fields, Site identity heading, and hints', () => {
     const html = render();
+    expect(html).toContain('aria-labelledby="general-title"');
+    expect(html).toContain('>Site identity<');
     expect(html).toContain('for="general-app-name"');
     expect(html).toContain('>App name<');
     expect(html).toContain('for="general-landing"');
@@ -241,6 +243,19 @@ describe('GeneralForm rendering', () => {
   it('cannot save without a session token', () => {
     const html = render({ canSave: false, draft: withNameText(draftFromSettings(base), 'Other') });
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save<\/button>/);
+  });
+});
+
+describe('SiteIdentitySection initial render', () => {
+  it('renders the loading indicator while fetching settings', () => {
+    const html = renderToStaticMarkup(
+      <SiteIdentitySection
+        csrfToken="tok"
+        availableFeatures={new Set<string>()}
+        onAppInfoChanged={() => undefined}
+      />,
+    );
+    expect(html).toContain('Loading site identity...');
   });
 });
 
