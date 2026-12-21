@@ -19,6 +19,7 @@ const DESKTOP_BAR_FIT = 5;
 export interface HeaderProps {
   appName: string;
   appLogoUrl: string | null;
+  logoScale?: number;
   username: string;
   role: 'admin' | 'user';
   navItems: ReadonlyArray<NavItemConfig>;
@@ -44,6 +45,7 @@ export interface HeaderProps {
 export function Header({
   appName,
   appLogoUrl,
+  logoScale = 1,
   username,
   role,
   navItems,
@@ -92,7 +94,8 @@ export function Header({
         src={appLogoUrl}
         alt={`${appName} logo`}
         onError={() => setLogoFailed(true)}
-        className="h-6 w-6 rounded-[3px] object-contain"
+        className="h-7 w-7 rounded-[3px] object-contain"
+        style={{ transform: `scale(${logoScale})` }}
       />
     ) : (
       <img src="/logo-mark.svg" alt="" aria-hidden="true" className="h-7 w-7 object-contain" />
@@ -109,7 +112,7 @@ export function Header({
           title={`${appName} Home`}
           className="hidden shrink-0 select-none items-center gap-2.5 rounded-[3px] transition-opacity hover:opacity-90 active:translate-y-[1px] md:flex"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-[3px] border border-line-subtle bg-surface">
+          <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-[3px] border border-line-subtle bg-surface">
             {brandMark}
           </div>
           <span className="hidden font-mono text-sm font-bold uppercase tracking-wider text-white lg:inline">
@@ -123,7 +126,7 @@ export function Header({
           onClick={() => onTabChange(homeTab)}
           aria-label={`${appName} Home`}
           title={`${appName} Home`}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-line-subtle bg-surface transition-all hover:border-line active:translate-y-[1px] md:hidden"
+          className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[3px] border border-line-subtle bg-surface transition-all hover:border-line active:translate-y-[1px] md:hidden"
         >
           {brandMark}
         </button>

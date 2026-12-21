@@ -4,6 +4,7 @@ import { ExternalLink, LogIn, X } from 'lucide-react';
 export interface LoginViewProps {
   readonly appName?: string;
   readonly appLogoUrl?: string | null;
+  readonly logoScale?: number;
   readonly loginArtUrl?: string | null;
   readonly status: 'unauthenticated' | 'signing_in';
   readonly authUrl: string | null;
@@ -15,6 +16,7 @@ export interface LoginViewProps {
 export function LoginView({
   appName = 'Home Lobby',
   appLogoUrl = null,
+  logoScale = 1,
   loginArtUrl = null,
   status,
   authUrl,
@@ -48,6 +50,7 @@ export function LoginView({
                 alt={`${appName} logo`}
                 onError={() => setLogoFailed(true)}
                 className="h-8 w-8 object-contain"
+                style={{ transform: `scale(${logoScale})` }}
               />
             ) : (
               <img src="/logo-mark.svg" alt="" aria-hidden="true" className="h-8 w-8 object-contain" />
