@@ -72,6 +72,7 @@ describe('db and sessions', () => {
       { version: 22, name: '022_app_theme' },
       { version: 23, name: '023_app_settings' },
       { version: 24, name: '024_user_feature_denials' },
+      { version: 25, name: '025_saved_items' },
     ]);
   });
 

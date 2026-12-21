@@ -13,6 +13,7 @@ export * from './generalSettings.js';
 export * from './notificationDefaults.js';
 export * from './serviceIcon.js';
 export * from './connections.js';
+export * from './savedItems.js';
 
 export const HttpUrlSchema = z
   .string()

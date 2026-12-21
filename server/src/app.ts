@@ -39,6 +39,8 @@ import { registerAudiobooksRoutes } from './routes/audiobooks.js';
 import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBooksRoutes } from './routes/books.js';
+import { registerSavedRoutes } from './routes/saved.js';
+import { createCollectService } from './services/collect/index.js';
 import { registerFeaturesRoutes } from './routes/features.js';
 import { registerNotificationDefaultsRoutes } from './routes/notificationDefaults.js';
 import { registerQuotaSettingsRoutes } from './routes/quotaSettings.js';
@@ -161,6 +163,8 @@ export interface BuildAppOptions {
   readonly webhookAdapters?: WebhookAdapterRegistry;
   /** Env read for `INBOUND_WEBHOOK_SECRET_*`; defaults to `process.env`. */
   readonly inboundWebhookEnv?: Record<string, string | undefined>;
+  /** Override the collect kind list (tests register extra kinds). */
+  readonly collectKinds?: readonly string[];
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
@@ -453,6 +457,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     logger: app.log,
     extra: extraFeatures,
   });
+  const collect = createCollectService({
+    db,
+    kinds: options.collectKinds ?? ['audiobook'],
+  });
   featureService = features;
   const core: CoreServices = {
     config,
@@ -550,6 +558,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     calibreWeb: providers.bookLibrary,
     smtpMailer,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerSavedRoutes(app, {
+    db,
+    collect,
     sessionSecret: config.sessionSecret,
   });
   await registerFeaturesRoutes(app, { db, features, sessionSecret: config.sessionSecret });

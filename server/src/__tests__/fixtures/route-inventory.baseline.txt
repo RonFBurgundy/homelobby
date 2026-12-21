@@ -16,6 +16,7 @@ DELETE /api/requests/music/concerts/saved/:eventId
 DELETE /api/requests/music/mixes/:id
 DELETE /api/requests/music/playlists/:id
 DELETE /api/requests/music/requests/:id
+DELETE /api/saved/:kind/:itemId
 GET /api/account/discover-layout
 GET /api/account/music/favorite-artists
 GET /api/account/music/favorite-artists/ratings
@@ -108,6 +109,7 @@ GET /api/requests/music/requests
 GET /api/requests/music/search
 GET /api/requests/music/store-links
 GET /api/requests/recent
+GET /api/saved
 GET /api/services
 GET /api/stats/footer
 GET /api/stats/me
@@ -185,3 +187,4 @@ PUT /api/requests/music/concerts/saved/:eventId
 PUT /api/requests/music/for-me/layout
 PUT /api/requests/music/mixes/:id
 PUT /api/requests/music/playlists/:id/enabled
+PUT /api/saved
