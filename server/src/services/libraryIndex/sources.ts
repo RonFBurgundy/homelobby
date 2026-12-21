@@ -24,7 +24,13 @@ export function createCalibreWebTitleSource(
       for (let page = 0; page < maxPages; page += 1) {
         const res = await bookLibrary.listBooks({ feed: 'all', offset });
         for (const book of res.books) {
-          yield { externalId: String(book.id), title: book.title, authors: book.authors };
+          yield {
+            externalId: String(book.id),
+            title: book.title,
+            authors: book.authors,
+            genres: book.categories,
+            coverUrl: book.hasCover ? `/api/books/${book.id}/cover` : null,
+          };
         }
         // Stop when the feed ends, or if the upstream fails to advance the cursor.
         if (res.nextOffset === null || res.nextOffset <= offset) return;
@@ -50,7 +56,13 @@ export function createAudiobookshelfTitleSource(
       for (let page = 0; page < maxPages; page += 1) {
         const res = await listPage({ page, limit: AUDIOBOOKSHELF_PAGE_SIZE });
         for (const item of res.items) {
-          yield { externalId: item.id, title: item.title, authors: item.authors };
+          yield {
+            externalId: item.id,
+            title: item.title,
+            authors: item.authors,
+            genres: item.genres,
+            coverUrl: item.coverUrl,
+          };
         }
         if (!res.hasMore) return;
       }

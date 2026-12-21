@@ -2,11 +2,14 @@ export interface LibraryTitle {
   readonly externalId: string;
   readonly title: string;
   readonly authors: ReadonlyArray<string>;
+  readonly genres?: ReadonlyArray<string>;
+  readonly coverUrl?: string | null;
 }
 
 /**
- * A library whose whole catalogue can be enumerated, so "which formats of this title exist" can be
- * answered from the index. New libraries (comics, ...) plug in by implementing this and registering.
+ * A library whose whole catalogue can be enumerated, so cross-format title lookups and
+ * genre/cover browsing can be answered from the index. New libraries (comics, ...) plug in by
+ * implementing this and registering.
  */
 export interface LibraryTitleSource {
   /** Slug, e.g. `calibre-web`. */
