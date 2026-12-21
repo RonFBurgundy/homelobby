@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -6,7 +6,6 @@ import {
   Clock,
   Download,
   FolderOpen,
-  Headphones,
   Layers,
   Search,
   Send,
@@ -15,50 +14,25 @@ import {
 } from 'lucide-react';
 import { FEATURE_IDS } from '@homelobby/shared';
 import type {
-  AudiobookCollection,
-  AudiobookItem,
-  AudiobookSort,
   BookBookmark,
   BookCollectionSummary,
   BookDownloadRecord,
   BookFormat,
   BookItem,
 } from '@homelobby/shared';
-import { AUDIOBOOK_FORMAT, EBOOK_FORMAT, useLibraryFormats } from '../../hooks';
+import { AUDIOBOOK_FORMAT, useLibraryFormats } from '../../hooks';
 import type { BooksTabMode, UseBooksResult } from '../../hooks';
-import { fetchAudiobooks, getBookDownloadUrl } from '../../services';
-import {
-  fetchAudiobookCollections,
-  fetchBookCollectionItems,
-  fetchBookCollections,
-} from '../../services/collectionsApi';
-import {
-  AudiobookCoverCard,
-  AudiobookDetailModal,
-  BookCover,
-  BookCoverCard,
-  BookDetailModal,
-} from '../media';
+import { getBookDownloadUrl } from '../../services';
+import { fetchBookCollectionItems, fetchBookCollections } from '../../services/collectionsApi';
+import { BookCover, BookCoverCard, BookDetailModal } from '../media';
 import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity } from '../ui';
 
-export type BooksViewSection = 'library' | 'audiobooks';
-
 const NO_DEVICES: UseBooksResult['ereaderDevices'] = [];
-
-/** The section to show: the requested one when available, else the other, else the request. */
-export function bookSectionFor(
-  requested: BooksViewSection,
-  showBooks: boolean,
-  showAudiobooks: boolean,
-): BooksViewSection {
-  if (requested === 'library' && !showBooks && showAudiobooks) return 'audiobooks';
-  if (requested === 'audiobooks' && !showAudiobooks && showBooks) return 'library';
-  return requested;
-}
+const NO_LOCAL_TITLES: readonly string[] = [];
 
 export interface BooksViewProps {
   readonly state: UseBooksResult;
-  /** Features the server reports as available: books, audiobooks and e-reader delivery each switch part of this view. */
+  /** Features the server reports as available: e-reader delivery switches send-to-e-reader controls. */
   readonly availableFeatures: ReadonlySet<string>;
   readonly isAdmin?: boolean;
   readonly csrfToken?: string | null;
@@ -72,15 +46,6 @@ const MODE_OPTIONS: ReadonlyArray<{ readonly id: BooksTabMode; readonly label: s
   { id: 'all', label: 'All Books' },
   { id: 'saved', label: 'Saved' },
   { id: 'downloads', label: 'My Downloads' },
-];
-
-const AUDIOBOOK_SORT_OPTIONS: ReadonlyArray<{
-  readonly id: AudiobookSort;
-  readonly label: string;
-}> = [
-  { id: 'newest', label: 'Newest' },
-  { id: 'title', label: 'Title' },
-  { id: 'author', label: 'Author' },
 ];
 
 function pickPreferredFormat(
@@ -116,15 +81,10 @@ export function BooksView({
   onOpenAccount,
 }: BooksViewProps): JSX.Element {
   const density = useDensity();
-  const [requestedSection, setSection] = useState<BooksViewSection>('library');
-  const showBooks = availableFeatures.has(FEATURE_IDS.books);
-  const showAudiobooks = availableFeatures.has(FEATURE_IDS.audiobooks);
   // E-reader settings and every send action need e-reader delivery; without it nothing is offered.
   const ereaderDelivery = availableFeatures.has(FEATURE_IDS.ereaderDelivery);
   const smtpReady = ereaderDelivery && state.smtpConfigured;
   const ereaderDevices = ereaderDelivery ? state.ereaderDevices : NO_DEVICES;
-  // Only the halves that are available can be shown, whichever one was asked for.
-  const section: BooksViewSection = bookSectionFor(requestedSection, showBooks, showAudiobooks);
   const [selectedBook, setSelectedBook] = useState<BookItem | null>(null);
   const [togglingBookmark, setTogglingBookmark] = useState<boolean>(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState<number | null>(null);
@@ -136,36 +96,19 @@ export function BooksView({
   const [collectionBooksLoading, setCollectionBooksLoading] = useState<boolean>(false);
   const [collectionBooksError, setCollectionBooksError] = useState<string | null>(null);
   const [bookCollectionsRefreshTick, setBookCollectionsRefreshTick] = useState<number>(0);
-  const [audiobooks, setAudiobooks] = useState<AudiobookItem[]>([]);
-  const [audiobooksConfigured, setAudiobooksConfigured] = useState<boolean | null>(null);
-  const [audiobooksLoading, setAudiobooksLoading] = useState<boolean>(false);
-  const [audiobooksError, setAudiobooksError] = useState<string | null>(null);
-  const [audiobookSort, setAudiobookSort] = useState<AudiobookSort>('newest');
-  const [audiobookQuery, setAudiobookQuery] = useState<string>('');
-  const [debouncedAudiobookQuery, setDebouncedAudiobookQuery] = useState<string>('');
-  const [audiobooksRefreshTick, setAudiobooksRefreshTick] = useState<number>(0);
-  const [selectedAudiobook, setSelectedAudiobook] = useState<AudiobookItem | null>(null);
-  const [audiobookCollections, setAudiobookCollections] = useState<AudiobookCollection[]>([]);
-  const [audiobookSeries, setAudiobookSeries] = useState<AudiobookCollection[]>([]);
-  const [selectedAudiobookCollection, setSelectedAudiobookCollection] =
-    useState<AudiobookCollection | null>(null);
   const searchId = useId();
   const deviceSelectId = useId();
 
   useEffect(() => {
     setSelectedBookCollection(null);
-    setSelectedAudiobookCollection(null);
     setCollectionBooks([]);
     setCollectionBooksError(null);
-  }, [userId, section]);
+  }, [userId]);
 
   useEffect(() => {
     if (userId === null) {
       setBookShelves([]);
       setBookSeries([]);
-      return;
-    }
-    if (section !== 'library') {
       return;
     }
     let cancelled = false;
@@ -185,7 +128,7 @@ export function BooksView({
     return () => {
       cancelled = true;
     };
-  }, [section, userId, bookCollectionsRefreshTick]);
+  }, [userId, bookCollectionsRefreshTick]);
 
   useEffect(() => {
     if (selectedBookCollection === null) {
@@ -223,67 +166,6 @@ export function BooksView({
     };
   }, [selectedBookCollection, bookCollectionsRefreshTick]);
 
-  useEffect(() => {
-    if (userId === null) {
-      setAudiobookCollections([]);
-      setAudiobookSeries([]);
-      return;
-    }
-    if (section !== 'audiobooks') {
-      return;
-    }
-    let cancelled = false;
-    void fetchAudiobookCollections()
-      .then((response) => {
-        if (cancelled) {
-          return;
-        }
-        setAudiobookCollections(response.configured ? response.collections : []);
-        setAudiobookSeries(response.configured ? response.series : []);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          console.warn('[BooksView] Failed to load audiobook collections:', err);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [section, userId, audiobooksRefreshTick]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDebouncedAudiobookQuery(audiobookQuery.trim());
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [audiobookQuery]);
-
-  const loadAudiobooks = useCallback(async (): Promise<void> => {
-    setAudiobooksLoading(true);
-    setAudiobooksError(null);
-    try {
-      const response = await fetchAudiobooks({
-        q: debouncedAudiobookQuery || undefined,
-        sort: audiobookSort,
-      });
-      setAudiobooksConfigured(response.configured);
-      setAudiobooks(response.items);
-    } catch (err: unknown) {
-      setAudiobooksError(
-        err instanceof Error ? err.message : 'Unable to load audiobooks from Audiobookshelf.',
-      );
-    } finally {
-      setAudiobooksLoading(false);
-    }
-  }, [audiobookSort, debouncedAudiobookQuery]);
-
-  useEffect(() => {
-    if (section !== 'audiobooks') {
-      return;
-    }
-    void loadAudiobooks();
-  }, [section, loadAudiobooks, audiobooksRefreshTick]);
-
   const showingSearch = state.query.trim().length > 0;
   const isSavedView = !showingSearch && state.mode === 'saved';
   const isDownloadsView = !showingSearch && state.mode === 'downloads';
@@ -291,16 +173,13 @@ export function BooksView({
   const localFormatTitles = useMemo(
     () => ({
       ebook: [...state.books, ...collectionBooks].map((book) => book.title),
-      audiobook: audiobooks.map((item) => item.title),
+      audiobook: NO_LOCAL_TITLES,
     }),
-    [state.books, collectionBooks, audiobooks],
+    [state.books, collectionBooks],
   );
   const openTitles = useMemo(
-    () => [
-      ...(selectedBook !== null ? [{ title: selectedBook.title, authors: selectedBook.authors }] : []),
-      ...(selectedAudiobook !== null ? [{ title: selectedAudiobook.title, authors: selectedAudiobook.authors }] : []),
-    ],
-    [selectedBook, selectedAudiobook],
+    () => (selectedBook !== null ? [{ title: selectedBook.title, authors: selectedBook.authors }] : []),
+    [selectedBook],
   );
   const libraryFormats = useLibraryFormats({ titles: openTitles, local: localFormatTitles });
 
@@ -360,43 +239,11 @@ export function BooksView({
         <OnboardingBanner placement="books" csrfToken={csrfToken ?? null} />
       </div>
       <ViewToolbar
-        left={
-          showBooks && showAudiobooks ? (
-          <div
-            role="group"
-            aria-label="Books section"
-            className="tape-transport-bay flex shrink-0 items-center gap-1"
-          >
-            <button
-              type="button"
-              data-active={section === 'library'}
-              onClick={() => setSection('library')}
-              className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-            >
-              {section === 'library' && <span className="tape-deck-indicator" aria-hidden="true" />}
-              <BookOpen className="h-3 w-3 text-amber" aria-hidden="true" />
-              <span>eBooks</span>
-            </button>
-            <button
-              type="button"
-              data-active={section === 'audiobooks'}
-              onClick={() => setSection('audiobooks')}
-              className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-            >
-              {section === 'audiobooks' && (
-                <span className="tape-deck-indicator" aria-hidden="true" />
-              )}
-              <Headphones className="h-3 w-3 text-amber" aria-hidden="true" />
-              <span>Audiobooks</span>
-            </button>
-          </div>
-          ) : undefined
-        }
         right={
           <>
             <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
               <label htmlFor={searchId} className="sr-only">
-                {section === 'library' ? 'Search eBooks' : 'Search audiobooks'}
+                Search eBooks
               </label>
               <Search
                 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
@@ -404,24 +251,19 @@ export function BooksView({
               />
               <input
                 id={searchId}
-                name={section === 'library' ? 'bookSearch' : 'audiobookSearch'}
+                name="bookSearch"
                 type="search"
-                aria-label={section === 'library' ? 'Search eBooks' : 'Search audiobooks'}
-                value={section === 'library' ? state.query : audiobookQuery}
+                aria-label="Search eBooks"
+                value={state.query}
                 onChange={(event) => {
-                  if (section === 'library') {
-                    setSelectedBookCollection(null);
-                    state.setQuery(event.target.value);
-                  } else {
-                    setSelectedAudiobookCollection(null);
-                    setAudiobookQuery(event.target.value);
-                  }
+                  setSelectedBookCollection(null);
+                  state.setQuery(event.target.value);
                 }}
-                placeholder={section === 'library' ? 'Search eBooks...' : 'Search audiobooks...'}
+                placeholder="Search eBooks..."
                 className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
               />
             </div>
-            {section === 'library' && smtpReady && ereaderDevices.length > 1 && (
+            {smtpReady && ereaderDevices.length > 1 && (
               <select
                 id={deviceSelectId}
                 name="targetEreaderDevice"
@@ -442,134 +284,69 @@ export function BooksView({
             )}
           </>
         }
-        onRefresh={
-          section === 'library'
-            ? () => {
-                state.refresh();
-                setBookCollectionsRefreshTick((n) => n + 1);
-              }
-            : () => setAudiobooksRefreshTick((n) => n + 1)
-        }
-        refreshing={
-          section === 'library' ? state.loading || collectionBooksLoading : audiobooksLoading
-        }
-        refreshLabel={section === 'library' ? 'Refresh eBooks' : 'Refresh audiobooks'}
+        onRefresh={() => {
+          state.refresh();
+          setBookCollectionsRefreshTick((n) => n + 1);
+        }}
+        refreshing={state.loading || collectionBooksLoading}
+        refreshLabel="Refresh eBooks"
       />
 
-      {section === 'library' && (
-        <div className="flex shrink-0 flex-col border-b border-line-subtle py-2">
-          <div
-            role="group"
-            aria-label="Book views"
-            className="tape-transport-bay flex max-w-full items-center gap-1 overflow-x-auto"
-          >
-            {MODE_OPTIONS.map((option) => {
-              const engaged =
-                state.mode === option.id && !showingSearch && selectedBookCollection === null;
-              const badgeCount =
-                option.id === 'saved'
-                  ? state.bookmarks.length
-                  : option.id === 'downloads'
-                    ? state.downloads.length
-                    : null;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  data-active={engaged}
-                  onClick={() => {
-                    setSelectedBookCollection(null);
-                    if (showingSearch) {
-                      state.setQuery('');
-                    }
-                    state.setMode(option.id);
-                  }}
-                  className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-                >
-                  {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-                  <span>
-                    {option.label}
-                    {badgeCount !== null && badgeCount > 0 ? ` (${badgeCount})` : ''}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          {(bookShelves.length > 0 || bookSeries.length > 0) && (
-            <BookCollectionsStrip
-              shelves={bookShelves}
-              series={bookSeries}
-              selected={selectedBookCollection}
-              onSelect={(item) => {
-                if (showingSearch) {
-                  state.setQuery('');
-                }
-                setSelectedBookCollection(item);
-              }}
-              onClear={() => setSelectedBookCollection(null)}
-            />
-          )}
+      <div className="flex shrink-0 flex-col border-b border-line-subtle py-2">
+        <div
+          role="group"
+          aria-label="Book views"
+          className="tape-transport-bay flex max-w-full items-center gap-1 overflow-x-auto"
+        >
+          {MODE_OPTIONS.map((option) => {
+            const engaged =
+              state.mode === option.id && !showingSearch && selectedBookCollection === null;
+            const badgeCount =
+              option.id === 'saved'
+                ? state.bookmarks.length
+                : option.id === 'downloads'
+                  ? state.downloads.length
+                  : null;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                data-active={engaged}
+                onClick={() => {
+                  setSelectedBookCollection(null);
+                  if (showingSearch) {
+                    state.setQuery('');
+                  }
+                  state.setMode(option.id);
+                }}
+                className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
+              >
+                {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
+                <span>
+                  {option.label}
+                  {badgeCount !== null && badgeCount > 0 ? ` (${badgeCount})` : ''}
+                </span>
+              </button>
+            );
+          })}
         </div>
-      )}
-
-      {section === 'audiobooks' && (
-        <div className="flex shrink-0 flex-col border-b border-line-subtle py-2">
-          <div
-            role="group"
-            aria-label="Audiobook sort"
-            className="tape-transport-bay flex max-w-full items-center gap-1 overflow-x-auto"
-          >
-            {AUDIOBOOK_SORT_OPTIONS.map((option) => {
-              const engaged = audiobookSort === option.id && selectedAudiobookCollection === null;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  data-active={engaged}
-                  onClick={() => {
-                    setSelectedAudiobookCollection(null);
-                    setAudiobookSort(option.id);
-                  }}
-                  className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-                >
-                  {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-                  <span>{option.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          {(audiobookCollections.length > 0 || audiobookSeries.length > 0) && (
-            <AudiobookCollectionsStrip
-              collections={audiobookCollections}
-              series={audiobookSeries}
-              selected={selectedAudiobookCollection}
-              onSelect={setSelectedAudiobookCollection}
-              onClear={() => setSelectedAudiobookCollection(null)}
-            />
-          )}
-        </div>
-      )}
+        {(bookShelves.length > 0 || bookSeries.length > 0) && (
+          <BookCollectionsStrip
+            shelves={bookShelves}
+            series={bookSeries}
+            selected={selectedBookCollection}
+            onSelect={(item) => {
+              if (showingSearch) {
+                state.setQuery('');
+              }
+              setSelectedBookCollection(item);
+            }}
+            onClear={() => setSelectedBookCollection(null)}
+          />
+        )}
+      </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto pt-4">
-        {section === 'audiobooks' ? (
-          selectedAudiobookCollection !== null ? (
-            <AudiobookCollectionView
-              collection={selectedAudiobookCollection}
-              onBack={() => setSelectedAudiobookCollection(null)}
-              onOpen={setSelectedAudiobook}
-            />
-          ) : (
-            <AudiobooksGridSection
-              items={audiobooks}
-              configured={audiobooksConfigured}
-              loading={audiobooksLoading}
-              error={audiobooksError}
-              showingSearch={debouncedAudiobookQuery.length > 0}
-              onOpen={setSelectedAudiobook}
-            />
-          )
-        ) : (
-          <>
         {state.sendFeedback && (
           <div
             role="status"
@@ -681,8 +458,6 @@ export function BooksView({
             )}
           </>
         )}
-          </>
-        )}
       </div>
 
       <BookDetailModal
@@ -703,16 +478,6 @@ export function BooksView({
         hasAudiobook={selectedBook !== null && libraryFormats.has(selectedBook.title, AUDIOBOOK_FORMAT, selectedBook.authors)}
         audiobookLookupPending={
           selectedBook !== null && libraryFormats.isPending(selectedBook.title, AUDIOBOOK_FORMAT, selectedBook.authors)
-        }
-      />
-
-      <AudiobookDetailModal
-        item={selectedAudiobook}
-        onClose={() => setSelectedAudiobook(null)}
-        csrfToken={csrfToken ?? null}
-        hasEbook={selectedAudiobook !== null && libraryFormats.has(selectedAudiobook.title, EBOOK_FORMAT, selectedAudiobook.authors)}
-        ebookLookupPending={
-          selectedAudiobook !== null && libraryFormats.isPending(selectedAudiobook.title, EBOOK_FORMAT, selectedAudiobook.authors)
         }
       />
     </div>
@@ -881,202 +646,6 @@ function BookCollectionView({
               onOpen={onOpen}
               onSend={onSend}
             />
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
-
-function AudiobookCollectionsStrip({
-  collections,
-  series,
-  selected,
-  onSelect,
-  onClear,
-}: {
-  readonly collections: readonly AudiobookCollection[];
-  readonly series: readonly AudiobookCollection[];
-  readonly selected: AudiobookCollection | null;
-  readonly onSelect: (item: AudiobookCollection) => void;
-  readonly onClear: () => void;
-}): JSX.Element {
-  return (
-    <div
-      role="group"
-      aria-label="Audiobook Collections and Series"
-      className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5"
-    >
-      <span className="shrink-0 text-micro font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-        Collections &amp; Series
-      </span>
-      {selected !== null && (
-        <button
-          type="button"
-          onClick={onClear}
-          className="tape-deck-btn h-7 shrink-0 whitespace-nowrap px-2.5 text-micro text-amber"
-        >
-          <span>All Audiobooks</span>
-        </button>
-      )}
-      {collections.map((collection) => {
-        const engaged = selected?.kind === 'collection' && selected.id === collection.id;
-        return (
-          <button
-            key={`collection-${collection.id}`}
-            type="button"
-            data-active={engaged}
-            onClick={() => onSelect(collection)}
-            className={`tape-deck-btn h-7 shrink-0 whitespace-nowrap px-2.5 text-micro ${
-              engaged ? 'border-amber text-amber' : ''
-            }`}
-          >
-            {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <FolderOpen className="h-3 w-3 text-amber/80" aria-hidden="true" />
-            <span>
-              {collection.name} ({collection.itemCount})
-            </span>
-          </button>
-        );
-      })}
-      {series.map((entry) => {
-        const engaged = selected?.kind === 'series' && selected.id === entry.id;
-        return (
-          <button
-            key={`series-${entry.id}`}
-            type="button"
-            data-active={engaged}
-            onClick={() => onSelect(entry)}
-            className={`tape-deck-btn h-7 shrink-0 whitespace-nowrap px-2.5 text-micro ${
-              engaged ? 'border-amber text-amber' : ''
-            }`}
-          >
-            {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <Layers className="h-3 w-3 text-amber/80" aria-hidden="true" />
-            <span>
-              {entry.name} ({entry.itemCount})
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function AudiobookCollectionView({
-  collection,
-  onBack,
-  onOpen,
-}: {
-  readonly collection: AudiobookCollection;
-  readonly onBack: () => void;
-  readonly onOpen: (item: AudiobookItem) => void;
-}): JSX.Element {
-  const density = useDensity();
-  const prefix = collection.kind === 'collection' ? 'Collection' : 'Series';
-
-  return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            {collection.kind === 'collection' ? (
-              <FolderOpen className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
-            ) : (
-              <Layers className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
-            )}
-            <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
-              {prefix}: {collection.name}
-            </h2>
-          </div>
-          {collection.description && collection.description.trim().length > 0 && (
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">{collection.description}</p>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro text-amber"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Back to All Audiobooks</span>
-        </button>
-      </div>
-
-      {collection.items.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-          <p className="text-sm font-medium text-[var(--text-primary)]">
-            No audiobooks in this {collection.kind} yet
-          </p>
-        </div>
-      ) : (
-        <div className={cardGridClass(density, 'poster')}>
-          {collection.items.map((item) => (
-            <AudiobookCoverCard key={item.id} item={item} onOpen={onOpen} />
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
-
-function AudiobooksGridSection({
-  items,
-  configured,
-  loading,
-  error,
-  showingSearch,
-  onOpen,
-}: {
-  readonly items: readonly AudiobookItem[];
-  readonly configured: boolean | null;
-  readonly loading: boolean;
-  readonly error: string | null;
-  readonly showingSearch: boolean;
-  readonly onOpen: (item: AudiobookItem) => void;
-}): JSX.Element {
-  const density = useDensity();
-  return (
-    <>
-      {error && (
-        <div
-          role="alert"
-          className="mb-4 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-        >
-          {error}
-        </div>
-      )}
-
-      {configured === false ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-          <Headphones className="mx-auto h-8 w-8 text-amber/70" aria-hidden="true" />
-          <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">
-            Audiobookshelf is not configured yet
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Set AUDIOBOOKSHELF_URL and AUDIOBOOKSHELF_API_KEY on the Home Lobby container to
-            browse and download audiobooks directly here.
-          </p>
-        </div>
-      ) : loading && items.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-          Loading audiobooks...
-        </div>
-      ) : items.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-          <p className="text-sm font-medium text-[var(--text-primary)]">
-            {showingSearch ? 'No matching audiobooks found' : 'No audiobooks in library yet'}
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            {showingSearch
-              ? 'Try a different title, author, narrator, or clear the search box.'
-              : 'Check back once audiobooks are added to your Audiobookshelf library.'}
-          </p>
-        </div>
-      ) : (
-        <div className={cardGridClass(density, 'poster')}>
-          {items.map((item) => (
-            <AudiobookCoverCard key={item.id} item={item} onOpen={onOpen} />
           ))}
         </div>
       )}

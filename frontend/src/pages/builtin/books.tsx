@@ -37,11 +37,11 @@ function BooksPage({ ctx }: { readonly ctx: PageContext }): JSX.Element {
 export const booksPage: PageDef = {
   id: 'books',
   label: 'Books',
-  description: 'eBooks & audiobooks library',
+  description: 'eBooks library',
   group: 'media',
   icon: BookOpen,
   order: 30,
   mobile: true,
-  requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks],
+  requiresAnyFeature: [FEATURE_IDS.books],
   render: (ctx) => <BooksPage ctx={ctx} />,
 };

@@ -2,7 +2,8 @@ export { AccountView, type AccountSection, type AccountViewProps } from './Accou
 export { AdminThemeSection, ThemeEditorPanel, type AdminThemeSectionProps } from './AdminThemeSection';
 export { AdminServicesPanel, type AdminServicesPanelProps } from './AdminServicesPanel';
 export { AdminUpgradesPanel, type AdminUpgradesPanelProps } from './AdminUpgradesPanel';
-export { BooksView, type BooksViewProps, type BooksViewSection } from './BooksView';
+export { AudiobooksView, type AudiobooksViewProps } from './AudiobooksView';
+export { BooksView, type BooksViewProps } from './BooksView';
 export { RecentRequestCard, type RecentRequestCardProps } from './RecentRequestCard';
 export { DiscoverView, type DiscoverViewProps } from './DiscoverView';
 export type { DiscoverFilter } from '../../discover/filters';

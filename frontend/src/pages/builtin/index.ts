@@ -1,5 +1,6 @@
 import type { PageDef } from '../types';
 import { accountPage } from './account';
+import { audiobooksPage } from './audiobooks';
 import { booksPage } from './books';
 import { discoverPage } from './discover';
 import { guidesPage } from './guides';
@@ -19,6 +20,7 @@ export const BUILTIN_PAGES: ReadonlyArray<PageDef> = [
   discoverPage,
   musicPage,
   booksPage,
+  audiobooksPage,
   requestsPage,
   issuesPage,
   servicesPage,

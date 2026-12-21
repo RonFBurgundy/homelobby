@@ -31,7 +31,8 @@ import {
 } from '../media';
 import { buildSearchState } from './search-test-utils';
 import { createEscapeKeyHandler } from '../media/AudiobookDetailModal';
-import { BooksView, bookSectionFor } from '../views/BooksView';
+import { AudiobooksView } from '../views/AudiobooksView';
+import { BooksView } from '../views/BooksView';
 import { FeaturesProvider } from '../../features';
 import { createDefaultSearchRegistry } from '../../search';
 import { DiscoverSearchResults } from '../views/DiscoverSearchResults';
@@ -461,7 +462,7 @@ describe('Cleaned-up service panels (zero duplicate sub-tabs)', () => {
     expect(html).toContain('Report Issue');
   });
 
-  it('BooksView renders eBooks and Audiobooks tabs with uniform sizing and omits Request Books and e-Readers', () => {
+  it('BooksView renders eBooks library views with uniform sizing and omits Audiobooks switcher, Request Books, and e-Readers', () => {
     const html = renderToStaticMarkup(
       <BooksView
         state={makeBooksState()}
@@ -471,8 +472,8 @@ describe('Cleaned-up service panels (zero duplicate sub-tabs)', () => {
         userId={1}
       />,
     );
-    expect(html).toContain('eBooks');
-    expect(html).toContain('Audiobooks');
+    expect(html).not.toContain('aria-label="Books section"');
+    expect(html).not.toContain('Search audiobooks...');
     expect(html).not.toContain('Request Books');
     expect(html).toContain('Search eBooks...');
     expect(html).toContain('h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs');
@@ -482,6 +483,25 @@ describe('Cleaned-up service panels (zero duplicate sub-tabs)', () => {
     expect(html).toContain('Saved');
     expect(html).toContain('My Downloads');
     expect(html).not.toContain('e-Readers');
+  });
+
+  it('AudiobooksView renders audiobook search and sort tabs without BooksView controls', () => {
+    const html = renderToStaticMarkup(
+      <AudiobooksView
+        availableFeatures={ALL_FEATURES}
+        isAdmin={true}
+        csrfToken="csrf-1"
+        userId={1}
+      />,
+    );
+    expect(html).toContain('Search audiobooks...');
+    expect(html).toContain('aria-label="Audiobook sort"');
+    expect(html).toContain('Newest');
+    expect(html).toContain('Title');
+    expect(html).toContain('Author');
+    expect(html).not.toContain('aria-label="Books section"');
+    expect(html).not.toContain('Search eBooks...');
+    expect(html).not.toContain('Target e-reader device');
   });
 
   it('ShelfmarkBooksPanel hides standalone header and renders compact sort pills when hideHeader is true', () => {
@@ -829,36 +849,18 @@ describe('Unified hybrid issues UI', () => {
     expect(html).not.toContain('Report Issue');
   });
 
-  it('BooksView shows only the halves whose feature is available', () => {
-    const render = (features: readonly string[]): string =>
-      renderToStaticMarkup(
-        <BooksView
-          state={makeBooksState()}
-          availableFeatures={new Set(features)}
-          csrfToken="csrf-1"
-          userId={1}
-        />,
-      );
-    const both = render(['books', 'audiobooks']);
-    expect(both).toContain('aria-label="Books section"');
-    expect(both).toContain('Search eBooks...');
-
-    const booksOnly = render(['books']);
-    expect(booksOnly).not.toContain('aria-label="Books section"');
-    expect(booksOnly).toContain('Search eBooks...');
-    expect(booksOnly).not.toContain('Search audiobooks...');
-
-    const audioOnly = render(['audiobooks']);
-    expect(audioOnly).not.toContain('aria-label="Books section"');
-    expect(audioOnly).toContain('Search audiobooks...');
-    expect(audioOnly).not.toContain('Search eBooks...');
-  });
-
-  it('bookSectionFor falls back to the half that is available', () => {
-    expect(bookSectionFor('library', true, true)).toBe('library');
-    expect(bookSectionFor('library', false, true)).toBe('audiobooks');
-    expect(bookSectionFor('audiobooks', true, false)).toBe('library');
-    expect(bookSectionFor('audiobooks', true, true)).toBe('audiobooks');
+  it('BooksView is ebooks-only and never renders the legacy Books section switcher', () => {
+    const html = renderToStaticMarkup(
+      <BooksView
+        state={makeBooksState()}
+        availableFeatures={new Set(['books', 'audiobooks'])}
+        csrfToken="csrf-1"
+        userId={1}
+      />,
+    );
+    expect(html).not.toContain('aria-label="Books section"');
+    expect(html).toContain('Search eBooks...');
+    expect(html).not.toContain('Search audiobooks...');
   });
 
   it('BooksView offers sending to an e-reader only with the ereader_delivery feature', () => {
