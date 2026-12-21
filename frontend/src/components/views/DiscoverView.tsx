@@ -552,10 +552,11 @@ export function DiscoverView({
               <button
                 type="button"
                 onClick={handleOpenCustomize}
-                className="tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-micro text-neutral-200"
+                aria-label="Customize Discover rows"
+                title="Customize Discover rows"
+                className="tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center px-2.5 text-micro text-neutral-200"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-                Customize
               </button>
             )}
           </>
