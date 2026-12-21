@@ -28,6 +28,7 @@ const MAX_POLL_ATTEMPTS = 90;
 const REDIRECT_RESUME_POLL_ATTEMPTS = 30;
 const PLEX_PIN_STORAGE_KEY = 'homelobby:plexPin';
 const PLEX_PIN_MAX_AGE_MS = 10 * 60 * 1000;
+const PLEX_POPUP_COMPLETE_PARAM = 'plex_auth_complete';
 
 function prefersRedirectFlow(): boolean {
   try {
@@ -83,8 +84,27 @@ function readPendingPin(): number | null {
   }
 }
 
-function buildForwardUrl(): string {
-  return `${window.location.origin}${window.location.pathname}`;
+function buildForwardUrl(isPopup: boolean): string {
+  const url = new URL(`${window.location.origin}${window.location.pathname}`);
+  if (isPopup) {
+    url.searchParams.set(PLEX_POPUP_COMPLETE_PARAM, '1');
+  }
+  return url.toString();
+}
+
+function handlePopupReturnIfNeeded(): void {
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get(PLEX_POPUP_COMPLETE_PARAM) !== '1') {
+      return;
+    }
+    window.close();
+    // If the browser refused to close (e.g. opened in a normal tab), clean up the URL.
+    url.searchParams.delete(PLEX_POPUP_COMPLETE_PARAM);
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  } catch {
+    // Ignore URL/history errors in restricted contexts.
+  }
 }
 
 export function useAuth(): AuthState {
@@ -192,6 +212,8 @@ export function useAuth(): AuthState {
     mountedRef.current = true;
     let cancelled = false;
 
+    handlePopupReturnIfNeeded();
+
     fetchAuthMe()
       .then((res) => {
         if (cancelled) {
@@ -284,7 +306,7 @@ export function useAuth(): AuthState {
     popupRef.current = popup;
 
     const useSameTabRedirect = redirectFlow || popup === null;
-    const forwardUrl = buildForwardUrl();
+    const forwardUrl = buildForwardUrl(!useSameTabRedirect);
 
     let pin: Awaited<ReturnType<typeof startPlexPin>>;
     try {
