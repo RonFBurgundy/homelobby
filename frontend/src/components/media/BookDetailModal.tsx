@@ -106,6 +106,9 @@ export function BookDetailModal({
   }
 
   const hasSendableFormats = book.formats.length > 0;
+  const resolvedHasAudiobook = book.hasAudiobook ?? hasAudiobook;
+  const resolvedAudiobookLookupPending =
+    book.hasAudiobook === undefined ? audiobookLookupPending : false;
   const canSend = smtpConfigured && hasSendableFormats && ereaderCount > 0 && onSendToEreader;
   const showManageEreaders =
     smtpConfigured && hasSendableFormats && ereaderCount === 0 && onOpenAccount;
@@ -261,12 +264,12 @@ export function BookDetailModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {hasAudiobook ? (
+            {resolvedHasAudiobook ? (
               <span className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success">
                 <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>In Audiobook Library</span>
               </span>
-            ) : csrfToken && !audiobookLookupPending ? (
+            ) : csrfToken && !resolvedAudiobookLookupPending ? (
               <button
                 type="button"
                 disabled={requestingAudiobook || audiobookRequested}

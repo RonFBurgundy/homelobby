@@ -5,6 +5,11 @@ export { AdminUpgradesPanel, type AdminUpgradesPanelProps } from './AdminUpgrade
 export { AudiobooksView, type AudiobooksViewProps } from './AudiobooksView';
 export { BooksView, type BooksViewProps } from './BooksView';
 export { GenreRows, type GenreRowItem, type GenreRowsProps } from './GenreRows';
+export {
+  LibraryGenresPanel,
+  type LibraryGenreFormat,
+  type LibraryGenresPanelProps,
+} from './LibraryGenresPanel';
 export { RecentRequestCard, type RecentRequestCardProps } from './RecentRequestCard';
 export { DiscoverView, type DiscoverViewProps } from './DiscoverView';
 export type { DiscoverFilter } from '../../discover/filters';
