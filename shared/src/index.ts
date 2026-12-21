@@ -666,6 +666,7 @@ export const MusicDetailResponseSchema = z.object({
   coverUrl: z.string().nullable(),
   releaseDate: z.string().nullable(),
   status: z.string().nullable(),
+  artistDiscoveryId: z.string().nullable().optional(),
   tracks: z.array(MusicDetailTrackSchema),
   albums: z.array(MusicDiscoveryItemSchema),
 });

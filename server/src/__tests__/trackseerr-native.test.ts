@@ -198,6 +198,7 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
             id: 'alb-1',
             title: 'Discovery',
             artist: 'Daft Punk',
+            artist_id: 'art-1',
             cover_url: '/api/discovery/cover/alb-1',
             release_date: '2001-03-12',
             status: 'available',
@@ -224,6 +225,31 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
                 cover_url: '/api/library/1/cover',
               },
             ],
+            singles_eps: [
+              {
+                id: 'ep-1',
+                item_type: 'album',
+                title: 'Burnin’',
+                artist: 'Daft Punk',
+                cover_url: '/api/library/2/cover',
+              },
+            ],
+            compilations: [
+              {
+                id: 'alb-1',
+                item_type: 'album',
+                title: 'Discovery',
+                artist: 'Daft Punk',
+                cover_url: '/api/library/1/cover',
+              },
+              {
+                id: 'comp-1',
+                item_type: 'album',
+                title: 'Musique Vol. 1',
+                artist: 'Daft Punk',
+                cover_url: '/api/library/3/cover',
+              },
+            ],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
@@ -241,6 +267,7 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
     expect(albumRes.statusCode).toBe(200);
     const album = MusicDetailResponseSchema.parse(albumRes.json());
     expect(album.kind).toBe('album');
+    expect(album.artistDiscoveryId).toBe('art-1');
     expect(album.tracks).toHaveLength(1);
     expect(album.tracks[0]?.durationSeconds).toBe(320);
 
@@ -252,7 +279,7 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
     expect(artistRes.statusCode).toBe(200);
     const artist = MusicDetailResponseSchema.parse(artistRes.json());
     expect(artist.kind).toBe('artist');
-    expect(artist.albums).toHaveLength(1);
+    expect(artist.albums.map((item) => item.id)).toEqual(['alb-1', 'ep-1', 'comp-1']);
     expect(artist.tracks).toHaveLength(1);
   });
 
