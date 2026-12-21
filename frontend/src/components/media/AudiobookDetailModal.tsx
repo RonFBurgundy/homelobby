@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, Bookmark, BookOpen, Check, Clock, Download, Flag, Headphones, Layers, Loader2, X } from 'lucide-react';
+import { AlertCircle, Bookmark, BookOpen, Check, Clock, Download, Flag, Layers, Loader2, X } from 'lucide-react';
 import type { AudiobookItem } from '@homelobby/shared';
 import { postBookRequest } from '../../services';
 import { AudiobookCover, formatAudiobookDuration } from './AudiobookCoverCard';
+import { AudiobookIcon } from './AudiobookIcon';
 import { ReportIssueModal } from './ReportIssueModal';
 import { buildBookReport } from '../views/issues/issuesRegistry';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
@@ -182,7 +183,7 @@ export function AudiobookDetailModal({
                 )}
                 {item.narrators.length > 0 && (
                   <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-                    <Headphones className="h-3 w-3 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                    <AudiobookIcon className="h-3 w-3 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
                     <span>Narrated by {item.narrators.join(', ')}</span>
                   </p>
                 )}

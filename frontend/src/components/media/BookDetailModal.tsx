@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, Bookmark, Check, Download, Flag, Headphones, Loader2, Mail, Send, X } from 'lucide-react';
+import { AlertCircle, Bookmark, Check, Download, Flag, Loader2, Mail, Send, X } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
 import { getBookDownloadUrl, postBookRequest } from '../../services';
+import { AudiobookIcon } from './AudiobookIcon';
 import { BookCover } from './BookCoverCard';
 import { ReportIssueModal } from './ReportIssueModal';
 import { buildBookReport } from '../views/issues/issuesRegistry';
@@ -262,7 +263,7 @@ export function BookDetailModal({
           <div className="flex flex-wrap items-center gap-2">
             {hasAudiobook ? (
               <span className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success">
-                <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+                <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>In Audiobook Library</span>
               </span>
             ) : csrfToken && !audiobookLookupPending ? (
@@ -277,7 +278,7 @@ export function BookDetailModal({
                 ) : audiobookRequested ? (
                   <Check className="h-3.5 w-3.5 text-status-success" aria-hidden="true" />
                 ) : (
-                  <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+                  <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 <span>{audiobookRequested ? 'Audiobook Requested' : 'Request Audiobook'}</span>
               </button>

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   BookOpen,
   ExternalLink,
-  Headphones,
   RefreshCw,
   Search,
   Star,
@@ -22,6 +21,7 @@ import {
   postBookRequest,
 } from '../../../services/api';
 import { searchShelfmarkBooks } from '../../../services/trackseerrApi';
+import { AudiobookIcon } from '../../media';
 import { ListRow, StatusChip, ToolButton, ToolTray, toneForRequestStatus } from '../../ui';
 
 export interface ShelfmarkBooksPanelProps {
@@ -69,7 +69,7 @@ export function BookRequestListRow({ req, shelfmarkSearchHref, onCancel }: BookR
   ) : (
     <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-[3px] border border-line bg-elevated text-amber">
       {req.kind === 'audiobook' ? (
-        <Headphones className="h-4 w-4" aria-hidden="true" />
+        <AudiobookIcon className="h-4 w-4" aria-hidden="true" />
       ) : (
         <BookOpen className="h-4 w-4" aria-hidden="true" />
       )}
@@ -462,7 +462,7 @@ export function ShelfmarkBooksPanel({
                           }}
                           className="tape-deck-btn h-7 justify-center px-1.5 text-micro text-amber"
                         >
-                          <Headphones className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <AudiobookIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
                           <span className="truncate">{audioBusy ? '...' : 'Audio'}</span>
                         </button>
                       </div>

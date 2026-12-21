@@ -5,7 +5,6 @@ import {
   Copy,
   Film,
   Globe,
-  Headphones,
   Loader2,
   Music,
   Radio,
@@ -18,6 +17,7 @@ import {
 import type { ConnectionItem, ConnectionState, ServiceIcon } from '@homelobby/shared';
 import { copyText, type CopyOutcome } from '../services/clipboard';
 import { fetchConnections } from '../services/connectionsApi';
+import { AudiobookIcon } from '../components/media';
 import { ListRow, StatusChip, type StatusTone } from '../components/ui';
 
 const ICONS: Record<ServiceIcon, typeof Tv> = {
@@ -25,7 +25,7 @@ const ICONS: Record<ServiceIcon, typeof Tv> = {
   music: Music,
   film: Film,
   book: BookOpen,
-  headphones: Headphones,
+  headphones: AudiobookIcon,
   search: Search,
   server: Server,
   globe: Globe,

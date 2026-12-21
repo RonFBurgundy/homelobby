@@ -1,4 +1,4 @@
-import { BookOpen, Check, Headphones, Loader2, Plus } from 'lucide-react';
+import { BookOpen, Check, Loader2, Plus } from 'lucide-react';
 import type {
   AudiobookItem,
   BookItem,
@@ -17,6 +17,7 @@ import { searchMusicUnified } from '../services/trackseerrApi';
 import { FeedRowFrame } from '../components/ui/FeedRowFrame';
 import {
   AudiobookCoverCard,
+  AudiobookIcon,
   BookCoverCard,
   MediaPosterCard,
   MusicCoverCard,
@@ -255,7 +256,7 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
         ) : (
           <div className="flex h-full w-full items-center justify-center">
             {isAudiobook ? (
-              <Headphones className="h-8 w-8 text-amber/60" aria-hidden="true" />
+              <AudiobookIcon className="h-8 w-8 text-amber/60" aria-hidden="true" />
             ) : (
               <BookOpen className="h-8 w-8 text-amber/60" aria-hidden="true" />
             )}
@@ -264,7 +265,7 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
 
         <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-[3px] border border-line bg-obsidian/90 px-1.5 py-0.5 font-mono text-micro font-semibold uppercase text-neutral-200">
           {isAudiobook ? (
-            <Headphones className="h-2.5 w-2.5 text-amber" aria-hidden="true" />
+            <AudiobookIcon className="h-2.5 w-2.5 text-amber" aria-hidden="true" />
           ) : (
             <BookOpen className="h-2.5 w-2.5 text-amber" aria-hidden="true" />
           )}

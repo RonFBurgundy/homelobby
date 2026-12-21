@@ -6,7 +6,6 @@ import {
   ExternalLink,
   Film,
   Globe,
-  Headphones,
   Music,
   Radio,
   Search,
@@ -17,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { ServiceCategory, ServiceIcon, ServiceItem, ServiceStatusEntry } from '@homelobby/shared';
 import { usePreferencesContext, useServices } from '../../hooks';
+import { AudiobookIcon } from '../media';
 import { ToolButton, cardGridClass, useDensity } from '../ui';
 
 export interface ServicesViewProps {
@@ -105,7 +105,7 @@ function renderServiceIcon(icon: ServiceIcon): JSX.Element {
     case 'book':
       return <BookOpen className={iconClass} aria-hidden="true" />;
     case 'headphones':
-      return <Headphones className={iconClass} aria-hidden="true" />;
+      return <AudiobookIcon className={iconClass} aria-hidden="true" />;
     case 'search':
       return <Search className={iconClass} aria-hidden="true" />;
     case 'server':

@@ -1,9 +1,10 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, BookOpen, Check, Headphones, Loader2, Star, X } from 'lucide-react';
+import { AlertCircle, BookOpen, Check, Loader2, Star, X } from 'lucide-react';
 import { REQUEST_STATUS_LABELS, type BookDiscoverItem, type BookRequestKind, type RequestStatus } from '@homelobby/shared';
 import { postBookRequest } from '../../services';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
 import { StatusChip, toneForRequestStatus } from '../ui';
+import { AudiobookIcon } from './AudiobookIcon';
 
 export interface BookExistingRequest {
   readonly kind: BookRequestKind;
@@ -212,7 +213,7 @@ export function BookRequestModal({
                 )}
                 {hasAudiobook && (
                   <span className="inline-flex items-center gap-1 rounded-[3px] border border-status-success/40 bg-status-success/10 px-2 py-0.5 font-mono text-micro uppercase tracking-wider text-status-success">
-                    <Headphones className="h-3 w-3" aria-hidden="true" />
+                    <AudiobookIcon className="h-3 w-3" aria-hidden="true" />
                     <span>In Audiobook Library</span>
                   </span>
                 )}
@@ -345,7 +346,7 @@ export function BookRequestModal({
                 ) : audiobookRequested || hasAudiobook ? (
                   <Check className="h-3.5 w-3.5 text-status-success" aria-hidden="true" />
                 ) : (
-                  <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+                  <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 <span>
                   {hasAudiobook

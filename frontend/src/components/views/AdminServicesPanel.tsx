@@ -86,7 +86,7 @@ const ICON_LABELS: Record<ServiceIcon, string> = {
   music: 'Music',
   film: 'Film',
   book: 'Book',
-  headphones: 'Headphones',
+  headphones: 'Audiobook',
   search: 'Search',
   server: 'Server',
   globe: 'Globe',

@@ -6,13 +6,13 @@ import {
   Disc3,
   Film,
   Flag,
-  Headphones,
   MessageSquare,
   RotateCcw,
   type LucideIcon,
 } from 'lucide-react';
 import { fetchIssues, setIssueStatus } from '../../services';
 import { PageFrame } from '../layout';
+import { AudiobookIcon } from '../media';
 import { IssueThreadPanel } from './issues/IssueThreadPanel';
 import {
   ALL_DOMAINS,
@@ -42,7 +42,7 @@ export interface IssuesViewProps {
 
 /** Presentation-only icon hints keyed by target kind, then domain; unknown values get the generic flag. */
 const KIND_ICONS: Readonly<Record<string, LucideIcon>> = {
-  audiobook: Headphones,
+  audiobook: AudiobookIcon,
   book: BookOpen,
 };
 const DOMAIN_ICONS: Readonly<Record<string, LucideIcon>> = {
