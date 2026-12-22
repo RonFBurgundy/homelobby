@@ -637,4 +637,24 @@ describe('Seerr near-native discovery, detail, and user-scoped requests', () => 
     expect(res.statusCode).toBe(502);
     expect(requestPayloads).toHaveLength(0);
   });
+
+  it('percent-encodes search query params so spaces become %20 not +', async () => {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      SEERR_URL: 'http://192.168.1.10:5055',
+      SEERR_API_KEY: 'seerr-secret-key',
+    });
+    const seerrFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ page: 1, totalPages: 0, results: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const client = createSeerrClient({ config, fetchImpl: seerrFetch });
+    await client.discover({ feed: 'trending', query: 'The Gift & Return', page: 1 });
+    const called = String(seerrFetch.mock.calls[0]?.[0] ?? '');
+    expect(called).toContain('query=The%20Gift%20%26%20Return');
+    expect(called).not.toContain('query=The+Gift');
+    expect(called).not.toContain('The Gift');
+  });
 });

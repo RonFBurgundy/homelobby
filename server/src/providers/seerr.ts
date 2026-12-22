@@ -514,8 +514,11 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
     const base = baseValidation.url.toString().replace(/\/+$/, '');
     const target = new URL(`${base}${pathname}`);
     if (searchParams) {
-      for (const [k, v] of Object.entries(searchParams)) {
-        target.searchParams.set(k, v);
+      const qs = Object.entries(searchParams)
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join('&');
+      if (qs.length > 0) {
+        target.search = qs;
       }
     }
     const finalValidation = validateServiceUrl(target.toString());
