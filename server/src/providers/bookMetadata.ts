@@ -16,7 +16,14 @@ import {
 import type { BookCoverPayload, BookMetadataProvider } from './types.js';
 
 const SEARCH_TIMEOUT_MS = 10_000;
-const RELEASE_SEARCH_TIMEOUT_MS = 15_000;
+const DEFAULT_RELEASE_SEARCH_TIMEOUT_MS = 60_000;
+const RELEASE_SEARCH_TIMEOUT_BUFFER_MS = 5_000;
+const MIN_RELEASE_SEARCH_TIMEOUT_MS = 15_000;
+const MAX_RELEASE_SEARCH_TIMEOUT_MS = 95_000;
+const SHELFMARK_CONFIG_CACHE_TTL_MS = 5 * 60_000;
+const SHELFMARK_CONFIG_FAILURE_TTL_MS = 60_000;
+const DEFAULT_RELEASE_SOURCE = 'prowlarr';
+const SHELFMARK_RELEASE_SOURCE_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const MAX_COVER_BYTES = 5 * 1024 * 1024;
 const MAX_COVER_PATH_LENGTH = 1000;
 const MAX_STATUS_ITEMS = 50;
@@ -551,20 +558,198 @@ export function createBookMetadataClient(
     }
   }
 
+  interface ShelfmarkRuntimeConfig {
+    readonly releaseSearchTimeoutMs: number;
+    readonly ebookReleaseSource: string;
+    readonly audiobookReleaseSource: string;
+    readonly defaultLanguages: ReadonlyArray<string>;
+  }
+
+  const DEFAULT_RUNTIME_CONFIG: ShelfmarkRuntimeConfig = {
+    releaseSearchTimeoutMs: DEFAULT_RELEASE_SEARCH_TIMEOUT_MS + RELEASE_SEARCH_TIMEOUT_BUFFER_MS,
+    ebookReleaseSource: DEFAULT_RELEASE_SOURCE,
+    audiobookReleaseSource: DEFAULT_RELEASE_SOURCE,
+    defaultLanguages: ['en'],
+  };
+
+  let cachedRuntimeConfig: { readonly value: ShelfmarkRuntimeConfig; readonly expiresAt: number } | null =
+    null;
+  let runtimeConfigInFlight: Promise<ShelfmarkRuntimeConfig> | null = null;
+
+  function combineSignals(timeoutMs: number, callerSignal?: AbortSignal): AbortSignal {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    return callerSignal ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal;
+  }
+
+  function normalizeReleaseSource(value: unknown): string | null {
+    const trimmed = normalizeNonEmptyString(value);
+    if (!trimmed || !SHELFMARK_RELEASE_SOURCE_RE.test(trimmed)) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  function parseShelfmarkRuntimeConfig(payload: unknown): ShelfmarkRuntimeConfig {
+    if (!isRecord(payload)) {
+      return DEFAULT_RUNTIME_CONFIG;
+    }
+    let releaseSearchTimeoutMs = DEFAULT_RUNTIME_CONFIG.releaseSearchTimeoutMs;
+    if (
+      typeof payload.release_search_timeout === 'number' &&
+      Number.isFinite(payload.release_search_timeout) &&
+      payload.release_search_timeout > 0
+    ) {
+      const mirrored =
+        Math.round(payload.release_search_timeout * 1000) + RELEASE_SEARCH_TIMEOUT_BUFFER_MS;
+      releaseSearchTimeoutMs = Math.min(
+        MAX_RELEASE_SEARCH_TIMEOUT_MS,
+        Math.max(MIN_RELEASE_SEARCH_TIMEOUT_MS, mirrored),
+      );
+    }
+
+    const ebookReleaseSource =
+      normalizeReleaseSource(payload.default_release_source) ?? DEFAULT_RELEASE_SOURCE;
+    const audiobookReleaseSource =
+      normalizeReleaseSource(payload.default_release_source_audiobook) ?? ebookReleaseSource;
+
+    const rawLanguages = Array.isArray(payload.default_language)
+      ? payload.default_language
+          .map((item) => normalizeNonEmptyString(item))
+          .filter((item): item is string => item !== null)
+      : [];
+    const defaultLanguages = rawLanguages.length > 0 ? rawLanguages : DEFAULT_RUNTIME_CONFIG.defaultLanguages;
+
+    return {
+      releaseSearchTimeoutMs,
+      ebookReleaseSource,
+      audiobookReleaseSource,
+      defaultLanguages,
+    };
+  }
+
+  async function getShelfmarkRuntimeConfig(): Promise<ShelfmarkRuntimeConfig> {
+    if (!shelfmarkUrl) {
+      return DEFAULT_RUNTIME_CONFIG;
+    }
+    const now = Date.now();
+    if (cachedRuntimeConfig && now < cachedRuntimeConfig.expiresAt) {
+      return cachedRuntimeConfig.value;
+    }
+    if (runtimeConfigInFlight) {
+      return runtimeConfigInFlight;
+    }
+
+    const configUrl = `${shelfmarkUrl}/api/config`;
+    const validation = validateServiceUrl(configUrl);
+    if (!validation.ok || !validation.url) {
+      logger?.warn(
+        { reason: validation.reason ?? 'Invalid URL' },
+        'Shelfmark /api/config URL failed SSRF validation; using default release search settings',
+      );
+      cachedRuntimeConfig = {
+        value: DEFAULT_RUNTIME_CONFIG,
+        expiresAt: now + SHELFMARK_CONFIG_FAILURE_TTL_MS,
+      };
+      return DEFAULT_RUNTIME_CONFIG;
+    }
+
+    const targetUrl = validation.url.toString();
+    const fetchPromise = (async (): Promise<ShelfmarkRuntimeConfig> => {
+      try {
+        const res = await fetchImpl(targetUrl, {
+          method: 'GET',
+          headers: buildShelfmarkHeaders('application/json'),
+          redirect: 'manual',
+          signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+        });
+        if (!res.ok) {
+          logger?.warn(
+            { status: res.status },
+            'Shelfmark /api/config returned non-OK status; using default release search settings',
+          );
+          cachedRuntimeConfig = {
+            value: DEFAULT_RUNTIME_CONFIG,
+            expiresAt: Date.now() + SHELFMARK_CONFIG_FAILURE_TTL_MS,
+          };
+          return DEFAULT_RUNTIME_CONFIG;
+        }
+        const payload: unknown = await res.json();
+        const parsed = parseShelfmarkRuntimeConfig(payload);
+        cachedRuntimeConfig = {
+          value: parsed,
+          expiresAt: Date.now() + SHELFMARK_CONFIG_CACHE_TTL_MS,
+        };
+        return parsed;
+      } catch (err) {
+        logger?.warn(
+          { err: err instanceof Error ? err.message : 'Unknown error' },
+          'Shelfmark /api/config fetch failed; using default release search settings',
+        );
+        cachedRuntimeConfig = {
+          value: DEFAULT_RUNTIME_CONFIG,
+          expiresAt: Date.now() + SHELFMARK_CONFIG_FAILURE_TTL_MS,
+        };
+        return DEFAULT_RUNTIME_CONFIG;
+      } finally {
+        runtimeConfigInFlight = null;
+      }
+    })();
+
+    runtimeConfigInFlight = fetchPromise;
+    return fetchPromise;
+  }
+
+  async function raceWithAbort<T>(
+    promise: Promise<T>,
+    callerSignal?: AbortSignal,
+  ): Promise<T | null> {
+    if (!callerSignal) {
+      return promise;
+    }
+    if (callerSignal.aborted) {
+      return null;
+    }
+    let onAbort: (() => void) | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<null>((resolve) => {
+          onAbort = () => resolve(null);
+          callerSignal.addEventListener('abort', onAbort, { once: true });
+        }),
+      ]);
+    } finally {
+      if (onAbort) {
+        callerSignal.removeEventListener('abort', onAbort);
+      }
+    }
+  }
+
   async function tryAutoFulfillShelfmarkRelease(
     input: CreateBookRequest,
     provider: string,
     providerId: string,
+    callerSignal?: AbortSignal,
   ): Promise<boolean> {
-    if (!shelfmarkUrl || !config.shelfmarkAutoFulfill) {
+    if (!shelfmarkUrl || !config.shelfmarkAutoFulfill || callerSignal?.aborted) {
       return false;
     }
+
+    const runtimeConfig = await raceWithAbort(getShelfmarkRuntimeConfig(), callerSignal);
+    if (!runtimeConfig || callerSignal?.aborted) {
+      return false;
+    }
+
+    const releaseSource =
+      input.kind === 'audiobook'
+        ? runtimeConfig.audiobookReleaseSource
+        : runtimeConfig.ebookReleaseSource;
 
     const searchUrl =
       `${shelfmarkUrl}/api/releases` +
       `?provider=${encodeURIComponent(provider)}` +
       `&book_id=${encodeURIComponent(providerId)}` +
-      `&source=prowlarr` +
+      `&source=${encodeURIComponent(releaseSource)}` +
       `&content_type=${encodeURIComponent(input.kind)}`;
     const searchValidation = validateServiceUrl(searchUrl);
     if (!searchValidation.ok || !searchValidation.url) {
@@ -581,11 +766,11 @@ export function createBookMetadataClient(
         method: 'GET',
         headers: buildShelfmarkHeaders('application/json'),
         redirect: 'manual',
-        signal: AbortSignal.timeout(RELEASE_SEARCH_TIMEOUT_MS),
+        signal: combineSignals(runtimeConfig.releaseSearchTimeoutMs, callerSignal),
       });
       if (!searchRes.ok) {
         logger?.warn(
-          { status: searchRes.status, provider, kind: input.kind },
+          { status: searchRes.status, provider, kind: input.kind, source: releaseSource },
           'Shelfmark release search returned non-OK status during auto-fulfill; falling back to manual request',
         );
         return false;
@@ -595,10 +780,22 @@ export function createBookMetadataClient(
         rawReleases = payload.releases.filter(isRecord);
       }
     } catch (err) {
-      logger?.warn(
-        { err: err instanceof Error ? err.message : 'Unknown error', provider, kind: input.kind },
-        'Shelfmark release search failed during auto-fulfill; falling back to manual request',
-      );
+      if (!callerSignal?.aborted) {
+        logger?.warn(
+          {
+            err: err instanceof Error ? err.message : 'Unknown error',
+            provider,
+            kind: input.kind,
+            source: releaseSource,
+            timeoutMs: runtimeConfig.releaseSearchTimeoutMs,
+          },
+          'Shelfmark release search failed during auto-fulfill; falling back to manual request',
+        );
+      }
+      return false;
+    }
+
+    if (callerSignal?.aborted) {
       return false;
     }
 
@@ -608,6 +805,7 @@ export function createBookMetadataClient(
         authors: input.authors,
         kind: input.kind,
         publishYear: input.publishYear,
+        allowedLanguages: runtimeConfig.defaultLanguages,
       },
       rawReleases,
     );
@@ -646,7 +844,7 @@ export function createBookMetadataClient(
         },
         body: JSON.stringify(downloadPayload),
         redirect: 'manual',
-        signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+        signal: combineSignals(SEARCH_TIMEOUT_MS, callerSignal),
       });
       if (!downloadRes.ok) {
         logger?.warn(
@@ -657,10 +855,12 @@ export function createBookMetadataClient(
       }
       return true;
     } catch (err) {
-      logger?.warn(
-        { err: err instanceof Error ? err.message : 'Unknown error', source: matched.source },
-        'Shelfmark release download failed during auto-fulfill; falling back to manual request',
-      );
+      if (!callerSignal?.aborted) {
+        logger?.warn(
+          { err: err instanceof Error ? err.message : 'Unknown error', source: matched.source },
+          'Shelfmark release download failed during auto-fulfill; falling back to manual request',
+        );
+      }
       return false;
     }
   }
@@ -668,12 +868,14 @@ export function createBookMetadataClient(
   async function submitShelfmarkRequest(
     user: AuthUser,
     input: CreateBookRequest,
+    options?: { readonly signal?: AbortSignal },
   ): Promise<{
     readonly forwarded: boolean;
     readonly autoFulfilled?: boolean;
     readonly shelfmarkRequestId: number | null;
   }> {
-    if (!shelfmarkUrl) {
+    const callerSignal = options?.signal;
+    if (!shelfmarkUrl || callerSignal?.aborted) {
       return { forwarded: false, autoFulfilled: false, shelfmarkRequestId: null };
     }
 
@@ -699,9 +901,17 @@ export function createBookMetadataClient(
       strippedExternalId.length > 0 &&
       provider !== 'metadata'
     ) {
-      const autoFulfilled = await tryAutoFulfillShelfmarkRelease(input, provider, providerId);
+      const autoFulfilled = await tryAutoFulfillShelfmarkRelease(
+        input,
+        provider,
+        providerId,
+        callerSignal,
+      );
       if (autoFulfilled) {
         return { forwarded: true, autoFulfilled: true, shelfmarkRequestId: null };
+      }
+      if (callerSignal?.aborted) {
+        return { forwarded: false, autoFulfilled: false, shelfmarkRequestId: null };
       }
     }
 
@@ -738,7 +948,7 @@ export function createBookMetadataClient(
       },
       body: JSON.stringify(requestBody),
       redirect: 'manual',
-      signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+      signal: combineSignals(SEARCH_TIMEOUT_MS, callerSignal),
     });
 
     if (!response.ok) {
@@ -792,6 +1002,7 @@ export function createBookMetadataClient(
 
   return {
     shelfmarkUrl,
+    autoFulfillEnabled: config.shelfmarkAutoFulfill,
     search,
     fetchCover,
     getStatus,

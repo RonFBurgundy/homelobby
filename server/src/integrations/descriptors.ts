@@ -334,8 +334,8 @@ export const shelfmarkDescriptor: IntegrationDescriptor<BookToolsProvider> = {
       isConfigured: ({ config }) => config.shelfmarkUrl.trim() !== '',
     },
   ],
-  create({ config, overrides }) {
-    const bookMetadata = overrides.bookMetadata ?? createBookMetadataClient({ config });
+  create({ config, logger, overrides }) {
+    const bookMetadata = overrides.bookMetadata ?? createBookMetadataClient({ config, logger });
     const bookDiscover = overrides.bookDiscover ?? createBookDiscoverClient({ config });
     return {
       provider: { bookMetadata, bookDiscover },

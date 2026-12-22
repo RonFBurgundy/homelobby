@@ -23,6 +23,7 @@ export interface BookMatchTarget {
   readonly authors: ReadonlyArray<string>;
   readonly kind: BookRequestKind;
   readonly publishYear: number | null;
+  readonly allowedLanguages?: ReadonlyArray<string>;
 }
 
 export interface MatchedShelfmarkRelease {
@@ -58,10 +59,120 @@ const COLLECTION_PATTERNS = [
   /\bcollection\b/i,
 ];
 
-const NON_ENGLISH_PATTERNS = [
-  /(?:^|[\s._\-[])(?:de|dk|fr|es|it|nl|pl|ru|pt|sv|no|fi|cs|hu|tr|zh|ja|ko)(?:$|[\s._\-\]])/i,
-  /\b(?:german|deutsch|french|fran[cç]ais|spanish|espa[nñ]ol|italian|italiano|danish|dutch|polish|russian|swedish|norwegian|portuguese|czech)\b/i,
+interface LanguageRule {
+  readonly canonical: string;
+  readonly aliases: ReadonlyArray<string>;
+  readonly titlePattern: RegExp;
+}
+
+const LANGUAGE_RULES: ReadonlyArray<LanguageRule> = [
+  { canonical: 'en', aliases: ['en', 'eng', 'english'], titlePattern: /(?!)/ },
+  {
+    canonical: 'de',
+    aliases: ['de', 'deu', 'ger', 'german', 'deutsch'],
+    titlePattern: /(?:(?:^|[\s._\-[])de(?:$|[\s._\-\]])|\b(?:german|deutsch)\b)/i,
+  },
+  {
+    canonical: 'da',
+    aliases: ['da', 'dk', 'dan', 'danish'],
+    titlePattern: /(?:(?:^|[\s._\-[])(?:da|dk)(?:$|[\s._\-\]])|\bdanish\b)/i,
+  },
+  {
+    canonical: 'fr',
+    aliases: ['fr', 'fra', 'fre', 'french', 'français', 'francais'],
+    titlePattern: /(?:(?:^|[\s._\-[])fr(?:$|[\s._\-\]])|\b(?:french|fran[cç]ais)\b)/i,
+  },
+  {
+    canonical: 'es',
+    aliases: ['es', 'spa', 'spanish', 'español', 'espanol'],
+    titlePattern: /(?:(?:^|[\s._\-[])es(?:$|[\s._\-\]])|\b(?:spanish|espa[nñ]ol)\b)/i,
+  },
+  {
+    canonical: 'it',
+    aliases: ['it', 'ita', 'italian', 'italiano'],
+    titlePattern: /(?:(?:^|[\s._\-[])it(?:$|[\s._\-\]])|\b(?:italian|italiano)\b)/i,
+  },
+  {
+    canonical: 'nl',
+    aliases: ['nl', 'nld', 'dut', 'dutch'],
+    titlePattern: /(?:(?:^|[\s._\-[])nl(?:$|[\s._\-\]])|\bdutch\b)/i,
+  },
+  {
+    canonical: 'pl',
+    aliases: ['pl', 'pol', 'polish'],
+    titlePattern: /(?:(?:^|[\s._\-[])pl(?:$|[\s._\-\]])|\bpolish\b)/i,
+  },
+  {
+    canonical: 'ru',
+    aliases: ['ru', 'rus', 'russian'],
+    titlePattern: /(?:(?:^|[\s._\-[])ru(?:$|[\s._\-\]])|\brussian\b)/i,
+  },
+  {
+    canonical: 'pt',
+    aliases: ['pt', 'por', 'portuguese'],
+    titlePattern: /(?:(?:^|[\s._\-[])pt(?:$|[\s._\-\]])|\bportuguese\b)/i,
+  },
+  {
+    canonical: 'sv',
+    aliases: ['sv', 'swe', 'swedish'],
+    titlePattern: /(?:(?:^|[\s._\-[])sv(?:$|[\s._\-\]])|\bswedish\b)/i,
+  },
+  {
+    canonical: 'no',
+    aliases: ['no', 'nor', 'nb', 'nn', 'norwegian'],
+    titlePattern: /(?:(?:^|[\s._\-[])no(?:$|[\s._\-\]])|\bnorwegian\b)/i,
+  },
+  {
+    canonical: 'fi',
+    aliases: ['fi', 'fin', 'finnish'],
+    titlePattern: /(?:(?:^|[\s._\-[])fi(?:$|[\s._\-\]])|\bfinnish\b)/i,
+  },
+  {
+    canonical: 'cs',
+    aliases: ['cs', 'ces', 'cze', 'czech'],
+    titlePattern: /(?:(?:^|[\s._\-[])cs(?:$|[\s._\-\]])|\bczech\b)/i,
+  },
+  {
+    canonical: 'hu',
+    aliases: ['hu', 'hun', 'hungarian'],
+    titlePattern: /(?:(?:^|[\s._\-[])hu(?:$|[\s._\-\]])|\bhungarian\b)/i,
+  },
+  {
+    canonical: 'tr',
+    aliases: ['tr', 'tur', 'turkish'],
+    titlePattern: /(?:(?:^|[\s._\-[])tr(?:$|[\s._\-\]])|\bturkish\b)/i,
+  },
+  {
+    canonical: 'zh',
+    aliases: ['zh', 'zho', 'chi', 'chinese'],
+    titlePattern: /(?:(?:^|[\s._\-[])zh(?:$|[\s._\-\]])|\bchinese\b)/i,
+  },
+  {
+    canonical: 'ja',
+    aliases: ['ja', 'jpn', 'japanese'],
+    titlePattern: /(?:(?:^|[\s._\-[])ja(?:$|[\s._\-\]])|\bjapanese\b)/i,
+  },
+  {
+    canonical: 'ko',
+    aliases: ['ko', 'kor', 'korean'],
+    titlePattern: /(?:(?:^|[\s._\-[])ko(?:$|[\s._\-\]])|\bkorean\b)/i,
+  },
 ];
+
+const LANGUAGE_ALIAS_TO_CANONICAL = new Map<string, string>();
+for (const rule of LANGUAGE_RULES) {
+  for (const alias of rule.aliases) {
+    LANGUAGE_ALIAS_TO_CANONICAL.set(alias, rule.canonical);
+  }
+}
+
+function canonicalizeLanguageCode(raw: string): string {
+  const lowered = raw.trim().toLowerCase();
+  const direct = LANGUAGE_ALIAS_TO_CANONICAL.get(lowered);
+  if (direct) return direct;
+  const baseSubtag = lowered.split(/[-_]/)[0] ?? lowered;
+  return LANGUAGE_ALIAS_TO_CANONICAL.get(baseSubtag) ?? baseSubtag;
+}
 
 const EBOOK_PREFERRED_FORMATS = new Set(['epub']);
 const EBOOK_SECONDARY_FORMATS = new Set(['azw3', 'mobi', 'pdf']);
@@ -148,11 +259,39 @@ function detectFormat(release: RawShelfmarkRelease, releaseTitle: string): strin
   return null;
 }
 
+interface LanguagePolicy {
+  readonly allowAll: boolean;
+  readonly allowedCanonicals: ReadonlySet<string>;
+  readonly disallowedTitlePatterns: ReadonlyArray<RegExp>;
+}
+
+function normalizeAllowedLanguages(allowedLanguages?: ReadonlyArray<string>): LanguagePolicy {
+  const allowedCanonicals = new Set<string>();
+  if (allowedLanguages && allowedLanguages.length > 0) {
+    for (const raw of allowedLanguages) {
+      const trimmed = raw.trim().toLowerCase();
+      if (trimmed.length === 0) continue;
+      if (trimmed === 'all' || trimmed === '*') {
+        return { allowAll: true, allowedCanonicals, disallowedTitlePatterns: [] };
+      }
+      allowedCanonicals.add(canonicalizeLanguageCode(trimmed));
+    }
+  }
+  if (allowedCanonicals.size === 0) {
+    allowedCanonicals.add('en');
+  }
+  const disallowedTitlePatterns = LANGUAGE_RULES.filter(
+    (rule) => rule.canonical !== 'en' && !allowedCanonicals.has(rule.canonical),
+  ).map((rule) => rule.titlePattern);
+  return { allowAll: false, allowedCanonicals, disallowedTitlePatterns };
+}
+
 function scoreRelease(
   target: BookMatchTarget,
   release: RawShelfmarkRelease,
   titleTokens: ReadonlyArray<string>,
   authorSurname: string | null,
+  languagePolicy: LanguagePolicy,
 ): MatchedShelfmarkRelease | null {
   const source = asTrimmedString(release.source);
   const sourceId = asTrimmedString(release.source_id);
@@ -199,15 +338,20 @@ function scoreRelease(
   ) {
     return null;
   }
-  const explicitLang = asTrimmedString(release.language)?.toLowerCase();
-  if (explicitLang && explicitLang !== 'en' && explicitLang !== 'eng' && explicitLang !== 'english') {
-    return null;
-  }
-  if (
-    matchesAny(releaseTitle, NON_ENGLISH_PATTERNS) &&
-    !matchesAny(target.title, NON_ENGLISH_PATTERNS)
-  ) {
-    return null;
+  if (!languagePolicy.allowAll) {
+    const explicitLang = asTrimmedString(release.language);
+    if (
+      explicitLang &&
+      !languagePolicy.allowedCanonicals.has(canonicalizeLanguageCode(explicitLang))
+    ) {
+      return null;
+    }
+    if (
+      matchesAny(releaseTitle, languagePolicy.disallowedTitlePatterns) &&
+      !matchesAny(target.title, languagePolicy.disallowedTitlePatterns)
+    ) {
+      return null;
+    }
   }
 
   // Require all significant title tokens and author surname to be present.
@@ -281,10 +425,11 @@ export function pickBestShelfmarkRelease(
     return null;
   }
   const authorSurname = extractAuthorSurname(target.authors);
+  const languagePolicy = normalizeAllowedLanguages(target.allowedLanguages);
 
   let best: MatchedShelfmarkRelease | null = null;
   for (const release of releases) {
-    const candidate = scoreRelease(target, release, titleTokens, authorSurname);
+    const candidate = scoreRelease(target, release, titleTokens, authorSurname, languagePolicy);
     if (candidate && (!best || candidate.score > best.score)) {
       best = candidate;
     }

@@ -290,6 +290,42 @@ export function markBookRequestAvailable(db: Database.Database, id: number): boo
   return result.changes > 0;
 }
 
+/**
+ * Updates a still-pending book request after background Shelfmark fulfillment finishes.
+ * Guarded by `status = 'pending'` so it never overwrites terminal states or deleted rows.
+ */
+export function updateBookRequestFulfillment(
+  db: Database.Database,
+  id: number,
+  update: { readonly status?: 'approved'; readonly note?: string },
+): boolean {
+  const sets: string[] = [];
+  const params: Array<string | number> = [];
+  if (update.status !== undefined) {
+    sets.push('status = ?');
+    params.push(update.status);
+  }
+  if (update.note !== undefined) {
+    sets.push('note = ?');
+    params.push(update.note);
+  }
+  if (sets.length === 0) {
+    return false;
+  }
+  sets.push('updated_at = ?');
+  params.push(new Date().toISOString(), id);
+  const result = db
+    .prepare<Array<string | number>>(
+      `
+      UPDATE book_requests
+      SET ${sets.join(', ')}
+      WHERE id = ? AND status = 'pending'
+      `,
+    )
+    .run(...params);
+  return result.changes > 0;
+}
+
 /** Available requests whose "available" notification has not been delivered yet. */
 export function listUndeliveredAvailableBookRequests(
   db: Database.Database,

@@ -409,12 +409,14 @@ export interface MusicRequestProvider {
 
 export interface BookMetadataProvider {
   readonly shelfmarkUrl: string | null;
+  readonly autoFulfillEnabled?: boolean;
   search(query: string, sort?: BookSearchSort): Promise<BookSearchResponse>;
   fetchCover(coverPath: string): Promise<BookCoverPayload | null>;
   getStatus(): Promise<ShelfmarkStatusResponse>;
   submitShelfmarkRequest(
     user: AuthUser,
     input: CreateBookRequest,
+    options?: { readonly signal?: AbortSignal },
   ): Promise<{
     readonly forwarded: boolean;
     readonly autoFulfilled?: boolean;

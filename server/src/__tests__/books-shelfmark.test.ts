@@ -644,13 +644,24 @@ describe('Shelfmark book metadata, cover proxy, and status routes', () => {
     expect(rejectedAudio).toBeNull();
   });
 
-  it('auto-queues a confident Prowlarr release when SHELFMARK_AUTO_FULFILL=true and marks request approved', async () => {
+  it('auto-queues a confident release asynchronously when SHELFMARK_AUTO_FULFILL=true and marks request approved', async () => {
     const downloadPayloads: unknown[] = [];
     const requestPayloads: unknown[] = [];
 
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString();
       const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.endsWith('/api/config') && method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            release_search_timeout: 60.0,
+            default_release_source: 'prowlarr',
+            default_release_source_audiobook: 'prowlarr',
+            default_language: ['en'],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
       if (url.includes('/api/releases?') && method === 'GET') {
         return new Response(
           JSON.stringify({
@@ -706,8 +717,20 @@ describe('Shelfmark book metadata, cover proxy, and status routes', () => {
 
     expect(res.statusCode).toBe(201);
     const created = BookRequestRecordSchema.parse(res.json<{ request: unknown }>().request);
-    expect(created.status).toBe('approved');
-    expect(created.note).toBe('Auto-queued in Shelfmark');
+    expect(created.status).toBe('pending');
+    expect(created.note).toBe('Searching Shelfmark...');
+
+    await vi.waitFor(async () => {
+      const listRes = await server.inject({
+        method: 'GET',
+        url: '/api/requests/books',
+        headers: { cookie: cookieHeader },
+      });
+      const parsed = BookRequestsListResponseSchema.parse(listRes.json());
+      expect(parsed.requests[0]?.status).toBe('approved');
+      expect(parsed.requests[0]?.note).toBe('Auto-queued in Shelfmark');
+    });
+
     expect(downloadPayloads).toHaveLength(1);
     expect(downloadPayloads[0]).toMatchObject({
       source: 'prowlarr',
@@ -719,7 +742,7 @@ describe('Shelfmark book metadata, cover proxy, and status routes', () => {
     expect(requestPayloads).toHaveLength(0);
   });
 
-  it('falls back to pending Shelfmark request when SHELFMARK_AUTO_FULFILL=true finds no confident match', async () => {
+  it('falls back to pending Shelfmark request asynchronously when SHELFMARK_AUTO_FULFILL=true finds no confident match', async () => {
     const requestPayloads: unknown[] = [];
 
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
@@ -773,8 +796,448 @@ describe('Shelfmark book metadata, cover proxy, and status routes', () => {
     expect(res.statusCode).toBe(201);
     const created = BookRequestRecordSchema.parse(res.json<{ request: unknown }>().request);
     expect(created.status).toBe('pending');
-    expect(created.note).toBe('Sent to Shelfmark (#55)');
+
+    await vi.waitFor(async () => {
+      const listRes = await server.inject({
+        method: 'GET',
+        url: '/api/requests/books',
+        headers: { cookie: cookieHeader },
+      });
+      const parsed = BookRequestsListResponseSchema.parse(listRes.json());
+      expect(parsed.requests[0]?.status).toBe('pending');
+      expect(parsed.requests[0]?.note).toBe('Sent to Shelfmark (#55)');
+    });
     expect(requestPayloads).toHaveLength(1);
+  });
+
+  it('mirrors Shelfmark /api/config release source and languages and caches config across requests', async () => {
+    let configCalls = 0;
+    const seenReleaseUrls: string[] = [];
+    const downloadPayloads: unknown[] = [];
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.endsWith('/api/config') && method === 'GET') {
+        configCalls += 1;
+        return new Response(
+          JSON.stringify({
+            release_search_timeout: 45.0,
+            default_release_source: 'direct_download',
+            default_release_source_audiobook: 'abb',
+            default_language: ['en', 'de'],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/api/releases?') && method === 'GET') {
+        seenReleaseUrls.push(url);
+        if (url.includes('content_type=audiobook')) {
+          return new Response(
+            JSON.stringify({
+              releases: [
+                {
+                  source: 'abb',
+                  source_id: 'ab-1',
+                  title: 'Frank Herbert - Dune -DE- m4b',
+                  language: 'de',
+                  protocol: 'nzb',
+                  size_bytes: 250_000_000,
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            releases: [
+              {
+                source: 'direct_download',
+                source_id: 'dd-1',
+                title: 'Frank Herbert - Dune epub',
+                protocol: 'http',
+                size_bytes: 3_000_000,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/api/releases/download') && method === 'POST') {
+        downloadPayloads.push(JSON.parse(String(init?.body ?? '{}')));
+        return new Response(JSON.stringify({ status: 'queued' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const { app: server, cookieHeader, csrfToken } = await setupApp({
+      shelfmarkAutoFulfill: true,
+      fetchImpl: fetchMock,
+    });
+
+    await server.inject({
+      method: 'POST',
+      url: '/api/requests/books',
+      headers: { cookie: cookieHeader, [CSRF_HEADER_NAME]: csrfToken },
+      payload: {
+        kind: 'ebook',
+        externalId: 'shelfmark:101',
+        title: 'Dune',
+        authors: ['Frank Herbert'],
+        publishYear: 1965,
+        provider: 'hardcover',
+      },
+    });
+    await server.inject({
+      method: 'POST',
+      url: '/api/requests/books',
+      headers: { cookie: cookieHeader, [CSRF_HEADER_NAME]: csrfToken },
+      payload: {
+        kind: 'audiobook',
+        externalId: 'shelfmark:101',
+        title: 'Dune',
+        authors: ['Frank Herbert'],
+        publishYear: 1965,
+        provider: 'hardcover',
+      },
+    });
+
+    await vi.waitFor(() => {
+      expect(downloadPayloads).toHaveLength(2);
+    });
+
+    expect(configCalls).toBe(1);
+    expect(seenReleaseUrls.some((u) => u.includes('source=direct_download') && u.includes('content_type=ebook'))).toBe(true);
+    expect(seenReleaseUrls.some((u) => u.includes('source=abb') && u.includes('content_type=audiobook'))).toBe(true);
+    expect(downloadPayloads).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source: 'direct_download', source_id: 'dd-1' }),
+        expect.objectContaining({ source: 'abb', source_id: 'ab-1' }),
+      ]),
+    );
+  });
+
+  it('aborts background Shelfmark fulfillment if the user cancels the pending request while searching', async () => {
+    let downloadCalled = false;
+    let requestCalled = false;
+    let releaseSignalAborted = false;
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/config')) {
+        return new Response(JSON.stringify({ release_search_timeout: 60 }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/releases?')) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            releaseSignalAborted = true;
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      }
+      if (url.endsWith('/api/releases/download')) {
+        downloadCalled = true;
+      }
+      if (url.endsWith('/api/requests')) {
+        requestCalled = true;
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const { app: server, cookieHeader, csrfToken } = await setupApp({
+      shelfmarkAutoFulfill: true,
+      fetchImpl: fetchMock,
+    });
+
+    const postRes = await server.inject({
+      method: 'POST',
+      url: '/api/requests/books',
+      headers: { cookie: cookieHeader, [CSRF_HEADER_NAME]: csrfToken },
+      payload: {
+        kind: 'ebook',
+        externalId: 'shelfmark:555',
+        title: 'Slow Search Book',
+        authors: ['Some Author'],
+        publishYear: 2025,
+        provider: 'hardcover',
+      },
+    });
+    expect(postRes.statusCode).toBe(201);
+    const created = BookRequestRecordSchema.parse(postRes.json<{ request: unknown }>().request);
+
+    // Wait until the release search is in flight, then cancel the request.
+    await vi.waitFor(() => {
+      expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/api/releases?'))).toBe(true);
+    });
+
+    const delRes = await server.inject({
+      method: 'DELETE',
+      url: `/api/requests/books/${created.id}`,
+      headers: { cookie: cookieHeader, [CSRF_HEADER_NAME]: csrfToken },
+    });
+    expect(delRes.statusCode).toBe(200);
+
+    await vi.waitFor(() => {
+      expect(releaseSignalAborted).toBe(true);
+    });
+    expect(downloadCalled).toBe(false);
+    expect(requestCalled).toBe(false);
+  });
+
+  it('handles locale tags, all-language wildcard, and per-language filtering in pickBestShelfmarkRelease', () => {
+    // en-US locale tag allowed under default English-only policy
+    const localeMatch = pickBestShelfmarkRelease(
+      { title: 'Dune', authors: ['Frank Herbert'], kind: 'ebook', publishYear: 1965 },
+      [
+        {
+          source: 'prowlarr',
+          source_id: 'en-us-1',
+          title: 'Frank Herbert - Dune epub',
+          language: 'en-US',
+          protocol: 'nzb',
+          size_bytes: 3_000_000,
+        },
+      ],
+    );
+    expect(localeMatch?.sourceId).toBe('en-us-1');
+
+    // ['en', 'de'] allows German (-DE- / deu) while still rejecting French (-FR-)
+    const multiLang = pickBestShelfmarkRelease(
+      {
+        title: 'Dune',
+        authors: ['Frank Herbert'],
+        kind: 'ebook',
+        publishYear: 1965,
+        allowedLanguages: ['en', 'de'],
+      },
+      [
+        {
+          source: 'prowlarr',
+          source_id: 'fr-only',
+          title: 'Frank Herbert - Dune -FR- epub',
+          protocol: 'nzb',
+          size_bytes: 3_000_000,
+        },
+        {
+          source: 'prowlarr',
+          source_id: 'de-alias',
+          title: 'Frank Herbert - Dune -DE- epub',
+          language: 'deu',
+          protocol: 'nzb',
+          size_bytes: 3_000_000,
+        },
+      ],
+    );
+    expect(multiLang?.sourceId).toBe('de-alias');
+
+    // Only French with ['en', 'de'] is rejected
+    const frRejected = pickBestShelfmarkRelease(
+      {
+        title: 'Dune',
+        authors: ['Frank Herbert'],
+        kind: 'ebook',
+        publishYear: 1965,
+        allowedLanguages: ['en', 'de'],
+      },
+      [
+        {
+          source: 'prowlarr',
+          source_id: 'fr-only',
+          title: 'Frank Herbert - Dune -FR- epub',
+          protocol: 'nzb',
+          size_bytes: 3_000_000,
+        },
+      ],
+    );
+    expect(frRejected).toBeNull();
+
+    // 'all' allows any language
+    const allAllowed = pickBestShelfmarkRelease(
+      {
+        title: 'Dune',
+        authors: ['Frank Herbert'],
+        kind: 'ebook',
+        publishYear: 1965,
+        allowedLanguages: ['all'],
+      },
+      [
+        {
+          source: 'prowlarr',
+          source_id: 'fr-any',
+          title: 'Frank Herbert - Dune -FR- epub',
+          language: 'fr',
+          protocol: 'nzb',
+          size_bytes: 3_000_000,
+        },
+      ],
+    );
+    expect(allAllowed?.sourceId).toBe('fr-any');
+  });
+
+  it('preserves custom notes on async auto-fulfill and records background failure notes for both custom and blank notes', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.endsWith('/api/config')) {
+        return new Response(JSON.stringify({ release_search_timeout: 30 }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/releases?') && url.includes('book_id=701')) {
+        return new Response(
+          JSON.stringify({
+            releases: [
+              {
+                source: 'prowlarr',
+                source_id: 'ok-701',
+                title: 'Frank Herbert - Dune epub',
+                protocol: 'nzb',
+                size_bytes: 3_000_000,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/api/releases/download') && method === 'POST') {
+        return new Response(JSON.stringify({ status: 'queued' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/releases?')) {
+        return new Response(JSON.stringify({ releases: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/requests') && method === 'POST') {
+        return new Response(JSON.stringify({ error: 'Upstream down' }), {
+          status: 503,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const { app: server, cookieHeader, csrfToken } = await setupApp({
+      shelfmarkAutoFulfill: true,
+      fetchImpl: fetchMock,
+    });
+
+    // 1. Custom note preserved when auto-fulfilled
+    await server.inject({
+      method: 'POST',
+      url: '/api/requests/books',
+      headers: { cookie: cookieHeader, [CSRF_HEADER_NAME]: csrfToken },
+      payload: {
+        kind: 'ebook',
+        externalId: 'shelfmark:701',
+        title: 'Dune',
+        authors: ['Frank Herbert'],
+        publishYear: 1965,
+        provider: 'hardcover',
+        note: 'For book club',
+      },
+    });
+
+    // 2. Blank note gets failure message when fallback POST /api/requests fails
+    await server.inject({
+      method: 'POST',
+      url: '/api/requests/books',
+      headers: { cookie: cookieHeader, [CSRF_HEADER_NAME]: csrfToken },
+      payload: {
+        kind: 'ebook',
+        externalId: 'shelfmark:702',
+        title: 'Dune Messiah',
+        authors: ['Frank Herbert'],
+        publishYear: 1969,
+        provider: 'hardcover',
+      },
+    });
+
+    // 3. Custom note gets failure marker appended when fallback POST /api/requests fails
+    await server.inject({
+      method: 'POST',
+      url: '/api/requests/books',
+      headers: { cookie: cookieHeader, [CSRF_HEADER_NAME]: csrfToken },
+      payload: {
+        kind: 'ebook',
+        externalId: 'shelfmark:703',
+        title: 'Children of Dune',
+        authors: ['Frank Herbert'],
+        publishYear: 1976,
+        provider: 'hardcover',
+        note: 'Hardcover edition please',
+      },
+    });
+
+    await vi.waitFor(async () => {
+      const listRes = await server.inject({
+        method: 'GET',
+        url: '/api/requests/books',
+        headers: { cookie: cookieHeader },
+      });
+      const parsed = BookRequestsListResponseSchema.parse(listRes.json());
+      const byTitle = new Map(parsed.requests.map((r) => [r.title, r]));
+      expect(byTitle.get('Dune')?.status).toBe('approved');
+      expect(byTitle.get('Dune')?.note).toBe('For book club');
+      expect(byTitle.get('Dune Messiah')?.note).toBe('Shelfmark request failed — review manually');
+      expect(byTitle.get('Children of Dune')?.note).toBe(
+        'Hardcover edition please [Shelfmark request failed — review manually]',
+      );
+    });
+  });
+
+  it('unblocks app.close() immediately even when Shelfmark /api/config hangs', async () => {
+    let configStarted = false;
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/config')) {
+        configStarted = true;
+        return new Promise<Response>(() => {
+          // Intentionally never resolves to simulate a hanging upstream.
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const { app: server, cookieHeader, csrfToken } = await setupApp({
+      shelfmarkAutoFulfill: true,
+      fetchImpl: fetchMock,
+    });
+
+    const postRes = await server.inject({
+      method: 'POST',
+      url: '/api/requests/books',
+      headers: { cookie: cookieHeader, [CSRF_HEADER_NAME]: csrfToken },
+      payload: {
+        kind: 'ebook',
+        externalId: 'shelfmark:808',
+        title: 'Hanging Config Book',
+        authors: ['Test Author'],
+        publishYear: 2026,
+        provider: 'hardcover',
+      },
+    });
+    expect(postRes.statusCode).toBe(201);
+
+    await vi.waitFor(() => {
+      expect(configStarted).toBe(true);
+    });
+
+    const start = Date.now();
+    await server.close();
+    app = undefined;
+    expect(Date.now() - start).toBeLessThan(2000);
   });
 
   it('reconciles pending ebook and audiobook requests to available when found in Calibre-Web or Audiobookshelf', async () => {

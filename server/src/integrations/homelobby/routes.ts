@@ -19,6 +19,7 @@ import {
   getBookRequestById,
   listBookRequestsForUser,
   listBookRequestsForUserPage,
+  updateBookRequestFulfillment,
 } from '../../db/bookRequests.js';
 import {
   createMediaIssue,
@@ -59,6 +60,19 @@ export async function registerHomelobbyRoutes(
   const { db, bookReconciler } = core;
   const { bookMetadata, bookDiscover } = deps.books;
   const { requireAuth, requireAdmin, requireCsrf } = guards;
+
+  const pendingAutoFulfills = new Set<Promise<void>>();
+  const autoFulfillControllers = new Map<number, AbortController>();
+
+  app.addHook('onClose', async () => {
+    for (const controller of autoFulfillControllers.values()) {
+      controller.abort();
+    }
+    autoFulfillControllers.clear();
+    if (pendingAutoFulfills.size > 0) {
+      await Promise.allSettled([...pendingAutoFulfills]);
+    }
+  });
   const booksAvailable = (): boolean =>
     core.features.isAvailable('books') || core.features.isAvailable('audiobooks');
 
@@ -249,6 +263,119 @@ export async function registerHomelobbyRoutes(
       }
       bookPostsInFlight.add(authSession.user.id);
       try {
+        const rawExternalId = parsed.data.externalId?.trim() ?? '';
+        const strippedExternalId = rawExternalId.startsWith('shelfmark:')
+          ? rawExternalId.slice('shelfmark:'.length).trim()
+          : rawExternalId;
+        const effectiveProvider =
+          parsed.data.provider ?? (rawExternalId.startsWith('ol:') ? 'metadata' : 'hardcover');
+        const useAsyncAutoFulfill =
+          bookMetadata.autoFulfillEnabled === true &&
+          bookMetadata.shelfmarkUrl !== null &&
+          strippedExternalId.length > 0 &&
+          effectiveProvider !== 'metadata';
+        const hasCustomNote = parsed.data.note.trim().length > 0;
+
+        if (useAsyncAutoFulfill) {
+          const initialNote = hasCustomNote ? parsed.data.note : 'Searching Shelfmark...';
+          const { record: created, isNew } = db.transaction(() => {
+            const maxIdBefore =
+              db.prepare<[], { m: number | null }>('SELECT MAX(id) AS m FROM book_requests').get()
+                ?.m ?? 0;
+            const record = createBookRequest(db, authSession.user, {
+              ...parsed.data,
+              note: initialNote,
+            });
+            const inserted = record.id > maxIdBefore;
+            if (inserted) {
+              recordLocalRequest(db, {
+                integration: BOOKS_INTEGRATION,
+                kind: parsed.data.kind,
+                userId: authSession.user.id,
+              });
+            }
+            return { record, isNew: inserted };
+          })();
+
+          if (isNew) {
+            const controller = new AbortController();
+            autoFulfillControllers.set(created.id, controller);
+            const task = (async () => {
+              try {
+                const result = await bookMetadata.submitShelfmarkRequest(
+                  authSession.user,
+                  parsed.data,
+                  { signal: controller.signal },
+                );
+                if (controller.signal.aborted || !db.open) {
+                  return;
+                }
+                if (result.autoFulfilled === true) {
+                  updateBookRequestFulfillment(db, created.id, {
+                    status: 'approved',
+                    ...(hasCustomNote ? {} : { note: 'Auto-queued in Shelfmark' }),
+                  });
+                } else if (result.forwarded && result.shelfmarkRequestId !== null) {
+                  if (!hasCustomNote) {
+                    updateBookRequestFulfillment(db, created.id, {
+                      note: `Sent to Shelfmark (#${result.shelfmarkRequestId})`,
+                    });
+                  }
+                } else if (result.forwarded) {
+                  if (!hasCustomNote) {
+                    updateBookRequestFulfillment(db, created.id, {
+                      note: 'Sent to Shelfmark',
+                    });
+                  }
+                } else if (!hasCustomNote) {
+                  updateBookRequestFulfillment(db, created.id, { note: '' });
+                }
+              } catch (err) {
+                if (controller.signal.aborted || !db.open) {
+                  return;
+                }
+                app.log.warn(
+                  {
+                    err: err instanceof Error ? err.message : 'Unknown error',
+                    requestId: created.id,
+                  },
+                  'Background Shelfmark fulfillment failed',
+                );
+                try {
+                  if (db.open) {
+                    const failureSuffix = 'Shelfmark request failed — review manually';
+                    updateBookRequestFulfillment(db, created.id, {
+                      note: hasCustomNote
+                        ? `${parsed.data.note.trim()} [${failureSuffix}]`
+                        : failureSuffix,
+                    });
+                  }
+                } catch (dbErr) {
+                  app.log.warn(
+                    {
+                      err: dbErr instanceof Error ? dbErr.message : 'Unknown error',
+                      requestId: created.id,
+                    },
+                    'Failed to record background Shelfmark failure note',
+                  );
+                }
+              } finally {
+                autoFulfillControllers.delete(created.id);
+              }
+            })();
+            pendingAutoFulfills.add(task);
+            void task
+              .finally(() => {
+                pendingAutoFulfills.delete(task);
+              })
+              .catch(() => undefined);
+          }
+
+          return reply.code(201).send({
+            request: BookRequestRecordSchema.parse(created),
+          });
+        }
+
         let forwarded = false;
         let autoFulfilled = false;
         let shelfmarkRequestId: number | null = null;
@@ -274,7 +401,7 @@ export async function registerHomelobbyRoutes(
           return reply.code(429).send({ error: recheck.message });
         }
         const note =
-          parsed.data.note.trim().length > 0
+          hasCustomNote
             ? parsed.data.note
             : autoFulfilled
               ? 'Auto-queued in Shelfmark'
@@ -336,6 +463,7 @@ export async function registerHomelobbyRoutes(
       if (!isOwnPending) {
         return reply.code(403).send({ error: 'Not allowed to remove this request' });
       }
+      autoFulfillControllers.get(id)?.abort();
       deleteBookRequest(db, id);
       return reply.code(200).send({ ok: true });
     },
