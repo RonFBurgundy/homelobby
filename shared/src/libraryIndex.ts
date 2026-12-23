@@ -80,11 +80,20 @@ export function libraryFormatItemsFromRequest(request: LibraryFormatsRequest): L
   return [...(request.titles ?? []).map((title) => ({ title })), ...(request.items ?? [])];
 }
 
+export const LibraryFormatMatchSchema = z.object({
+  format: z.string().min(1),
+  sourceId: z.string().min(1),
+  externalId: z.string().min(1),
+});
+export type LibraryFormatMatch = z.infer<typeof LibraryFormatMatchSchema>;
+
 export const LibraryFormatsResponseSchema = z.object({
   /** Input title -> formats (e.g. `ebook`, `audiobook`) that hold a matching title; the first entry with that title wins. */
   results: z.record(z.string(), z.array(z.string())),
   /** Formats per looked-up entry, aligned with `titles` followed by `items` (author-aware). */
   itemResults: z.array(z.array(z.string())),
+  /** Matched library items per looked-up entry, aligned with `itemResults` (exact-author matches first). */
+  itemMatches: z.array(z.array(LibraryFormatMatchSchema)),
   /** Format -> ISO time of the last complete index (oldest source), or null if not indexed yet. */
   indexedAt: z.record(z.string(), z.string().nullable()),
 });

@@ -53,7 +53,7 @@ describe('GET /api/health', () => {
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['x-frame-options']).toBe('DENY');
     expect(res.headers['referrer-policy']).toBe('no-referrer');
-    expect(res.headers['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
+    expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
     const csp = String(res.headers['content-security-policy'] ?? '');
     expect(csp).toContain("default-src 'self'");
     expect(csp).toContain("script-src 'self'");

@@ -331,6 +331,7 @@ export async function registerBooksRoutes(
             ...(seriesName !== undefined ? { seriesName } : {}),
             ...(seriesPosition !== undefined ? { seriesPosition } : {}),
             hasAudiobook: (formats.itemResults[i] ?? []).includes('audiobook'),
+            libraryMatches: (formats.itemMatches[i] ?? []).filter((m) => m.format !== 'ebook'),
           };
         });
         return BooksListResponseSchema.parse({ ...result, books });

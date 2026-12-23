@@ -335,6 +335,73 @@ describe('library index service', () => {
     db.close();
   });
 
+  it('lookup returns itemMatches aligned with itemResults', async () => {
+    const db = openDatabase(':memory:');
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('calibre-web', 'ebook', () => [t('cw-42', 'Project Hail Mary', ['Andy Weir'])]),
+        fakeSource('audiobookshelf', 'audiobook', () => [
+          t('abs-99', 'Project Hail Mary', ['Weir, Andy']),
+        ]),
+      ]),
+      logger: silent,
+    });
+    await service.refresh();
+    const res = service.lookup([
+      { title: 'Project Hail Mary', authors: ['Andy Weir'] },
+      { title: 'Missing Book', authors: ['Nobody'] },
+    ]);
+    expect(res.itemResults).toEqual([['audiobook', 'ebook'], []]);
+    expect(res.itemMatches).toEqual([
+      [
+        { format: 'audiobook', sourceId: 'audiobookshelf', externalId: 'abs-99' },
+        { format: 'ebook', sourceId: 'calibre-web', externalId: 'cw-42' },
+      ],
+      [],
+    ]);
+    db.close();
+  });
+
+  it('exact-author match is ordered first', async () => {
+    const db = openDatabase(':memory:');
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('abs-1', 'audiobook', () => [
+          t('anon-1', 'Shared Title', []),
+          t('exact-1', 'Shared Title', ['Exact Author']),
+        ]),
+      ]),
+      logger: silent,
+    });
+    await service.refresh();
+    const res = service.lookup([{ title: 'Shared Title', authors: ['Exact Author'] }]);
+    expect(res.itemMatches).toEqual([
+      [
+        { format: 'audiobook', sourceId: 'abs-1', externalId: 'exact-1' },
+        { format: 'audiobook', sourceId: 'abs-1', externalId: 'anon-1' },
+      ],
+    ]);
+    db.close();
+  });
+
+  it('empty title → []', async () => {
+    const db = openDatabase(':memory:');
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('calibre-web', 'ebook', () => [t('1', 'Something', ['Author'])]),
+      ]),
+      logger: silent,
+    });
+    await service.refresh();
+    const res = service.lookup([{ title: '' }, { title: '   ' }]);
+    expect(res.itemResults).toEqual([[], []]);
+    expect(res.itemMatches).toEqual([[], []]);
+    db.close();
+  });
+
   it('runs the scheduled sweep on a timer and stops cleanly', async () => {
     vi.useFakeTimers();
     try {

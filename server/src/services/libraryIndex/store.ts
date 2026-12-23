@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   normalizeCrossFormatAuthor,
   normalizeCrossFormatTitle,
+  type LibraryFormatMatch,
   type LibraryGenre,
   type LibraryGenreItem,
 } from '@homelobby/shared';
@@ -67,6 +68,13 @@ export interface LibraryIndexStore {
   formatsForEntries(
     entries: ReadonlyArray<{ readonly normTitle: string; readonly normAuthor: string }>,
   ): string[][];
+  /**
+   * Matched library items for each (title, author) pair, aligned with the input and ordered
+   * with exact-author matches first. Empty `normTitle` yields `[]`.
+   */
+  matchesForEntries(
+    entries: ReadonlyArray<{ readonly normTitle: string; readonly normAuthor: string }>,
+  ): LibraryFormatMatch[][];
   listGenres(): LibraryGenre[];
   itemsForGenre(genre: string): LibraryGenreItem[];
   seriesByExternalId(sourceId: string): Map<string, IndexedSeriesEntry>;
@@ -99,9 +107,13 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
      ON CONFLICT(source_id) DO UPDATE SET
        format = excluded.format, indexed_at = excluded.indexed_at, item_count = excluded.item_count`,
   );
-  const selectFormats = db.prepare<[string, string, string], { format: string }>(
-    `SELECT DISTINCT format FROM library_title_index
-     WHERE norm_title = ? AND (norm_author = ? OR norm_author = '' OR ? = '')`,
+  const selectMatches = db.prepare<
+    [string, string, string, string],
+    { format: string; source_id: string; external_id: string }
+  >(
+    `SELECT format, source_id, external_id FROM library_title_index
+     WHERE norm_title = ? AND (norm_author = ? OR norm_author = '' OR ? = '')
+     ORDER BY (norm_author = ?) DESC, format, source_id, external_id`,
   );
   const selectGenres = db.prepare<[], GenreCountRow>(
     `SELECT MIN(genre) AS genre, COUNT(*) AS n, format
@@ -189,15 +201,24 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
     deleteState.run(sourceId);
   });
 
+  function matchesForEntry(normTitle: string, normAuthor: string): LibraryFormatMatch[] {
+    if (normTitle.length === 0) return [];
+    return selectMatches.all(normTitle, normAuthor, normAuthor, normAuthor).map((r) => ({
+      format: r.format,
+      sourceId: r.source_id,
+      externalId: r.external_id,
+    }));
+  }
+
   return {
     replaceSource: (sourceId, format, titles, now) => replace(sourceId, format, titles, now),
     clearSource: (sourceId) => clear(sourceId),
     formatsForEntries: (entries) =>
-      entries.map(({ normTitle, normAuthor }) =>
-        normTitle.length === 0
-          ? []
-          : selectFormats.all(normTitle, normAuthor, normAuthor).map((r) => r.format),
-      ),
+      entries.map(({ normTitle, normAuthor }) => [
+        ...new Set(matchesForEntry(normTitle, normAuthor).map((m) => m.format)),
+      ]),
+    matchesForEntries: (entries) =>
+      entries.map(({ normTitle, normAuthor }) => matchesForEntry(normTitle, normAuthor)),
     listGenres: () =>
       selectGenres.all().map((r) => ({
         name: r.genre,

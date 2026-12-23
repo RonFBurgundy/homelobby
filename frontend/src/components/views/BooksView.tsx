@@ -23,6 +23,7 @@ import type {
 } from '@homelobby/shared';
 import { AUDIOBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
 import type { BooksTabMode, UseBooksResult } from '../../hooks';
+import { requestLibraryOpen, usePendingLibraryOpen } from '../../detail';
 import { fetchBooks, getBookDownloadUrl } from '../../services';
 import { fetchBookCollectionItems, fetchBookCollections } from '../../services/collectionsApi';
 import { BookCover, BookCoverCard, BookDetailModal } from '../media';
@@ -89,6 +90,12 @@ export function BooksView({
   const smtpReady = ereaderDelivery && state.smtpConfigured;
   const ereaderDevices = ereaderDelivery ? state.ereaderDevices : NO_DEVICES;
   const [selectedBook, setSelectedBook] = useState<BookItem | null>(null);
+  usePendingLibraryOpen<BookItem>('ebook', {
+    loadedItems: state.books,
+    idOf: (b) => String(b.id),
+    search: async (req) => (await fetchBooks({ query: req.title })).books,
+    open: setSelectedBook,
+  });
   const [togglingBookmark, setTogglingBookmark] = useState<boolean>(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState<number | null>(null);
   const [bookShelves, setBookShelves] = useState<BookCollectionSummary[]>([]);
@@ -666,6 +673,15 @@ export function BooksView({
           selectedBook.hasAudiobook === undefined &&
           libraryFormats.isPending(selectedBook.title, AUDIOBOOK_FORMAT, selectedBook.authors)
         }
+        onOpenLibraryMatch={(match) => {
+          if (selectedBook) {
+            requestLibraryOpen({
+              match,
+              title: selectedBook.title,
+              authors: selectedBook.authors,
+            });
+          }
+        }}
         seriesTitle={modalSeries?.name}
         seriesBooks={orderedSeriesBooks}
         onOpenSeriesBook={setSelectedBook}

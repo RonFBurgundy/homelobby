@@ -3,6 +3,7 @@ import {
   normalizeCrossFormatAuthor,
   normalizeCrossFormatTitle,
   type LibraryFormatItem,
+  type LibraryFormatMatch,
   type LibraryFormatsResponse,
   type LibraryGenre,
   type LibraryGenreItem,
@@ -257,13 +258,26 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
 
   function lookup(entries: ReadonlyArray<string | LibraryFormatItem>): LibraryFormatsResponse {
     const items = entries.map((e): LibraryFormatItem => (typeof e === 'string' ? { title: e } : e));
-    const matched = store.formatsForEntries(
+    const rawMatches = store.matchesForEntries(
       items.map((item) => ({
         normTitle: normalizeCrossFormatTitle(item.title),
         normAuthor: normalizeCrossFormatAuthor(item.authors ?? []),
       })),
     );
-    const itemResults = matched.map((formats) => [...new Set(formats)].sort());
+    const itemMatches = rawMatches.map((matches) => {
+      const seen = new Set<string>();
+      const deduped: LibraryFormatMatch[] = [];
+      for (const match of matches) {
+        const key = `${match.format}\0${match.sourceId}\0${match.externalId}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        deduped.push(match);
+      }
+      return deduped;
+    });
+    const itemResults = itemMatches.map((matches) =>
+      [...new Set(matches.map((m) => m.format))].sort(),
+    );
     const results: Record<string, string[]> = {};
     items.forEach((item, i) => {
       results[item.title] ??= itemResults[i] ?? [];
@@ -281,7 +295,7 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
           ? null
           : ([...stamps].sort()[0] ?? null);
     }
-    return { results, itemResults, indexedAt };
+    return { results, itemResults, itemMatches, indexedAt };
   }
 
   function runScheduled(): void {

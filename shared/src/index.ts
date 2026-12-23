@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { ServiceIconSchema } from './serviceIcon.js';
 import { RequestStatusSchema, type RequestStatus } from './requestStatus.js';
+import { LibraryFormatMatchSchema } from './libraryIndex.js';
 
 export * from './requestStatus.js';
 export * from './libraryIndex.js';
@@ -173,6 +174,7 @@ export const BookItemSchema = z.object({
   seriesName: z.string().nullable().optional(),
   seriesPosition: z.number().nullable().optional(),
   hasAudiobook: z.boolean().optional(),
+  libraryMatches: z.array(LibraryFormatMatchSchema).optional(),
 });
 export type BookItem = z.infer<typeof BookItemSchema>;
 
@@ -2262,6 +2264,7 @@ export const AudiobookItemSchema = z.object({
   coverUrl: z.string().min(1),
   downloadUrl: z.string().min(1),
   hasEbook: z.boolean().optional(),
+  libraryMatches: z.array(LibraryFormatMatchSchema).optional(),
 });
 export type AudiobookItem = z.infer<typeof AudiobookItemSchema>;
 

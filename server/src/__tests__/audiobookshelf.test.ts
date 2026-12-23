@@ -229,6 +229,169 @@ describe('Audiobookshelf provider', () => {
     expect(searched.items).toHaveLength(1);
     expect(searched.items[0]?.title).toBe('Project Hail Mary');
   });
+
+  it('streams a body slower than the headers timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const encoder = new TextEncoder();
+      const decoder = new TextDecoder();
+      let capturedSignal: AbortSignal | undefined;
+
+      const mockFetch = vi.fn<typeof fetch>(async (_input, init) => {
+        capturedSignal = init?.signal ?? undefined;
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            setTimeout(() => controller.enqueue(encoder.encode('part-1-')), 20_000);
+            setTimeout(() => controller.enqueue(encoder.encode('part-2-')), 40_000);
+            setTimeout(() => {
+              controller.enqueue(encoder.encode('part-3'));
+              controller.close();
+            }, 60_000);
+          },
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: { 'Content-Type': 'application/zip' },
+        });
+      });
+
+      const client = createAudiobookshelfClient({
+        config: makeAuthConfig(),
+        fetchImpl: mockFetch,
+      });
+
+      const payload = await client.fetchDownloadStream('item_slow');
+      expect(payload).not.toBeNull();
+      expect(payload?.body).not.toBeNull();
+
+      const reader = payload!.body!.getReader();
+      let result = '';
+      const readAll = (async () => {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            break;
+          }
+          result += decoder.decode(value, { stream: true });
+        }
+        result += decoder.decode();
+      })();
+
+      await vi.advanceTimersByTimeAsync(20_000);
+      await vi.advanceTimersByTimeAsync(20_000);
+      await vi.advanceTimersByTimeAsync(20_000);
+      await readAll;
+
+      expect(result).toBe('part-1-part-2-part-3');
+      expect(capturedSignal?.aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('aborts when headers do not arrive within 30s', async () => {
+    vi.useFakeTimers();
+    try {
+      const mockFetch = vi.fn<typeof fetch>((_input, init) => {
+        return new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          if (signal?.aborted) {
+            reject(signal.reason ?? new Error('Aborted'));
+            return;
+          }
+          signal?.addEventListener(
+            'abort',
+            () => {
+              reject(signal.reason ?? new Error('Aborted'));
+            },
+            { once: true },
+          );
+        });
+      });
+
+      const client = createAudiobookshelfClient({
+        config: makeAuthConfig(),
+        fetchImpl: mockFetch,
+      });
+
+      const pending = client.fetchDownloadStream('item_hang_headers');
+      const assertion = expect(pending).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('errors the body after the idle timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const encoder = new TextEncoder();
+      let capturedSignal: AbortSignal | undefined;
+
+      const mockFetch = vi.fn<typeof fetch>(async (_input, init) => {
+        capturedSignal = init?.signal ?? undefined;
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode('first-chunk'));
+            // Intentionally never enqueue another chunk or close
+          },
+        });
+        return new Response(stream, { status: 200 });
+      });
+
+      const client = createAudiobookshelfClient({
+        config: makeAuthConfig(),
+        fetchImpl: mockFetch,
+      });
+
+      const payload = await client.fetchDownloadStream('item_stall');
+      const reader = payload!.body!.getReader();
+
+      const first = await reader.read();
+      expect(first.done).toBe(false);
+      expect(new TextDecoder().decode(first.value)).toBe('first-chunk');
+
+      const secondRead = reader.read();
+      const assertion = expect(secondRead).rejects.toThrow('Audiobookshelf download stalled');
+      await vi.advanceTimersByTimeAsync(120_000);
+      await assertion;
+      expect(capturedSignal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('aborts upstream when the caller signal aborts', async () => {
+    const encoder = new TextEncoder();
+    let capturedSignal: AbortSignal | undefined;
+
+    const mockFetch = vi.fn<typeof fetch>(async (_input, init) => {
+      capturedSignal = init?.signal ?? undefined;
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode('chunk-1'));
+        },
+      });
+      return new Response(stream, { status: 200 });
+    });
+
+    const client = createAudiobookshelfClient({
+      config: makeAuthConfig(),
+      fetchImpl: mockFetch,
+    });
+
+    const callerController = new AbortController();
+    const payload = await client.fetchDownloadStream('item_abort', {
+      signal: callerController.signal,
+    });
+    expect(capturedSignal?.aborted).toBe(false);
+
+    callerController.abort(new Error('Client disconnected'));
+    expect(capturedSignal?.aborted).toBe(true);
+
+    await payload!.body!.cancel();
+  });
 });
 
 describe('Audiobookshelf routes', () => {

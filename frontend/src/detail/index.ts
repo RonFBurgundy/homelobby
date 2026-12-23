@@ -31,3 +31,13 @@ export {
   type RecentRequestRefRegistry,
   type RecentRequestRefResolver,
 } from './recentRequestRefs';
+export {
+  libraryMatchPageFor,
+  registerLibraryMatchTarget,
+  requestLibraryOpen,
+  subscribeLibraryOpen,
+  takeLibraryOpen,
+  usePendingLibraryOpen,
+  type LibraryOpenRequest,
+  type UsePendingLibraryOpenOptions,
+} from './libraryMatch';

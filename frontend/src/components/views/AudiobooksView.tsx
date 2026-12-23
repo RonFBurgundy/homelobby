@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { ArrowLeft, Bookmark, Eye, FolderOpen, Layers, Search, X } from 'lucide-react';
 import type { AudiobookCollection, AudiobookItem, AudiobookSort, SavedItem } from '@homelobby/shared';
 import { EBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
+import { requestLibraryOpen, usePendingLibraryOpen } from '../../detail';
 import { deleteSavedItem, fetchAudiobooks, fetchSavedItems, saveItem } from '../../services';
 import { fetchAudiobookCollections } from '../../services/collectionsApi';
 import { AudiobookCoverCard, AudiobookDetailModal, AudiobookIcon } from '../media';
@@ -62,6 +63,12 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
   const [debouncedAudiobookQuery, setDebouncedAudiobookQuery] = useState<string>('');
   const [audiobooksRefreshTick, setAudiobooksRefreshTick] = useState<number>(0);
   const [selectedAudiobook, setSelectedAudiobook] = useState<AudiobookItem | null>(null);
+  usePendingLibraryOpen<AudiobookItem>('audiobook', {
+    loadedItems: audiobooks,
+    idOf: (a) => a.id,
+    search: async (req) => (await fetchAudiobooks({ q: req.title, limit: 50 })).items,
+    open: setSelectedAudiobook,
+  });
   const [authorAudiobooks, setAuthorAudiobooks] = useState<AudiobookItem[]>([]);
   const [audiobookCollections, setAudiobookCollections] = useState<AudiobookCollection[]>([]);
   const [audiobookSeries, setAudiobookSeries] = useState<AudiobookCollection[]>([]);
@@ -533,6 +540,15 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
           selectedAudiobook.hasEbook === undefined &&
           libraryFormats.isPending(selectedAudiobook.title, EBOOK_FORMAT, selectedAudiobook.authors)
         }
+        onOpenLibraryMatch={(match) => {
+          if (selectedAudiobook) {
+            requestLibraryOpen({
+              match,
+              title: selectedAudiobook.title,
+              authors: selectedAudiobook.authors,
+            });
+          }
+        }}
         seriesTitle={selectedAudiobookSeries?.name}
         seriesItems={selectedAudiobookSeriesItems}
         onOpenSeriesItem={setSelectedAudiobook}

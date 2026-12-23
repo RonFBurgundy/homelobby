@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, Bookmark, BookOpen, Check, Clock, Download, Flag, Layers, Loader2, User, X } from 'lucide-react';
-import type { AudiobookItem } from '@homelobby/shared';
+import { AlertCircle, ArrowUpRight, Bookmark, BookOpen, Check, Clock, Download, Flag, Layers, Loader2, User, X } from 'lucide-react';
+import type { AudiobookItem, LibraryFormatMatch } from '@homelobby/shared';
 import { postBookRequest } from '../../services';
 import { AudiobookCover, AudiobookCoverCard, formatAudiobookDuration } from './AudiobookCoverCard';
 import { AudiobookIcon } from './AudiobookIcon';
@@ -17,6 +17,7 @@ export interface AudiobookDetailModalProps {
   /** True while the cross-format lookup is unresolved; hides the request button. */
   readonly ebookLookupPending?: boolean;
   readonly onEbookRequested?: () => void;
+  readonly onOpenLibraryMatch?: (match: LibraryFormatMatch) => void;
   readonly saved?: boolean;
   readonly onToggleSaved?: () => void;
   readonly saveDisabled?: boolean;
@@ -91,6 +92,7 @@ export function AudiobookDetailModal({
   hasEbook = false,
   ebookLookupPending = false,
   onEbookRequested,
+  onOpenLibraryMatch,
   saved = false,
   onToggleSaved,
   saveDisabled = false,
@@ -130,6 +132,7 @@ export function AudiobookDetailModal({
 
   const durationLabel = formatAudiobookDuration(item.durationSeconds);
   const resolvedHasEbook = item.hasEbook ?? hasEbook;
+  const ebookMatch = item.libraryMatches?.find((m) => m.format === 'ebook');
   const resolvedEbookLookupPending = item.hasEbook === undefined ? ebookLookupPending : false;
   const relatedSeriesItems = sortAudiobooksBySeriesPosition(
     (seriesItems ?? []).filter((sibling) => sibling.id !== item.id),
@@ -379,10 +382,23 @@ export function AudiobookDetailModal({
               </button>
             )}
             {resolvedHasEbook ? (
-              <span className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success">
-                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>In Ebook Library</span>
-              </span>
+              ebookMatch && onOpenLibraryMatch ? (
+                <button
+                  type="button"
+                  aria-label="Open in Ebook Library"
+                  onClick={() => onOpenLibraryMatch(ebookMatch)}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success hover:bg-status-success/20"
+                >
+                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>In Ebook Library</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : (
+                <span className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success">
+                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>In Ebook Library</span>
+                </span>
+              )
             ) : csrfToken && !resolvedEbookLookupPending ? (
               <button
                 type="button"

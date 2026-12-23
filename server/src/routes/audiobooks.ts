@@ -65,6 +65,7 @@ export async function registerAudiobooksRoutes(
         const items = result.items.map((item, i) => ({
           ...item,
           hasEbook: (formats.itemResults[i] ?? []).includes('ebook'),
+          libraryMatches: (formats.itemMatches[i] ?? []).filter((m) => m.format !== 'audiobook'),
         }));
         return AudiobooksResponseSchema.parse({ ...result, items });
       } catch (err) {
@@ -146,9 +147,20 @@ export async function registerAudiobooksRoutes(
         return reply.code(400).send({ error: 'Invalid audiobook ID' });
       }
 
+      const controller = new AbortController();
+      const onClientClose = () => {
+        if (!reply.raw.writableFinished) {
+          controller.abort();
+        }
+      };
+      request.raw.once('close', onClientClose);
+
       try {
-        const payload = await opts.audiobookshelf.fetchDownloadStream(itemId);
+        const payload = await opts.audiobookshelf.fetchDownloadStream(itemId, {
+          signal: controller.signal,
+        });
         if (!payload) {
+          request.raw.off('close', onClientClose);
           return reply.code(404).send({ error: 'Audiobook not found' });
         }
 
@@ -167,16 +179,22 @@ export async function registerAudiobooksRoutes(
           reply.header('Content-Length', contentLength);
         }
 
-        if (payload.response.body) {
+        if (payload.body) {
           const nodeStream = Readable.fromWeb(
-            payload.response.body as unknown as NodeReadableStream<Uint8Array>,
+            payload.body as unknown as NodeReadableStream<Uint8Array>,
           );
+          nodeStream.on('error', (streamErr) => {
+            const message = streamErr instanceof Error ? streamErr.message : 'Unknown error';
+            request.log.warn({ itemId, err: message }, 'Audiobook download stream aborted');
+          });
           return reply.send(nodeStream);
         }
 
+        request.raw.off('close', onClientClose);
         const buffer = Buffer.from(await payload.response.arrayBuffer());
         return reply.send(buffer);
       } catch (err) {
+        request.raw.off('close', onClientClose);
         request.log.warn(
           { itemId, err: err instanceof Error ? err.message : 'Unknown error' },
           'Failed to download audiobook from Audiobookshelf',

@@ -11,7 +11,12 @@ import {
 } from '../useLibraryFormats';
 
 function response(results: Record<string, string[]>): LibraryFormatsResponse {
-  return { results, itemResults: [], indexedAt: { ebook: '2026-12-01T00:00:00Z', audiobook: '2026-12-01T00:00:00Z' } };
+  return {
+    results,
+    itemResults: [],
+    itemMatches: [],
+    indexedAt: { ebook: '2026-12-01T00:00:00Z', audiobook: '2026-12-01T00:00:00Z' },
+  };
 }
 
 const book: BookItem = {

@@ -22,6 +22,7 @@ import { REQUEST_DETAIL_PROVIDER, musicRef, requestItemFromSeed, seerrRef } from
 import { findRequestSource, type RequestDetailSource } from './requestSources';
 import { trackseerrPlaylistSource } from './trackseerrPlaylistSource';
 import { createDetailRegistry, type DetailRegistry } from './registry';
+import { requestLibraryOpen } from './libraryMatch';
 import type { DetailContext, DetailProvider, DetailRef } from './types';
 
 /** Host-view capabilities the built-in providers need; all optional-safe no-ops by default. */
@@ -241,6 +242,10 @@ function createCalibreProvider(deps: DefaultDetailDeps): DetailProvider {
             hasAudiobook={deps.hasAudiobookTitle(book.title)}
             audiobookLookupPending={deps.isAudiobookLookupPending(book.title)}
             onAudiobookRequested={deps.onChanged}
+            onOpenLibraryMatch={(match) => {
+              ctx.onClose();
+              requestLibraryOpen({ match, title: book.title, authors: book.authors });
+            }}
           />
         </EnsureFormatLookup>
       );
@@ -265,6 +270,10 @@ function createAudiobookshelfProvider(deps: DefaultDetailDeps): DetailProvider {
             hasEbook={deps.hasEbookTitle(item.title)}
             ebookLookupPending={deps.isEbookLookupPending(item.title)}
             onEbookRequested={deps.onChanged}
+            onOpenLibraryMatch={(match) => {
+              ctx.onClose();
+              requestLibraryOpen({ match, title: item.title, authors: item.authors });
+            }}
           />
         </EnsureFormatLookup>
       );

@@ -429,4 +429,78 @@ describe('library pairing surfaced on /api/books and /api/audiobooks', () => {
       expect(typeof item.hasEbook).toBe('boolean');
     }
   });
+
+  it('attaches libraryMatches with externalIds from other formats only', async () => {
+    const { app: a, cookie } = await setup({
+      sources: [
+        fakeSource('calibre-web', 'ebook', () => [indexEntry('1', 'Cross Format Book', ['Author X'])]),
+        fakeSource('audiobookshelf', 'audiobook', () => [
+          indexEntry('ab-77', 'Cross Format Book', ['Author X']),
+        ]),
+      ],
+      books: [{ id: 1, title: 'Cross Format Book', authors: ['Author X'] }],
+      audiobooks: [{ id: 'ab-77', title: 'Cross Format Book', authors: ['Author X'] }],
+    });
+
+    const booksRes = await a.inject({
+      method: 'GET',
+      url: '/api/books',
+      headers: { cookie },
+    });
+    expect(booksRes.statusCode).toBe(200);
+    const booksBody = BooksListResponseSchema.parse(booksRes.json());
+    expect(booksBody.books[0]?.libraryMatches).toEqual([
+      { format: 'audiobook', sourceId: 'audiobookshelf', externalId: 'ab-77' },
+    ]);
+
+    const abRes = await a.inject({
+      method: 'GET',
+      url: '/api/audiobooks',
+      headers: { cookie },
+    });
+    expect(abRes.statusCode).toBe(200);
+    const abBody = AudiobooksResponseSchema.parse(abRes.json());
+    expect(abBody.items[0]?.libraryMatches).toEqual([
+      { format: 'ebook', sourceId: 'calibre-web', externalId: '1' },
+    ]);
+  });
+
+  it('surfaces matches from any registered LibraryTitleSource (integration-agnostic)', async () => {
+    const { app: a, cookie } = await setup({
+      sources: [
+        fakeSource('calibre-web', 'ebook', () => [indexEntry('1', 'Saga', ['Brian K. Vaughan'])]),
+        fakeSource('fake-comics', 'comic', () => [
+          indexEntry('comic-55', 'Saga', ['Brian K. Vaughan']),
+        ]),
+      ],
+      books: [{ id: 1, title: 'Saga', authors: ['Brian K. Vaughan'] }],
+      audiobooks: [],
+    });
+
+    const formatsRes = await a.inject({
+      method: 'POST',
+      url: '/api/library/formats',
+      headers: { cookie },
+      payload: { items: [{ title: 'Saga', authors: ['Brian K. Vaughan'] }] },
+    });
+    expect(formatsRes.statusCode).toBe(200);
+    const formatsBody = formatsRes.json() as { itemMatches: unknown[][] };
+    expect(formatsBody.itemMatches).toEqual([
+      [
+        { format: 'comic', sourceId: 'fake-comics', externalId: 'comic-55' },
+        { format: 'ebook', sourceId: 'calibre-web', externalId: '1' },
+      ],
+    ]);
+
+    const booksRes = await a.inject({
+      method: 'GET',
+      url: '/api/books',
+      headers: { cookie },
+    });
+    expect(booksRes.statusCode).toBe(200);
+    const booksBody = BooksListResponseSchema.parse(booksRes.json());
+    expect(booksBody.books[0]?.libraryMatches).toEqual([
+      { format: 'comic', sourceId: 'fake-comics', externalId: 'comic-55' },
+    ]);
+  });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, Bookmark, Check, Download, Flag, Layers, Loader2, Mail, Send, User, X } from 'lucide-react';
-import type { BookItem } from '@homelobby/shared';
+import { AlertCircle, ArrowUpRight, Bookmark, Check, Download, Flag, Layers, Loader2, Mail, Send, User, X } from 'lucide-react';
+import type { BookItem, LibraryFormatMatch } from '@homelobby/shared';
 import { getBookDownloadUrl, postBookRequest } from '../../services';
 import { AudiobookIcon } from './AudiobookIcon';
 import { BookCover, BookCoverCard } from './BookCoverCard';
@@ -26,6 +26,7 @@ export interface BookDetailModalProps {
   /** True while the cross-format lookup is unresolved; hides the request button. */
   readonly audiobookLookupPending?: boolean;
   readonly onAudiobookRequested?: () => void;
+  readonly onOpenLibraryMatch?: (match: LibraryFormatMatch) => void;
   readonly seriesTitle?: string;
   readonly seriesBooks?: readonly BookItem[];
   readonly onOpenSeriesBook?: (book: BookItem) => void;
@@ -96,6 +97,7 @@ export function BookDetailModal({
   hasAudiobook = false,
   audiobookLookupPending = false,
   onAudiobookRequested,
+  onOpenLibraryMatch,
   seriesTitle,
   seriesBooks,
   onOpenSeriesBook,
@@ -136,6 +138,7 @@ export function BookDetailModal({
 
   const hasSendableFormats = book.formats.length > 0;
   const resolvedHasAudiobook = book.hasAudiobook ?? hasAudiobook;
+  const audiobookMatch = book.libraryMatches?.find((m) => m.format === 'audiobook');
   const resolvedAudiobookLookupPending =
     book.hasAudiobook === undefined ? audiobookLookupPending : false;
   const canSend = smtpConfigured && hasSendableFormats && ereaderCount > 0 && onSendToEreader;
@@ -358,10 +361,23 @@ export function BookDetailModal({
 
           <div className="flex flex-wrap items-center gap-2">
             {resolvedHasAudiobook ? (
-              <span className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success">
-                <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>In Audiobook Library</span>
-              </span>
+              audiobookMatch && onOpenLibraryMatch ? (
+                <button
+                  type="button"
+                  aria-label="Open in Audiobook Library"
+                  onClick={() => onOpenLibraryMatch(audiobookMatch)}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success hover:bg-status-success/20"
+                >
+                  <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>In Audiobook Library</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : (
+                <span className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success">
+                  <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>In Audiobook Library</span>
+                </span>
+              )
             ) : csrfToken && !resolvedAudiobookLookupPending ? (
               <button
                 type="button"

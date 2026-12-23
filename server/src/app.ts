@@ -231,9 +231,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         upgradeInsecureRequests: null,
       },
     },
-    // Allow the Plex OAuth sign-in popup to retain its window handle over HTTPS so the
-    // parent tab can detect closure and close it once authentication completes.
-    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+    // Plex sign-in uses a same-tab redirect, so no popup needs an opener handle.
+    crossOriginOpenerPolicy: { policy: 'same-origin' },
     hsts: config.cookieSecure ? undefined : false,
     frameguard: { action: 'deny' },
     referrerPolicy: { policy: 'no-referrer' },
