@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AuthProviderSummary, AuthUser } from '@homelobby/shared';
+import type { AuthProviderSummary, AuthUser, MfaVerifyRequest } from '@homelobby/shared';
 import {
   ApiError,
   completeAuth,
@@ -9,10 +9,16 @@ import {
   postLogoutAll,
   signInWithCredentials as postCredentials,
   startAuth,
+  verifyMfa,
 } from '../services';
-import { describeAuthError, takeAuthErrorParam } from './authError';
+import { describeAuthError, takeAuthErrorParam, takeMfaParam } from './authError';
 
-export type AuthStatus = 'loading' | 'unauthenticated' | 'signing_in' | 'authenticated';
+export type AuthStatus =
+  | 'loading'
+  | 'unauthenticated'
+  | 'signing_in'
+  | 'mfa_required'
+  | 'authenticated';
 
 export interface AuthState {
   readonly status: AuthStatus;
@@ -22,6 +28,11 @@ export interface AuthState {
   readonly authUrl: string | null;
   readonly providers: readonly AuthProviderSummary[];
   readonly providersLoading: boolean;
+  /** True for an admin who must set up an authenticator app before using the rest of the app. */
+  readonly mfaSetupRequired: boolean;
+  readonly submitMfa: (proof: MfaVerifyRequest) => Promise<void>;
+  /** Re-read the session, e.g. after the authenticator was set up. */
+  readonly refreshSession: () => Promise<void>;
   readonly signInWith: (providerId: string) => Promise<void>;
   readonly signInWithCredentials: (
     providerId: string,
@@ -132,6 +143,7 @@ export function useAuth(): AuthState {
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [providers, setProviders] = useState<readonly AuthProviderSummary[]>([]);
   const [providersLoading, setProvidersLoading] = useState<boolean>(true);
+  const [mfaSetupRequired, setMfaSetupRequired] = useState<boolean>(false);
 
   const mountedRef = useRef(true);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -178,6 +190,12 @@ export function useAuth(): AuthState {
               setAuthUrl(null);
               setError(null);
               setStatus('authenticated');
+            } else if (result.status === 'mfa_required') {
+              clearPollTimer();
+              clearPendingAuth();
+              setAuthUrl(null);
+              setError(null);
+              setStatus('mfa_required');
             }
           })
           .catch((err: unknown) => {
@@ -211,6 +229,7 @@ export function useAuth(): AuthState {
     mountedRef.current = true;
     let cancelled = false;
     const callbackErrorCode = takeAuthErrorParam();
+    const callbackNeedsMfa = takeMfaParam();
 
     stripLegacyPopupParam();
 
@@ -223,13 +242,19 @@ export function useAuth(): AuthState {
           clearPendingAuth();
           setUser(res.user);
           setCsrfToken(res.csrfToken);
+          setMfaSetupRequired(res.mfaSetupRequired);
           setStatus('authenticated');
           setError(null);
         } else {
           setUser(null);
           setCsrfToken(null);
           const pending = readPendingAuth();
-          if (callbackErrorCode !== null) {
+          if (callbackNeedsMfa) {
+            // The identity provider sign-in passed; the code screen finishes it with the ticket cookie.
+            clearPendingAuth();
+            setStatus('mfa_required');
+            setError(null);
+          } else if (callbackErrorCode !== null) {
             // The identity provider sent the browser back with a refusal; show it instead of polling.
             clearPendingAuth();
             setStatus('unauthenticated');
@@ -286,6 +311,64 @@ export function useAuth(): AuthState {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  const refreshSession = useCallback(async () => {
+    try {
+      const res = await fetchAuthMe();
+      if (!mountedRef.current) {
+        return;
+      }
+      if (res.authenticated) {
+        setUser(res.user);
+        setCsrfToken(res.csrfToken);
+        setMfaSetupRequired(res.mfaSetupRequired);
+      }
+    } catch (err: unknown) {
+      console.warn(
+        '[auth] failed to refresh session',
+        err instanceof Error ? { message: err.message } : { err },
+      );
+    }
+  }, []);
+
+  // Sign-in responses do not say whether an admin still has to enrol; ask once a session exists.
+  const sessionStarted = status === 'authenticated';
+  useEffect(() => {
+    if (sessionStarted) {
+      void refreshSession();
+    }
+  }, [sessionStarted, refreshSession]);
+
+  const submitMfa = useCallback(async (proof: MfaVerifyRequest) => {
+    setError(null);
+    try {
+      const result = await verifyMfa(proof);
+      if (!mountedRef.current) {
+        return;
+      }
+      if (result.status === 'authenticated') {
+        setUser(result.user);
+        setCsrfToken(result.csrfToken);
+        setError(null);
+        setStatus('authenticated');
+      } else {
+        setStatus('unauthenticated');
+        setError('Sign-in did not complete. Please try again.');
+      }
+    } catch (err: unknown) {
+      if (!mountedRef.current) {
+        return;
+      }
+      if (err instanceof ApiError && err.code === 'mfa_ticket_invalid') {
+        setStatus('unauthenticated');
+        setError(err.message);
+      } else if (err instanceof ApiError && err.status === 429) {
+        setError('Too many wrong codes. Please wait a few minutes and try again.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Verification failed.');
+      }
+    }
   }, []);
 
   const cancelSignIn = useCallback(() => {
@@ -350,6 +433,9 @@ export function useAuth(): AuthState {
           setAuthUrl(null);
           setError(null);
           setStatus('authenticated');
+        } else if (result.status === 'mfa_required') {
+          setAuthUrl(null);
+          setStatus('mfa_required');
         } else {
           setStatus('unauthenticated');
           setError('Sign-in did not complete. Please try again.');
@@ -390,6 +476,7 @@ export function useAuth(): AuthState {
         if (mountedRef.current) {
           setUser(null);
           setCsrfToken(null);
+          setMfaSetupRequired(false);
           setAuthUrl(null);
           setStatus('unauthenticated');
         }
@@ -414,6 +501,9 @@ export function useAuth(): AuthState {
     authUrl,
     providers,
     providersLoading,
+    mfaSetupRequired,
+    submitMfa,
+    refreshSession,
     signInWith,
     signInWithCredentials,
     signInWithPlex,

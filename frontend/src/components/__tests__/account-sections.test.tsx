@@ -28,7 +28,7 @@ const SUMMARY: AccountSummaryResponse = {
 };
 
 describe('account section registry', () => {
-  it('registers the six built-in sections in order', () => {
+  it('registers the seven built-in sections in order', () => {
     const registry = createDefaultAccountSections();
     expect(registry.list(SUMMARY, ALL_FEATURES).map((d) => d.id)).toEqual([
       ACCOUNT_SECTION_PROFILE,
@@ -37,6 +37,7 @@ describe('account section registry', () => {
       ACCOUNT_SECTION_MUSIC,
       ACCOUNT_SECTION_EREADERS,
       ACCOUNT_SECTION_DISPLAY,
+      'security',
     ]);
     expect(registry.get(ACCOUNT_SECTION_DISPLAY)?.standalone).toBe(true);
   });
@@ -108,15 +109,15 @@ describe('feature-gated account sections', () => {
       .map((d) => d.id);
 
   it.each([
-    ['no features (Plex only)', new Set<string>(), ['profile', 'notifications', 'discover', 'display']],
-    ['music', new Set([FEATURE_IDS.music]), ['profile', 'notifications', 'discover', 'music', 'display']],
+    ['no features (Plex only)', new Set<string>(), ['profile', 'notifications', 'discover', 'display', 'security']],
+    ['music', new Set([FEATURE_IDS.music]), ['profile', 'notifications', 'discover', 'music', 'display', 'security']],
     [
       'ereader_delivery',
       new Set([FEATURE_IDS.ereaderDelivery]),
-      ['profile', 'notifications', 'discover', 'ereaders', 'display'],
+      ['profile', 'notifications', 'discover', 'ereaders', 'display', 'security'],
     ],
-    ['movies_tv', new Set([FEATURE_IDS.moviesTv]), ['profile', 'notifications', 'discover', 'display']],
-    ['books', new Set([FEATURE_IDS.books]), ['profile', 'notifications', 'discover', 'display']],
+    ['movies_tv', new Set([FEATURE_IDS.moviesTv]), ['profile', 'notifications', 'discover', 'display', 'security']],
+    ['books', new Set([FEATURE_IDS.books]), ['profile', 'notifications', 'discover', 'display', 'security']],
   ])('lists the right sections with %s', (_name, available, expected) => {
     expect(ids(available)).toEqual(expected);
   });

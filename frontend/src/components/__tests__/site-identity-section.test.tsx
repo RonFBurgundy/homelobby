@@ -22,6 +22,8 @@ function settings(over: Partial<AdminGeneralSettings> = {}): AdminGeneralSetting
   return {
     appName: { value: 'Home Lobby', fallback: 'Home Lobby', overridden: false },
     landingPage: null,
+    requireAdminMfa: false,
+    trustProviderMfa: true,
     ...over,
   };
 }

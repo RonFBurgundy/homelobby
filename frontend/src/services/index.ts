@@ -71,6 +71,7 @@ export * from './quotaSettingsApi';
 export * from './authProvidersApi';
 export * from './featureGate';
 export * from './generalSettingsApi';
+export * from './mfaApi';
 export * from './notificationDefaultsApi';
 export * from './savedItemsApi';
 export * from './libraryItemsApi';

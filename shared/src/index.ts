@@ -13,6 +13,7 @@ export * from './features.js';
 export * from './podcasts.js';
 export * from './quotaSettings.js';
 export * from './generalSettings.js';
+export * from './mfa.js';
 export * from './notificationDefaults.js';
 export * from './serviceIcon.js';
 export * from './serviceAppLinks.js';
@@ -1174,6 +1175,8 @@ export const AuthMeResponseSchema = z.discriminatedUnion('authenticated', [
     authenticated: z.literal(true),
     user: AuthUserSchema,
     csrfToken: z.string().min(1),
+    /** True for an admin who must set up an authenticator app before using admin features. */
+    mfaSetupRequired: z.boolean().default(false),
   }),
   z.object({
     authenticated: z.literal(false),
@@ -1202,6 +1205,10 @@ export type PlexPinPollRequest = z.infer<typeof PlexPinPollRequestSchema>;
 export const PlexPinPollResponseSchema = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('pending'),
+  }),
+  /** The first factor passed; an authenticator or recovery code is needed at `/api/auth/mfa/verify`. */
+  z.object({
+    status: z.literal('mfa_required'),
   }),
   z.object({
     status: z.literal('authenticated'),

@@ -18,6 +18,8 @@ import { loadConfig } from '../../config.js';
 import { openDatabase } from '../../db/index.js';
 import type { PlexAuthClient } from '../../services/plexAuth.js';
 import type { AuthProviderAdapter } from '../../services/auth/index.js';
+import { createTotpService } from '../../services/totp/index.js';
+import { base32Decode, totpAt } from '../../security/totp.js';
 
 interface Locator {
   click(): Promise<void>;
@@ -339,6 +341,45 @@ async function main(): Promise<void> {
       await page.getByRole('button', { name: /Sign in with Mock SSO/ }).click();
       await page.getByText(/cancelled at the identity provider/).waitFor({ timeout: 30000 });
       await shot('09-oidc-denied');
+    });
+
+    let secret: Buffer = Buffer.alloc(0);
+    await step('alice turns on an authenticator app', async () => {
+      // Enrol one step in the past so the browser's current code is a fresh step, not a replay.
+      const totp = createTotpService({
+        db,
+        sessionSecret: config.sessionSecret,
+        issuer: () => 'Home Lobby',
+        now: () => Date.now() - 30_000,
+      });
+      const row = db.prepare('SELECT id FROM users WHERE username = ?').get('alice') as { id: number } | undefined;
+      if (!row) throw new Error('alice has no account');
+      const begun = totp.beginSetup(row.id, 'alice');
+      if (!begun.ok) throw new Error('setup refused');
+      secret = base32Decode(begun.secretBase32) ?? Buffer.alloc(0);
+      const confirmed = totp.confirmSetup(row.id, totpAt(secret, Date.now() - 30_000));
+      if (!confirmed.ok) throw new Error('confirm refused');
+      await page.goto(origin);
+      await page.getByLabel('Username').waitFor(T);
+    });
+
+    await step('password sign-in now asks for a code and rejects a wrong one', async () => {
+      await page.getByLabel('Username').fill('alice');
+      await page.getByLabel('Password').fill('secret');
+      await page.getByRole('button', { name: 'Sign in with Fake Login' }).click();
+      await page.getByText('Two-step verification').waitFor(T);
+      await page.getByLabel('Authenticator code').fill('000000');
+      await page.getByRole('button', { name: 'Verify and sign in' }).click();
+      await page.getByRole('alert').first().waitFor(T);
+      await shot('07-mfa-wrong-code');
+    });
+
+    await step('the right code completes sign-in', async () => {
+      await page.getByLabel('Authenticator code').fill(totpAt(secret, Date.now()));
+      await page.getByRole('button', { name: 'Verify and sign in' }).click();
+      await page.getByRole('button', { name: 'Sign out' }).waitFor(T);
+      await page.getByText('alice').first().waitFor(T);
+      await shot('08-mfa-signed-in');
     });
   } finally {
     await new Promise<void>((r) => idp.close(() => r()));

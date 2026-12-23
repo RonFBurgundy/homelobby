@@ -11,6 +11,7 @@ import {
 import { FEATURE_IDS } from '@homelobby/shared';
 import { FeaturesProvider, useFeatures } from './features';
 import { LoginView, type DiscoverFilter } from './components/views';
+import { ConnectedSecurityTab } from './components/views/account/SecurityTab';
 import {
   PreferencesProvider,
   useAuth,
@@ -290,7 +291,11 @@ export function App(): JSX.Element {
     );
   }
 
-  if (auth.status === 'unauthenticated' || auth.status === 'signing_in') {
+  if (
+    auth.status === 'unauthenticated' ||
+    auth.status === 'signing_in' ||
+    auth.status === 'mfa_required'
+  ) {
     return (
       <LoginView
         appName={appName}
@@ -307,6 +312,7 @@ export function App(): JSX.Element {
         }}
         onCredentials={auth.signInWithCredentials}
         onCancel={auth.cancelSignIn}
+        onMfaSubmit={auth.submitMfa}
       />
     );
   }
@@ -329,6 +335,32 @@ export function App(): JSX.Element {
         onCredentials={auth.signInWithCredentials}
         onCancel={auth.cancelSignIn}
       />
+    );
+  }
+
+  if (auth.mfaSetupRequired && auth.user.role === 'admin') {
+    return (
+      <div className="flex min-h-dvh items-start justify-center bg-[var(--bg-canvas)] p-4 text-[var(--text-primary)]">
+        <div className="w-full space-y-4 sm:max-w-xl">
+          <h1 className="text-base font-semibold uppercase tracking-wider">{appName}</h1>
+          <ConnectedSecurityTab
+            csrfToken={auth.csrfToken}
+            required
+            onCodesSaved={() => {
+              void auth.refreshSession();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              void auth.signOut();
+            }}
+            className="tape-deck-btn h-11 w-full px-4 text-xs sm:w-auto"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
     );
   }
 

@@ -1,10 +1,11 @@
-import { Bell, BookOpen, Disc3, Globe, LayoutGrid, User } from 'lucide-react';
+import { Bell, BookOpen, Disc3, Globe, LayoutGrid, ShieldCheck, User } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { ConnectedDisplayTab } from '../components/views/account/DisplayTab';
 import { AccountPanels } from '../components/views/account/AccountPanels';
 import { EreadersTab } from '../components/views/account/EreadersTab';
 import { MusicConcertsTab } from '../components/views/account/MusicConcertsTab';
 import { NotificationsTab } from '../components/views/account/NotificationsTab';
+import { ConnectedSecurityTab } from '../components/views/account/SecurityTab';
 import { ProfileTab } from '../components/views/account/ProfileTab';
 import { FEATURE_IDS } from '@homelobby/shared';
 import type { AccountSectionDef, AccountSectionRegistry } from './types';
@@ -15,6 +16,7 @@ export const ACCOUNT_SECTION_DISCOVER = 'discover';
 export const ACCOUNT_SECTION_MUSIC = 'music';
 export const ACCOUNT_SECTION_EREADERS = 'ereaders';
 export const ACCOUNT_SECTION_DISPLAY = 'display';
+export const ACCOUNT_SECTION_SECURITY = 'security';
 
 export function createAccountSectionRegistry(): AccountSectionRegistry {
   const defs: AccountSectionDef[] = [];
@@ -157,6 +159,14 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
     order: 50,
     standalone: true,
     render: ({ csrfToken, userId }) => <ConnectedDisplayTab csrfToken={csrfToken} userId={userId} />,
+  });
+  registry.register({
+    id: ACCOUNT_SECTION_SECURITY,
+    label: 'Security',
+    icon: ShieldCheck,
+    order: 55,
+    standalone: true,
+    render: ({ csrfToken }) => <ConnectedSecurityTab csrfToken={csrfToken} />,
   });
   return registry;
 }

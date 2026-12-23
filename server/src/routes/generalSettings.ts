@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { AdminGeneralSettingsSchema, UpdateGeneralSettingsSchema } from '@homelobby/shared';
+import { userHasTotp } from '../security/mfaPolicy.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { GeneralSettingsService } from '../services/generalSettings.js';
 
@@ -26,6 +27,13 @@ export async function registerGeneralSettingsRoutes(
       const parsed = UpdateGeneralSettingsSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid general settings' });
+      }
+      const actor = request.authSession?.user;
+      if (parsed.data.requireAdminMfa === true && (!actor || !userHasTotp(opts.db, actor.id))) {
+        // Otherwise the admin turning this on would immediately lock themselves out of settings.
+        return reply.code(409).send({
+          error: 'Set up an authenticator app on your own account before requiring it for admins.',
+        });
       }
       opts.generalSettings.update(parsed.data);
       request.log.info(

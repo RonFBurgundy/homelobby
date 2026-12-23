@@ -31,6 +31,7 @@ GET /api/account/notifications/webhooks
 GET /api/account/preferences
 GET /api/account/seerr/discover-prefs
 GET /api/account/summary
+GET /api/account/totp
 GET /api/account/trackseerr/location
 GET /api/account/trackseerr/location/search
 GET /api/account/trackseerr/notifications/channels
@@ -50,6 +51,7 @@ GET /api/admin/quotas
 GET /api/admin/services
 GET /api/admin/upgrades
 GET /api/admin/users/directory
+GET /api/admin/users/totp
 GET /api/audiobooks
 GET /api/audiobooks/:id/cover
 GET /api/audiobooks/:id/download
@@ -143,6 +145,10 @@ POST /api/account/notifications/inbox/:id/read
 POST /api/account/notifications/inbox/read-all
 POST /api/account/notifications/webhooks
 POST /api/account/notifications/webhooks/:id/test
+POST /api/account/totp/confirm
+POST /api/account/totp/disable
+POST /api/account/totp/recovery-codes
+POST /api/account/totp/setup
 POST /api/account/trackseerr/notifications/channels
 POST /api/account/trackseerr/notifications/channels/test
 POST /api/account/trackseerr/notifications/inbox/:id/read
@@ -158,11 +164,13 @@ POST /api/admin/status/refresh
 POST /api/admin/upgrades/donations
 POST /api/admin/upgrades/goals
 POST /api/admin/users/:id/revoke-sessions
+POST /api/admin/users/:id/totp/reset
 POST /api/auth/:provider/complete
 POST /api/auth/:provider/credentials
 POST /api/auth/:provider/start
 POST /api/auth/logout
 POST /api/auth/logout-all
+POST /api/auth/mfa/verify
 POST /api/auth/plex/pin
 POST /api/auth/plex/poll
 POST /api/banners/:id/dismiss

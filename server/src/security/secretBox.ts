@@ -1,46 +1,80 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
-/**
- * Encrypts small admin-stored secrets at rest with AES-256-GCM. The key is derived from
- * SESSION_SECRET (HKDF-SHA256) and bound to a purpose string, so a stored value only opens
- * with the same secret and purpose. Rotating SESSION_SECRET makes stored values unreadable:
- * `openSecret` returns null and the admin must save the secret again.
- */
 const VERSION = 'v1';
-const SALT = Buffer.from('homelobby-secret-box', 'utf8');
+const IV_BYTES = 12;
+const TAG_BYTES = 16;
 
-function deriveKey(sessionSecret: string, purpose: string): Buffer {
-  return Buffer.from(hkdfSync('sha256', sessionSecret, SALT, purpose, 32));
-}
-
-export function sealSecret(plain: string, sessionSecret: string, purpose: string): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', deriveKey(sessionSecret, purpose), iv);
-  const body = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return [VERSION, iv.toString('base64'), tag.toString('base64'), body.toString('base64')].join(':');
-}
-
-/** Returns the plaintext, or null when the value is malformed or the key no longer matches. */
-export function openSecret(sealed: string, sessionSecret: string, purpose: string): string | null {
-  const parts = sealed.split(':');
-  const [version, ivB64, tagB64, bodyB64] = parts;
-  if (parts.length !== 4 || version !== VERSION || !ivB64 || !tagB64 || !bodyB64) {
-    return null;
+export class SecretBoxError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SecretBoxError';
   }
+}
+
+export interface SecretBox {
+  /** Encrypt a string; the result is safe to store as text. */
+  seal(plaintext: string): string;
+  /** Decrypt a sealed value. Throws SecretBoxError when it was tampered with or sealed under another key. */
+  open(sealed: string): string;
+}
+
+/**
+ * AES-256-GCM with a key derived (HKDF-SHA256) from the app secret and a purpose label, so a
+ * value sealed for one purpose cannot be opened as another.
+ */
+export function createSecretBox(appSecret: string, purpose: string): SecretBox {
+  if (appSecret.length === 0) {
+    throw new SecretBoxError('A non-empty secret is required');
+  }
+  const key = Buffer.from(
+    hkdfSync('sha256', Buffer.from(appSecret, 'utf8'), 'homelobby-secretbox-v1', purpose, 32),
+  );
+
+  return {
+    seal(plaintext) {
+      const iv = randomBytes(IV_BYTES);
+      const cipher = createCipheriv('aes-256-gcm', key, iv);
+      const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+      const tag = cipher.getAuthTag();
+      return [VERSION, iv.toString('base64url'), tag.toString('base64url'), ciphertext.toString('base64url')].join(
+        ':',
+      );
+    },
+    open(sealed) {
+      const parts = sealed.split(':');
+      if (parts.length !== 4 || parts[0] !== VERSION) {
+        throw new SecretBoxError('Unrecognised sealed value');
+      }
+      const iv = Buffer.from(parts[1] ?? '', 'base64url');
+      const tag = Buffer.from(parts[2] ?? '', 'base64url');
+      const ciphertext = Buffer.from(parts[3] ?? '', 'base64url');
+      if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) {
+        throw new SecretBoxError('Unrecognised sealed value');
+      }
+      try {
+        const decipher = createDecipheriv('aes-256-gcm', key, iv);
+        decipher.setAuthTag(tag);
+        return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+      } catch {
+        throw new SecretBoxError('Sealed value failed authentication');
+      }
+    },
+  };
+}
+
+/** One-shot helpers over the same AES-256-GCM box, for callers that treat an unreadable value as "not stored". */
+export function sealSecret(plain: string, appSecret: string, purpose: string): string {
+  return createSecretBox(appSecret, purpose).seal(plain);
+}
+
+/** Returns the plaintext, or null when the value is malformed or the key no longer matches (e.g. SESSION_SECRET rotated). */
+export function openSecret(sealed: string, appSecret: string, purpose: string): string | null {
   try {
-    const decipher = createDecipheriv(
-      'aes-256-gcm',
-      deriveKey(sessionSecret, purpose),
-      Buffer.from(ivB64, 'base64'),
-    );
-    decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
-    return Buffer.concat([
-      decipher.update(Buffer.from(bodyB64, 'base64')),
-      decipher.final(),
-    ]).toString('utf8');
-  } catch {
-    // Wrong key (SESSION_SECRET rotated) or tampered ciphertext: treated as "no secret stored".
-    return null;
+    return createSecretBox(appSecret, purpose).open(sealed);
+  } catch (err) {
+    if (err instanceof SecretBoxError) {
+      return null;
+    }
+    throw err;
   }
 }

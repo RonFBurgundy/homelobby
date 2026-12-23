@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { ExternalLink, KeyRound, LogIn, X } from 'lucide-react';
-import type { AuthProviderSummary } from '@homelobby/shared';
+import type { AuthProviderSummary, MfaVerifyRequest } from '@homelobby/shared';
+import { CodeProofForm } from './CodeProofForm';
 
 export interface LoginViewProps {
   readonly appName?: string;
   readonly appLogoUrl?: string | null;
   readonly logoScale?: number;
   readonly loginArtUrl?: string | null;
-  readonly status: 'unauthenticated' | 'signing_in';
+  readonly status: 'unauthenticated' | 'signing_in' | 'mfa_required';
   readonly authUrl: string | null;
   readonly error: string | null;
   readonly providers: readonly AuthProviderSummary[];
@@ -15,6 +16,8 @@ export interface LoginViewProps {
   readonly onSignIn: (providerId: string) => void;
   readonly onCredentials: (providerId: string, username: string, password: string) => Promise<void>;
   readonly onCancel: () => void;
+  /** Second sign-in step: called with the entered authenticator or recovery code. */
+  readonly onMfaSubmit?: (proof: MfaVerifyRequest) => Promise<void>;
 }
 
 function CredentialsForm({
@@ -112,8 +115,10 @@ export function LoginView({
   onSignIn,
   onCredentials,
   onCancel,
+  onMfaSubmit,
 }: LoginViewProps): JSX.Element {
   const [logoFailed, setLogoFailed] = useState<boolean>(false);
+  const [mfaPending, setMfaPending] = useState<boolean>(false);
   return (
     <div className="relative flex h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4 text-[var(--text-primary)]">
       {loginArtUrl ? (
@@ -165,7 +170,23 @@ export function LoginView({
         )}
 
         <div className="mt-6">
-          {status === 'signing_in' ? (
+          {status === 'mfa_required' ? (
+            <div className="space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                Two-step verification
+              </p>
+              <CodeProofForm
+                idPrefix="login-mfa"
+                submitLabel="Verify and sign in"
+                pending={mfaPending}
+                onSubmit={(proof) => {
+                  setMfaPending(true);
+                  void (onMfaSubmit?.(proof) ?? Promise.resolve()).finally(() => setMfaPending(false));
+                }}
+                onCancel={onCancel}
+              />
+            </div>
+          ) : status === 'signing_in' ? (
             <div className="space-y-3">
               <div
                 role="status"

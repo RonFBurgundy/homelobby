@@ -61,6 +61,11 @@ export interface AuthProviderAdapter {
   readonly kind: AuthProviderKind;
   /** True when the identity provider returns the browser to `GET /api/auth/<id>/callback`. */
   readonly handlesCallback?: boolean;
+  /**
+   * True when the provider enforces its own second factor (an OIDC IdP with MFA). Such sign-ins skip
+   * HomeLobby's authenticator step while the admin's "trust provider MFA" setting is on.
+   */
+  readonly providesSecondFactor?: boolean;
   isConfigured(): boolean;
   signInPolicy(): IdentitySignInPolicy;
   start?(ctx: AuthStartContext): Promise<AuthStartResult>;

@@ -14,9 +14,11 @@ import {
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { openDatabase, resolveIdentityUser, upsertUser } from '../db/index.js';
-import { AUTH_PENDING_COOKIE_NAME } from '../routes/auth.js';
+import { AUTH_PENDING_COOKIE_NAME, MFA_TICKET_COOKIE_NAME } from '../routes/auth.js';
 import { createSession, CSRF_HEADER_NAME, SESSION_COOKIE_NAME } from '../security/sessions.js';
 import { openSecret, sealSecret } from '../security/secretBox.js';
+import { base32Decode, totpAt } from '../security/totp.js';
+import { createTotpService } from '../services/totp/index.js';
 import { createOidcClient, extractGroups, oidcExternalId } from '../services/auth/index.js';
 import type { AuthProviderAdapter } from '../services/auth/index.js';
 import type { PlexAuthClient } from '../services/plexAuth.js';
@@ -359,6 +361,50 @@ describe('generic OIDC sign-in', { timeout: 30_000 }, () => {
       // Token exchange used client_secret_basic and a verifier matching the challenge.
       expect(h.idp.tokenCalls[0]?.auth).toMatch(/^Basic /);
       expect(h.idp.tokenCalls[0]?.body.get('code_verifier')).toBeTruthy();
+    });
+  });
+
+  describe('authenticator step-up', () => {
+    async function enrolOidcUser(h: Harness): Promise<void> {
+      const first = await signIn(h, { sub: 'sub-mfa', claims: { preferred_username: 'mfauser' } });
+      expect(first.res.headers.location).toBe('/');
+      const row = h.db.prepare('SELECT id FROM users WHERE username = ?').get('mfauser') as
+        | { id: number }
+        | undefined;
+      if (!row) throw new Error('oidc user was not created');
+      const totp = createTotpService({ db: h.db, sessionSecret: h.config.sessionSecret, issuer: () => 'Home Lobby' });
+      const begun = totp.beginSetup(row.id, 'mfauser');
+      if (!begun.ok) throw new Error('setup refused');
+      const secret = base32Decode(begun.secretBase32);
+      if (!secret) throw new Error('bad secret');
+      expect(totp.confirmSetup(row.id, totpAt(secret, Date.now())).ok).toBe(true);
+    }
+
+    it('skips the authenticator step when provider MFA is trusted (default)', async () => {
+      const h = await setup();
+      await enrolOidcUser(h);
+      const again = await signIn(h, { sub: 'sub-mfa', claims: { preferred_username: 'mfauser' } });
+      expect(again.res.headers.location).toBe('/');
+      expect(again.res.cookies.find((c) => c.name === SESSION_COOKIE_NAME)).toBeTruthy();
+      expect(again.res.cookies.find((c) => c.name === MFA_TICKET_COOKIE_NAME)).toBeUndefined();
+    });
+
+    it('redirects to the code screen instead of creating a session when trust is off', async () => {
+      const h = await setup();
+      await enrolOidcUser(h);
+      const off = await h.app.inject({
+        method: 'PUT',
+        url: '/api/admin/general',
+        headers: { cookie: h.admin.cookie, [CSRF_HEADER_NAME]: h.admin.csrf },
+        payload: { trustProviderMfa: false },
+      });
+      expect(off.statusCode).toBe(200);
+
+      const again = await signIn(h, { sub: 'sub-mfa', claims: { preferred_username: 'mfauser' } });
+      expect(again.res.statusCode).toBe(302);
+      expect(again.res.headers.location).toBe('/?mfa=1');
+      expect(again.res.cookies.find((c) => c.name === SESSION_COOKIE_NAME)).toBeUndefined();
+      expect(again.res.cookies.find((c) => c.name === MFA_TICKET_COOKIE_NAME)?.value).toBeTruthy();
     });
   });
 

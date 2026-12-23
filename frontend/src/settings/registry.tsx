@@ -2,6 +2,8 @@ import { KeyRound, Mail, Megaphone, Palette, Plug, SlidersHorizontal, ToggleRigh
 import { isFeatureMet } from '../features/availability';
 import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
 import { AdminThemeSection } from '../components/views/AdminThemeSection';
+import { AuthenticatorResetSection } from './AuthenticatorResetSection';
+import { SignInSecuritySection } from './SignInSecuritySection';
 import { AnnouncementsSection } from './AnnouncementsSection';
 import { BrandingSection } from './BrandingSection';
 import { ConnectionsSection } from './ConnectionsSection';
@@ -64,6 +66,7 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
       <>
         <LaunchpadSection csrfToken={csrfToken} userId={userId} />
         <AdminOnboardingSection csrfToken={csrfToken} />
+        <SignInSecuritySection csrfToken={csrfToken} />
       </>
     ),
   });
@@ -99,6 +102,7 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
       <>
         <FeatureAccessSection csrfToken={csrfToken} />
         <QuotasSection csrfToken={csrfToken} />
+        <AuthenticatorResetSection csrfToken={csrfToken} />
       </>
     ),
   });

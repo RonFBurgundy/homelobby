@@ -1,6 +1,8 @@
 import type { AuthProviderAdapter, AuthProviderRegistry } from './types.js';
 
 const PROVIDER_ID = /^[a-z][a-z0-9-]*$/;
+/** Ids that collide with fixed `/api/auth/<segment>` routes. */
+const RESERVED_IDS = new Set(['mfa', 'providers', 'me', 'logout', 'logout-all', 'verify', 'callback']);
 
 export function createAuthProviderRegistry(
   initial: readonly AuthProviderAdapter[] = [],
@@ -9,7 +11,7 @@ export function createAuthProviderRegistry(
 
   const registry: AuthProviderRegistry = {
     register(adapter) {
-      if (!PROVIDER_ID.test(adapter.id)) {
+      if (!PROVIDER_ID.test(adapter.id) || RESERVED_IDS.has(adapter.id)) {
         throw new Error(`Invalid auth provider id: ${adapter.id}`);
       }
       if (adapters.has(adapter.id)) {

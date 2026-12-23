@@ -52,6 +52,8 @@ import {
 import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAuthProviderAdminRoutes } from './routes/authProviders.js';
+import { registerTotpRoutes } from './routes/totp.js';
+import { createTotpService } from './services/totp/index.js';
 import { registerBooksRoutes } from './routes/books.js';
 import { registerSavedRoutes } from './routes/saved.js';
 import { createCollectService } from './services/collect/index.js';
@@ -446,6 +448,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     logger: app.log,
     ...(options.oidcFetch ? { fetchImpl: options.oidcFetch } : {}),
   });
+  const generalSettings = createGeneralSettings({ db, fallbackAppName: config.appName, logger: app.log });
+  const totpService = createTotpService({
+    db,
+    sessionSecret: config.sessionSecret,
+    issuer: () => generalSettings.appName(),
+  });
   const authProviders = createAuthProviderRegistry([
     createPlexAuthProvider(
       plexAuth,
@@ -460,6 +468,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     config,
     plexAuth,
     authProviders,
+    totp: totpService,
     onSignIn: (user) => {
       if (user.plexUserId !== null) {
         upsertIdentity(
@@ -517,7 +526,6 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     },
   });
   const { registries } = capabilities;
-  const generalSettings = createGeneralSettings({ db, fallbackAppName: config.appName, logger: app.log });
   const brandingAssets = createBrandingAssets({
     db,
     dataDir: config.dataDir,
@@ -739,6 +747,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     userDirectory,
     sessionSecret: config.sessionSecret,
   });
+  await registerTotpRoutes(app, { db, totp: totpService, sessionSecret: config.sessionSecret });
   await registerGeneralSettingsRoutes(app, { db, generalSettings, sessionSecret: config.sessionSecret });
   await registerQuotaSettingsRoutes(app, {
     db,

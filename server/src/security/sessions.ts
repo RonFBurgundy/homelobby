@@ -3,7 +3,9 @@ import type Database from 'better-sqlite3';
 import type { FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
 import type { AuthUser, UserRole } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
+import { MFA_SETUP_REQUIRED_CODE } from '@homelobby/shared';
 import { USER_SUBJECT_SQL } from '../db/index.js';
+import { adminMfaSetupRequired } from './mfaPolicy.js';
 
 export const SESSION_COOKIE_NAME = 'homelobby_session';
 export const CSRF_HEADER_NAME = 'x-csrf-token';
@@ -304,6 +306,12 @@ export function createAuthPreHandlers(
     }
     if (session.user.role !== 'admin') {
       return reply.code(403).send({ error: 'Admin access required' });
+    }
+    if (adminMfaSetupRequired(db, session.user)) {
+      return reply.code(403).send({
+        error: 'Set up an authenticator app to use admin features.',
+        code: MFA_SETUP_REQUIRED_CODE,
+      });
     }
   };
 

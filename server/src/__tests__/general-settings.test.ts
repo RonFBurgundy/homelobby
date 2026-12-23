@@ -149,6 +149,8 @@ describe('general settings', () => {
     expect(await adminView(h)).toEqual({
       appName: { value: 'Env Name', fallback: 'Env Name', overridden: false },
       landingPage: null,
+      requireAdminMfa: false,
+      trustProviderMfa: true,
     });
     const body = await health(h);
     expect(body.appName).toBe('Env Name');

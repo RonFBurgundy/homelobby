@@ -8,11 +8,14 @@ import {
 } from '@homelobby/shared';
 import { deleteSetting, readSetting, writeSetting } from '../db/appSettings.js';
 
-export const GENERAL_SETTINGS_KEY = 'general';
+import { GENERAL_SETTINGS_KEY } from './generalSettingsKey.js';
+export { GENERAL_SETTINGS_KEY };
 
 const StoredSchema = z.object({
   appName: AppNameSchema.optional(),
   landingPage: PageIdSchema.optional(),
+  requireAdminMfa: z.boolean().optional(),
+  trustProviderMfa: z.boolean().optional(),
 });
 type Stored = z.infer<typeof StoredSchema>;
 
@@ -52,6 +55,8 @@ export function createGeneralSettings(opts: CreateGeneralSettingsOptions): Gener
           overridden: state.appName !== undefined,
         },
         landingPage: state.landingPage ?? null,
+        requireAdminMfa: state.requireAdminMfa ?? false,
+        trustProviderMfa: state.trustProviderMfa ?? true,
       };
     },
     update(patch) {
@@ -66,8 +71,10 @@ export function createGeneralSettings(opts: CreateGeneralSettingsOptions): Gener
         if (patch.landingPage === null) delete next.landingPage;
         else next.landingPage = patch.landingPage;
       }
+      if (patch.requireAdminMfa !== undefined) next.requireAdminMfa = patch.requireAdminMfa;
+      if (patch.trustProviderMfa !== undefined) next.trustProviderMfa = patch.trustProviderMfa;
       // Database first, memory second: a failed write leaves the live state untouched.
-      if (next.appName === undefined && next.landingPage === undefined) {
+      if (Object.values(next).every((value) => value === undefined)) {
         deleteSetting(db, GENERAL_SETTINGS_KEY);
       } else {
         writeSetting(db, GENERAL_SETTINGS_KEY, next);

@@ -29,3 +29,19 @@ export function takeAuthErrorParam(): string | null {
   window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   return /^[a-z_]{1,40}$/.test(code) ? code : 'unknown';
 }
+
+const MFA_PARAM = 'mfa';
+
+/** Reads and removes the `mfa=1` marker an identity-provider callback leaves when a code is still owed. */
+export function takeMfaParam(): boolean {
+  if (typeof window === 'undefined' || typeof window.location?.href !== 'string') {
+    return false;
+  }
+  const url = new URL(window.location.href);
+  if (url.searchParams.get(MFA_PARAM) !== '1') {
+    return false;
+  }
+  url.searchParams.delete(MFA_PARAM);
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  return true;
+}

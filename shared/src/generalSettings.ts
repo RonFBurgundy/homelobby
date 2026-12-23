@@ -24,6 +24,10 @@ export const AdminGeneralSettingsSchema = z.object({
   }),
   /** null = automatic. */
   landingPage: PageIdSchema.nullable(),
+  /** Admins must have an authenticator app set up before they can use admin features. */
+  requireAdminMfa: z.boolean(),
+  /** Skip HomeLobby's own authenticator step for sign-in providers that enforce a second factor themselves. */
+  trustProviderMfa: z.boolean(),
 });
 export type AdminGeneralSettings = z.infer<typeof AdminGeneralSettingsSchema>;
 
@@ -36,9 +40,18 @@ export const UpdateGeneralSettingsSchema = z
       ])
       .optional(),
     landingPage: PageIdSchema.nullable().optional(),
+    requireAdminMfa: z.boolean().optional(),
+    trustProviderMfa: z.boolean().optional(),
   })
   .strict()
-  .refine((v) => v.appName !== undefined || v.landingPage !== undefined, {
-    message: 'At least one field is required',
-  });
+  .refine(
+    (v) =>
+      v.appName !== undefined ||
+      v.landingPage !== undefined ||
+      v.requireAdminMfa !== undefined ||
+      v.trustProviderMfa !== undefined,
+    {
+      message: 'At least one field is required',
+    },
+  );
 export type UpdateGeneralSettings = z.infer<typeof UpdateGeneralSettingsSchema>;

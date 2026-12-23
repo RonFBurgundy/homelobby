@@ -392,6 +392,7 @@ export function createOidcAuthProvider(
     },
     kind: 'redirect',
     handlesCallback: true,
+    providesSecondFactor: true,
     client,
     isConfigured: () => settings.isConfigured(),
     signInPolicy(): IdentitySignInPolicy {

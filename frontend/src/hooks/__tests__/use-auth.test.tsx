@@ -271,6 +271,20 @@ describe('useAuth', () => {
     unmount();
   });
 
+  it('lands on the code screen when an identity-provider callback returns with mfa=1', async () => {
+    const { win } = createMockWindow('https://homelobby.example.com/?mfa=1');
+    (globalThis as { window: unknown }).window = win;
+    fetchAuthMeMock.mockResolvedValue({ authenticated: false, user: null });
+
+    const { result, rerender, unmount } = renderHook<AuthState>(() => useAuth());
+    await flush();
+    rerender();
+
+    expect(win.history.replaceState).toHaveBeenCalledWith(null, '', '/');
+    expect(result.current.status).toBe('mfa_required');
+    unmount();
+  });
+
   it('startAuth failure surfaces an error', async () => {
     const { win } = createMockWindow('https://homelobby.example.com/');
     (globalThis as { window: unknown }).window = win;

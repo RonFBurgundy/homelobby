@@ -63,6 +63,7 @@ describe('frontend API client', () => {
       authenticated: true,
       user: sampleUser,
       csrfToken: 'csrf-abc',
+      mfaSetupRequired: false,
     });
     expect(authFetch).toHaveBeenCalledWith('/api/auth/me', {
       method: 'GET',

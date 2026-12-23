@@ -10,6 +10,7 @@ import {
   AuthProvidersResponseSchema,
   AuthStartRequestSchema,
   AuthStartResponseSchema,
+  MfaVerifyRequestSchema,
   PlexPinPollRequestSchema,
   PlexPinStartResponseSchema,
 } from '@homelobby/shared';
@@ -31,18 +32,25 @@ import {
   type AuthProviderAdapter,
   type AuthProviderRegistry,
   createAuthProviderRegistry,
+  createMfaTicketStore,
   createPendingStore,
+  MFA_TICKET_COOKIE_MAX_AGE_SECONDS,
   createPlexAuthProvider,
   PENDING_COOKIE_MAX_AGE_SECONDS,
   PLEX_PROVIDER_ID,
 } from '../services/auth/index.js';
 import type { PlexAuthClient } from '../services/plexAuth.js';
 import { ipOnlyRateLimit } from '../security/rateLimit.js';
+import { adminMfaSetupRequired, readMfaPolicy } from '../security/mfaPolicy.js';
+import { createTotpService, type TotpService } from '../services/totp/index.js';
 
 export const PLEX_PIN_COOKIE_NAME = 'homelobby_plex_pin';
 /** Pending-sign-in nonce cookie for every non-Plex provider (scoped by path to `/api/auth/<provider>`). */
 export const AUTH_PENDING_COOKIE_NAME = 'homelobby_auth_pending';
 const NOT_REGISTERED_MESSAGE = 'No account for this sign-in. Ask an admin for access.';
+/** Pending second-factor ticket cookie, scoped to `/api/auth/mfa`. */
+export const MFA_TICKET_COOKIE_NAME = 'homelobby_mfa_ticket';
+const MFA_TICKET_COOKIE_PATH = '/api/auth/mfa';
 
 export interface AuthRoutesOptions {
   readonly db: Database.Database;
@@ -50,6 +58,10 @@ export interface AuthRoutesOptions {
   readonly plexAuth: PlexAuthClient;
   /** Sign-in provider registry; defaults to a registry holding only the Plex adapter. */
   readonly authProviders?: AuthProviderRegistry;
+  /** Authenticator-app service; defaults to one backed by `db` and the session secret. */
+  readonly totp?: TotpService;
+  /** App name used as the authenticator issuer label. */
+  readonly appName?: () => string;
   readonly onSignIn?: (user: AuthUser) => void;
 }
 
@@ -143,6 +155,14 @@ export async function registerAuthRoutes(
     opts.config.sessionSecret,
   );
   const pendingStore = createPendingStore();
+  const mfaTickets = createMfaTicketStore();
+  const totp =
+    opts.totp ??
+    createTotpService({
+      db: opts.db,
+      sessionSecret: opts.config.sessionSecret,
+      issuer: opts.appName ?? ((): string => opts.config.appName),
+    });
   const registry = opts.authProviders ?? createAuthProviderRegistry();
   if (!registry.get(PLEX_PROVIDER_ID)) {
     registry.register(
@@ -168,6 +188,7 @@ export async function registerAuthRoutes(
           authenticated: true,
           user: session.user,
           csrfToken: session.csrfToken,
+          mfaSetupRequired: adminMfaSetupRequired(opts.db, session.user),
         });
       }
     }
@@ -291,6 +312,28 @@ export async function registerAuthRoutes(
       }
     }
 
+    const skipsOwnMfa = adapter.providesSecondFactor === true && readMfaPolicy(opts.db).trustProviderMfa;
+    if (!skipsOwnMfa && totp.isEnabled(user.id)) {
+      // First factor passed but no session yet: hand out a short-lived single-use ticket instead.
+      reply.setCookie(MFA_TICKET_COOKIE_NAME, mfaTickets.issue(user.id, adapter.id), {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: opts.config.cookieSecure,
+        path: MFA_TICKET_COOKIE_PATH,
+        maxAge: MFA_TICKET_COOKIE_MAX_AGE_SECONDS,
+      });
+      return { status: 'mfa_required' };
+    }
+
+    return finishSession(user, request, reply);
+  }
+
+  /** Create the session, run the sign-in hook and set the cookie. Shared by direct and second-factor sign-in. */
+  function finishSession(
+    user: AuthUser,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): AuthCompleteResponse {
     const session = createSession(opts.db, {
       userId: user.id,
       ttlDays: opts.config.sessionTtlDays,
@@ -488,7 +531,9 @@ export async function registerAuthRoutes(
       return fail('no_account');
     }
     clearPendingCookie(reply, adapter.id);
-    return reply.header('Cache-Control', 'no-store').code(302).header('Location', '/').send();
+    // A second factor is still owed: no session yet, so land on the app's code screen (the ticket rides the cookie).
+    const location = response.status === 'mfa_required' ? '/?mfa=1' : '/';
+    return reply.header('Cache-Control', 'no-store').code(302).header('Location', location).send();
   }
 
   function resolveProvider(
@@ -628,6 +673,77 @@ export async function registerAuthRoutes(
         return reply.code(403).send({ error: NOT_REGISTERED_MESSAGE });
       }
       return AuthCompleteResponseSchema.parse(response);
+    },
+  );
+
+  app.post(
+    '/api/auth/mfa/verify',
+    {
+      config: {
+        rateLimit: ipOnlyRateLimit(20, '15 minutes'),
+      },
+    },
+    async (request, reply) => {
+      const clearTicketCookie = (): void => {
+        reply.clearCookie(MFA_TICKET_COOKIE_NAME, {
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: opts.config.cookieSecure,
+          path: MFA_TICKET_COOKIE_PATH,
+        });
+      };
+      const parsedBody = MfaVerifyRequestSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        return reply.code(400).send({ error: 'Enter a code to continue' });
+      }
+      const rawTicket = request.cookies[MFA_TICKET_COOKIE_NAME];
+      const ticket = mfaTickets.peek(typeof rawTicket === 'string' ? rawTicket : undefined);
+      if (ticket.status !== 'ok' || typeof rawTicket !== 'string') {
+        clearTicketCookie();
+        return reply
+          .code(401)
+          .send({ error: 'Sign-in expired. Please sign in again.', code: 'mfa_ticket_invalid' });
+      }
+
+      const result = totp.verify(ticket.userId, parsedBody.data);
+      if (!result.ok) {
+        if (result.reason === 'locked') {
+          return reply.code(429).send({ error: 'Too many wrong codes. Please wait a few minutes.' });
+        }
+        const destroyed = mfaTickets.recordFailure(rawTicket);
+        request.log.warn(
+          { userId: ticket.userId, provider: ticket.provider, reason: result.reason },
+          'Second-factor verification failed',
+        );
+        if (destroyed) {
+          clearTicketCookie();
+          return reply.code(401).send({
+            error: 'Too many wrong codes. Please sign in again.',
+            code: 'mfa_ticket_invalid',
+          });
+        }
+        return reply.code(401).send({ error: 'That code did not work. Try again.' });
+      }
+
+      if (!mfaTickets.consume(rawTicket)) {
+        clearTicketCookie();
+        return reply
+          .code(401)
+          .send({ error: 'Sign-in expired. Please sign in again.', code: 'mfa_ticket_invalid' });
+      }
+      const user = getUserById(opts.db, ticket.userId);
+      if (!user) {
+        clearTicketCookie();
+        return reply
+          .code(401)
+          .send({ error: 'Sign-in expired. Please sign in again.', code: 'mfa_ticket_invalid' });
+      }
+      clearTicketCookie();
+      request.log.info(
+        { userId: user.id, provider: ticket.provider, method: result.method },
+        'Second-factor verification succeeded',
+      );
+      return AuthCompleteResponseSchema.parse(finishSession(user, request, reply));
     },
   );
 
