@@ -24,6 +24,7 @@ import type { LibraryIndexService } from '../services/libraryIndex/service.js';
 import type { LibraryTitleSourceRegistry } from '../services/libraryIndex/types.js';
 import type { FeatureService } from '../services/features/index.js';
 import type { BookReconciler } from '../services/bookReconcile.js';
+import type { BookFulfilmentRegistry } from '../services/bookFulfilment/types.js';
 import type {
   AvailabilityWatcher,
   NotificationService,
@@ -99,6 +100,7 @@ export interface CapabilityRegistries {
   readonly candidateSources: CandidateSourceRegistry;
   readonly availabilityListeners: AvailabilityListenerRegistry;
   readonly accountData: AccountDataRegistry;
+  readonly bookFulfilment: BookFulfilmentRegistry;
 }
 
 /** Minimal logger the capability hooks may use; every service logger in the app satisfies it. */
@@ -128,6 +130,7 @@ export interface CoreServices {
   readonly libraryIndex: LibraryIndexService;
   readonly notifications: NotificationService;
   readonly requestSources: RequestSourceRegistry;
+  readonly bookFulfilment: BookFulfilmentRegistry;
   readonly requestStatusWatcher: AvailabilityWatcher;
   readonly features: FeatureService;
   /** Clock override for tests. */

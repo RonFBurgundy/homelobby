@@ -3,6 +3,7 @@ import { Puzzle } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { SettingsView, ServicesView, filterSettingsSections } from '../views';
 import {
+  SETTINGS_SECTION_ANNOUNCEMENTS,
   SETTINGS_SECTION_BRANDING,
   SETTINGS_SECTION_CONNECTIONS,
   SETTINGS_SECTION_FEATURES,
@@ -83,7 +84,7 @@ describe('SettingsView features tab', () => {
 });
 
 describe('SettingsView', () => {
-  it('registers exactly the 6 grouped default sections in order', () => {
+  it('registers exactly the 7 grouped default sections in order', () => {
     const sections = createDefaultSettingsSections().list(NONE);
     expect(sections.map((s) => s.id)).toEqual([
       SETTINGS_SECTION_GENERAL,
@@ -91,18 +92,19 @@ describe('SettingsView', () => {
       SETTINGS_SECTION_FEATURES,
       SETTINGS_SECTION_USERS,
       SETTINGS_SECTION_NOTIFICATIONS,
+      SETTINGS_SECTION_ANNOUNCEMENTS,
       SETTINGS_SECTION_BRANDING,
     ]);
   });
 
-  it('renders both the mobile chip strip and the desktop left rail with all 6 sections', () => {
+  it('renders both the mobile chip strip and the desktop left rail with all 7 sections', () => {
     const html = render();
     expect(html).toContain('role="tablist"');
     expect(html).toContain('<nav aria-label="Settings sections"');
     expect(html).toContain('aria-current="page"');
 
     // Every default section appears in both the mobile tab strip and desktop left rail.
-    for (const label of ['General', 'Connections', 'Features', 'Users', 'Notifications', 'Branding']) {
+    for (const label of ['General', 'Connections', 'Features', 'Users', 'Notifications', 'Announcements', 'Branding']) {
       expect(html.match(new RegExp(`>${label}<`, 'g'))?.length).toBeGreaterThanOrEqual(2);
     }
 
@@ -111,19 +113,21 @@ describe('SettingsView', () => {
     const features = html.indexOf('>Features<');
     const users = html.indexOf('>Users<');
     const notifications = html.indexOf('>Notifications<');
+    const announcements = html.indexOf('>Announcements<');
     const branding = html.indexOf('>Branding<');
     expect(general).toBeGreaterThan(-1);
     expect(connections).toBeGreaterThan(general);
     expect(features).toBeGreaterThan(connections);
     expect(users).toBeGreaterThan(features);
     expect(notifications).toBeGreaterThan(users);
-    expect(branding).toBeGreaterThan(notifications);
+    expect(announcements).toBeGreaterThan(notifications);
+    expect(branding).toBeGreaterThan(announcements);
   });
 
   it('renders an accessible labelled search input and filters sections by label or description', () => {
     const all = createDefaultSettingsSections().list(NONE);
-    expect(filterSettingsSections(all, '')).toHaveLength(6);
-    expect(filterSettingsSections(all, '   ')).toHaveLength(6);
+    expect(filterSettingsSections(all, '')).toHaveLength(7);
+    expect(filterSettingsSections(all, '   ')).toHaveLength(7);
     expect(filterSettingsSections(all, 'USER').map((s) => s.id)).toEqual([SETTINGS_SECTION_USERS]);
     expect(filterSettingsSections(all, 'request limits').map((s) => s.id)).toEqual([
       SETTINGS_SECTION_USERS,

@@ -115,6 +115,7 @@ describe('GET /api/admin/connections', () => {
       'calibre-web',
       'audiobookshelf',
       'shelfmark',
+      'audiobookrequest',
       'tautulli',
       'uptime-kuma',
     ]);

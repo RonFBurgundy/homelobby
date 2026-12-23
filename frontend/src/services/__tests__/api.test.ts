@@ -197,3 +197,38 @@ describe('frontend API client', () => {
     });
   });
 });
+
+describe('generic auth api', () => {
+  it('fetches providers, starts, completes and posts credentials with validated shapes', async () => {
+    const json = (body: unknown): typeof fetch =>
+      (async () =>
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })) as typeof fetch;
+    const { fetchAuthProviders, startAuth, completeAuth, signInWithCredentials } = await import('../api');
+
+    const providers = await fetchAuthProviders(
+      json({ providers: [{ id: 'plex', label: 'Plex', kind: 'redirect' }] }),
+    );
+    expect(providers.providers[0]?.id).toBe('plex');
+
+    const started = await startAuth(
+      'plex',
+      { forwardUrl: 'https://home.example/' },
+      json({ clientRef: '1', authUrl: 'https://app.plex.tv/auth', pinId: 1 }),
+    );
+    expect(started.clientRef).toBe('1');
+
+    const pending = await completeAuth('plex', '1', json({ status: 'pending' }));
+    expect(pending.status).toBe('pending');
+
+    const calls: string[] = [];
+    const capture = (async (url: RequestInfo | URL) => {
+      calls.push(String(url));
+      return new Response(JSON.stringify({ status: 'pending' }), { status: 200 });
+    }) as typeof fetch;
+    await signInWithCredentials('jelly fin', 'a', 'b', capture);
+    expect(calls[0]).toBe('/api/auth/jelly%20fin/credentials');
+  });
+});

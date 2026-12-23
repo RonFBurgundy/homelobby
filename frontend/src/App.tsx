@@ -300,9 +300,12 @@ export function App(): JSX.Element {
         status={auth.status}
         authUrl={auth.authUrl}
         error={auth.error}
-        onSignIn={() => {
-          void auth.signInWithPlex();
+        providers={auth.providers}
+        providersLoading={auth.providersLoading}
+        onSignIn={(providerId) => {
+          void auth.signInWith(providerId);
         }}
+        onCredentials={auth.signInWithCredentials}
         onCancel={auth.cancelSignIn}
       />
     );
@@ -318,9 +321,12 @@ export function App(): JSX.Element {
         status="unauthenticated"
         authUrl={auth.authUrl}
         error={auth.error}
-        onSignIn={() => {
-          void auth.signInWithPlex();
+        providers={auth.providers}
+        providersLoading={auth.providersLoading}
+        onSignIn={(providerId) => {
+          void auth.signInWith(providerId);
         }}
+        onCredentials={auth.signInWithCredentials}
         onCancel={auth.cancelSignIn}
       />
     );

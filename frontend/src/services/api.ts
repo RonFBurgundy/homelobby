@@ -2,7 +2,10 @@ import {
   AdminServiceItemSchema,
   AdminServicesListResponseSchema,
   AudiobooksResponseSchema,
+  AuthCompleteResponseSchema,
   AuthMeResponseSchema,
+  AuthProvidersResponseSchema,
+  AuthStartResponseSchema,
   BookActivityResponseSchema,
   BookBookmarkSchema,
   BookDiscoverResponseSchema,
@@ -35,7 +38,10 @@ import {
   type AdminServiceItem,
   type AudiobookSort,
   type AudiobooksResponse,
+  type AuthCompleteResponse,
   type AuthMeResponse,
+  type AuthProvidersResponse,
+  type AuthStartResponse,
   type BookActivityResponse,
   type BookBookmark,
   type BookDiscoverResponse,
@@ -214,6 +220,69 @@ export async function pollPlexPin(
     fetchImpl,
   );
   return PlexPinPollResponseSchema.parse(data);
+}
+
+function encodeProvider(provider: string): string {
+  return encodeURIComponent(provider);
+}
+
+export async function fetchAuthProviders(
+  fetchImpl: typeof fetch = fetch,
+): Promise<AuthProvidersResponse> {
+  const data = await requestJson('/api/auth/providers', { method: 'GET' }, fetchImpl);
+  return AuthProvidersResponseSchema.parse(data);
+}
+
+export async function startAuth(
+  provider: string,
+  options: { readonly forwardUrl?: string } = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<AuthStartResponse> {
+  const data = await requestJson(
+    `/api/auth/${encodeProvider(provider)}/start`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(options.forwardUrl ? { forwardUrl: options.forwardUrl } : {}),
+    },
+    fetchImpl,
+  );
+  return AuthStartResponseSchema.parse(data);
+}
+
+export async function completeAuth(
+  provider: string,
+  clientRef: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AuthCompleteResponse> {
+  const data = await requestJson(
+    `/api/auth/${encodeProvider(provider)}/complete`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clientRef }),
+    },
+    fetchImpl,
+  );
+  return AuthCompleteResponseSchema.parse(data);
+}
+
+export async function signInWithCredentials(
+  provider: string,
+  username: string,
+  password: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AuthCompleteResponse> {
+  const data = await requestJson(
+    `/api/auth/${encodeProvider(provider)}/credentials`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    },
+    fetchImpl,
+  );
+  return AuthCompleteResponseSchema.parse(data);
 }
 
 export async function postLogout(

@@ -8,6 +8,10 @@ import {
 } from '../services/libraryIndex/sources.js';
 import { createBookDiscoverClient, type BookDiscoverProvider } from '../providers/bookDiscover.js';
 import { createBookMetadataClient } from '../providers/bookMetadata.js';
+import {
+  createAudiobookRequestClient,
+  type AudiobookRequestClient,
+} from '../providers/audiobookrequest.js';
 import { createCalibreWebClient } from '../providers/calibreWeb.js';
 import { createSeerrClient } from '../providers/seerr.js';
 import { createTautulliClient } from '../providers/tautulli.js';
@@ -23,6 +27,8 @@ import {
   createAudiobookshelfAvailabilityChecker,
   createCalibreWebAvailabilityChecker,
 } from '../services/availability/checkers.js';
+import { createAudiobookRequestBackend } from '../services/bookFulfilment/sources/audiobookrequest.js';
+import { createBookFulfilmentWatcher } from '../services/bookFulfilment/watcher.js';
 import { createBooksIssueProvider } from '../services/issues/sources/books.js';
 import { createSeerrIssueProvider } from '../services/issues/sources/seerr.js';
 import { createTrackseerrIssueProvider } from '../services/issues/sources/trackseerr.js';
@@ -54,6 +60,7 @@ import { seerrWebhookAdapter } from '../services/webhooks/adapters/seerr.js';
 import { registerHomelobbyRoutes } from './homelobby/routes.js';
 import { registerSeerrRoutes } from './seerr/routes.js';
 import { registerTrackseerrRoutes } from './trackseerr/routes.js';
+import { parseUrlEnv } from './env.js';
 import { createIntegrationRegistry, type IntegrationRegistry } from './registry.js';
 import type { IntegrationDescriptor } from './types.js';
 
@@ -356,6 +363,61 @@ export const shelfmarkDescriptor: IntegrationDescriptor<BookToolsProvider> = {
   },
 };
 
+export interface AudiobookRequestDescriptorOptions {
+  /** The only way AudioBookRequest reaches the network; tests pass a fake. Defaults to global fetch. */
+  readonly fetchImpl?: typeof fetch;
+}
+
+/**
+ * AudioBookRequest fulfils audiobook requests: one service API key, with the requesting Home Lobby
+ * user kept in Home Lobby's own request record. Configured, it takes audiobook requests ahead of the
+ * built-in Shelfmark path; unset, nothing changes.
+ */
+export function createAudiobookRequestDescriptor(
+  options: AudiobookRequestDescriptorOptions = {},
+): IntegrationDescriptor<AudiobookRequestClient> {
+  return {
+    slug: 'audiobookrequest',
+    name: 'AudioBookRequest',
+    description: 'Audiobook request fulfilment',
+    categories: ['audiobooks', 'requests'],
+    icon: 'headphones',
+    blueprint: {
+      healthProbePath: '/api/health',
+      visibility: 'admin_only',
+      sortOrder: 55,
+      actionLabel: 'Open',
+      getUrl: (_config, env) => parseUrlEnv(env, 'AUDIOBOOKREQUEST_URL'),
+    },
+    envKeys: ['AUDIOBOOKREQUEST_URL', 'AUDIOBOOKREQUEST_API_KEY'],
+    capabilities: ['book_requests'],
+    register: {
+      bookFulfilment: (registry, { client }) => {
+        if (client) registry.register(createAudiobookRequestBackend(client));
+      },
+    },
+    features: [
+      {
+        id: 'audiobooks',
+        label: 'Audiobooks',
+        description: 'Browse, download and request audiobooks.',
+        isConfigured: ({ client }) => client?.isConfigured === true,
+      },
+    ],
+    create({ env, logger }) {
+      const baseUrl = parseUrlEnv(env, 'AUDIOBOOKREQUEST_URL', logger);
+      const provider = createAudiobookRequestClient({
+        baseUrl,
+        apiKey: env.get('AUDIOBOOKREQUEST_API_KEY'),
+        ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+      });
+      return { provider };
+    },
+  };
+}
+
+export const audiobookRequestDescriptor = createAudiobookRequestDescriptor();
+
 export const tautulliDescriptor: IntegrationDescriptor<StatsProvider> = {
   slug: 'tautulli',
   name: 'Tautulli',
@@ -460,8 +522,16 @@ export const homelobbyDescriptor: IntegrationDescriptor = {
       }
     },
     notificationSources: (registry) => registry.register(bookNotificationSource),
-    watchers: (registry, { core }) =>
-      registry.register(createBooksAvailabilityWatcher({ reconciler: core.bookReconciler })),
+    watchers: (registry, { core }) => {
+      registry.register(createBooksAvailabilityWatcher({ reconciler: core.bookReconciler }));
+      registry.register(
+        createBookFulfilmentWatcher({
+          db: core.db,
+          backends: core.bookFulfilment,
+          reconciler: core.bookReconciler,
+        }),
+      );
+    },
     availabilityListeners: (registry, { core }) => {
       registry.register(createBookNotificationListener({ notify: core.notifications.notify }));
       registry.register(
@@ -489,6 +559,7 @@ export function createDefaultIntegrationRegistry(): IntegrationRegistry {
     calibreWebDescriptor,
     audiobookshelfDescriptor,
     shelfmarkDescriptor,
+    audiobookRequestDescriptor,
     tautulliDescriptor,
     uptimeKumaDescriptor,
     homelobbyDescriptor,

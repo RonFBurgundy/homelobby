@@ -35,6 +35,11 @@ export interface BookReconciler {
   reconcile(requests: ReadonlyArray<BookRequestRecord>): Promise<BookRequestRecord[]>;
   /** Sweeps every open request, batch by batch, until all have been attempted once. */
   reconcileAllOpen(): Promise<{ readonly checked: number; readonly available: number }>;
+  /**
+   * Marks one open request available because a fulfilment backend reports it fulfilled, and fires
+   * the usual "available" delivery. False when the request is gone or no longer open.
+   */
+  confirmAvailable(requestId: number): Promise<boolean>;
   /** Resolves when all pending `onAvailable` callbacks have settled. */
   idle(): Promise<void>;
 }
@@ -407,6 +412,12 @@ export function createBookReconciler(options: CreateBookReconcilerOptions): Book
         }
       }
       return { checked, available };
+    },
+    async confirmAvailable(requestId: number): Promise<boolean> {
+      if (!markBookRequestAvailable(options.db, requestId)) return false;
+      const record = getBookRequestById(options.db, requestId);
+      if (record) fireOnAvailable(record);
+      return true;
     },
     async idle(): Promise<void> {
       while (pendingCallbacks.size > 0) {

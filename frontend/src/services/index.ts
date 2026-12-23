@@ -14,7 +14,11 @@ export {
   fetchAdminServices,
   fetchAdminUpgrades,
   fetchAudiobooks,
+  completeAuth,
   fetchAuthMe,
+  fetchAuthProviders,
+  signInWithCredentials,
+  startAuth,
   fetchBookActivity,
   fetchBookDiscover,
   fetchBookRequests,
@@ -70,3 +74,4 @@ export * from './notificationDefaultsApi';
 export * from './savedItemsApi';
 export * from './libraryItemsApi';
 export * from './appLinkPlatform';
+export * from './bannersApi';

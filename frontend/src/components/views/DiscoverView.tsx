@@ -13,7 +13,7 @@ import type {
 } from '@homelobby/shared';
 import { useFocusedRow } from '../../hooks/useFocusedRow';
 import { useUnifiedSearch } from '../../hooks/useUnifiedSearch';
-import { DiscoverFooter, OnboardingBanner, ViewToolbar } from '../ui';
+import { BannerStack, DiscoverFooter, OnboardingBanner, ViewToolbar } from '../ui';
 import { useFooterStats } from '../../hooks/useFooterStats';
 import { postMusicRequest } from '../../services/api';
 import { fetchDiscoverLayout, saveDiscoverLayout } from '../../services/accountApi';
@@ -640,6 +640,7 @@ export function DiscoverView({
                 {instances.map((instance, index) => (
                   <Fragment key={providers[index]?.id ?? index}>{instance.banner}</Fragment>
                 ))}
+                <BannerStack csrfToken={csrfToken} />
                 {onboardingBanner}
                 {visibleUnifiedRows.map((entry) =>
                   entry.render(focusedKey === entry.key, registerRowRef),

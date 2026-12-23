@@ -35,6 +35,7 @@ import {
 } from '../../services/quotas/index.js';
 import { parseDigits, parseRequestIdParam } from '../../routes/shared.js';
 import type { BookDiscoverProvider, BookMetadataProvider } from '../../providers/index.js';
+import type { BookFulfilmentSubmitResult } from '../../services/bookFulfilment/types.js';
 import type { RouteDeps } from '../types.js';
 import { sendFeatureDisabled } from '../../services/features/visibility.js';
 
@@ -269,7 +270,11 @@ export async function registerHomelobbyRoutes(
           : rawExternalId;
         const effectiveProvider =
           parsed.data.provider ?? (rawExternalId.startsWith('ol:') ? 'metadata' : 'hardcover');
+        // A registered fulfilment backend (AudioBookRequest, ...) takes the request ahead of the
+        // built-in Shelfmark path; with none configured for this kind, Shelfmark handles it.
+        const backend = core.bookFulfilment.select(parsed.data.kind);
         const useAsyncAutoFulfill =
+          backend === undefined &&
           bookMetadata.autoFulfillEnabled === true &&
           bookMetadata.shelfmarkUrl !== null &&
           strippedExternalId.length > 0 &&
@@ -374,6 +379,43 @@ export async function registerHomelobbyRoutes(
           return reply.code(201).send({
             request: BookRequestRecordSchema.parse(created),
           });
+        }
+
+        if (backend) {
+          let submitted: BookFulfilmentSubmitResult;
+          try {
+            submitted = await backend.submit(authSession.user, parsed.data, { log: request.log });
+          } catch (err) {
+            request.log.warn(
+              { backend: backend.id, err: err instanceof Error ? err.message : 'Unknown error' },
+              'Failed to submit book request to fulfilment backend',
+            );
+            return reply.code(502).send({ error: `Unable to submit book request to ${backend.label}` });
+          }
+          const backendRecheck = quotas?.check(authSession.user, 'books', parsed.data.kind);
+          if (backendRecheck && !backendRecheck.ok) {
+            return reply.code(429).send({ error: backendRecheck.message });
+          }
+          const created = db.transaction(() => {
+            const maxIdBefore =
+              db.prepare<[], { m: number | null }>('SELECT MAX(id) AS m FROM book_requests').get()
+                ?.m ?? 0;
+            const record = createBookRequest(
+              db,
+              authSession.user,
+              { ...parsed.data, note: hasCustomNote ? parsed.data.note : submitted.note },
+              { fulfilment: { backend: backend.id, ref: submitted.ref } },
+            );
+            if (record.id > maxIdBefore) {
+              recordLocalRequest(db, {
+                integration: BOOKS_INTEGRATION,
+                kind: parsed.data.kind,
+                userId: authSession.user.id,
+              });
+            }
+            return record;
+          })();
+          return reply.code(201).send({ request: BookRequestRecordSchema.parse(created) });
         }
 
         let forwarded = false;

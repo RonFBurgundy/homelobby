@@ -195,6 +195,25 @@ SHELFMARK_AUTO_FULFILL=false
 - When `SHELFMARK_AUTO_FULFILL=true`, Home Lobby checks Shelfmark's Prowlarr releases for a high-confidence match (matching author + title, preferred `epub`/`m4b` formats, healthy seeders, and rejecting comics/graphic novels, box sets, and non-English releases). Confident matches are queued directly via `/api/releases/download` and marked `approved`; ambiguous or missing matches fall back safely to a pending Shelfmark request.
 - Admins get a quick **Shelfmark** button on each pending request to open that title in Shelfmark. Regular users never see `SHELFMARK_URL`.
 
+### AudioBookRequest (audiobook requests)
+
+[AudioBookRequest](https://github.com/markbeep/AudioBookRequest) (ABR) can fulfil audiobook requests instead of Shelfmark. Home Lobby sends every request under one service key and keeps the real requester in its own request record, the same model as Shelfmark: "Requested by <user> via Home Lobby".
+
+1. In ABR, create a user for Home Lobby (an admin user is recommended, see below) and sign in as that user.
+2. Open Settings > Account > API keys, create a key and copy it (it is shown once). Over the API: `POST /api/settings/account/api-keys` with `{"name": "home-lobby"}`.
+3. Set the variables and restart Home Lobby:
+
+```env
+AUDIOBOOKREQUEST_URL=http://192.168.1.10:8000
+AUDIOBOOKREQUEST_API_KEY=
+```
+
+- With both set, audiobook requests go to ABR ahead of Shelfmark; ebook requests keep using Shelfmark. Unset them to go back to the Shelfmark path. Only the Home Lobby server needs to reach ABR.
+- Home Lobby searches ABR's Audible catalogue for the title and author to find the ASIN. If nothing matches, it files a manual request in ABR instead.
+- Attribution lives in Home Lobby (My Requests, quotas, notifications). If the key belongs to an ABR admin, Home Lobby also writes the requester into the request's note so ABR's own page shows it. A non-admin key still works; the note is skipped and a warning is logged once.
+- When ABR marks a request fulfilled, Home Lobby marks it available and notifies the requester within about five minutes. A fulfilled request that also appears in Audiobookshelf is picked up by the normal library check as well.
+- The Settings > Connections card probes `GET /api/health`.
+
 ### Request quotas (Home Lobby-enforced)
 
 Seerr and TrackSeerr enforce their own quotas, so Home Lobby only displays them. Integrations without native quotas, today ebook and audiobook requests, are limited by Home Lobby itself. Limits are set by env vars, and an admin can also change them while the app runs. A saved value wins over the variable, and going back to the server default restores the variable. Admins are exempt from the limits. Every variable follows one convention, `REQUEST_LIMIT_<INTEGRATION>_<KIND>` and `REQUEST_LIMIT_DAYS_<INTEGRATION>`, with upper-cased slugs:

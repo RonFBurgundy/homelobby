@@ -88,6 +88,13 @@ import {
   type TasteSourceRegistry,
 } from './services/recommendations/index.js';
 import { createUserStatsService, type UserStatProviderRegistry } from './services/stats/index.js';
+import { registerBannerRoutes } from './routes/banners.js';
+import {
+  createAnnouncementBannerSource,
+  createBannerRegistry,
+  createUptimeKumaBannerSource,
+  type BannerSource,
+} from './services/banners/index.js';
 import { registerStatusRoutes } from './routes/status.js';
 import { registerUpgradesRoutes } from './routes/upgrades.js';
 import { registerHooksRoutes } from './routes/hooks.js';
@@ -197,6 +204,10 @@ export interface BuildAppOptions {
   readonly userDirectory?: UserDirectoryRegistry;
   /** Extra user directory adapters registered after the built-in Plex adapter (tests). */
   readonly extraUserDirectoryAdapters?: readonly UserDirectoryAdapter[];
+  /** Extra banner sources registered after the built-in announcements and Uptime Kuma ones (tests). */
+  readonly extraBannerSources?: readonly BannerSource[];
+  /** fetch used by the Uptime Kuma banner source (tests inject one so nothing leaves the process). */
+  readonly bannerFetch?: typeof fetch;
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
@@ -517,6 +528,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     libraryIndex,
     notifications: notificationService,
     requestSources: registries.requestSources,
+    bookFulfilment: registries.bookFulfilment,
     requestStatusWatcher,
     features,
   };
@@ -599,6 +611,20 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   await registerStatusRoutes(app, { db, statusEngine, sessionSecret: config.sessionSecret });
+
+  const banners = createBannerRegistry(app.log);
+  banners.register(createAnnouncementBannerSource(db));
+  banners.register(
+    createUptimeKumaBannerSource({
+      getUrl: () => config.uptimeKumaUrl,
+      getSlug: () => config.uptimeKumaSlug,
+      timeoutMs: config.statusProbeTimeoutMs,
+      fetchImpl: options.bannerFetch,
+      logger: app.log,
+    }),
+  );
+  for (const source of options.extraBannerSources ?? []) banners.register(source);
+  await registerBannerRoutes(app, { db, banners, sessionSecret: config.sessionSecret });
 
   await registerStatsRoutes(app, {
     db,

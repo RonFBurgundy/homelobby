@@ -169,6 +169,7 @@ describe('IntegrationRegistry rules', () => {
       'calibre-web',
       'audiobookshelf',
       'shelfmark',
+      'audiobookrequest',
       'tautulli',
       'uptime-kuma',
       'homelobby',
@@ -263,7 +264,7 @@ describe('default capability registries keep their pre-descriptor registration o
       createDefaultWatcherRegistry(shared)
         .list()
         .map((w) => w.id),
-    ).toEqual(['books-availability', 'request-status']);
+    ).toEqual(['books-availability', 'book-fulfilment', 'request-status']);
     expect(createDefaultWebhookAdapterRegistry(shared).list().map((a) => a.integration)).toEqual(['seerr']);
     expect(
       createDefaultAvailabilityListenerRegistry(shared)

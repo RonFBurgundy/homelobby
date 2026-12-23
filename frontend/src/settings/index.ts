@@ -4,6 +4,7 @@ export type {
   SettingsSectionRenderProps,
 } from './types';
 export {
+  SETTINGS_SECTION_ANNOUNCEMENTS,
   SETTINGS_SECTION_BRANDING,
   SETTINGS_SECTION_CONNECTIONS,
   SETTINGS_SECTION_FEATURES,

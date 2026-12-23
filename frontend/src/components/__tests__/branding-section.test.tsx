@@ -223,7 +223,9 @@ describe('settings registry & LoginView integration', () => {
         status="unauthenticated"
         authUrl={null}
         error={null}
+        providers={[{ id: 'plex', label: 'Plex', kind: 'redirect' }]}
         onSignIn={() => undefined}
+        onCredentials={() => Promise.resolve()}
         onCancel={() => undefined}
       />,
     );
@@ -237,7 +239,9 @@ describe('settings registry & LoginView integration', () => {
         status="unauthenticated"
         authUrl={null}
         error={null}
+        providers={[{ id: 'plex', label: 'Plex', kind: 'redirect' }]}
         onSignIn={() => undefined}
+        onCredentials={() => Promise.resolve()}
         onCancel={() => undefined}
       />,
     );

@@ -19,6 +19,7 @@ import {
   type BookReconciler,
   type CreateBookReconcilerOptions,
 } from '../../services/bookReconcile.js';
+import { createBookFulfilmentRegistry } from '../../services/bookFulfilment/registry.js';
 import { createFeatureService } from '../../services/features/index.js';
 import { createRequestSourceRegistry } from '../../services/requests/registry.js';
 import type { LibraryIndexService } from '../../services/libraryIndex/service.js';
@@ -57,10 +58,11 @@ export function createTestShared(options: TestSharedOptions = {}): CapabilitySha
     config,
     db: openDatabase(':memory:'),
     logger: { warn: vi.fn() },
-    bookReconciler: stubOf<BookReconciler>({ reconcile: vi.fn(), reconcileAllOpen: vi.fn(), idle: vi.fn() }),
+    bookReconciler: stubOf<BookReconciler>({ reconcile: vi.fn(), reconcileAllOpen: vi.fn(), confirmAvailable: vi.fn(), idle: vi.fn() }),
     libraryIndex: stubOf<LibraryIndexService>({ refresh: vi.fn() }),
     notifications: stubOf<NotificationService>({ notify: vi.fn() }),
     requestSources: createRequestSourceRegistry(),
+    bookFulfilment: createBookFulfilmentRegistry(),
     requestStatusWatcher: { id: 'request-status', intervalMs: 180_000, run: async () => undefined },
     features: featureService,
     ...options.core,

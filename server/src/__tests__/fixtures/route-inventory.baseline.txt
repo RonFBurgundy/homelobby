@@ -2,6 +2,7 @@ DELETE /api/account/notifications/webhooks/:id
 DELETE /api/account/trackseerr/location
 DELETE /api/account/trackseerr/notifications/channels/:id
 DELETE /api/account/trackseerr/notifications/inbox/:id
+DELETE /api/admin/announcements/:id
 DELETE /api/admin/branding/login-art
 DELETE /api/admin/branding/logo
 DELETE /api/admin/onboarding/:templateId
@@ -37,6 +38,7 @@ GET /api/account/trackseerr/notifications/inbox
 GET /api/account/trackseerr/notifications/prefs
 GET /api/account/trackseerr/notifications/unread-count
 GET /api/account/trackseerr/scrobbles
+GET /api/admin/announcements
 GET /api/admin/connections
 GET /api/admin/feature-access
 GET /api/admin/features
@@ -54,6 +56,7 @@ GET /api/audiobooks/collections
 GET /api/auth/me
 GET /api/auth/providers
 GET /api/auth/verify
+GET /api/banners
 GET /api/books
 GET /api/books/:id/cover
 GET /api/books/:id/download/:format
@@ -138,6 +141,7 @@ POST /api/account/trackseerr/notifications/channels
 POST /api/account/trackseerr/notifications/channels/test
 POST /api/account/trackseerr/notifications/inbox/:id/read
 POST /api/account/trackseerr/notifications/inbox/read-all
+POST /api/admin/announcements
 POST /api/admin/branding/login-art
 POST /api/admin/branding/logo
 POST /api/admin/onboarding
@@ -154,6 +158,7 @@ POST /api/auth/logout
 POST /api/auth/logout-all
 POST /api/auth/plex/pin
 POST /api/auth/plex/poll
+POST /api/banners/:id/dismiss
 POST /api/books/:id/send
 POST /api/books/bookmarks
 POST /api/books/ereaders
@@ -187,6 +192,7 @@ PUT /api/account/seerr/notifications
 PUT /api/account/trackseerr/location
 PUT /api/account/trackseerr/notifications/prefs
 PUT /api/account/trackseerr/scrobbles
+PUT /api/admin/announcements/:id
 PUT /api/admin/branding/logo-scale
 PUT /api/admin/feature-access/:subject
 PUT /api/admin/features/:id

@@ -736,6 +736,43 @@ const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 36,
+    name: '036_announcements',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE announcements (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          severity TEXT NOT NULL CHECK (severity IN ('info', 'warning', 'critical')),
+          title TEXT NOT NULL,
+          body TEXT NOT NULL DEFAULT '',
+          starts_at TEXT,
+          ends_at TEXT,
+          dismissible INTEGER NOT NULL DEFAULT 1,
+          created_by INTEGER,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE announcement_dismissals (
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          announcement_id INTEGER NOT NULL REFERENCES announcements(id) ON DELETE CASCADE,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, announcement_id)
+        );
+      `);
+    },
+  },
+  {
+    version: 37,
+    name: '037_book_request_fulfilment',
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE book_requests ADD COLUMN fulfilment_backend TEXT;
+        ALTER TABLE book_requests ADD COLUMN fulfilment_ref TEXT;
+        CREATE INDEX idx_book_requests_fulfilment ON book_requests(fulfilment_backend, status);
+      `);
+    },
+  },
 ];
 
 function mapUserRow(row: UserRow): AuthUser {

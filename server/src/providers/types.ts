@@ -110,6 +110,7 @@ export type ProviderCapability =
   | 'media_requests'
   | 'music_requests'
   | 'book_metadata'
+  | 'book_requests'
   | 'stats';
 
 export interface ProviderSummary {

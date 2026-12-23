@@ -1,5 +1,6 @@
 import { createAccountDataRegistry } from '../services/accountData/registry.js';
 import { createAvailabilityCheckerRegistry, createAvailabilityListenerRegistry } from '../services/availability/registry.js';
+import { createBookFulfilmentRegistry } from '../services/bookFulfilment/registry.js';
 import { createIssueProviderRegistry } from '../services/issues/registry.js';
 import { createLibraryTitleSourceRegistry } from '../services/libraryIndex/registry.js';
 import { createNotificationSourceRegistry } from '../services/notifications/sources.js';
@@ -117,6 +118,7 @@ const fillers: Fillers = {
   candidateSources: (r, d, s) => registerCapability(d, 'candidateSources', r, s),
   availabilityListeners: (r, d, s) => registerCapability(d, 'availabilityListeners', r, s),
   accountData: (r, d, s) => registerCapability(d, 'accountData', r, s),
+  bookFulfilment: (r, d, s) => registerCapability(d, 'bookFulfilment', r, s),
 };
 
 /** Registries a caller supplies instead of the built ones; an undefined entry means "build it". */
@@ -160,6 +162,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     candidateSources: provided.candidateSources ?? createCandidateSourceRegistry(),
     availabilityListeners: provided.availabilityListeners ?? createAvailabilityListenerRegistry(),
     accountData: provided.accountData ?? createAccountDataRegistry(),
+    bookFulfilment: provided.bookFulfilment ?? createBookFulfilmentRegistry(),
   };
   return {
     registries,
@@ -190,6 +193,9 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
         fillers.availabilityListeners(registries.availabilityListeners, descriptors, shared, o);
       }
       if (!provided.accountData) fillers.accountData(registries.accountData, descriptors, shared, o);
+      if (!provided.bookFulfilment) {
+        fillers.bookFulfilment(registries.bookFulfilment, descriptors, shared, o);
+      }
     },
   };
 }
@@ -201,6 +207,15 @@ export function createDefaultRequestSourceRegistry(
 ): CapabilityRegistries['requestSources'] {
   const registry = createRequestSourceRegistry();
   fillers.requestSources(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultBookFulfilmentRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['bookFulfilment'] {
+  const registry = createBookFulfilmentRegistry();
+  fillers.bookFulfilment(registry, descriptors, shared, {});
   return registry;
 }
 

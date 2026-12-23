@@ -198,7 +198,11 @@ export function createBookRequest(
   db: Database.Database,
   user: AuthUser,
   input: CreateBookRequest,
-  options?: { readonly status?: BookRequestStatus },
+  options?: {
+    readonly status?: BookRequestStatus;
+    /** The fulfilment backend the request was forwarded to and the id it tracks it by. */
+    readonly fulfilment?: { readonly backend: string; readonly ref: string | null };
+  },
 ): BookRequestRecord {
   const existing = db
     .prepare<[number, BookRequestKind, string], { id: number }>(
@@ -234,6 +238,8 @@ export function createBookRequest(
         string,
         string,
         string,
+        string | null,
+        string | null,
       ]
     >(
       `
@@ -249,9 +255,11 @@ export function createBookRequest(
         status,
         note,
         created_at,
-        updated_at
+        updated_at,
+        fulfilment_backend,
+        fulfilment_ref
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
     )
     .run(
@@ -267,6 +275,8 @@ export function createBookRequest(
       input.note ?? '',
       now,
       now,
+      options?.fulfilment?.backend ?? null,
+      options?.fulfilment?.ref ?? null,
     );
 
   const inserted = getBookRequestById(db, Number(result.lastInsertRowid));
@@ -386,4 +396,29 @@ export function getBookRequestLibraryCheckedAt(
 export function deleteBookRequest(db: Database.Database, id: number): boolean {
   const result = db.prepare<[number]>('DELETE FROM book_requests WHERE id = ?').run(id);
   return result.changes > 0;
+}
+
+/** An open request forwarded to a fulfilment backend, with the id the backend tracks it by. */
+export interface FulfilmentTrackedRequest {
+  readonly id: number;
+  readonly ref: string;
+}
+
+/** Open (pending or approved) requests forwarded to `backendId` that carry a tracking id. */
+export function listOpenFulfilmentRequests(
+  db: Database.Database,
+  backendId: string,
+): FulfilmentTrackedRequest[] {
+  return db
+    .prepare<[string], FulfilmentTrackedRequest>(
+      `
+      SELECT id, fulfilment_ref AS ref
+      FROM book_requests
+      WHERE fulfilment_backend = ?
+        AND fulfilment_ref IS NOT NULL
+        AND status IN ('pending', 'approved')
+      ORDER BY id ASC
+      `,
+    )
+    .all(backendId);
 }

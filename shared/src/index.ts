@@ -17,6 +17,7 @@ export * from './serviceIcon.js';
 export * from './serviceAppLinks.js';
 export * from './connections.js';
 export * from './savedItems.js';
+export * from './banners.js';
 
 export const HttpUrlSchema = z
   .string()

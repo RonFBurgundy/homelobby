@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AuthUser } from '@homelobby/shared';
+import type { AuthProviderSummary, AuthUser } from '@homelobby/shared';
 import {
   ApiError,
+  completeAuth,
   fetchAuthMe,
-  pollPlexPin,
+  fetchAuthProviders,
   postLogout,
   postLogoutAll,
-  startPlexPin,
+  signInWithCredentials as postCredentials,
+  startAuth,
 } from '../services';
 
 export type AuthStatus = 'loading' | 'unauthenticated' | 'signing_in' | 'authenticated';
@@ -17,6 +19,14 @@ export interface AuthState {
   readonly csrfToken: string | null;
   readonly error: string | null;
   readonly authUrl: string | null;
+  readonly providers: readonly AuthProviderSummary[];
+  readonly providersLoading: boolean;
+  readonly signInWith: (providerId: string) => Promise<void>;
+  readonly signInWithCredentials: (
+    providerId: string,
+    username: string,
+    password: string,
+  ) => Promise<void>;
   readonly signInWithPlex: () => Promise<void>;
   readonly cancelSignIn: () => void;
   readonly signOut: () => Promise<void>;
@@ -25,48 +35,70 @@ export interface AuthState {
 
 const POLL_INTERVAL_MS = 2000;
 const REDIRECT_RESUME_POLL_ATTEMPTS = 30;
-const PLEX_PIN_STORAGE_KEY = 'homelobby:plexPin';
-const PLEX_PIN_MAX_AGE_MS = 10 * 60 * 1000;
+const PENDING_AUTH_STORAGE_KEY = 'homelobby:authPending';
+const LEGACY_PLEX_PIN_STORAGE_KEY = 'homelobby:plexPin';
+const PENDING_AUTH_MAX_AGE_MS = 10 * 60 * 1000;
 const PLEX_POPUP_COMPLETE_PARAM = 'plex_auth_complete';
+const FALLBACK_PROVIDERS: readonly AuthProviderSummary[] = [
+  { id: 'plex', label: 'Plex', kind: 'redirect' },
+];
 
-function storePendingPin(pinId: number): void {
+interface PendingAuth {
+  readonly provider: string;
+  readonly clientRef: string;
+}
+
+function storePendingAuth(provider: string, clientRef: string): void {
   try {
     window.sessionStorage.setItem(
-      PLEX_PIN_STORAGE_KEY,
-      JSON.stringify({ pinId, at: Date.now() }),
+      PENDING_AUTH_STORAGE_KEY,
+      JSON.stringify({ provider, clientRef, at: Date.now() }),
     );
   } catch {
     // Storage unavailable (private mode); redirect sign-in cannot resume.
   }
 }
 
-function clearPendingPin(): void {
+function clearPendingAuth(): void {
   try {
-    window.sessionStorage.removeItem(PLEX_PIN_STORAGE_KEY);
+    window.sessionStorage.removeItem(PENDING_AUTH_STORAGE_KEY);
+    // Entries from the Plex-only flow cannot be completed on the generic route; drop them.
+    window.sessionStorage.removeItem(LEGACY_PLEX_PIN_STORAGE_KEY);
   } catch {
     // Ignore storage errors.
   }
 }
 
-function readPendingPin(): number | null {
+function readPendingAuth(): PendingAuth | null {
   try {
-    const raw = window.sessionStorage.getItem(PLEX_PIN_STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(PENDING_AUTH_STORAGE_KEY);
     if (!raw) {
       return null;
     }
     const parsed: unknown = JSON.parse(raw);
-    if (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      typeof (parsed as { pinId?: unknown }).pinId === 'number' &&
-      typeof (parsed as { at?: unknown }).at === 'number' &&
-      Date.now() - (parsed as { at: number }).at < PLEX_PIN_MAX_AGE_MS
-    ) {
-      return (parsed as { pinId: number }).pinId;
+    if (typeof parsed === 'object' && parsed !== null) {
+      const { provider, clientRef, at } = parsed as {
+        provider?: unknown;
+        clientRef?: unknown;
+        at?: unknown;
+      };
+      if (
+        typeof provider === 'string' &&
+        typeof clientRef === 'string' &&
+        typeof at === 'number' &&
+        Date.now() - at < PENDING_AUTH_MAX_AGE_MS
+      ) {
+        return { provider, clientRef };
+      }
     }
-    clearPendingPin();
+    clearPendingAuth();
     return null;
-  } catch {
+  } catch (err: unknown) {
+    console.warn(
+      '[auth] discarding unreadable pending sign-in',
+      err instanceof Error ? { message: err.message } : { err },
+    );
+    clearPendingAuth();
     return null;
   }
 }
@@ -97,6 +129,8 @@ export function useAuth(): AuthState {
   const [csrfToken, setCsrfToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [authUrl, setAuthUrl] = useState<string | null>(null);
+  const [providers, setProviders] = useState<readonly AuthProviderSummary[]>([]);
+  const [providersLoading, setProvidersLoading] = useState<boolean>(true);
 
   const mountedRef = useRef(true);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -109,8 +143,8 @@ export function useAuth(): AuthState {
     }
   }, []);
 
-  const startPollingPin = useCallback(
-    (pinId: number, currentGeneration: number, maxAttempts: number, checkImmediately: boolean) => {
+  const startPollingAuth = useCallback(
+    (pending: PendingAuth, currentGeneration: number, maxAttempts: number, checkImmediately: boolean) => {
       let attempts = 0;
       let inFlight = false;
 
@@ -122,22 +156,22 @@ export function useAuth(): AuthState {
         attempts += 1;
         if (attempts > maxAttempts) {
           clearPollTimer();
-          clearPendingPin();
+          clearPendingAuth();
           setAuthUrl(null);
           setStatus('unauthenticated');
-          setError('Plex sign-in timed out. Please try again.');
+          setError('Sign-in timed out. Please try again.');
           return;
         }
 
         inFlight = true;
-        void pollPlexPin(pinId)
+        void completeAuth(pending.provider, pending.clientRef)
           .then((result) => {
             if (!mountedRef.current || pollGenerationRef.current !== currentGeneration) {
               return;
             }
             if (result.status === 'authenticated') {
               clearPollTimer();
-              clearPendingPin();
+              clearPendingAuth();
               setUser(result.user);
               setCsrfToken(result.csrfToken);
               setAuthUrl(null);
@@ -150,13 +184,13 @@ export function useAuth(): AuthState {
               return;
             }
             clearPollTimer();
-            clearPendingPin();
+            clearPendingAuth();
             setAuthUrl(null);
             setStatus('unauthenticated');
             if (err instanceof ApiError && err.status === 429) {
               setError('Too many sign-in checks. Please wait a moment and try again.');
             } else {
-              setError(err instanceof Error ? err.message : 'Plex sign-in failed.');
+              setError(err instanceof Error ? err.message : 'Sign-in failed.');
             }
           })
           .finally(() => {
@@ -184,7 +218,7 @@ export function useAuth(): AuthState {
           return;
         }
         if (res.authenticated) {
-          clearPendingPin();
+          clearPendingAuth();
           setUser(res.user);
           setCsrfToken(res.csrfToken);
           setStatus('authenticated');
@@ -192,13 +226,13 @@ export function useAuth(): AuthState {
         } else {
           setUser(null);
           setCsrfToken(null);
-          const pendingPinId = readPendingPin();
-          if (pendingPinId !== null) {
+          const pending = readPendingAuth();
+          if (pending !== null) {
             pollGenerationRef.current += 1;
             const currentGeneration = pollGenerationRef.current;
             setStatus('signing_in');
             setError(null);
-            startPollingPin(pendingPinId, currentGeneration, REDIRECT_RESUME_POLL_ATTEMPTS, true);
+            startPollingAuth(pending, currentGeneration, REDIRECT_RESUME_POLL_ATTEMPTS, true);
           } else {
             setStatus('unauthenticated');
             setError(null);
@@ -221,47 +255,114 @@ export function useAuth(): AuthState {
       pollGenerationRef.current += 1;
       clearPollTimer();
     };
-  }, [clearPollTimer, startPollingPin]);
+  }, [clearPollTimer, startPollingAuth]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAuthProviders()
+      .then((res) => {
+        if (!cancelled) {
+          setProviders(res.providers);
+          setProvidersLoading(false);
+        }
+      })
+      .catch((err: unknown) => {
+        console.warn(
+          '[auth] failed to load sign-in providers; falling back to Plex',
+          err instanceof Error ? { message: err.message } : { err },
+        );
+        if (!cancelled) {
+          setProviders(FALLBACK_PROVIDERS);
+          setProvidersLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const cancelSignIn = useCallback(() => {
     pollGenerationRef.current += 1;
     clearPollTimer();
-    clearPendingPin();
+    clearPendingAuth();
     setAuthUrl(null);
     setStatus('unauthenticated');
   }, [clearPollTimer]);
 
-  const signInWithPlex = useCallback(async () => {
-    pollGenerationRef.current += 1;
-    const currentGeneration = pollGenerationRef.current;
-    clearPollTimer();
-    clearPendingPin();
-    setError(null);
+  const signInWith = useCallback(
+    async (providerId: string) => {
+      pollGenerationRef.current += 1;
+      const currentGeneration = pollGenerationRef.current;
+      clearPollTimer();
+      clearPendingAuth();
+      setError(null);
 
-    const forwardUrl = buildForwardUrl();
+      let started: Awaited<ReturnType<typeof startAuth>>;
+      try {
+        started = await startAuth(providerId, { forwardUrl: buildForwardUrl() });
+      } catch (err: unknown) {
+        if (!mountedRef.current || pollGenerationRef.current !== currentGeneration) {
+          return;
+        }
+        setAuthUrl(null);
+        setStatus('unauthenticated');
+        setError(err instanceof Error ? err.message : 'Failed to start sign-in.');
+        return;
+      }
 
-    let pin: Awaited<ReturnType<typeof startPlexPin>>;
-    try {
-      pin = await startPlexPin({ forwardUrl });
-    } catch (err: unknown) {
       if (!mountedRef.current || pollGenerationRef.current !== currentGeneration) {
         return;
       }
-      setAuthUrl(null);
-      setStatus('unauthenticated');
-      setError(err instanceof Error ? err.message : 'Failed to start Plex sign-in.');
-      return;
-    }
 
-    if (!mountedRef.current || pollGenerationRef.current !== currentGeneration) {
-      return;
-    }
+      storePendingAuth(providerId, started.clientRef);
+      setAuthUrl(started.authUrl);
+      setStatus('signing_in');
+      window.location.assign(started.authUrl);
+    },
+    [clearPollTimer],
+  );
 
-    storePendingPin(pin.pinId);
-    setAuthUrl(pin.authUrl);
-    setStatus('signing_in');
-    window.location.assign(pin.authUrl);
-  }, [clearPollTimer]);
+  const signInWithPlex = useCallback(() => signInWith('plex'), [signInWith]);
+
+  const signInWithCredentials = useCallback(
+    async (providerId: string, username: string, password: string) => {
+      pollGenerationRef.current += 1;
+      const currentGeneration = pollGenerationRef.current;
+      clearPollTimer();
+      clearPendingAuth();
+      setError(null);
+
+      try {
+        const result = await postCredentials(providerId, username, password);
+        if (!mountedRef.current || pollGenerationRef.current !== currentGeneration) {
+          return;
+        }
+        if (result.status === 'authenticated') {
+          setUser(result.user);
+          setCsrfToken(result.csrfToken);
+          setAuthUrl(null);
+          setError(null);
+          setStatus('authenticated');
+        } else {
+          setStatus('unauthenticated');
+          setError('Sign-in did not complete. Please try again.');
+        }
+      } catch (err: unknown) {
+        if (!mountedRef.current || pollGenerationRef.current !== currentGeneration) {
+          return;
+        }
+        setStatus('unauthenticated');
+        if (err instanceof ApiError && err.status === 401) {
+          setError('Invalid username or password');
+        } else if (err instanceof ApiError && err.status === 429) {
+          setError('Too many sign-in attempts. Please wait a moment and try again.');
+        } else {
+          setError(err instanceof Error ? err.message : 'Sign-in failed.');
+        }
+      }
+    },
+    [clearPollTimer],
+  );
 
   const signOutWith = useCallback(
     async (logoutFn: (token: string) => Promise<void>) => {
@@ -304,6 +405,10 @@ export function useAuth(): AuthState {
     csrfToken,
     error,
     authUrl,
+    providers,
+    providersLoading,
+    signInWith,
+    signInWithCredentials,
     signInWithPlex,
     cancelSignIn,
     signOut,

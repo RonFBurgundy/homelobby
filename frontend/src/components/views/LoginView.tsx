@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { ExternalLink, LogIn, X } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { ExternalLink, KeyRound, LogIn, X } from 'lucide-react';
+import type { AuthProviderSummary } from '@homelobby/shared';
 
 export interface LoginViewProps {
   readonly appName?: string;
@@ -9,8 +10,93 @@ export interface LoginViewProps {
   readonly status: 'unauthenticated' | 'signing_in';
   readonly authUrl: string | null;
   readonly error: string | null;
-  readonly onSignIn: () => void;
+  readonly providers: readonly AuthProviderSummary[];
+  readonly providersLoading?: boolean;
+  readonly onSignIn: (providerId: string) => void;
+  readonly onCredentials: (providerId: string, username: string, password: string) => Promise<void>;
   readonly onCancel: () => void;
+}
+
+function CredentialsForm({
+  provider,
+  onSubmit,
+}: {
+  readonly provider: AuthProviderSummary;
+  readonly onSubmit: (providerId: string, username: string, password: string) => Promise<void>;
+}): JSX.Element {
+  const [username, setUsername] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
+  const [pending, setPending] = useState<boolean>(false);
+  const userId = `login-${provider.id}-username`;
+  const passId = `login-${provider.id}-password`;
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (pending || username.trim().length === 0 || password.length === 0) {
+      return;
+    }
+    setPending(true);
+    void onSubmit(provider.id, username.trim(), password).finally(() => {
+      // The password is never kept after an attempt.
+      setPassword('');
+      setPending(false);
+    });
+  };
+
+  const inputClass =
+    'mt-1 h-10 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] px-3 text-sm text-[var(--text-primary)] focus:border-amber focus:outline-none';
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      aria-label={`Sign in with ${provider.label}`}
+      className="space-y-3"
+    >
+      <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+        {provider.label}
+      </p>
+      <div>
+        <label htmlFor={userId} className="text-xs text-[var(--text-secondary)]">
+          Username
+        </label>
+        <input
+          id={userId}
+          name="username"
+          type="text"
+          autoComplete="username"
+          required
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          disabled={pending}
+          className={inputClass}
+        />
+      </div>
+      <div>
+        <label htmlFor={passId} className="text-xs text-[var(--text-secondary)]">
+          Password
+        </label>
+        <input
+          id={passId}
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          disabled={pending}
+          className={inputClass}
+        />
+      </div>
+      <button
+        type="submit"
+        disabled={pending}
+        className="tape-deck-btn h-10 w-full px-4 text-xs text-[var(--text-primary)] disabled:opacity-50"
+      >
+        <KeyRound className="h-4 w-4 text-amber" aria-hidden="true" />
+        <span>{pending ? 'Signing in...' : `Sign in with ${provider.label}`}</span>
+      </button>
+    </form>
+  );
 }
 
 export function LoginView({
@@ -21,7 +107,10 @@ export function LoginView({
   status,
   authUrl,
   error,
+  providers,
+  providersLoading = false,
   onSignIn,
+  onCredentials,
   onCancel,
 }: LoginViewProps): JSX.Element {
   const [logoFailed, setLogoFailed] = useState<boolean>(false);
@@ -61,7 +150,7 @@ export function LoginView({
               {appName}
             </h1>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Sign in with your Plex account to access services, status, and stats.
+              Sign in to access services, status, and stats.
             </p>
           </div>
         </div>
@@ -86,7 +175,7 @@ export function LoginView({
                   className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-amber shadow-led-amber"
                   aria-hidden="true"
                 />
-                <span>Waiting for Plex authorization...</span>
+                <span>Waiting for sign-in authorization...</span>
               </div>
 
               {authUrl && (
@@ -97,7 +186,7 @@ export function LoginView({
                   className="tape-deck-btn h-10 w-full px-4 text-xs text-amber"
                 >
                   <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                  <span>Open Plex Sign-In</span>
+                  <span>Open Sign-In Page</span>
                 </a>
               )}
 
@@ -110,16 +199,32 @@ export function LoginView({
                 <span>Cancel</span>
               </button>
             </div>
+          ) : providersLoading ? (
+            <div role="status" className="text-xs text-[var(--text-secondary)]">
+              Loading sign-in options...
+            </div>
           ) : (
-            <button
-              type="button"
-              onClick={onSignIn}
-              className="tape-deck-btn h-10 w-full px-4 text-xs text-[var(--text-primary)]"
-            >
-              <span className="tape-deck-indicator" aria-hidden="true" />
-              <LogIn className="h-4 w-4 text-amber" aria-hidden="true" />
-              <span>Sign in with Plex</span>
-            </button>
+            <div className="space-y-4">
+              {providers
+                .filter((p) => p.kind === 'redirect')
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onSignIn(p.id)}
+                    className="tape-deck-btn h-10 w-full px-4 text-xs text-[var(--text-primary)]"
+                  >
+                    <span className="tape-deck-indicator" aria-hidden="true" />
+                    <LogIn className="h-4 w-4 text-amber" aria-hidden="true" />
+                    <span>Sign in with {p.label}</span>
+                  </button>
+                ))}
+              {providers
+                .filter((p) => p.kind === 'credentials')
+                .map((p) => (
+                  <CredentialsForm key={p.id} provider={p} onSubmit={onCredentials} />
+                ))}
+            </div>
           )}
         </div>
       </section>

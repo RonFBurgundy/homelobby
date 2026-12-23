@@ -1,7 +1,8 @@
-import { Mail, Palette, Plug, SlidersHorizontal, ToggleRight, Users } from 'lucide-react';
+import { Mail, Megaphone, Palette, Plug, SlidersHorizontal, ToggleRight, Users } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
 import { AdminThemeSection } from '../components/views/AdminThemeSection';
+import { AnnouncementsSection } from './AnnouncementsSection';
 import { BrandingSection } from './BrandingSection';
 import { ConnectionsSection } from './ConnectionsSection';
 import { FeatureAccessSection } from './FeatureAccessSection';
@@ -18,6 +19,7 @@ export const SETTINGS_SECTION_FEATURES = 'features';
 export const SETTINGS_SECTION_USERS = 'users';
 export const SETTINGS_SECTION_NOTIFICATIONS = 'notifications';
 export const SETTINGS_SECTION_BRANDING = 'branding';
+export const SETTINGS_SECTION_ANNOUNCEMENTS = 'announcements';
 
 export function createSettingsSectionRegistry(): SettingsSectionRegistry {
   const defs: SettingsSectionDef[] = [];
@@ -105,6 +107,14 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
     icon: Mail,
     order: 18,
     render: ({ csrfToken }) => <NotificationDefaultsSection csrfToken={csrfToken} />,
+  });
+  registry.register({
+    id: SETTINGS_SECTION_ANNOUNCEMENTS,
+    label: 'Announcements',
+    description: 'Messages shown to everyone on Discover.',
+    icon: Megaphone,
+    order: 19,
+    render: ({ csrfToken }) => <AnnouncementsSection csrfToken={csrfToken} />,
   });
   registry.register({
     id: SETTINGS_SECTION_BRANDING,

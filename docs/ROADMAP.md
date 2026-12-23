@@ -38,8 +38,8 @@ Library availability checks for Jellyfin and Emby (movies, TV, and music) come a
 
 Home Lobby routes user requests through dedicated, multi-user request managers — never directly to `*arr` apps.
 
-- **AudioBookRequest (Medium Priority):**
-  - Purpose-built multi-user request frontend for audiobooks with user attribution and approval workflows.
+- **AudioBookRequest (Supported):**
+  - Fulfils audiobook requests through one service API key. Home Lobby records who asked in its own request record (and writes it to ABR's request note when the key is an admin key), enforces its own per-user quotas, and tells the requester when ABR marks the request fulfilled.
 - **Ombi (Low/Medium Priority):**
   - Mature Movies/TV/Music request backend for legacy Plex/Jellyfin/Emby homelabs not running Seerr.
 - **ReadMeABook (Watch / Community Candidate):**

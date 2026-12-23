@@ -49,24 +49,35 @@ vi.mock('react', async () => {
 vi.mock('../../services', () => ({
   ApiError: class ApiError extends Error {
     readonly status: number;
-    constructor(status: number, message: string) {
+    constructor(message: string, status: number) {
       super(message);
       this.status = status;
     }
   },
   fetchAuthMe: vi.fn(),
-  startPlexPin: vi.fn(),
-  pollPlexPin: vi.fn(),
+  fetchAuthProviders: vi.fn(),
+  startAuth: vi.fn(),
+  completeAuth: vi.fn(),
+  signInWithCredentials: vi.fn(),
   postLogout: vi.fn(),
   postLogoutAll: vi.fn(),
 }));
 
-import { fetchAuthMe, pollPlexPin, startPlexPin } from '../../services';
+import {
+  ApiError,
+  completeAuth,
+  fetchAuthMe,
+  fetchAuthProviders,
+  signInWithCredentials,
+  startAuth,
+} from '../../services';
 import { useAuth, type AuthState } from '../useAuth';
 
 const fetchAuthMeMock = vi.mocked(fetchAuthMe);
-const startPlexPinMock = vi.mocked(startPlexPin);
-const pollPlexPinMock = vi.mocked(pollPlexPin);
+const fetchProvidersMock = vi.mocked(fetchAuthProviders);
+const startAuthMock = vi.mocked(startAuth);
+const completeAuthMock = vi.mocked(completeAuth);
+const credentialsMock = vi.mocked(signInWithCredentials);
 
 const USER: AuthUser = {
   id: 1,
@@ -170,8 +181,13 @@ describe('useAuth', () => {
     h.cleanups.length = 0;
     h.callbackSlots.length = 0;
     fetchAuthMeMock.mockReset();
-    startPlexPinMock.mockReset();
-    pollPlexPinMock.mockReset();
+    fetchProvidersMock.mockReset();
+    fetchProvidersMock.mockResolvedValue({
+      providers: [{ id: 'plex', label: 'Plex', kind: 'redirect' }],
+    });
+    startAuthMock.mockReset();
+    completeAuthMock.mockReset();
+    credentialsMock.mockReset();
   });
 
   afterEach(() => {
@@ -187,7 +203,8 @@ describe('useAuth', () => {
     const { win, storage } = createMockWindow('https://homelobby.example.com/');
     (globalThis as { window: unknown }).window = win;
     fetchAuthMeMock.mockResolvedValue({ authenticated: false, user: null });
-    startPlexPinMock.mockResolvedValue({
+    startAuthMock.mockResolvedValue({
+      clientRef: '777',
       pinId: 777,
       code: 'ABCD',
       authUrl: 'https://app.plex.tv/auth#?pin=777',
@@ -199,23 +216,30 @@ describe('useAuth', () => {
     await result.current.signInWithPlex();
 
     expect(win.open).not.toHaveBeenCalled();
-    expect(startPlexPinMock).toHaveBeenCalledTimes(1);
-    const firstArg = startPlexPinMock.mock.calls[0]?.[0];
-    const forwardArg = firstArg && typeof firstArg === 'object' ? firstArg.forwardUrl ?? '' : '';
+    expect(startAuthMock).toHaveBeenCalledTimes(1);
+    expect(startAuthMock.mock.calls[0]?.[0]).toBe('plex');
+    const forwardArg = startAuthMock.mock.calls[0]?.[1]?.forwardUrl ?? '';
     expect(forwardArg).toBe('https://homelobby.example.com/');
     expect(forwardArg).not.toContain('plex_auth_complete');
     expect(win.location.assign).toHaveBeenCalledWith('https://app.plex.tv/auth#?pin=777');
-    const stored = JSON.parse(storage.get('homelobby:plexPin') ?? '{}') as { pinId?: number };
-    expect(stored.pinId).toBe(777);
+    const stored = JSON.parse(storage.get('homelobby:authPending') ?? '{}') as {
+      provider?: string;
+      clientRef?: string;
+    };
+    expect(stored.provider).toBe('plex');
+    expect(stored.clientRef).toBe('777');
     unmount();
   });
 
-  it('resumes polling a stored PIN on return and authenticates', async () => {
+  it('resumes polling the stored provider on return and authenticates', async () => {
     const { win, storage } = createMockWindow('https://homelobby.example.com/');
-    storage.set('homelobby:plexPin', JSON.stringify({ pinId: 888, at: Date.now() }));
+    storage.set(
+      'homelobby:authPending',
+      JSON.stringify({ provider: 'oidc', clientRef: 'ref-888', at: Date.now() }),
+    );
     (globalThis as { window: unknown }).window = win;
     fetchAuthMeMock.mockResolvedValue({ authenticated: false, user: null });
-    pollPlexPinMock.mockResolvedValue({
+    completeAuthMock.mockResolvedValue({
       status: 'authenticated',
       user: USER,
       csrfToken: 'csrf-123',
@@ -226,10 +250,10 @@ describe('useAuth', () => {
     await flush();
     rerender();
 
-    expect(pollPlexPinMock).toHaveBeenCalledWith(888);
+    expect(completeAuthMock).toHaveBeenCalledWith('oidc', 'ref-888');
     expect(result.current.status).toBe('authenticated');
     expect(result.current.user).toEqual(USER);
-    expect(storage.has('homelobby:plexPin')).toBe(false);
+    expect(storage.has('homelobby:authPending')).toBe(false);
     unmount();
   });
 
@@ -247,11 +271,11 @@ describe('useAuth', () => {
     unmount();
   });
 
-  it('startPlexPin failure surfaces an error', async () => {
+  it('startAuth failure surfaces an error', async () => {
     const { win } = createMockWindow('https://homelobby.example.com/');
     (globalThis as { window: unknown }).window = win;
     fetchAuthMeMock.mockResolvedValue({ authenticated: false, user: null });
-    startPlexPinMock.mockRejectedValue(new Error('Plex unreachable'));
+    startAuthMock.mockRejectedValue(new Error('Plex unreachable'));
 
     const { result, rerender, unmount } = renderHook<AuthState>(() => useAuth());
     await flush();
@@ -262,6 +286,96 @@ describe('useAuth', () => {
     expect(result.current.status).toBe('unauthenticated');
     expect(result.current.error).toBe('Plex unreachable');
     expect(win.location.assign).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('ignores a legacy plexPin entry without crashing or polling', async () => {
+    const { win, storage } = createMockWindow('https://homelobby.example.com/');
+    storage.set('homelobby:plexPin', JSON.stringify({ pinId: 5, at: Date.now() }));
+    (globalThis as { window: unknown }).window = win;
+    fetchAuthMeMock.mockResolvedValue({ authenticated: false, user: null });
+
+    const { result, rerender, unmount } = renderHook<AuthState>(() => useAuth());
+    await flush();
+    rerender();
+
+    expect(completeAuthMock).not.toHaveBeenCalled();
+    expect(result.current.status).toBe('unauthenticated');
+    unmount();
+  });
+
+  it('loads providers and falls back to Plex when the fetch fails', async () => {
+    const { win } = createMockWindow('https://homelobby.example.com/');
+    (globalThis as { window: unknown }).window = win;
+    fetchAuthMeMock.mockResolvedValue({ authenticated: false, user: null });
+    fetchProvidersMock.mockRejectedValue(new Error('boom'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const { result, rerender, unmount } = renderHook<AuthState>(() => useAuth());
+    await flush();
+    rerender();
+
+    expect(warn).toHaveBeenCalled();
+    expect(result.current.providersLoading).toBe(false);
+    expect(result.current.providers).toEqual([{ id: 'plex', label: 'Plex', kind: 'redirect' }]);
+    unmount();
+  });
+
+  it('exposes the providers returned by the API', async () => {
+    const { win } = createMockWindow('https://homelobby.example.com/');
+    (globalThis as { window: unknown }).window = win;
+    fetchAuthMeMock.mockResolvedValue({ authenticated: false, user: null });
+    fetchProvidersMock.mockResolvedValue({
+      providers: [
+        { id: 'plex', label: 'Plex', kind: 'redirect' },
+        { id: 'jellyfin', label: 'Jellyfin', kind: 'credentials' },
+      ],
+    });
+
+    const { result, rerender, unmount } = renderHook<AuthState>(() => useAuth());
+    await flush();
+    rerender();
+
+    expect(result.current.providers.map((p) => p.id)).toEqual(['plex', 'jellyfin']);
+    unmount();
+  });
+
+  it('credentials sign-in authenticates on success', async () => {
+    const { win, storage } = createMockWindow('https://homelobby.example.com/');
+    (globalThis as { window: unknown }).window = win;
+    fetchAuthMeMock.mockResolvedValue({ authenticated: false, user: null });
+    credentialsMock.mockResolvedValue({ status: 'authenticated', user: USER, csrfToken: 'csrf-9' });
+
+    const { result, rerender, unmount } = renderHook<AuthState>(() => useAuth());
+    await flush();
+    await result.current.signInWithCredentials('jellyfin', 'alice', 'pw');
+    rerender();
+
+    expect(credentialsMock).toHaveBeenCalledWith('jellyfin', 'alice', 'pw');
+    expect(result.current.status).toBe('authenticated');
+    expect(result.current.csrfToken).toBe('csrf-9');
+    expect([...storage.values()].join('')).not.toContain('pw');
+    unmount();
+  });
+
+  it('credentials sign-in maps 401 and 429 to friendly errors', async () => {
+    const { win } = createMockWindow('https://homelobby.example.com/');
+    (globalThis as { window: unknown }).window = win;
+    fetchAuthMeMock.mockResolvedValue({ authenticated: false, user: null });
+
+    const { result, rerender, unmount } = renderHook<AuthState>(() => useAuth());
+    await flush();
+
+    credentialsMock.mockRejectedValueOnce(new ApiError('nope', 401));
+    await result.current.signInWithCredentials('jellyfin', 'alice', 'bad');
+    rerender();
+    expect(result.current.status).toBe('unauthenticated');
+    expect(result.current.error).toBe('Invalid username or password');
+
+    credentialsMock.mockRejectedValueOnce(new ApiError('slow', 429));
+    await result.current.signInWithCredentials('jellyfin', 'alice', 'bad');
+    rerender();
+    expect(result.current.error).toBe('Too many sign-in attempts. Please wait a moment and try again.');
     unmount();
   });
 });
