@@ -37,6 +37,8 @@ import {
 } from '../../services/issues/index.js';
 import { parseRequestIdParam, threadedIssueProvider } from '../../routes/shared.js';
 import type { MediaRequestProvider } from '../../providers/index.js';
+import { MediaBackendRefusal } from '../../services/mediaBackends/types.js';
+import { createSeerrMediaBackend } from '../../services/mediaBackends/sources/seerr.js';
 import type { RouteDeps } from '../types.js';
 import { registerSeerrAccountRoutes } from './accountRoutes.js';
 
@@ -48,11 +50,15 @@ export async function registerSeerrRoutes(
   app: FastifyInstance,
   deps: RouteDeps<MediaRequestProvider>,
 ): Promise<void> {
-  const { client: seerr, guards, issueProviders } = deps;
+  const { client: seerr, guards, issueProviders, core } = deps;
   if (!seerr) {
     throw new Error('Seerr routes need the Seerr client');
   }
   const { requireAuth, requireCsrf } = guards;
+  // Browse, detail, request, "my requests" and cancel go to the active media backend (Seerr unless
+  // another configured backend outranks it); everything else on this page stays Seerr's.
+  const seerrBackend = createSeerrMediaBackend(seerr);
+  const media = () => core.mediaBackends.active() ?? seerrBackend;
 
   await registerSeerrAccountRoutes(app, deps);
 
@@ -74,14 +80,14 @@ export async function registerSeerrRoutes(
       const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
 
       try {
-        const result = await seerr.discover({ feed, query, page });
+        const result = await media().discover({ feed, query, page });
         return SeerrDiscoverResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to fetch Seerr media discovery',
+          { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
+          'Failed to fetch media discovery',
         );
-        return reply.code(502).send({ error: 'Unable to reach Seerr' });
+        return reply.code(502).send({ error: `Unable to reach ${media().label}` });
       }
     },
   );
@@ -103,12 +109,15 @@ export async function registerSeerrRoutes(
       }
 
       try {
-        const created = await seerr.createRequest(authSession.user, parsed.data);
+        const created = await media().createRequest(authSession.user, parsed.data);
         return reply.code(201).send(CreateMediaRequestResponseSchema.parse(created));
       } catch (err) {
+        if (err instanceof MediaBackendRefusal) {
+          return reply.code(err.status).send({ error: err.message, code: err.code });
+        }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to submit Seerr media request',
+          { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
+          'Failed to submit media request',
         );
         return reply.code(502).send({ error: 'Unable to submit media request' });
       }
@@ -122,14 +131,14 @@ export async function registerSeerrRoutes(
     },
     async (request, reply) => {
       try {
-        const result = await seerr.discoverHome();
+        const result = await media().discoverHome();
         return SeerrHomeResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to fetch Seerr discovery home',
+          { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
+          'Failed to fetch media discovery home',
         );
-        return reply.code(502).send({ error: 'Unable to reach Seerr' });
+        return reply.code(502).send({ error: `Unable to reach ${media().label}` });
       }
     },
   );
@@ -147,17 +156,17 @@ export async function registerSeerrRoutes(
       }
 
       try {
-        const detail = await seerr.getMediaDetail(typeParsed.data, mediaId);
+        const detail = await media().getMediaDetail(typeParsed.data, mediaId);
         if (!detail) {
           return reply.code(404).send({ error: 'Media not found' });
         }
         return SeerrMediaDetailSchema.parse(detail);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to fetch Seerr media detail',
+          { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
+          'Failed to fetch media detail',
         );
-        return reply.code(502).send({ error: 'Unable to reach Seerr' });
+        return reply.code(502).send({ error: `Unable to reach ${media().label}` });
       }
     },
   );
@@ -239,7 +248,7 @@ export async function registerSeerrRoutes(
           : undefined;
 
       try {
-        const result = await seerr.listRequests(authSession.user, {
+        const result = await media().listRequests(authSession.user, {
           filter,
           take,
           skip,
@@ -247,10 +256,10 @@ export async function registerSeerrRoutes(
         return SeerrRequestsListResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to fetch Seerr media requests',
+          { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
+          'Failed to fetch media requests',
         );
-        return reply.code(502).send({ error: 'Unable to reach Seerr' });
+        return reply.code(502).send({ error: `Unable to reach ${media().label}` });
       }
     },
   );
@@ -272,13 +281,16 @@ export async function registerSeerrRoutes(
       }
 
       try {
-        return await seerr.deleteRequest(authSession.user, requestId);
+        return await media().deleteRequest(authSession.user, requestId);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
+        if (err instanceof MediaBackendRefusal) {
+          return reply.code(err.status).send({ error: err.message, code: err.code });
+        }
         if (message === 'Not allowed to cancel this request') {
           return reply.code(403).send({ error: message });
         }
-        request.log.warn({ err: message }, 'Failed to cancel Seerr media request');
+        request.log.warn({ err: message, backend: media().id }, 'Failed to cancel media request');
         return reply.code(502).send({ error: 'Unable to cancel media request' });
       }
     },

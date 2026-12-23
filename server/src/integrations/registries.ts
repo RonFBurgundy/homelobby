@@ -2,6 +2,7 @@ import { createAccountDataRegistry } from '../services/accountData/registry.js';
 import { createAvailabilityCheckerRegistry, createAvailabilityListenerRegistry } from '../services/availability/registry.js';
 import { createBookFulfilmentRegistry } from '../services/bookFulfilment/registry.js';
 import { createComicSourceRegistry } from '../services/comics/registry.js';
+import { createMediaBackendRegistry } from '../services/mediaBackends/registry.js';
 import { createIssueProviderRegistry } from '../services/issues/registry.js';
 import { createLibraryTitleSourceRegistry } from '../services/libraryIndex/registry.js';
 import { createNotificationSourceRegistry } from '../services/notifications/sources.js';
@@ -121,6 +122,7 @@ const fillers: Fillers = {
   accountData: (r, d, s) => registerCapability(d, 'accountData', r, s),
   bookFulfilment: (r, d, s) => registerCapability(d, 'bookFulfilment', r, s),
   comicSources: (r, d, s) => registerCapability(d, 'comicSources', r, s),
+  mediaBackends: (r, d, s) => registerCapability(d, 'mediaBackends', r, s),
 };
 
 /** Registries a caller supplies instead of the built ones; an undefined entry means "build it". */
@@ -166,6 +168,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     accountData: provided.accountData ?? createAccountDataRegistry(),
     bookFulfilment: provided.bookFulfilment ?? createBookFulfilmentRegistry(),
     comicSources: provided.comicSources ?? createComicSourceRegistry(),
+    mediaBackends: provided.mediaBackends ?? createMediaBackendRegistry(),
   };
   return {
     registries,
@@ -200,6 +203,9 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
         fillers.bookFulfilment(registries.bookFulfilment, descriptors, shared, o);
       }
       if (!provided.comicSources) fillers.comicSources(registries.comicSources, descriptors, shared, o);
+      if (!provided.mediaBackends) {
+        fillers.mediaBackends(registries.mediaBackends, descriptors, shared, o);
+      }
     },
   };
 }
@@ -220,6 +226,15 @@ export function createDefaultBookFulfilmentRegistry(
 ): CapabilityRegistries['bookFulfilment'] {
   const registry = createBookFulfilmentRegistry();
   fillers.bookFulfilment(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultMediaBackendRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['mediaBackends'] {
+  const registry = createMediaBackendRegistry();
+  fillers.mediaBackends(registry, descriptors, shared, {});
   return registry;
 }
 

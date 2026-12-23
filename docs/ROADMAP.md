@@ -40,8 +40,8 @@ Home Lobby routes user requests through dedicated, multi-user request managers â
 
 - **AudioBookRequest (Supported):**
   - Fulfils audiobook requests through one service API key. Home Lobby records who asked in its own request record (and writes it to ABR's request note when the key is an admin key), enforces its own per-user quotas, and tells the requester when ABR marks the request fulfilled.
-- **Ombi (Low/Medium Priority):**
-  - Mature Movies/TV/Music request backend for legacy Plex/Jellyfin/Emby homelabs not running Seerr.
+- **Ombi (Supported):**
+  - Movies and TV request backend for homelabs not running Seerr. Requests are made as the Ombi user imported from the same Plex or Jellyfin account (service key plus `UserName`, linked by account id, never by name), and browse, My Requests, cancel, availability notifications, recent feed and Ombi's own limits all work through the same registries as Seerr. With both configured, Seerr stays active unless `OMBI_PREFERRED=true`. Music, 4K and issue threads are not wired.
 - **ReadMeABook (Watch / Community Candidate):**
   - Emerging book/audiobook request frontend; candidate for a community adapter once its public REST API stabilizes.
 

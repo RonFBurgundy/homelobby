@@ -166,6 +166,7 @@ describe('IntegrationRegistry rules', () => {
       'plex',
       'jellyfin',
       'seerr',
+      'ombi',
       'trackseerr',
       'calibre-web',
       'audiobookshelf',
@@ -211,7 +212,7 @@ describe('behaviour parity with the pre-descriptor implementation', () => {
       { id: 'book-metadata', name: 'Shelfmark', capability: 'book_metadata', configured: true },
       { id: 'tautulli', name: 'Tautulli', capability: 'stats', configured: false },
     ]);
-    expect(configured.accountLinkers.map((l) => l.service)).toEqual(['seerr', 'trackseerr']);
+    expect(configured.accountLinkers.map((l) => l.service)).toEqual(['seerr', 'ombi', 'trackseerr']);
 
     const empty = createProviderRegistry(loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' }));
     expect(empty.listSummaries()).toEqual([
@@ -241,7 +242,7 @@ describe('default capability registries keep their pre-descriptor registration o
       createDefaultRequestSourceRegistry(shared)
         .list()
         .map((s) => s.id),
-    ).toEqual(['seerr', 'trackseerr', 'books']);
+    ).toEqual(['seerr', 'ombi', 'trackseerr', 'books']);
     expect(
       createDefaultIssueProviderRegistry(shared)
         .list()
@@ -251,7 +252,7 @@ describe('default capability registries keep their pre-descriptor registration o
       createDefaultNativeQuotaRegistry(shared)
         .list()
         .map((s) => s.integration),
-    ).toEqual(['seerr', 'trackseerr']);
+    ).toEqual(['seerr', 'ombi', 'trackseerr']);
     expect(
       createDefaultQuotaRegistry(shared)
         .list()
@@ -330,7 +331,7 @@ describe('fakeflix: a second integration with no core edits', () => {
       capability: 'media_requests',
       configured: true,
     });
-    expect(providers.accountLinkers.map((l) => l.service)).toEqual(['seerr', 'trackseerr', 'fakeflix']);
+    expect(providers.accountLinkers.map((l) => l.service)).toEqual(['seerr', 'ombi', 'trackseerr', 'fakeflix']);
 
     const linking = createAccountLinking({
       linkers: providers.accountLinkers.filter((l) => l.service === 'fakeflix'),

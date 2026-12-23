@@ -107,6 +107,25 @@ const seerrMapper: RequestStatusMapper<SeerrRawRequestStatus> = {
   },
 };
 
+/** Ombi tracks approval, availability and denial as flags; `partlyAvailable` is true when some episodes are in. */
+export interface OmbiRawRequestStatus {
+  readonly approved: boolean;
+  readonly available: boolean;
+  readonly denied: boolean;
+  readonly partlyAvailable?: boolean;
+}
+
+const ombiMapper: RequestStatusMapper<OmbiRawRequestStatus> = {
+  integration: 'ombi',
+  toStatus({ approved, available, denied, partlyAvailable }) {
+    if (available) return 'available';
+    if (denied) return 'declined';
+    if (partlyAvailable === true) return 'partially_available';
+    if (approved) return 'processing';
+    return 'pending';
+  },
+};
+
 const TRACKSEERR_AVAILABLE = new Set(['available', 'completed', 'downloaded', 'imported', 'fulfilled']);
 const TRACKSEERR_PROCESSING = new Set([
   'processing',
@@ -155,6 +174,7 @@ export function createDefaultRequestStatusRegistry(): RequestStatusRegistry {
   const registry = createRequestStatusRegistry();
   registry.register(seerrMapper);
   registry.register(trackseerrMapper);
+  registry.register(ombiMapper);
   registry.register(booksMapper);
   return registry;
 }

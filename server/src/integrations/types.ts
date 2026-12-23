@@ -26,6 +26,7 @@ import type { LibraryTitleSourceRegistry } from '../services/libraryIndex/types.
 import type { FeatureService } from '../services/features/index.js';
 import type { BookReconciler } from '../services/bookReconcile.js';
 import type { BookFulfilmentRegistry } from '../services/bookFulfilment/types.js';
+import type { MediaBackendRegistry } from '../services/mediaBackends/types.js';
 import type {
   AvailabilityWatcher,
   NotificationService,
@@ -103,6 +104,8 @@ export interface CapabilityRegistries {
   readonly accountData: AccountDataRegistry;
   readonly bookFulfilment: BookFulfilmentRegistry;
   readonly comicSources: ComicSourceRegistry;
+  /** Movie and TV request backends (Seerr, Ombi, ...); one is active at a time. */
+  readonly mediaBackends: MediaBackendRegistry;
 }
 
 /** Minimal logger the capability hooks may use; every service logger in the app satisfies it. */
@@ -133,6 +136,7 @@ export interface CoreServices {
   readonly notifications: NotificationService;
   readonly requestSources: RequestSourceRegistry;
   readonly bookFulfilment: BookFulfilmentRegistry;
+  readonly mediaBackends: MediaBackendRegistry;
   readonly requestStatusWatcher: AvailabilityWatcher;
   readonly features: FeatureService;
   /** Clock override for tests. */

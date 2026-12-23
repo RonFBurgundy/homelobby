@@ -31,6 +31,16 @@ import {
   createAudiobookshelfAvailabilityChecker,
   createCalibreWebAvailabilityChecker,
 } from '../services/availability/checkers.js';
+import { createOmbiClient, type OmbiClient } from '../providers/ombi.js';
+import {
+  createOmbiMediaBackend,
+  OMBI_MEDIA_BACKEND_PRIORITY,
+  OMBI_PREFERRED_MEDIA_BACKEND_PRIORITY,
+  ombiNotLinkedMessage,
+} from '../services/mediaBackends/sources/ombi.js';
+import { createSeerrMediaBackend } from '../services/mediaBackends/sources/seerr.js';
+import { createOmbiRequestSource } from '../services/requests/sources/ombi.js';
+import { createOmbiQuotaSource } from '../services/quotas/ombi.js';
 import { createAudiobookRequestBackend } from '../services/bookFulfilment/sources/audiobookrequest.js';
 import { createBookFulfilmentWatcher } from '../services/bookFulfilment/watcher.js';
 import { createBooksIssueProvider } from '../services/issues/sources/books.js';
@@ -43,6 +53,7 @@ import {
   createBooksAvailabilityWatcher,
 } from '../services/notifications/books.js';
 import { seerrNotificationSource } from '../services/notifications/seerr.js';
+import { ombiNotificationSource } from '../services/notifications/ombi.js';
 import {
   calibreWebEreaderTemplate,
   plexPlexampTemplate,
@@ -136,6 +147,9 @@ export const seerrDescriptor: IntegrationDescriptor<MediaRequestProvider> = {
   capabilities: ['media_requests'],
   summaryOrder: 2,
   register: {
+    mediaBackends: (registry, { client }) => {
+      if (client) registry.register(createSeerrMediaBackend(client));
+    },
     requestSources: (registry, { client }) => {
       if (client) registry.register(createSeerrRequestSource({ seerr: client }));
     },
@@ -502,6 +516,110 @@ export function createKomgaDescriptor(
 
 export const komgaDescriptor = createKomgaDescriptor();
 
+export interface OmbiDescriptorOptions {
+  /** The only way Ombi reaches the network; tests pass a fake. Defaults to global fetch. */
+  readonly fetchImpl?: typeof fetch;
+}
+
+const OMBI_TRUE = new Set(['1', 'true', 'yes', 'on']);
+
+/**
+ * Ombi takes movie and TV requests. One service API key plus the `UserName` header attributes each
+ * request to the Ombi user imported from the same Plex or Jellyfin account as the Home Lobby user (an admin-grade key: env only).
+ * With Seerr also configured, Seerr stays the active browse and request backend unless
+ * `OMBI_PREFERRED` is set; both keep feeding the recent list, the availability watcher and the quotas.
+ */
+export function createOmbiDescriptor(
+  options: OmbiDescriptorOptions = {},
+): IntegrationDescriptor<OmbiClient> {
+  return {
+    slug: 'ombi',
+    name: 'Ombi',
+    description: 'Request movies and TV shows',
+    categories: ['requests', 'media'],
+    icon: 'film',
+    blueprint: {
+      healthProbePath: '/api/v1/Status/info',
+      visibility: 'all_users',
+      sortOrder: 21,
+      actionLabel: 'Request',
+      getUrl: (_config, env) => parseUrlEnv(env, 'OMBI_URL'),
+    },
+    envKeys: ['OMBI_URL', 'OMBI_API_KEY'],
+    optionalEnvKeys: ['OMBI_PREFERRED'],
+    capabilities: ['media_requests'],
+    register: {
+      mediaBackends: (registry, { client, env }) => {
+        if (!client) return;
+        const preferred = OMBI_TRUE.has(env.get('OMBI_PREFERRED').trim().toLowerCase());
+        registry.register(
+          createOmbiMediaBackend(client, {
+            priority: preferred ? OMBI_PREFERRED_MEDIA_BACKEND_PRIORITY : OMBI_MEDIA_BACKEND_PRIORITY,
+          }),
+        );
+      },
+      requestSources: (registry, { client }) => {
+        if (client) registry.register(createOmbiRequestSource({ ombi: client }));
+      },
+      nativeQuotas: (registry, { client }) => {
+        if (client) registry.register(createOmbiQuotaSource(client));
+      },
+      // Listed in users' notification settings only once Ombi is set up.
+      notificationSources: (registry, { client }) => {
+        if (client?.isConfigured) registry.register(ombiNotificationSource);
+      },
+    },
+    features: [
+      {
+        id: 'movies_tv',
+        label: 'Movies and TV',
+        description: 'Browse, request and track movies and shows.',
+        routePrefixes: ['/api/requests/media'],
+        isConfigured: ({ client }) => client?.isConfigured === true,
+      },
+    ],
+    create({ env, logger }) {
+      const baseUrl = parseUrlEnv(env, 'OMBI_URL', logger);
+      const provider = createOmbiClient({
+        baseUrl,
+        apiKey: env.get('OMBI_API_KEY'),
+        ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+      });
+      return {
+        provider,
+        linker: {
+          service: 'ombi',
+          async ensureAccount(user) {
+            if (!provider.isConfigured) return { service: 'ombi', status: 'unavailable' };
+            const lookup = await provider.lookupUser(user);
+            if (lookup.kind === 'linked') {
+              return {
+                service: 'ombi',
+                status: 'linked',
+                identity: {
+                  externalId: lookup.user.id,
+                  username: lookup.user.userName,
+                  ...(lookup.user.email ? { email: lookup.user.email } : {}),
+                },
+              };
+            }
+            return {
+              service: 'ombi',
+              status: 'missing',
+              detail:
+                lookup.kind === 'admin_blocked'
+                  ? 'Media-server account is an Ombi administrator'
+                  : ombiNotLinkedMessage(),
+            };
+          },
+        },
+      };
+    },
+  };
+}
+
+export const ombiDescriptor = createOmbiDescriptor();
+
 export const tautulliDescriptor: IntegrationDescriptor<StatsProvider> = {
   slug: 'tautulli',
   name: 'Tautulli',
@@ -640,6 +758,7 @@ export function createDefaultIntegrationRegistry(): IntegrationRegistry {
     plexDescriptor,
     jellyfinDescriptor,
     seerrDescriptor,
+    ombiDescriptor,
     trackseerrDescriptor,
     calibreWebDescriptor,
     audiobookshelfDescriptor,

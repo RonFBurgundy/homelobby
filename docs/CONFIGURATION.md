@@ -55,6 +55,8 @@ Each integration is optional. Leave its variables empty to turn it off. URLs sho
 | Variable | Default | Description |
 |---|---|---|
 | `SEERR_URL`, `SEERR_API_KEY` | empty | Seerr, Overseerr, or Jellyseerr for Movies and TV. |
+| `OMBI_URL`, `OMBI_API_KEY` | empty | Ombi for movie and TV requests (admin-grade key). See [Integrations setup](INTEGRATIONS_SETUP.md). |
+| `OMBI_PREFERRED` | `false` | `true` makes Ombi the active browse and request backend when Seerr is also configured. |
 | `TRACKSEERR_URL`, `TRACKSEERR_API_KEY` | empty | TrackSeerr for music. |
 | `TRACKSEERR_INTERNAL_SECRET` | empty | TrackSeerr's `INTERNAL_CORE_SECRET`, at least 32 characters. Lets Home Lobby sign per-user assertions so TrackSeerr can attribute requests to the right Plex user. |
 | `CALIBRE_WEB_URL`, `CALIBRE_WEB_USERNAME`, `CALIBRE_WEB_PASSWORD` | empty | Calibre-Web OPDS library. Use a dedicated read-only account. |

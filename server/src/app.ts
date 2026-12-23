@@ -597,6 +597,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     notifications: notificationService,
     requestSources: registries.requestSources,
     bookFulfilment: registries.bookFulfilment,
+    mediaBackends: registries.mediaBackends,
     requestStatusWatcher,
     features,
   };

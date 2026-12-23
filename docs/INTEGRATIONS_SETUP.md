@@ -161,6 +161,29 @@ Notes: Seerr may offer only one webhook slot, so if you already use it for somet
 
 ---
 
+## Ombi (Requests > Movies & TV)
+
+[Ombi](https://ombi.io) takes movie and TV requests for setups that do not run Seerr. Home Lobby uses one service API key and the `UserName` header, so each request is made as the matching Ombi user: Ombi applies that user's request limits and permissions, and the request shows under their name in Ombi.
+
+1. In Ombi, open Settings > Configuration and copy the API key.
+2. Make sure every Home Lobby user who should request has an Ombi user imported from the same media-server account (Settings > User Importer in Ombi, for Plex or Jellyfin). Home Lobby links by the Plex or Jellyfin account id, never by name, so a Jellyfin user called "bob" is not linked to Plex "bob". Users who sign in another way (OpenID Connect, local credentials) are not linked and see "Your account is not linked to Ombi".
+3. Set the variables and restart Home Lobby:
+
+```env
+OMBI_URL=http://192.168.1.10:3579
+OMBI_API_KEY=
+# OMBI_PREFERRED=true
+```
+
+- **Treat the key as an admin key.** Ombi's key plus `UserName` can act as any Ombi user. It lives only in the environment; Home Lobby never logs it or returns it from its API. Home Lobby also refuses to map a regular Home Lobby user to an Ombi administrator.
+- Ombi alone is enough to browse (trending, popular, upcoming movies, popular TV, search), open a title, request movies and shows (all seasons or chosen seasons), see "My Requests" and cancel a pending request. The Seerr-only extras (genres, networks, studios, watchlists, issues, person and collection pages, recommendations) need Seerr.
+- **Both Seerr and Ombi configured:** one backend is active for browse, requests, "My Requests" and cancel. Seerr is active unless you set `OMBI_PREFERRED=true`, which makes Ombi active. Both always feed the Recently Requested list, the "your request is available" notifications and the quota display.
+- Ombi's own limits are shown as **Movies & TV (Ombi)** on the account page and enforced by Ombi; a refused request shows Ombi's message.
+- Users can cancel their own request only while it is pending. Ombi does not let regular users delete requests, so Home Lobby checks ownership and deletes it with the service key.
+- Notifications need the Home Lobby user and Ombi user linked, which happens at sign-in.
+- Not supported: music requests (they need Ombi's Lidarr setup and TrackSeerr already covers music), 4K requests and Ombi's issue threads.
+- The Settings > Connections card probes `GET /api/v1/Status/info`.
+
 ## TrackSeerr (Requests > Music)
 
 Home Lobby proxies music discovery, requests, playlist controls, and account settings to TrackSeerr as the signed-in Plex user.

@@ -1,0 +1,226 @@
+import type {
+  AuthUser,
+  CreateMediaRequestResponse,
+  MediaAvailabilityStatus,
+  MediaRequestType,
+  SeerrDiscoverResponse,
+  SeerrHomeResponse,
+  SeerrRequestRecord,
+  SeerrRequestStatus,
+  SeerrRequestsListResponse,
+} from '@homelobby/shared';
+import type { OmbiClient, OmbiRequest, OmbiUser } from '../../../providers/ombi.js';
+import { MediaBackendRefusal, type MediaRequestBackend } from '../types.js';
+
+/** Lower than Seerr's 10 when an admin sets `OMBI_PREFERRED`. */
+export const OMBI_MEDIA_BACKEND_PRIORITY = 20;
+export const OMBI_PREFERRED_MEDIA_BACKEND_PRIORITY = 5;
+
+const DEFAULT_TAKE = 20;
+const MAX_TAKE = 100;
+
+/**
+ * Ombi numbers movie requests and TV child requests separately, and Home Lobby's request routes take
+ * one integer. Movies map to even numbers and shows to odd ones, so an id says which Ombi list it is in.
+ */
+export function encodeOmbiRequestId(mediaType: MediaRequestType, id: number): number {
+  return id * 2 + (mediaType === 'tv' ? 1 : 0);
+}
+
+export function decodeOmbiRequestId(
+  encoded: number,
+): { readonly mediaType: MediaRequestType; readonly id: number } | null {
+  if (!Number.isSafeInteger(encoded) || encoded < 2) return null;
+  return encoded % 2 === 1
+    ? { mediaType: 'tv', id: (encoded - 1) / 2 }
+    : { mediaType: 'movie', id: encoded / 2 };
+}
+
+export function ombiNotLinkedMessage(): string {
+  return 'Your account is not linked to Ombi. Ask an admin to import your Plex or Jellyfin account into Ombi; other sign-in methods cannot be linked.';
+}
+
+/**
+ * Finds the Ombi user for a Home Lobby user, or throws the refusal the user should read.
+ * Only an admin may map to an Ombi administrator.
+ */
+export async function requireOmbiUser(client: OmbiClient, user: AuthUser): Promise<OmbiUser> {
+  const lookup = await client.lookupUser(user);
+  if (lookup.kind === 'linked') return lookup.user;
+  if (lookup.kind === 'admin_blocked') {
+    throw new MediaBackendRefusal(
+      403,
+      'not_linked',
+      'Your media-server account is an Ombi administrator. Ask an admin to link you to a regular Ombi user.',
+    );
+  }
+  throw new MediaBackendRefusal(409, 'not_linked', ombiNotLinkedMessage());
+}
+
+export function ombiRequestStatus(request: OmbiRequest): SeerrRequestStatus {
+  if (request.denied) return 'declined';
+  if (request.available) return 'completed';
+  if (request.approved) return 'approved';
+  return 'pending';
+}
+
+function ombiMediaStatus(request: OmbiRequest): MediaAvailabilityStatus {
+  if (request.available) return 'available';
+  if (request.partlyAvailable) return 'partially_available';
+  if (request.approved) return 'processing';
+  return 'pending';
+}
+
+function toRecord(request: OmbiRequest): SeerrRequestRecord {
+  return {
+    id: encodeOmbiRequestId(request.mediaType, request.id),
+    mediaType: request.mediaType,
+    mediaId: request.tmdbId,
+    title: request.title,
+    posterUrl: request.posterUrl,
+    releaseDate: request.releaseDate,
+    status: ombiRequestStatus(request),
+    mediaStatus: ombiMediaStatus(request),
+    is4k: false,
+    seasons: request.seasons.filter((s) => s > 0),
+    requestedBy: request.ownerName,
+    createdAt: request.requestedAt || new Date(0).toISOString(),
+  };
+}
+
+const FILTER_TO_STATUS: Readonly<Record<string, SeerrRequestStatus>> = {
+  pending: 'pending',
+  approved: 'approved',
+  processing: 'approved',
+  available: 'completed',
+  completed: 'completed',
+  declined: 'declined',
+  denied: 'declined',
+};
+
+export function createOmbiMediaBackend(
+  ombi: OmbiClient,
+  options: { readonly priority?: number } = {},
+): MediaRequestBackend {
+  const unconfiguredList = (): SeerrRequestsListResponse => ({
+    configured: false,
+    scope: 'mine',
+    totalResults: 0,
+    requests: [],
+    hasMore: false,
+    seerrUrl: null,
+  });
+
+  async function discover(params: {
+    readonly feed: Parameters<MediaRequestBackend['discover']>[0]['feed'];
+    readonly query?: string;
+    readonly page?: number;
+  }): Promise<SeerrDiscoverResponse> {
+    const query = (params.query ?? '').trim();
+    const page = params.page && params.page > 0 ? params.page : 1;
+    if (!ombi.isConfigured) {
+      return { configured: false, feed: params.feed, query, page: 1, totalPages: 0, results: [] };
+    }
+    const { items, hasMore } = await ombi.discover(null, { feed: params.feed, query, page });
+    return {
+      configured: true,
+      feed: params.feed,
+      query,
+      page,
+      totalPages: items.length === 0 ? 0 : hasMore ? page + 1 : page,
+      results: items,
+    };
+  }
+
+  return {
+    id: 'ombi',
+    label: 'Ombi',
+    priority: options.priority ?? OMBI_MEDIA_BACKEND_PRIORITY,
+    isConfigured: () => ombi.isConfigured,
+    discover,
+
+    async discoverHome(): Promise<SeerrHomeResponse> {
+      if (!ombi.isConfigured) return { configured: false, rows: [] };
+      const defs = [
+        { key: 'trending', title: 'Trending', feed: 'trending' },
+        { key: 'movies', title: 'Popular Movies', feed: 'movies' },
+        { key: 'upcoming_movies', title: 'Upcoming Movies', feed: 'upcoming_movies' },
+        { key: 'tv', title: 'Popular TV', feed: 'tv' },
+      ] as const;
+      const settled = await Promise.allSettled(defs.map((d) => discover({ feed: d.feed, page: 1 })));
+      const rows: SeerrHomeResponse['rows'] = [];
+      defs.forEach((def, i) => {
+        const result = settled[i];
+        if (result?.status === 'fulfilled' && result.value.results.length > 0) {
+          rows.push({ key: def.key, title: def.title, feed: def.feed, items: result.value.results });
+        }
+      });
+      return { configured: true, rows };
+    },
+
+    async getMediaDetail(mediaType, mediaId) {
+      if (!ombi.isConfigured) return null;
+      return ombi.getDetail(null, mediaType, mediaId);
+    },
+
+    async createRequest(user, input): Promise<CreateMediaRequestResponse> {
+      const owner = await requireOmbiUser(ombi, user);
+      const outcome =
+        input.mediaType === 'movie'
+          ? await ombi.requestMovie(owner.userName, input.mediaId)
+          : await ombi.requestTv(owner.userName, input.mediaId, input.seasons ?? 'all');
+      if (!outcome.ok) {
+        const status = outcome.code === 'already_requested' ? 409 : outcome.code === 'quota_exceeded' ? 429 : 422;
+        throw new MediaBackendRefusal(status, outcome.code, outcome.message);
+      }
+      return {
+        ok: true,
+        requestId:
+          outcome.requestId === null ? null : encodeOmbiRequestId(input.mediaType, outcome.requestId),
+        status: 'pending',
+      };
+    },
+
+    async listRequests(user, params = {}): Promise<SeerrRequestsListResponse> {
+      if (!ombi.isConfigured) return unconfiguredList();
+      const take = Math.min(Math.max(params.take ?? DEFAULT_TAKE, 1), MAX_TAKE);
+      const skip = Math.max(params.skip ?? 0, 0);
+      let requests: OmbiRequest[];
+      if (params.allUsers === true && user.role === 'admin') {
+        requests = await ombi.listRequests(null);
+      } else {
+        const lookup = await ombi.lookupUser(user);
+        requests = lookup.kind === 'linked' ? await ombi.listRequests(lookup.user.userName) : [];
+      }
+      const wanted = params.filter ? FILTER_TO_STATUS[params.filter.trim().toLowerCase()] : undefined;
+      const records = requests.map(toRecord).filter((r) => wanted === undefined || r.status === wanted);
+      return {
+        configured: true,
+        scope: 'mine',
+        totalResults: records.length,
+        requests: records.slice(skip, skip + take),
+        hasMore: skip + take < records.length,
+        seerrUrl: null,
+      };
+    },
+
+    async deleteRequest(user, requestId) {
+      const decoded = decodeOmbiRequestId(requestId);
+      if (!decoded) throw new MediaBackendRefusal(404, 'not_found', 'Request not found');
+      const owner = user.role === 'admin' ? null : await requireOmbiUser(ombi, user);
+      const found = (await ombi.listRequests(null)).find(
+        (r) => r.mediaType === decoded.mediaType && r.id === decoded.id,
+      );
+      if (!found) throw new MediaBackendRefusal(404, 'not_found', 'Request not found');
+      if (owner !== null) {
+        const mine = found.ownerId === owner.id;
+        // Ombi only lets its own admins cancel, so Home Lobby enforces ownership and "still pending".
+        if (!mine || found.approved || found.available) {
+          throw new MediaBackendRefusal(403, 'forbidden', 'Not allowed to cancel this request');
+        }
+      }
+      await ombi.deleteRequest(decoded.mediaType, decoded.id);
+      return { ok: true };
+    },
+  };
+}

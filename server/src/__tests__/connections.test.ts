@@ -112,6 +112,7 @@ describe('GET /api/admin/connections', () => {
       'plex',
       'jellyfin',
       'seerr',
+      'ombi',
       'trackseerr',
       'calibre-web',
       'audiobookshelf',
