@@ -29,6 +29,7 @@ export {
   createAudiobookshelfTitleSource,
   createCalibreWebTitleSource,
   createComicTitleSource,
+  createMusicLibraryTitleSource,
 } from './sources.js';
 export {
   createAudiobookshelfItemResolver,

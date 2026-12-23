@@ -13,11 +13,11 @@ const ALL_ITEMS = NAV_ITEMS;
 const PLEX_ONLY_ITEMS = visibleNavItems(NAV_ITEMS, new Set<string>(), ['movies_tv', 'music', 'books', 'audiobooks'], 'user');
 
 describe('Unified media-first navigation', () => {
-  it('partitions NAV_ITEMS into 8 media tabs and 6 homelab tabs', () => {
+  it('partitions NAV_ITEMS into 9 media tabs and 6 homelab tabs', () => {
     const mediaIds = NAV_ITEMS.filter((item) => item.group === 'media').map((item) => item.id);
     const homelabIds = NAV_ITEMS.filter((item) => item.group === 'homelab').map((item) => item.id);
 
-    expect(mediaIds).toEqual(['discover', 'music', 'books', 'audiobooks', 'podcasts', 'comics', 'requests', 'issues']);
+    expect(mediaIds).toEqual(['discover', 'music', 'music-library', 'books', 'audiobooks', 'podcasts', 'comics', 'requests', 'issues']);
     expect(homelabIds).toEqual(['services', 'status', 'stats', 'upgrades', 'guides', 'settings']);
   });
 

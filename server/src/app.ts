@@ -38,6 +38,7 @@ import {
   createCalibreItemResolver,
   createComicItemResolver,
   createComicTitleSource,
+  createMusicLibraryTitleSource,
   createLibraryIndexService,
   createLibraryItemResolverRegistry,
   type LibraryItemResolver,
@@ -47,6 +48,7 @@ import { registerAccountRoutes } from './routes/account.js';
 import { registerAudiobooksRoutes } from './routes/audiobooks.js';
 import { registerPodcastsRoutes } from './routes/podcasts.js';
 import { registerComicsRoutes } from './routes/comics.js';
+import { registerMusicLibraryRoutes } from './routes/musicLibrary.js';
 import {
   createAudiobookshelfPodcastSource,
   createPodcastSourceRegistry,
@@ -606,6 +608,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   for (const source of registries.comicSources.list()) {
     registries.libraryTitleSources.register(createComicTitleSource(source, app.log));
   }
+  // Likewise every music library source is indexed in the `music` format.
+  for (const source of registries.musicLibrarySources.list()) {
+    registries.libraryTitleSources.register(createMusicLibraryTitleSource(source, app.log));
+  }
   for (const source of options.extraNativeQuotaSources ?? []) {
     registries.nativeQuotas.register(source);
   }
@@ -802,6 +808,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     sessionSecret: config.sessionSecret,
   });
   await registerComicsRoutes(app, { db, sources: registries.comicSources, sessionSecret: config.sessionSecret });
+  await registerMusicLibraryRoutes(app, {
+    db,
+    sources: registries.musicLibrarySources,
+    sessionSecret: config.sessionSecret,
+  });
   podcastSources.register(createAudiobookshelfPodcastSource(providers.audiobookshelf));
   for (const source of options.extraPodcastSources ?? []) podcastSources.register(source);
   await registerPodcastsRoutes(app, { db, sources: podcastSources, sessionSecret: config.sessionSecret });

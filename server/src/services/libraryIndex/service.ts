@@ -264,6 +264,7 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
       items.map((item) => ({
         normTitle: normalizeCrossFormatTitle(item.title),
         normAuthor: normalizeCrossFormatAuthor(item.authors ?? []),
+        refs: item.refs,
       })),
     );
     const itemMatches = rawMatches.map((matches) => {

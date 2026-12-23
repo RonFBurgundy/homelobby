@@ -173,6 +173,7 @@ describe('IntegrationRegistry rules', () => {
       'shelfmark',
       'audiobookrequest',
       'komga',
+      'navidrome',
       'tautulli',
       'uptime-kuma',
       'homelobby',

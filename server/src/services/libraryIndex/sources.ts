@@ -1,5 +1,6 @@
 import type { AudiobookshelfClient, BookLibraryProvider } from '../../providers/index.js';
 import type { ComicSource } from '../comics/types.js';
+import type { MusicLibrarySource } from '../musicLibrary/types.js';
 import type { LibraryTitle, LibraryTitleSource } from './types.js';
 
 /** Safety caps so a misbehaving upstream (endless pages) cannot loop forever. */
@@ -10,6 +11,8 @@ export const AUDIOBOOKSHELF_MAX_PAGES = 500;
 export const AUDIOBOOKSHELF_PAGE_SIZE = 100;
 export const COMICS_MAX_PAGES = 500;
 export const COMICS_PAGE_SIZE = 100;
+export const MUSIC_MAX_PAGES = 1000;
+export const MUSIC_PAGE_SIZE = 100;
 
 export interface PagingLogger {
   warn(obj: Record<string, unknown>, msg: string): void;
@@ -198,6 +201,38 @@ export function createComicTitleSource(
             genres: series.genres,
             coverUrl: series.coverUrl,
             seriesName: series.title,
+          };
+        }
+        if (!res.hasMore) return;
+      }
+      logger?.warn({ source: source.sourceId, maxPages }, 'Library index hit the page cap; index may be partial');
+    },
+  };
+}
+
+/**
+ * Any music library source as a library title source: one indexed title per album, in the `music`
+ * format, authored by its artist. The MusicBrainz release id is indexed too, so an item that
+ * carries one matches even when its spelling differs.
+ */
+export function createMusicLibraryTitleSource(
+  source: MusicLibrarySource,
+  logger?: PagingLogger,
+  maxPages: number = MUSIC_MAX_PAGES,
+): LibraryTitleSource {
+  return {
+    id: source.sourceId,
+    format: 'music',
+    isConfigured: () => source.isAvailable(),
+    async *listAllTitles(): AsyncGenerator<LibraryTitle> {
+      for (let page = 0; page < maxPages; page += 1) {
+        const res = await source.listAlbums({ q: '', sort: 'name', page, limit: MUSIC_PAGE_SIZE });
+        for (const album of res.items) {
+          yield {
+            externalId: album.id,
+            title: album.title,
+            authors: album.artist ? [album.artist] : [],
+            ...(album.musicBrainzId ? { refs: { musicbrainz: album.musicBrainzId } } : {}),
           };
         }
         if (!res.hasMore) return;

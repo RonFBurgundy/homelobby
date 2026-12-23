@@ -249,11 +249,15 @@ const musicProvider: DiscoverRowProvider = {
       configured: music.configured,
       view: music,
       buildRows: () =>
-        buildMusicRows(music.topMusicRows, {
-          openMusicDetail,
-          setFilter: ctx.setFilter,
-          loadMoreMusicRow: music.loadMoreMusicRow,
-        }),
+        buildMusicRows(
+          music.topMusicRows,
+          {
+            openMusicDetail,
+            setFilter: ctx.setFilter,
+            loadMoreMusicRow: music.loadMoreMusicRow,
+          },
+          music.libraryFormats,
+        ),
       onFilterSelect: () => music.setExpandedMusicRowKey(null),
       banner: music.picksErrorBanner,
       overlay: (

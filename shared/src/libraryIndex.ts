@@ -48,6 +48,9 @@ export function normalizeCrossFormatAuthor(authors: readonly string[]): string {
   return squash(ordered);
 }
 
+/** Scheme names for external identifiers, e.g. `musicbrainz`. */
+export const LIBRARY_REF_SCHEME = /^[a-z][a-z0-9-]{0,19}$/;
+
 export const LIBRARY_FORMATS_MAX_TITLES = 200;
 export const LIBRARY_FORMATS_MAX_TITLE_LENGTH = 300;
 
@@ -55,6 +58,14 @@ export const LibraryFormatItemSchema = z.object({
   title: z.string().min(1).max(LIBRARY_FORMATS_MAX_TITLE_LENGTH),
   /** Optional; an item without authors matches on title alone. */
   authors: z.array(z.string().max(LIBRARY_FORMATS_MAX_TITLE_LENGTH)).max(10).optional(),
+  /**
+   * Optional external identifiers (scheme -> id, e.g. `musicbrainz`). A library item carrying the
+   * same id matches even when its title or artist is spelled differently.
+   */
+  refs: z
+    .record(z.string().regex(LIBRARY_REF_SCHEME), z.string().min(1).max(100))
+    .refine((refs) => Object.keys(refs).length <= 3, { message: 'at most 3 refs' })
+    .optional(),
 });
 export type LibraryFormatItem = z.infer<typeof LibraryFormatItemSchema>;
 

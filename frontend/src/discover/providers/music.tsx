@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
-import type { FavoriteArtist, MusicDiscoveryRow } from '@homelobby/shared';
+import type { FavoriteArtist, MusicDiscoveryItem, MusicDiscoveryRow } from '@homelobby/shared';
 import { FeedRowFrame } from '../../components/ui';
 import { MusicCoverCard, SeeMoreCard, resolveMusicDetailTarget } from '../../components/media';
 import {
@@ -9,6 +9,7 @@ import {
   type MusicRowPagingState,
 } from '../../components/views/musicRowPaging';
 import { fetchFavoriteArtists } from '../../services/accountApi';
+import { useLibraryFormats, type LibraryFormatsLookup } from '../../hooks/useLibraryFormats';
 import {
   fetchMusicForMe,
   fetchMusicForMeRowPage,
@@ -24,9 +25,19 @@ import type {
 
 type MusicForMeResult = Awaited<ReturnType<typeof fetchMusicForMe>>;
 
+/** Format id the server index reports for connected music libraries. */
+export const MUSIC_FORMAT = 'music';
+
+/** An album whose title and artist a connected music library holds; other item kinds are not looked up. */
+export function isInMusicLibrary(item: MusicDiscoveryItem, formats: LibraryFormatsLookup | undefined): boolean {
+  if (!formats || item.itemType !== 'album' || item.artist.trim().length === 0) return false;
+  return formats.has(item.title, MUSIC_FORMAT, [item.artist]);
+}
+
 export function buildMusicRows(
   topMusicRows: readonly MusicDiscoveryRow[],
   actions: Pick<UnifiedRowsActions, 'openMusicDetail' | 'setFilter' | 'loadMoreMusicRow'>,
+  libraryFormats?: LibraryFormatsLookup,
 ): UnifiedRowEntry[] {
   const { openMusicDetail, setFilter, loadMoreMusicRow } = actions;
   const entries: UnifiedRowEntry[] = [];
@@ -54,6 +65,7 @@ export function buildMusicRows(
                 key={`${row.key}-${item.id}`}
                 item={item}
                 showRequestAction={false}
+                inLibrary={isInMusicLibrary(item, libraryFormats)}
                 onOpenDetail={() => openMusicDetail(target.kind, target.id)}
                 onOpenArtist={(artistId) => openMusicDetail('artist', artistId)}
               />
@@ -93,6 +105,8 @@ export interface MusicDiscoverState {
   readonly onboardingRefreshKey: number;
   readonly picksErrorBanner: JSX.Element | null;
   readonly picker: ArtistPickerState;
+  /** Which looked-up albums a connected music library already holds. */
+  readonly libraryFormats: LibraryFormatsLookup;
 }
 
 export function useMusicDiscover(csrfToken: string | null): MusicDiscoverState {
@@ -217,6 +231,18 @@ export function useMusicDiscover(csrfToken: string | null): MusicDiscoverState {
     [allMusicRows, expandedMusicRowKey],
   );
 
+  const lookupItems = useMemo(
+    () =>
+      allMusicRows.flatMap((row) =>
+        row.items
+          .filter((item) => item.itemType === 'album' && item.artist.trim().length > 0)
+          .map((item) => ({ title: item.title, authors: [item.artist] })),
+      ),
+    [allMusicRows],
+  );
+  const noLocalTitles = useMemo(() => ({}), []);
+  const libraryFormats = useLibraryFormats({ titles: lookupItems, local: noLocalTitles });
+
   return {
     load,
     configured: musicConfigured,
@@ -235,6 +261,7 @@ export function useMusicDiscover(csrfToken: string | null): MusicDiscoverState {
       onClose: handleClosePicker,
       onSaved: handlePickerSaved,
     },
+    libraryFormats,
   };
 }
 
@@ -263,6 +290,7 @@ export function renderMusicFilterView({
     refreshingPicks,
     allMusicRows,
     loadMoreMusicRow,
+    libraryFormats,
   } = music;
   return (
     !musicConfigured ? (
@@ -292,6 +320,7 @@ export function renderMusicFilterView({
                 key={`${expandedMusicRow.key}-${item.id}`}
                 item={item}
                 showRequestAction={false}
+                inLibrary={isInMusicLibrary(item, libraryFormats)}
                 onOpenDetail={() => openMusicDetail(target.kind, target.id)}
                 onOpenArtist={(artistId) => openMusicDetail('artist', artistId)}
               />
@@ -341,6 +370,7 @@ export function renderMusicFilterView({
                     key={`${row.key}-${item.id}`}
                     item={item}
                     showRequestAction={false}
+                    inLibrary={isInMusicLibrary(item, libraryFormats)}
                     onOpenDetail={() => openMusicDetail(target.kind, target.id)}
                     onOpenArtist={(artistId) => openMusicDetail('artist', artistId)}
                   />

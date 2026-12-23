@@ -20,6 +20,7 @@ import type {
   AvailabilityListenerRegistry,
 } from '../services/availability/types.js';
 import type { ComicSourceRegistry } from '../services/comics/types.js';
+import type { MusicLibrarySourceRegistry } from '../services/musicLibrary/types.js';
 import type { IssueProviderRegistry } from '../services/issues/types.js';
 import type { LibraryIndexService } from '../services/libraryIndex/service.js';
 import type { LibraryTitleSourceRegistry } from '../services/libraryIndex/types.js';
@@ -106,6 +107,7 @@ export interface CapabilityRegistries {
   readonly comicSources: ComicSourceRegistry;
   /** Movie and TV request backends (Seerr, Ombi, ...); one is active at a time. */
   readonly mediaBackends: MediaBackendRegistry;
+  readonly musicLibrarySources: MusicLibrarySourceRegistry;
 }
 
 /** Minimal logger the capability hooks may use; every service logger in the app satisfies it. */

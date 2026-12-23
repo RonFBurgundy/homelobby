@@ -27,6 +27,7 @@ export interface NavRoute {
 export const BUILTIN_PAGE_IDS: ReadonlyArray<string> = [
   'discover',
   'music',
+  'music-library',
   'books',
   'audiobooks',
   'podcasts',

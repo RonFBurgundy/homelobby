@@ -46,6 +46,11 @@ function parseAuthors(raw: string, rowId: string): string[] {
   }
 }
 
+/** External ids compare case-insensitively (MusicBrainz ids are lowercase UUIDs, but tags are not always). */
+function normalizeRefValue(value: string): string {
+  return value.trim().toLowerCase().slice(0, 100);
+}
+
 /** Largest serialized record kept per item; bigger payloads are skipped. */
 export const MAX_RECORD_BYTES = 64 * 1024;
 
@@ -64,6 +69,13 @@ export interface IndexedSeriesEntry {
   readonly position: number | null;
 }
 
+export interface LibraryLookupEntry {
+  readonly normTitle: string;
+  readonly normAuthor: string;
+  /** External ids (scheme -> value) to match on regardless of title; optional. */
+  readonly refs?: Readonly<Record<string, string>> | undefined;
+}
+
 export interface LibraryIndexStore {
   /** Atomically swaps every row of one source for `titles` and stamps its state. */
   replaceSource(sourceId: string, format: string, titles: readonly LibraryTitle[], now: string): number;
@@ -72,16 +84,12 @@ export interface LibraryIndexStore {
    * Formats holding each (title, author) pair, aligned with the input. An empty author on either
    * side matches on title alone; otherwise the normalised authors must be equal.
    */
-  formatsForEntries(
-    entries: ReadonlyArray<{ readonly normTitle: string; readonly normAuthor: string }>,
-  ): string[][];
+  formatsForEntries(entries: ReadonlyArray<LibraryLookupEntry>): string[][];
   /**
    * Matched library items for each (title, author) pair, aligned with the input and ordered
    * with exact-author matches first. Empty `normTitle` yields `[]`.
    */
-  matchesForEntries(
-    entries: ReadonlyArray<{ readonly normTitle: string; readonly normAuthor: string }>,
-  ): LibraryFormatMatch[][];
+  matchesForEntries(entries: ReadonlyArray<LibraryLookupEntry>): LibraryFormatMatch[][];
   listGenres(): LibraryGenre[];
   itemsForGenre(genre: string): LibraryGenreItem[];
   seriesByExternalId(sourceId: string): Map<string, IndexedSeriesEntry>;
@@ -103,6 +111,20 @@ export function createLibraryIndexStore(
   );
   const selectRecord = db.prepare<[string, string], { record: string }>(
     'SELECT record FROM library_item_records WHERE source_id = ? AND external_id = ? LIMIT 1',
+  );
+  const deleteRefs = db.prepare('DELETE FROM library_external_refs WHERE source_id = ?');
+  const insertRef = db.prepare(
+    'INSERT OR REPLACE INTO library_external_refs (source_id, external_id, scheme, value) VALUES (?, ?, ?, ?)',
+  );
+  const selectRefMatches = db.prepare<
+    [string, string],
+    { format: string; source_id: string; external_id: string; title: string | null }
+  >(
+    `SELECT t.format, t.source_id, t.external_id, t.title
+     FROM library_external_refs r
+     JOIN library_title_index t ON t.source_id = r.source_id AND t.external_id = r.external_id
+     WHERE r.scheme = ? AND r.value = ?
+     ORDER BY t.format, t.source_id, t.external_id`,
   );
   const deleteRows = db.prepare('DELETE FROM library_title_index WHERE source_id = ?');
   const deleteGenreRows = db.prepare('DELETE FROM library_genre_index WHERE source_id = ?');
@@ -216,6 +238,16 @@ export function createLibraryIndexStore(
         insertSeriesRow.run(sourceId, externalId, seriesName, seriesPosition, now);
       }
 
+      deleteRefs.run(sourceId);
+      for (const t of titles) {
+        const externalId = t.externalId.trim().slice(0, 200);
+        if (!t.refs || externalId.length === 0 || normalizeCrossFormatTitle(t.title).length === 0) continue;
+        for (const [scheme, value] of Object.entries(t.refs)) {
+          const normalized = normalizeRefValue(value);
+          if (normalized.length > 0) insertRef.run(sourceId, externalId, scheme, normalized);
+        }
+      }
+
       deleteRecords.run(sourceId);
       let skippedRecords = 0;
       for (const t of titles) {
@@ -244,29 +276,38 @@ export function createLibraryIndexStore(
     deleteRows.run(sourceId);
     deleteGenreRows.run(sourceId);
     deleteSeriesRows.run(sourceId);
+    deleteRefs.run(sourceId);
     deleteRecords.run(sourceId);
     deleteState.run(sourceId);
   });
 
-  function matchesForEntry(normTitle: string, normAuthor: string): LibraryFormatMatch[] {
-    if (normTitle.length === 0) return [];
-    return selectMatches.all(normTitle, normAuthor, normAuthor, normAuthor).map((r) => ({
+  function matchesForEntry(entry: LibraryLookupEntry): LibraryFormatMatch[] {
+    const { normTitle, normAuthor } = entry;
+    // An external id is an exact identity, so those matches lead; title matches follow.
+    const byRef: LibraryFormatMatch[] = [];
+    for (const [scheme, value] of Object.entries(entry.refs ?? {})) {
+      const normalized = normalizeRefValue(value);
+      if (normalized.length === 0) continue;
+      for (const r of selectRefMatches.all(scheme, normalized)) {
+        byRef.push({ format: r.format, sourceId: r.source_id, externalId: r.external_id, title: r.title });
+      }
+    }
+    if (normTitle.length === 0) return byRef;
+    const byTitle = selectMatches.all(normTitle, normAuthor, normAuthor, normAuthor).map((r) => ({
       format: r.format,
       sourceId: r.source_id,
       externalId: r.external_id,
       title: r.title,
     }));
+    return [...byRef, ...byTitle];
   }
 
   return {
     replaceSource: (sourceId, format, titles, now) => replace(sourceId, format, titles, now),
     clearSource: (sourceId) => clear(sourceId),
     formatsForEntries: (entries) =>
-      entries.map(({ normTitle, normAuthor }) => [
-        ...new Set(matchesForEntry(normTitle, normAuthor).map((m) => m.format)),
-      ]),
-    matchesForEntries: (entries) =>
-      entries.map(({ normTitle, normAuthor }) => matchesForEntry(normTitle, normAuthor)),
+      entries.map((entry) => [...new Set(matchesForEntry(entry).map((m) => m.format))]),
+    matchesForEntries: (entries) => entries.map((entry) => matchesForEntry(entry)),
     listGenres: () =>
       selectGenres.all().map((r) => ({
         name: r.genre,

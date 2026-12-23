@@ -259,6 +259,28 @@ KOMGA_API_KEY=
 
 **Booklore.** Booklore (now in maintenance mode) exposes a Komga-compatible API under `/komga`, so `KOMGA_URL=http://192.168.1.10:6060/komga` points this same adapter at it. Two caveats, neither verified against a running Booklore: its Komga API is documented to use HTTP Basic auth rather than API keys, while this adapter only sends `X-API-Key`, so it will not authenticate until Booklore accepts a key there; and Booklore's own OPDS feed keeps working through the Calibre-Web provider in the meantime.
 
+### Navidrome (music library)
+
+[Navidrome](https://www.navidrome.org) (or any OpenSubsonic server) holds your own music. Home Lobby adds a Music Library page (recently added albums, albums A-Z, artists A-Z, search, album track lists), shows "In Library" on music discovery cards for albums the library already has, and exposes it through the `music_library` feature (admins can switch it off globally or per user). It never streams or downloads audio: album details say to open the album in your music app.
+
+1. In Navidrome, create a **non-admin** user for Home Lobby. It needs no download or share rights.
+2. Prefer an API key: create one for that user (Navidrome shows it once) and set `NAVIDROME_API_KEY`. Home Lobby sends it with the OpenSubsonic `apiKey` parameter and no password is stored anywhere. If you set a username and password as well, Home Lobby uses the key only when the server advertises `apiKeyAuthentication`, and falls back to the password otherwise. Without a key, set `NAVIDROME_USERNAME` and `NAVIDROME_PASSWORD`: Home Lobby sends the classic salted token (`md5(password + a fresh random salt)` on every request), never the password itself.
+3. Set the variables and restart Home Lobby:
+
+```env
+NAVIDROME_URL=http://192.168.1.10:4533
+NAVIDROME_API_KEY=
+# or, without an API key:
+# NAVIDROME_USERNAME=homelobby
+# NAVIDROME_PASSWORD=
+```
+
+- Every album is indexed (about every six hours, and at startup) in the `music` library format by artist and title, and by MusicBrainz release id when your files are tagged with one. Music discovery matches on album title and artist; a MusicBrainz id match is available to any caller that supplies one on the library lookup.
+- Home Lobby only calls read endpoints (`getAlbumList2`, `search3`, `getArtists`, `getArtist`, `getAlbum`, `getCoverArt`, `getOpenSubsonicExtensions`, `ping`). It never stars, rates, scrobbles or creates playlists. File paths, bit rates and play counts never reach the browser; covers are proxied through Home Lobby.
+- Navidrome throttles failed sign-ins by client address, and Home Lobby calls it from one address on behalf of every user, so keep one stable credential.
+- The launchpad card (admin only) and the Settings > Connections card probe the unauthenticated `getOpenSubsonicExtensions` endpoint, so they show "reachable" even with a wrong key; a wrong key shows as an empty library with an error on the Music Library page.
+- Albums or artists whose ids contain characters outside letters, digits, `-` and `_` are skipped.
+
 ### Request quotas (Home Lobby-enforced)
 
 Seerr and TrackSeerr enforce their own quotas, so Home Lobby only displays them. Integrations without native quotas, today ebook and audiobook requests, are limited by Home Lobby itself. Limits are set by env vars, and an admin can also change them while the app runs. A saved value wins over the variable, and going back to the server default restores the variable. Admins are exempt from the limits. Every variable follows one convention, `REQUEST_LIMIT_<INTEGRATION>_<KIND>` and `REQUEST_LIMIT_DAYS_<INTEGRATION>`, with upper-cased slugs:

@@ -13,6 +13,7 @@ export * from './theme.js';
 export * from './features.js';
 export * from './podcasts.js';
 export * from './comics.js';
+export * from './musicLibrary.js';
 export * from './quotaSettings.js';
 export * from './generalSettings.js';
 export * from './mfa.js';

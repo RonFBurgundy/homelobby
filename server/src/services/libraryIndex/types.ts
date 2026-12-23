@@ -7,6 +7,11 @@ export interface LibraryTitle {
   readonly seriesName?: string | null;
   readonly seriesPosition?: number | null;
   /**
+   * External identifiers by scheme (e.g. `musicbrainz`). A lookup that carries the same id matches
+   * this title even when the spelling of its title or artist differs.
+   */
+  readonly refs?: Readonly<Record<string, string>>;
+  /**
    * The source's full item payload, stored as JSON so fetch-by-id is a database read. Optional:
    * sources that can fetch by id cheaply may omit it. Consumers re-validate it on read.
    */

@@ -10,6 +10,8 @@ export interface MusicCoverCardProps {
   readonly onRequest?: (item: MusicDiscoveryItem) => Promise<void>;
   readonly requestingId?: string | null;
   readonly showRequestAction?: boolean;
+  /** True when a connected music library already holds this item; only shown when the request status says nothing more specific. */
+  readonly inLibrary?: boolean;
   readonly className?: string;
 }
 
@@ -41,7 +43,7 @@ const MUSIC_STATUS_LABELS: Readonly<Record<string, string>> = {
   partial: 'Partially available',
 };
 
-function musicItemState(item: MusicDiscoveryItem): {
+function musicItemState(item: MusicDiscoveryItem, inLibrary: boolean): {
   readonly label: string;
   readonly led: LedState | null;
   readonly requestable: boolean;
@@ -49,6 +51,7 @@ function musicItemState(item: MusicDiscoveryItem): {
   const status = (item.status ?? item.requestStatus ?? '').toLowerCase();
   const led = ledForMusicItemStatus(status);
   if (led === null) {
+    if (inLibrary) return { label: 'In Library', led: 'available', requestable: false };
     return { label: '', led: null, requestable: item.itemType !== 'artist' };
   }
   return {
@@ -68,9 +71,10 @@ export function MusicCoverCard({
   onRequest,
   requestingId = null,
   showRequestAction = true,
+  inLibrary = false,
   className = '',
 }: MusicCoverCardProps): JSX.Element {
-  const chip = musicItemState(item);
+  const chip = musicItemState(item, inLibrary);
   const busy = requestingId === item.id;
   const target = resolveMusicDetailTarget(item);
   const hasDetailTarget =

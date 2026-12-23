@@ -15,6 +15,8 @@ import {
 import { createCalibreWebClient } from '../providers/calibreWeb.js';
 import { createKomgaClient, type KomgaClient } from '../providers/komga.js';
 import { createKomgaComicSource } from '../services/comics/komga.js';
+import { createNavidromeClient, type NavidromeClient } from '../providers/navidrome.js';
+import { createNavidromeMusicSource } from '../services/musicLibrary/navidrome.js';
 import { createJellyfinClient, type JellyfinClient } from '../providers/jellyfin.js';
 import { APP_VERSION } from '../version.js';
 import { createSeerrClient } from '../providers/seerr.js';
@@ -620,6 +622,68 @@ export function createOmbiDescriptor(
 
 export const ombiDescriptor = createOmbiDescriptor();
 
+export interface NavidromeDescriptorOptions {
+  /** The only way Navidrome reaches the network; tests pass a fake. Defaults to global fetch. */
+  readonly fetchImpl?: typeof fetch;
+  /** Test seam for the per-request token salt. */
+  readonly saltFactory?: () => string;
+}
+
+/**
+ * Navidrome (or any OpenSubsonic server) serves a music library: album and artist browsing plus
+ * availability badges on music discovery. Read-only. Give Home Lobby a non-admin Navidrome user and
+ * prefer an API key over a password; see docs/INTEGRATIONS_SETUP.md.
+ */
+export function createNavidromeDescriptor(
+  options: NavidromeDescriptorOptions = {},
+): IntegrationDescriptor<NavidromeClient> {
+  return {
+    slug: 'navidrome',
+    name: 'Navidrome',
+    description: 'Browse your music library',
+    categories: ['media'],
+    icon: 'music',
+    blueprint: {
+      healthProbePath: '/rest/getOpenSubsonicExtensions?v=1.16.1&c=HomeLobby&f=json',
+      visibility: 'admin_only',
+      sortOrder: 48,
+      actionLabel: 'Open',
+      getUrl: (_config, env) => parseUrlEnv(env, 'NAVIDROME_URL'),
+    },
+    envKeys: ['NAVIDROME_URL'],
+    optionalEnvKeys: ['NAVIDROME_API_KEY', 'NAVIDROME_USERNAME', 'NAVIDROME_PASSWORD'],
+    capabilities: [],
+    register: {
+      musicLibrarySources: (registry, { client }) => {
+        if (client) registry.register(createNavidromeMusicSource(client));
+      },
+    },
+    features: [
+      {
+        id: 'music_library',
+        label: 'Music library',
+        description: 'Browse albums and artists in your music library.',
+        routePrefixes: ['/api/music-library'],
+        isConfigured: ({ client }) => client?.isConfigured === true,
+      },
+    ],
+    create({ env, logger }) {
+      const baseUrl = parseUrlEnv(env, 'NAVIDROME_URL', logger);
+      const provider = createNavidromeClient({
+        baseUrl,
+        username: env.get('NAVIDROME_USERNAME'),
+        password: env.get('NAVIDROME_PASSWORD'),
+        apiKey: env.get('NAVIDROME_API_KEY'),
+        ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+        ...(options.saltFactory ? { saltFactory: options.saltFactory } : {}),
+      });
+      return { provider };
+    },
+  };
+}
+
+export const navidromeDescriptor = createNavidromeDescriptor();
+
 export const tautulliDescriptor: IntegrationDescriptor<StatsProvider> = {
   slug: 'tautulli',
   name: 'Tautulli',
@@ -765,6 +829,7 @@ export function createDefaultIntegrationRegistry(): IntegrationRegistry {
     shelfmarkDescriptor,
     audiobookRequestDescriptor,
     komgaDescriptor,
+    navidromeDescriptor,
     tautulliDescriptor,
     uptimeKumaDescriptor,
     homelobbyDescriptor,

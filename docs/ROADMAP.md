@@ -58,8 +58,8 @@ Read-only, non-admin adapters so off-site users can browse libraries and grab fi
 - **Audiobookshelf Enhancements (Low/Medium Priority):**
   - Podcast browsing and per-episode downloads through Home Lobby are supported (`podcasts` feature, generic podcast source registry with Audiobookshelf as the first source).
   - RSS feeds are intentionally not exposed: Audiobookshelf serves feeds unauthenticated from its own origin, which would require making Audiobookshelf internet-facing. Home Lobby stays the only public service, so episodes are downloaded through Home Lobby instead.
-- **Navidrome / OpenSubsonic (Low/Medium Priority):**
-  - Read-only library availability badges and music library browsing for self-hosters using Navidrome/Symfonium instead of Plexamp.
+- **Navidrome / OpenSubsonic (Supported):**
+  - A Music Library page (recently added, albums A-Z, artists A-Z, search, album track lists), and "In Library" badges on music discovery, behind the `music_library` feature and a generic music library source registry (`musicLibrarySources`) with Navidrome as the first source. Browse only: no streaming.
 
 ### 4. Stats & Quality of Life
 

@@ -81,3 +81,10 @@ export { fetchPodcastDetail, fetchPodcasts } from './podcastsApi';
 export type { FetchPodcastDetailParams, FetchPodcastsParams } from './podcastsApi';
 export { fetchComicSeries, fetchComics } from './comicsApi';
 export type { FetchComicSeriesParams, FetchComicsParams } from './comicsApi';
+export {
+  fetchMusicLibraryAlbum,
+  fetchMusicLibraryAlbums,
+  fetchMusicLibraryArtist,
+  fetchMusicLibraryArtists,
+} from './musicLibraryApi';
+export type { FetchMusicLibraryParams } from './musicLibraryApi';

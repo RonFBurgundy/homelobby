@@ -85,6 +85,11 @@ GET /api/library/genres/:genre
 GET /api/library/items/audiobookshelf/:externalId
 GET /api/library/items/calibre-web/:externalId
 GET /api/library/items/komga/:externalId
+GET /api/music-library/:sourceId/albums/:albumId
+GET /api/music-library/:sourceId/artists/:artistId
+GET /api/music-library/:sourceId/cover/:coverId
+GET /api/music-library/albums
+GET /api/music-library/artists
 GET /api/onboarding/cards
 GET /api/podcasts
 GET /api/podcasts/:sourceId/:podcastId
