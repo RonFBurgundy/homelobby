@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { ServiceIconSchema } from './serviceIcon.js';
+import { ServiceAppLinkSchema, MAX_APP_LINKS } from './serviceAppLinks.js';
 import { RequestStatusSchema, type RequestStatus } from './requestStatus.js';
 import { LibraryFormatMatchSchema } from './libraryIndex.js';
 
@@ -13,6 +14,7 @@ export * from './quotaSettings.js';
 export * from './generalSettings.js';
 export * from './notificationDefaults.js';
 export * from './serviceIcon.js';
+export * from './serviceAppLinks.js';
 export * from './connections.js';
 export * from './savedItems.js';
 
@@ -329,6 +331,21 @@ export const SeerrDiscoverRowSchema = z.object({
   items: z.array(SeerrMediaItemSchema),
 });
 export type SeerrDiscoverRow = z.infer<typeof SeerrDiscoverRowSchema>;
+
+/** One personal recommendation: a movie/show card plus the watched title that prompted it. */
+export const RecommendationItemSchema = SeerrMediaItemSchema.extend({
+  becauseOf: z.object({ title: z.string().min(1) }).nullable(),
+});
+export type RecommendationItem = z.infer<typeof RecommendationItemSchema>;
+
+export const RecommendationsResponseSchema = z.object({
+  /** False while no taste source or no candidate source is configured: the row stays hidden. */
+  configured: z.boolean(),
+  items: z.array(RecommendationItemSchema),
+  /** The recently watched titles used as seeds, most recent first. */
+  seeds: z.array(z.object({ title: z.string().min(1) })),
+});
+export type RecommendationsResponse = z.infer<typeof RecommendationsResponseSchema>;
 
 export const SeerrHomeResponseSchema = z.object({
   configured: z.boolean(),
@@ -866,6 +883,7 @@ export const MusicMixErrorCodeSchema = z.enum([
   'already_running',
   'cooldown',
   'invalid',
+  'music_unlinked',
 ]);
 export type MusicMixErrorCode = z.infer<typeof MusicMixErrorCodeSchema>;
 
@@ -1190,6 +1208,47 @@ export const PlexPinPollResponseSchema = z.discriminatedUnion('status', [
 ]);
 export type PlexPinPollResponse = z.infer<typeof PlexPinPollResponseSchema>;
 
+export const AuthProviderKindSchema = z.enum(['redirect', 'credentials']);
+export type AuthProviderKind = z.infer<typeof AuthProviderKindSchema>;
+
+export const AuthProviderSummarySchema = z.object({
+  id: z.string().regex(/^[a-z][a-z0-9-]*$/),
+  label: z.string().min(1),
+  kind: AuthProviderKindSchema,
+});
+export type AuthProviderSummary = z.infer<typeof AuthProviderSummarySchema>;
+
+export const AuthProvidersResponseSchema = z.object({
+  providers: z.array(AuthProviderSummarySchema),
+});
+export type AuthProvidersResponse = z.infer<typeof AuthProvidersResponseSchema>;
+
+export const AuthStartRequestSchema = PlexPinStartRequestSchema;
+export type AuthStartRequest = z.infer<typeof AuthStartRequestSchema>;
+
+export const AuthStartResponseSchema = z
+  .object({
+    clientRef: z.string().min(1),
+    authUrl: HttpUrlSchema,
+  })
+  .catchall(z.union([z.string(), z.number()]));
+export type AuthStartResponse = z.infer<typeof AuthStartResponseSchema>;
+
+export const AuthCompleteRequestSchema = z.object({
+  clientRef: z.string().min(1).max(200),
+  input: z.unknown().optional(),
+});
+export type AuthCompleteRequest = z.infer<typeof AuthCompleteRequestSchema>;
+
+export const AuthCredentialsRequestSchema = z.object({
+  username: z.string().min(1).max(200),
+  password: z.string().min(1).max(1024),
+});
+export type AuthCredentialsRequest = z.infer<typeof AuthCredentialsRequestSchema>;
+
+export const AuthCompleteResponseSchema = PlexPinPollResponseSchema;
+export type AuthCompleteResponse = z.infer<typeof AuthCompleteResponseSchema>;
+
 export const ServiceVisibilitySchema = z.enum(['all_users', 'admin_only', 'allowlist']);
 export type ServiceVisibility = z.infer<typeof ServiceVisibilitySchema>;
 
@@ -1209,6 +1268,7 @@ export const ServiceItemSchema = z.object({
   launchUrl: HttpUrlSchema,
   actionLabel: z.string().trim().min(1).max(32),
   extraLinks: z.array(ServiceExtraLinkSchema).max(6),
+  appLinks: z.array(ServiceAppLinkSchema).max(MAX_APP_LINKS),
   icon: ServiceIconSchema,
   visibility: ServiceVisibilitySchema,
   sortOrder: z.number().int(),
@@ -1238,6 +1298,7 @@ const ServiceBaseRequestSchema = z.object({
   launchUrl: HttpUrlSchema,
   actionLabel: z.string().trim().min(1).max(32).default('Open'),
   extraLinks: z.array(ServiceExtraLinkSchema).max(6).default([]),
+  appLinks: z.array(ServiceAppLinkSchema).max(MAX_APP_LINKS).default([]),
   healthProbeUrl: HttpUrlSchema.nullable().optional().default(null),
   icon: ServiceIconSchema.default('globe'),
   visibility: ServiceVisibilitySchema.default('all_users'),

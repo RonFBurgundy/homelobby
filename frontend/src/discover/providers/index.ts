@@ -7,6 +7,14 @@ export {
   renderAudiobooksFilterView,
   type AudiobooksDiscoverState,
 } from './audiobooks';
+export {
+  useRecommendationsRow,
+  buildRecommendationsRows,
+  recommendationsRowTitle,
+  RECOMMENDATIONS_ROW_KEY,
+  type RecommendationsRowData,
+  type RecommendationsRowState,
+} from './recommendations';
 export { useWatchlistRow, buildWatchlistRows, type WatchlistRowState } from './watchlist';
 export {
   useRecentRequestsRow,

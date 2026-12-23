@@ -80,7 +80,13 @@ import { registerServiceRoutes } from './routes/services.js';
 import { registerThemeRoutes } from './routes/theme.js';
 import { registerBrandingRoutes } from './routes/branding.js';
 import { createBrandingAssets } from './services/brandingAssets.js';
+import { registerRecommendationsRoutes } from './routes/recommendations.js';
 import { registerStatsRoutes } from './routes/stats.js';
+import {
+  createRecommendationsService,
+  type CandidateSourceRegistry,
+  type TasteSourceRegistry,
+} from './services/recommendations/index.js';
 import { createUserStatsService, type UserStatProviderRegistry } from './services/stats/index.js';
 import { registerStatusRoutes } from './routes/status.js';
 import { registerUpgradesRoutes } from './routes/upgrades.js';
@@ -99,6 +105,7 @@ import {
   type ProviderRegistry,
   type StatsProvider,
 } from './providers/index.js';
+import { createAuthProviderRegistry, createPlexAuthProvider, type AuthProviderAdapter } from './services/auth/index.js';
 import { createPlexAuthClient, type PlexAuthClient } from './services/plexAuth.js';
 import { createAccountLinking } from './services/accountLinking.js';
 import { PLEX_INTEGRATION, resolveUser, upsertIdentity } from './services/identity/index.js';
@@ -123,6 +130,8 @@ export interface BuildAppOptions {
   readonly logger?: boolean;
   readonly db?: Database.Database;
   readonly plexAuth?: PlexAuthClient;
+  /** Extra sign-in provider adapters (tests register fakes); Plex is always registered first. */
+  readonly authProviders?: readonly AuthProviderAdapter[];
   readonly statusEngine?: StatusEngine;
   readonly providers?: ProviderRegistry;
   /** Override the integration descriptor registry (tests register extra integrations). */
@@ -170,6 +179,9 @@ export interface BuildAppOptions {
   readonly userStatProviders?: UserStatProviderRegistry;
   /** Per-provider timeout for the footer stats (tests). */
   readonly userStatsTimeoutMs?: number;
+  /** Override the recommendation taste/candidate source registries (tests register extra sources). */
+  readonly tasteSources?: TasteSourceRegistry;
+  readonly candidateSources?: CandidateSourceRegistry;
   /** Override the issue provider registry (tests register extra providers). */
   readonly issueProviders?: IssueProviderRegistry;
   /** fetch used by the admin connection check (tests inject one so nothing leaves the process). */
@@ -375,10 +387,18 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     logger: app.log,
     db,
   });
+  const authProviders = createAuthProviderRegistry([
+    createPlexAuthProvider(
+      plexAuth,
+      () => config.plexServerUrl.length > 0 && config.plexServerToken.length > 0,
+    ),
+    ...(options.authProviders ?? []),
+  ]);
   await registerAuthRoutes(app, {
     db,
     config,
     plexAuth,
+    authProviders,
     onSignIn: (user) => {
       if (user.plexUserId !== null) {
         upsertIdentity(
@@ -421,6 +441,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       libraryTitleSources: options.libraryTitleSources,
       requestSources: options.requestSources,
       userStats: options.userStatProviders,
+      tasteSources: options.tasteSources,
+      candidateSources: options.candidateSources,
       issueProviders: options.issueProviders,
       webhookAdapters: options.webhookAdapters,
       onboarding: options.onboardingRegistry,
@@ -523,6 +545,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     features,
     ...(options.userStatsTimeoutMs !== undefined ? { timeoutMs: options.userStatsTimeoutMs } : {}),
   });
+  const recommendations = createRecommendationsService({
+    tasteSources: registries.tasteSources,
+    candidateSources: registries.candidateSources,
+    logger: app.log,
+    features,
+  });
   const watcherScheduler = createWatcherScheduler({
     watchers: registries.watchers.list(),
     notify: notificationService.notify,
@@ -576,6 +604,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     tautulli: providers.stats,
     userStats,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerRecommendationsRoutes(app, {
+    db,
+    recommendations,
     sessionSecret: config.sessionSecret,
   });
   await registerUpgradesRoutes(app, { db, sessionSecret: config.sessionSecret });
@@ -640,7 +673,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
   const itemResolvers = createLibraryItemResolverRegistry();
   if (providers.bookLibrary) {
-    itemResolvers.register(createCalibreItemResolver(providers.bookLibrary));
+    itemResolvers.register(createCalibreItemResolver(providers.bookLibrary, libraryIndex.recordFor));
   }
   itemResolvers.register(createAudiobookshelfItemResolver(providers.audiobookshelf));
   for (const resolver of options.libraryItemResolvers ?? []) itemResolvers.register(resolver);

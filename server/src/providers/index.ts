@@ -41,6 +41,7 @@ export {
 export {
   createTautulliClient,
   type CreateTautulliClientOptions,
+  parseTmdbGuid,
   type TautulliStatsClient,
 } from './tautulli.js';
 export {
@@ -57,7 +58,9 @@ export type {
   ListBooksParams,
   MediaDiscoverParams,
   MediaRequestProvider,
+  SeerrRecommendation,
   SeerrWatchedRequest,
+  WatchedTmdbTitle,
   MusicDiscoverParams,
   MusicRequestProvider,
   ProviderCapability,

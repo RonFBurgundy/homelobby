@@ -2,11 +2,14 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import {
   AdminServiceItemSchema,
+  appLinkOwnHost,
+  validateAppLinkUrl,
   AdminServicesListResponseSchema,
   CreateServiceRequestSchema,
   EnvServiceSyncResponseSchema,
   ServicesListResponseSchema,
   UpdateServiceRequestSchema,
+  type ServiceAppLink,
   type ServiceExtraLink,
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
@@ -14,6 +17,7 @@ import {
   createService,
   deleteService,
   DuplicateServiceSlugError,
+  getAdminServiceById,
   listAllAdminServices,
   listVisibleServicesForUser,
   updateService,
@@ -46,6 +50,8 @@ function validateServiceUrls(
   launchUrl?: string,
   healthProbeUrl?: string | null,
   extraLinks?: readonly ServiceExtraLink[],
+  appLinks?: readonly ServiceAppLink[],
+  ownLaunchUrl?: string,
 ): string | null {
   if (launchUrl !== undefined) {
     const result = validateServiceUrl(launchUrl);
@@ -64,6 +70,21 @@ function validateServiceUrls(
       const result = validateServiceUrl(link.url);
       if (!result.ok) {
         return result.reason ?? `Invalid extra link URL for "${link.label}"`;
+      }
+    }
+  }
+  if (appLinks !== undefined) {
+    const ownHost = appLinkOwnHost(ownLaunchUrl);
+    for (const link of appLinks) {
+      const result = validateAppLinkUrl(link.url, ownHost);
+      if (!result.ok) {
+        return `Invalid app link "${link.label}": ${result.reason ?? 'rejected'}`;
+      }
+      if (link.url.toLowerCase().startsWith('https:')) {
+        const ssrf = validateServiceUrl(link.url);
+        if (!ssrf.ok) {
+          return `Invalid app link "${link.label}": ${ssrf.reason ?? 'rejected'}`;
+        }
       }
     }
   }
@@ -122,6 +143,8 @@ export async function registerServiceRoutes(
         parsed.data.launchUrl,
         parsed.data.healthProbeUrl,
         parsed.data.extraLinks,
+        parsed.data.appLinks,
+        parsed.data.launchUrl,
       );
       if (urlError !== null) {
         return reply.code(400).send({ error: urlError });
@@ -161,6 +184,8 @@ export async function registerServiceRoutes(
         parsed.data.launchUrl,
         parsed.data.healthProbeUrl,
         parsed.data.extraLinks,
+        parsed.data.appLinks,
+        parsed.data.launchUrl ?? getAdminServiceById(opts.db, id)?.launchUrl,
       );
       if (urlError !== null) {
         return reply.code(400).send({ error: urlError });

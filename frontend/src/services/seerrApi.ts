@@ -8,6 +8,7 @@ import {
   SeerrNetworksResponseSchema,
   SeerrStudioMediaResponseSchema,
   SeerrStudiosResponseSchema,
+  RecommendationsResponseSchema,
   SeerrWatchlistResponseSchema,
   SeerrCollectionSchema,
   SeerrMediaDetailSchema,
@@ -25,6 +26,7 @@ import {
   type SeerrNetworksResponse,
   type SeerrStudioMediaResponse,
   type SeerrStudiosResponse,
+  type RecommendationsResponse,
   type SeerrWatchlistResponse,
   type SeerrCollection,
   type SeerrMediaDetail,
@@ -281,6 +283,13 @@ export async function fetchSeerrWatchlist(
 ): Promise<SeerrWatchlistResponse> {
   const data = await requestJson('/api/requests/media/watchlist', { method: 'GET' }, fetchImpl);
   return SeerrWatchlistResponseSchema.parse(data);
+}
+
+export async function fetchRecommendations(
+  fetchImpl: typeof fetch = fetch,
+): Promise<RecommendationsResponse> {
+  const data = await requestJson('/api/discover/recommendations', { method: 'GET' }, fetchImpl);
+  return RecommendationsResponseSchema.parse(data);
 }
 
 export async function fetchSeerrPerson(

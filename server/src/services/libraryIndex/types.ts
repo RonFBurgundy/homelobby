@@ -6,6 +6,11 @@ export interface LibraryTitle {
   readonly coverUrl?: string | null;
   readonly seriesName?: string | null;
   readonly seriesPosition?: number | null;
+  /**
+   * The source's full item payload, stored as JSON so fetch-by-id is a database read. Optional:
+   * sources that can fetch by id cheaply may omit it. Consumers re-validate it on read.
+   */
+  readonly record?: unknown;
 }
 
 /**

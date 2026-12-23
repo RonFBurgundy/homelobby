@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
-import { LibraryItemResponseSchema } from '@homelobby/shared';
+import { BookItemSchema, LibraryItemResponseSchema } from '@homelobby/shared';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { openDatabase, subjectFor, upsertUser } from '../db/index.js';
@@ -186,6 +186,100 @@ describe('GET /api/library/items/:sourceId/:externalId', () => {
     expect(body.item.libraryMatches).toEqual([
       expect.objectContaining({ format: 'audiobook', sourceId: 'audiobookshelf', externalId: 'ab-1' }),
     ]);
+  });
+
+  it('serves an ebook beyond the first search page from its stored record without upstream calls', async () => {
+    const stored = {
+      id: 500,
+      title: 'Deep Catalogue Book',
+      authors: ['A'],
+      summary: 'Stored summary',
+      published: null,
+      categories: [],
+      hasCover: false,
+      formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
+    };
+    const h = await setup({
+      sources: [
+        titleSource('calibre-web', 'ebook', [
+          { ...entry('500', 'Deep Catalogue Book', ['A']), record: stored },
+        ]),
+      ],
+      // Searching returns only unrelated books, as when the target is past the first OPDS page.
+      calibre: { 'Deep Catalogue Book': [{ id: 1, title: 'Other', authors: ['B'] }] },
+    });
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/library/items/calibre-web/500',
+      headers: { cookie: h.cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = LibraryItemResponseSchema.parse(res.json());
+    if (body.format !== 'ebook') throw new Error('unreachable');
+    expect(body.item.id).toBe(500);
+    expect(body.item.summary).toBe('Stored summary');
+    expect(body.item.formats).toHaveLength(1);
+    expect(h.queries).toEqual([]);
+  });
+
+  it('falls back to the title search when no record is stored or the stored one is invalid', async () => {
+    const h = await setup({
+      sources: [
+        titleSource('calibre-web', 'ebook', [
+          { ...entry('1', 'Same Book', ['A']), record: { not: 'a book' } },
+        ]),
+      ],
+      calibre: { 'Same Book': [{ id: 1, title: 'Same Book', authors: ['A'] }] },
+    });
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/library/items/calibre-web/1',
+      headers: { cookie: h.cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(h.queries).toEqual(['Same Book']);
+  });
+
+  it('round-trips a fake second source whose resolver reads the stored record', async () => {
+    let recordFor: (s: string, e: string) => unknown = () => null;
+    const fake: LibraryItemResolver = {
+      sourceId: 'fake-comics',
+      format: 'ebook',
+      isConfigured: () => true,
+      fetchById: async (externalId) => {
+        const parsed = BookItemSchema.safeParse(recordFor('fake-comics', externalId));
+        return parsed.success ? { format: 'ebook', sourceId: 'fake-comics', item: parsed.data } : null;
+      },
+    };
+    const comic = {
+      id: 7,
+      title: 'Comic Issue',
+      authors: ['Artist'],
+      summary: '',
+      published: null,
+      categories: [],
+      hasCover: false,
+      formats: [],
+    };
+    const h = await setup({
+      sources: [titleSource('fake-comics', 'ebook', [{ ...entry('7', 'Comic Issue', ['Artist']), record: comic }])],
+      resolvers: [fake],
+    });
+    recordFor = (sourceId, externalId) => {
+      const row = h.db
+        .prepare<[string, string], { record: string }>(
+          'SELECT record FROM library_item_records WHERE source_id = ? AND external_id = ?',
+        )
+        .get(sourceId, externalId);
+      return row ? (JSON.parse(row.record) as unknown) : null;
+    };
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/library/items/fake-comics/7',
+      headers: { cookie: h.cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(LibraryItemResponseSchema.parse(res.json()).item.title).toBe('Comic Issue');
   });
 
   it('retries with the subtitle-trimmed title when the full title misses', async () => {

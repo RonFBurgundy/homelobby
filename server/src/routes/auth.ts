@@ -1,16 +1,20 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   type AuthUser,
+  type AuthCompleteResponse,
+  AuthCompleteRequestSchema,
+  AuthCompleteResponseSchema,
+  AuthCredentialsRequestSchema,
   AuthMeResponseSchema,
+  AuthProvidersResponseSchema,
+  AuthStartRequestSchema,
+  AuthStartResponseSchema,
   PlexPinPollRequestSchema,
-  PlexPinPollResponseSchema,
-  PlexPinStartRequestSchema,
   PlexPinStartResponseSchema,
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
-import { upsertUser } from '../db/index.js';
+import { getUserById, resolveIdentityUser, upsertUser } from '../db/index.js';
 import { getAdminServiceBySlug } from '../db/services.js';
 import {
   clearSessionCookie,
@@ -22,43 +26,96 @@ import {
   SESSION_COOKIE_NAME,
   setSessionCookie,
 } from '../security/sessions.js';
+import {
+  type AuthIdentity,
+  type AuthProviderAdapter,
+  type AuthProviderRegistry,
+  createAuthProviderRegistry,
+  createPendingStore,
+  createPlexAuthProvider,
+  PENDING_COOKIE_MAX_AGE_SECONDS,
+  PLEX_PROVIDER_ID,
+} from '../services/auth/index.js';
 import type { PlexAuthClient } from '../services/plexAuth.js';
 import { ipOnlyRateLimit } from '../security/rateLimit.js';
 
 export const PLEX_PIN_COOKIE_NAME = 'homelobby_plex_pin';
-const PLEX_PIN_TTL_MS = 10 * 60 * 1000;
-const PLEX_PIN_COOKIE_MAX_AGE_SECONDS = 600;
-const PLEX_PIN_COOKIE_PATH = '/api/auth/plex';
-const MAX_PENDING_PINS = 512;
-
-interface PendingPin {
-  readonly code: string;
-  readonly nonceHash: string;
-  readonly expiresAtMs: number;
-}
+/** Pending-sign-in nonce cookie for every non-Plex provider (scoped by path to `/api/auth/<provider>`). */
+export const AUTH_PENDING_COOKIE_NAME = 'homelobby_auth_pending';
 
 export interface AuthRoutesOptions {
   readonly db: Database.Database;
   readonly config: AppConfig;
   readonly plexAuth: PlexAuthClient;
+  /** Sign-in provider registry; defaults to a registry holding only the Plex adapter. */
+  readonly authProviders?: AuthProviderRegistry;
   readonly onSignIn?: (user: AuthUser) => void;
 }
 
-function hashPinNonce(nonce: string): string {
-  return createHash('sha256').update(nonce, 'utf8').digest('hex');
+function pendingCookieName(providerId: string): string {
+  return providerId === PLEX_PROVIDER_ID ? PLEX_PIN_COOKIE_NAME : AUTH_PENDING_COOKIE_NAME;
 }
 
-function verifyPinNonce(expectedHash: string, providedNonce: string | undefined): boolean {
-  if (!providedNonce || providedNonce.length === 0) {
-    return false;
+function pendingCookiePath(providerId: string): string {
+  return `/api/auth/${providerId}`;
+}
+
+function originOf(value: string): string | null {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
   }
-  const providedHash = hashPinNonce(providedNonce);
-  const expectedBuf = Buffer.from(expectedHash, 'utf8');
-  const providedBuf = Buffer.from(providedHash, 'utf8');
-  if (expectedBuf.length !== providedBuf.length) {
-    return false;
+}
+
+type ForwardUrlResult =
+  | { readonly ok: true; readonly url: string | undefined }
+  | { readonly ok: false; readonly error: string };
+
+/** Validate the optional post-sign-in forward URL: http(s), no credentials, same origin as this app. */
+function validateForwardUrl(
+  rawForwardUrl: string | undefined,
+  request: FastifyRequest,
+  config: AppConfig,
+): ForwardUrlResult {
+  if (rawForwardUrl === undefined) {
+    return { ok: true, url: undefined };
   }
-  return timingSafeEqual(expectedBuf, providedBuf);
+  let parsedForward: URL;
+  try {
+    parsedForward = new URL(rawForwardUrl);
+  } catch {
+    return { ok: false, error: 'Invalid forwardUrl' };
+  }
+  if (
+    (parsedForward.protocol !== 'http:' && parsedForward.protocol !== 'https:') ||
+    parsedForward.username.length > 0 ||
+    parsedForward.password.length > 0
+  ) {
+    return { ok: false, error: 'Invalid forwardUrl' };
+  }
+
+  const allowedOrigins = new Set<string>();
+  if (config.appOrigin) {
+    const configured = originOf(config.appOrigin);
+    if (configured) {
+      allowedOrigins.add(configured);
+    }
+  }
+  const hostHeader = typeof request.headers.host === 'string' ? request.headers.host : '';
+  if (hostHeader.length > 0) {
+    const fromHost = originOf(`${request.protocol}://${hostHeader}`);
+    if (fromHost) {
+      allowedOrigins.add(fromHost);
+    }
+  }
+
+  const originHeader = typeof request.headers.origin === 'string' ? request.headers.origin : '';
+  const matchesRequestOrigin = originHeader.length === 0 || originHeader === parsedForward.origin;
+  if (!allowedOrigins.has(parsedForward.origin) || !matchesRequestOrigin) {
+    return { ok: false, error: 'Invalid forwardUrl origin' };
+  }
+  return { ok: true, url: parsedForward.toString() };
 }
 
 function parseUserIdParam(raw: unknown): number | null {
@@ -84,15 +141,17 @@ export async function registerAuthRoutes(
     opts.db,
     opts.config.sessionSecret,
   );
-  const pendingPins = new Map<number, PendingPin>();
-
-  function prunePendingPins(nowMs: number): void {
-    for (const [pinId, entry] of pendingPins.entries()) {
-      if (entry.expiresAtMs <= nowMs) {
-        pendingPins.delete(pinId);
-      }
-    }
+  const pendingStore = createPendingStore();
+  const registry = opts.authProviders ?? createAuthProviderRegistry();
+  if (!registry.get(PLEX_PROVIDER_ID)) {
+    registry.register(
+      createPlexAuthProvider(
+        opts.plexAuth,
+        () => opts.config.plexServerUrl.length > 0 && opts.config.plexServerToken.length > 0,
+      ),
+    );
   }
+  const plexProvider = registry.get(PLEX_PROVIDER_ID);
 
   app.get('/api/auth/me', async (request) => {
     const rawToken = request.cookies[SESSION_COOKIE_NAME];
@@ -182,6 +241,307 @@ export async function registerAuthRoutes(
     },
   );
 
+  function setPendingCookie(reply: FastifyReply, providerId: string, nonce: string): void {
+    reply.setCookie(pendingCookieName(providerId), nonce, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: opts.config.cookieSecure,
+      path: pendingCookiePath(providerId),
+      maxAge: PENDING_COOKIE_MAX_AGE_SECONDS,
+    });
+  }
+
+  function clearPendingCookie(reply: FastifyReply, providerId: string): void {
+    reply.clearCookie(pendingCookieName(providerId), {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: opts.config.cookieSecure,
+      path: pendingCookiePath(providerId),
+    });
+  }
+
+  /**
+   * Resolve the local user for a verified identity, create the session and run the sign-in hook.
+   * Returns null after sending a 403 when the provider's policy refuses to create an account.
+   */
+  function completeSignIn(
+    identity: AuthIdentity,
+    adapter: AuthProviderAdapter,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): AuthCompleteResponse | null {
+    let user: AuthUser | null;
+    if (identity.provider === PLEX_PROVIDER_ID) {
+      user = upsertUser(opts.db, {
+        plexUserId: identity.externalId,
+        username: identity.username,
+        email: identity.email,
+        thumb: identity.thumb,
+        role: identity.role,
+      });
+    } else {
+      const resolved = resolveIdentityUser(opts.db, identity, adapter.signInPolicy());
+      if (resolved.status === 'not_registered') {
+        reply.code(403).send({ error: 'No account for this sign-in. Ask an admin for access.' });
+        return null;
+      }
+      user = getUserById(opts.db, resolved.userId);
+      if (!user) {
+        throw new Error('Signed-in user could not be loaded');
+      }
+    }
+
+    const session = createSession(opts.db, {
+      userId: user.id,
+      ttlDays: opts.config.sessionTtlDays,
+      userAgent: request.headers['user-agent'],
+      ipAddress: request.ip,
+      sessionSecret: opts.config.sessionSecret,
+    });
+
+    if (opts.onSignIn) {
+      try {
+        opts.onSignIn(user);
+      } catch (hookError) {
+        request.log.warn(
+          { err: hookError instanceof Error ? hookError.message : 'Unknown error' },
+          'Sign-in account linking hook failed',
+        );
+      }
+    }
+
+    setSessionCookie(reply, session.rawToken, opts.config);
+    return { status: 'authenticated', user, csrfToken: session.csrfToken };
+  }
+
+  /** Validate the request, call the adapter and remember its secret. Sends the error reply itself and returns null on failure. */
+  async function performStart(
+    adapter: AuthProviderAdapter,
+    request: FastifyRequest,
+    reply: FastifyReply,
+    invalidBodyMessage: string,
+  ): Promise<{
+    readonly clientRef: string;
+    readonly authUrl: string;
+    readonly publicData: Readonly<Record<string, string | number>>;
+  } | null> {
+    let rawForwardUrl: string | undefined;
+    if (request.body !== undefined && request.body !== null) {
+      const parsedBody = AuthStartRequestSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        reply.code(400).send({ error: invalidBodyMessage });
+        return null;
+      }
+      rawForwardUrl = parsedBody.data.forwardUrl;
+    }
+    const forward = validateForwardUrl(rawForwardUrl, request, opts.config);
+    if (!forward.ok) {
+      reply.code(400).send({ error: forward.error });
+      return null;
+    }
+
+    try {
+      const started = await adapter.start?.({ forwardUrl: forward.url });
+      if (!started) {
+        reply.code(400).send({ error: 'This sign-in method does not use a redirect' });
+        return null;
+      }
+      const nonce = pendingStore.put(adapter.id, started.clientRef, started.secret);
+      setPendingCookie(reply, adapter.id, nonce);
+      return {
+        clientRef: started.clientRef,
+        authUrl: started.authUrl,
+        publicData: started.publicData ?? {},
+      };
+    } catch (error) {
+      request.log.error(
+        { provider: adapter.id, err: error instanceof Error ? error.message : 'Unknown error' },
+        'Failed to initiate sign-in',
+      );
+      reply.code(502).send({ error: `Unable to initiate ${adapter.label} sign-in` });
+      return null;
+    }
+  }
+
+  /** Poll/complete a pending redirect sign-in. Always sends or returns the full response. */
+  async function performComplete(
+    adapter: AuthProviderAdapter,
+    clientRef: string,
+    input: unknown,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<unknown> {
+    const rawCookie = request.cookies[pendingCookieName(adapter.id)];
+    const claim = pendingStore.claim(
+      adapter.id,
+      clientRef,
+      typeof rawCookie === 'string' ? rawCookie : undefined,
+    );
+    if (claim.status === 'invalid') {
+      return reply.code(400).send({ error: 'Invalid or expired sign-in session' });
+    }
+    if (claim.status === 'busy') {
+      return AuthCompleteResponseSchema.parse({ status: 'pending' });
+    }
+
+    let outcome: Awaited<ReturnType<NonNullable<AuthProviderAdapter['complete']>>> | undefined;
+    try {
+      outcome = await adapter.complete?.({ clientRef, secret: claim.secret, input });
+    } catch (error) {
+      pendingStore.release(adapter.id, clientRef);
+      request.log.error(
+        { provider: adapter.id, err: error instanceof Error ? error.message : 'Unknown error' },
+        'Failed to complete sign-in',
+      );
+      return reply.code(502).send({ error: `Unable to verify ${adapter.label} sign-in` });
+    }
+
+    if (!outcome || outcome.status === 'pending') {
+      pendingStore.release(adapter.id, clientRef);
+      return AuthCompleteResponseSchema.parse({ status: 'pending' });
+    }
+
+    // Atomically consume the pending entry before creating any session (prevents replay).
+    if (!pendingStore.consume(adapter.id, clientRef)) {
+      return reply.code(400).send({ error: 'Invalid or expired sign-in session' });
+    }
+    if (outcome.status === 'denied') {
+      return reply.code(403).send({ error: outcome.reason });
+    }
+
+    const response = completeSignIn(outcome.identity, adapter, request, reply);
+    if (!response) {
+      return reply;
+    }
+    clearPendingCookie(reply, adapter.id);
+    return AuthCompleteResponseSchema.parse(response);
+  }
+
+  function resolveProvider(
+    id: string,
+    kind: AuthProviderAdapter['kind'],
+  ): { readonly adapter: AuthProviderAdapter } | { readonly status: 400 | 404; readonly error: string } {
+    const adapter = registry.get(id);
+    if (!adapter || !adapter.isConfigured()) {
+      return { status: 404, error: 'Unknown sign-in provider' };
+    }
+    if (adapter.kind !== kind) {
+      return { status: 400, error: 'This sign-in method is not supported by that provider' };
+    }
+    return { adapter };
+  }
+
+  app.get('/api/auth/providers', async () =>
+    AuthProvidersResponseSchema.parse({
+      providers: registry
+        .listConfigured()
+        .map((adapter) => ({ id: adapter.id, label: adapter.label, kind: adapter.kind })),
+    }),
+  );
+
+  app.post<{ Params: { provider: string } }>(
+    '/api/auth/:provider/start',
+    {
+      config: {
+        rateLimit: ipOnlyRateLimit(20, '15 minutes'),
+      },
+    },
+    async (request, reply) => {
+      const resolved = resolveProvider(request.params.provider, 'redirect');
+      if (!('adapter' in resolved)) {
+        return reply.code(resolved.status).send({ error: resolved.error });
+      }
+      const started = await performStart(
+        resolved.adapter,
+        request,
+        reply,
+        'Invalid sign-in request',
+      );
+      if (!started) {
+        return reply;
+      }
+      return AuthStartResponseSchema.parse({
+        ...started.publicData,
+        clientRef: started.clientRef,
+        authUrl: started.authUrl,
+      });
+    },
+  );
+
+  app.post<{ Params: { provider: string } }>(
+    '/api/auth/:provider/complete',
+    {
+      config: {
+        rateLimit: ipOnlyRateLimit(180, '15 minutes'),
+      },
+    },
+    async (request, reply) => {
+      const resolved = resolveProvider(request.params.provider, 'redirect');
+      if (!('adapter' in resolved)) {
+        return reply.code(resolved.status).send({ error: resolved.error });
+      }
+      const parsedBody = AuthCompleteRequestSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        return reply.code(400).send({ error: 'Invalid sign-in request' });
+      }
+      return performComplete(
+        resolved.adapter,
+        parsedBody.data.clientRef,
+        parsedBody.data.input,
+        request,
+        reply,
+      );
+    },
+  );
+
+  app.post<{ Params: { provider: string } }>(
+    '/api/auth/:provider/credentials',
+    {
+      config: {
+        rateLimit: ipOnlyRateLimit(10, '15 minutes'),
+      },
+    },
+    async (request, reply) => {
+      const resolved = resolveProvider(request.params.provider, 'credentials');
+      if (!('adapter' in resolved)) {
+        return reply.code(resolved.status).send({ error: resolved.error });
+      }
+      const { adapter } = resolved;
+      const parsedBody = AuthCredentialsRequestSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        return reply.code(400).send({ error: 'Invalid sign-in request' });
+      }
+
+      let outcome: Awaited<ReturnType<NonNullable<AuthProviderAdapter['verifyCredentials']>>> | undefined;
+      try {
+        outcome = await adapter.verifyCredentials?.({
+          username: parsedBody.data.username,
+          password: parsedBody.data.password,
+        });
+      } catch (error) {
+        request.log.error(
+          { provider: adapter.id, err: error instanceof Error ? error.message : 'Unknown error' },
+          'Failed to verify credentials sign-in',
+        );
+        return reply.code(502).send({ error: `Unable to verify ${adapter.label} sign-in` });
+      }
+      if (!outcome || outcome.status === 'denied') {
+        request.log.warn(
+          { provider: adapter.id, reason: outcome?.reason ?? 'unsupported' },
+          'Credentials sign-in denied',
+        );
+        return reply.code(401).send({ error: 'Invalid username or password' });
+      }
+
+      const response = completeSignIn(outcome.identity, adapter, request, reply);
+      if (!response) {
+        return reply;
+      }
+      return AuthCompleteResponseSchema.parse(response);
+    },
+  );
+
+  // Legacy Plex endpoints: thin aliases onto the Plex adapter, request/response shapes unchanged.
   app.post(
     '/api/auth/plex/pin',
     {
@@ -190,94 +550,23 @@ export async function registerAuthRoutes(
       },
     },
     async (request, reply) => {
-      let validatedForwardUrl: string | undefined;
-      if (request.body !== undefined && request.body !== null) {
-        const parsedBody = PlexPinStartRequestSchema.safeParse(request.body);
-        if (!parsedBody.success) {
-          return reply.code(400).send({ error: 'Invalid Plex sign-in request' });
-        }
-        if (parsedBody.data.forwardUrl !== undefined) {
-          let parsedForward: URL;
-          try {
-            parsedForward = new URL(parsedBody.data.forwardUrl);
-          } catch {
-            return reply.code(400).send({ error: 'Invalid forwardUrl' });
-          }
-
-          if (
-            (parsedForward.protocol !== 'http:' && parsedForward.protocol !== 'https:') ||
-            parsedForward.username.length > 0 ||
-            parsedForward.password.length > 0
-          ) {
-            return reply.code(400).send({ error: 'Invalid forwardUrl' });
-          }
-
-          const allowedOrigins = new Set<string>();
-          if (opts.config.appOrigin) {
-            try {
-              allowedOrigins.add(new URL(opts.config.appOrigin).origin);
-            } catch {
-              // Ignore malformed config origin
-            }
-          }
-          const hostHeader = typeof request.headers.host === 'string' ? request.headers.host : '';
-          if (hostHeader.length > 0) {
-            try {
-              allowedOrigins.add(new URL(`${request.protocol}://${hostHeader}`).origin);
-            } catch {
-              // Ignore malformed host header
-            }
-          }
-
-          const originHeader =
-            typeof request.headers.origin === 'string' ? request.headers.origin : '';
-          const matchesRequestOrigin =
-            originHeader.length === 0 || originHeader === parsedForward.origin;
-
-          if (!allowedOrigins.has(parsedForward.origin) || !matchesRequestOrigin) {
-            return reply.code(400).send({ error: 'Invalid forwardUrl origin' });
-          }
-
-          validatedForwardUrl = parsedForward.toString();
-        }
+      if (!plexProvider) {
+        return reply.code(404).send({ error: 'Unknown sign-in provider' });
       }
-
-      try {
-        const pin = await opts.plexAuth.createPin(
-          validatedForwardUrl ? { forwardUrl: validatedForwardUrl } : undefined,
-        );
-        const nowMs = Date.now();
-        prunePendingPins(nowMs);
-        if (!pendingPins.has(pin.pinId) && pendingPins.size >= MAX_PENDING_PINS) {
-          const oldestKey = pendingPins.keys().next().value;
-          if (oldestKey !== undefined) {
-            pendingPins.delete(oldestKey);
-          }
-        }
-
-        const nonce = randomBytes(32).toString('hex');
-        pendingPins.set(pin.pinId, {
-          code: pin.code,
-          nonceHash: hashPinNonce(nonce),
-          expiresAtMs: nowMs + PLEX_PIN_TTL_MS,
-        });
-
-        reply.setCookie(PLEX_PIN_COOKIE_NAME, nonce, {
-          httpOnly: true,
-          sameSite: 'lax',
-          secure: opts.config.cookieSecure,
-          path: PLEX_PIN_COOKIE_PATH,
-          maxAge: PLEX_PIN_COOKIE_MAX_AGE_SECONDS,
-        });
-
-        return PlexPinStartResponseSchema.parse(pin);
-      } catch (error) {
-        request.log.error(
-          { err: error instanceof Error ? error.message : 'Unknown error' },
-          'Failed to initiate Plex PIN sign-in',
-        );
-        return reply.code(502).send({ error: 'Unable to initiate Plex sign-in' });
+      const started = await performStart(
+        plexProvider,
+        request,
+        reply,
+        'Invalid Plex sign-in request',
+      );
+      if (!started) {
+        return reply;
       }
+      return PlexPinStartResponseSchema.parse({
+        pinId: started.publicData.pinId,
+        code: started.publicData.code,
+        authUrl: started.authUrl,
+      });
     },
   );
 
@@ -293,88 +582,16 @@ export async function registerAuthRoutes(
       if (!parsedBody.success) {
         return reply.code(400).send({ error: 'Invalid PIN request' });
       }
-
-      const pinId = parsedBody.data.pinId;
-      const pending = pendingPins.get(pinId);
-      const nowMs = Date.now();
-      if (!pending || pending.expiresAtMs <= nowMs) {
-        pendingPins.delete(pinId);
-        return reply.code(400).send({ error: 'Invalid or expired sign-in session' });
+      if (!plexProvider) {
+        return reply.code(404).send({ error: 'Unknown sign-in provider' });
       }
-
-      const rawPinCookie = request.cookies[PLEX_PIN_COOKIE_NAME];
-      const pinNonce = typeof rawPinCookie === 'string' ? rawPinCookie : undefined;
-      if (!verifyPinNonce(pending.nonceHash, pinNonce)) {
-        return reply.code(400).send({ error: 'Invalid or expired sign-in session' });
-      }
-
-      try {
-        const { authToken } = await opts.plexAuth.checkPin(pinId, pending.code);
-        if (!authToken) {
-          return PlexPinPollResponseSchema.parse({ status: 'pending' });
-        }
-
-        // Atomically consume the pending PIN before creating any session (prevents replay)
-        if (!pendingPins.delete(pinId)) {
-          return reply.code(400).send({ error: 'Invalid or expired sign-in session' });
-        }
-
-        const plexUser = await opts.plexAuth.getPlexUser(authToken);
-        const access = await opts.plexAuth.verifyServerAccess(plexUser.plexUserId);
-
-        if (!access.allowed) {
-          return reply.code(403).send({
-            error: 'This Plex account does not have access to this server',
-          });
-        }
-
-        const user = upsertUser(opts.db, {
-          plexUserId: plexUser.plexUserId,
-          username: plexUser.username,
-          email: plexUser.email,
-          thumb: plexUser.thumb,
-          role: access.role,
-        });
-
-        const session = createSession(opts.db, {
-          userId: user.id,
-          ttlDays: opts.config.sessionTtlDays,
-          userAgent: request.headers['user-agent'],
-          ipAddress: request.ip,
-          sessionSecret: opts.config.sessionSecret,
-        });
-
-        if (opts.onSignIn) {
-          try {
-            opts.onSignIn(user);
-          } catch (hookError) {
-            request.log.warn(
-              { err: hookError instanceof Error ? hookError.message : 'Unknown error' },
-              'Sign-in account linking hook failed',
-            );
-          }
-        }
-
-        reply.clearCookie(PLEX_PIN_COOKIE_NAME, {
-          httpOnly: true,
-          sameSite: 'lax',
-          secure: opts.config.cookieSecure,
-          path: PLEX_PIN_COOKIE_PATH,
-        });
-        setSessionCookie(reply, session.rawToken, opts.config);
-
-        return PlexPinPollResponseSchema.parse({
-          status: 'authenticated',
-          user,
-          csrfToken: session.csrfToken,
-        });
-      } catch (error) {
-        request.log.error(
-          { err: error instanceof Error ? error.message : 'Unknown error' },
-          'Failed to poll Plex PIN sign-in',
-        );
-        return reply.code(502).send({ error: 'Unable to verify Plex sign-in' });
-      }
+      return performComplete(
+        plexProvider,
+        String(parsedBody.data.pinId),
+        undefined,
+        request,
+        reply,
+      );
     },
   );
 

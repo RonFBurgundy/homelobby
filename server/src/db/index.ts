@@ -711,6 +711,31 @@ const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 34,
+    name: '034_library_item_records',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE library_item_records (
+          source_id TEXT NOT NULL,
+          external_id TEXT NOT NULL,
+          format TEXT NOT NULL,
+          record TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (source_id, external_id)
+        );
+      `);
+    },
+  },
+  {
+    version: 35,
+    name: '035_services_app_links',
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE services ADD COLUMN app_links TEXT NOT NULL DEFAULT '[]';
+      `);
+    },
+  },
 ];
 
 function mapUserRow(row: UserRow): AuthUser {

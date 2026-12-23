@@ -35,6 +35,7 @@ import type {
   IssueThreadResponse,
   MediaFeed,
   MediaRequestType,
+  SeerrMediaItem,
   MusicAccountResponse,
   MusicDetailResponse,
   MusicDiscoverResponse,
@@ -175,6 +176,8 @@ export interface MediaRequestProvider {
   discover(params: MediaDiscoverParams): Promise<SeerrDiscoverResponse>;
   discoverHome(): Promise<SeerrHomeResponse>;
   getMediaDetail(mediaType: MediaRequestType, mediaId: number): Promise<SeerrMediaDetail | null>;
+  /** Titles similar to one movie/show (page 1 of Seerr's recommendations), with popularity. */
+  listRecommendations(mediaType: MediaRequestType, tmdbId: number): Promise<SeerrRecommendation[]>;
   getPersonDetail(personId: number): Promise<SeerrPersonDetail | null>;
   getCollection(collectionId: number): Promise<SeerrCollection | null>;
   createRequest(
@@ -424,7 +427,22 @@ export interface BookMetadataProvider {
   }>;
 }
 
+/** One title the user watched, identified by TMDb id, with TV episodes collapsed to their show. */
+export interface WatchedTmdbTitle {
+  readonly tmdbId: number;
+  readonly mediaType: 'movie' | 'tv';
+  readonly title: string;
+  readonly watchedAt: string;
+}
+
+/** A recommendation candidate from the metadata source, with the popularity used to rank ties. */
+export interface SeerrRecommendation {
+  readonly item: SeerrMediaItem;
+  readonly popularity: number;
+}
+
 export interface StatsProvider {
+  recentWatchedTmdb(user: AuthUser, limit: number): Promise<WatchedTmdbTitle[]>;
   getHistoryForUser(
     user: AuthUser,
     page: { readonly start: number; readonly length: number },

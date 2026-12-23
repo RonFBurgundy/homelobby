@@ -12,8 +12,29 @@ import {
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import { validateServiceUrl } from '../security/ssrf.js';
+import type { WatchedTmdbTitle } from './types.js';
+
+const TMDB_GUID = /^(?:com\.plexapp\.agents\.)?(?:themoviedb|tmdb):\/\/(\d+)/;
+
+/** Pulls the TMDb id from an old-agent (`...themoviedb://123?lang=en`) or new-style (`tmdb://123`) guid. */
+export function parseTmdbGuid(guid: string | null | undefined): number | null {
+  if (!guid) {
+    return null;
+  }
+  const match = TMDB_GUID.exec(guid.trim());
+  if (!match?.[1]) {
+    return null;
+  }
+  const id = Number.parseInt(match[1], 10);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
 
 export interface TautulliStatsClient {
+  /**
+   * The viewer's most recently watched distinct movies and shows that carry a TMDb id, newest first.
+   * A user without a Plex link, or an unconfigured Tautulli, yields an empty list without a request.
+   */
+  recentWatchedTmdb(user: AuthUser, limit: number): Promise<WatchedTmdbTitle[]>;
   getHistoryForUser(
     user: AuthUser,
     page: { readonly start: number; readonly length: number },
@@ -28,6 +49,7 @@ export interface TautulliStatsClient {
 export interface CreateTautulliClientOptions {
   readonly config: AppConfig;
   readonly fetchImpl?: typeof fetch;
+  readonly logger?: { warn(obj: Record<string, unknown>, msg: string): void };
 }
 
 interface CacheEntry {
@@ -39,6 +61,16 @@ const TAUTULLI_TIMEOUT_MS = 10_000;
 const TOP_PLAYERS_LIMIT = 6;
 const HISTORY_LENGTH = 15;
 const MAX_CACHE_ENTRIES = 256;
+const MAX_RECENT_TITLES = 100;
+const MAX_RECENT_HISTORY_ROWS = 300;
+const RECENT_HISTORY_ROW_FACTOR = 4;
+const METADATA_CONCURRENCY = 3;
+const MAX_METADATA_CACHE_ENTRIES = 2000;
+const METADATA_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+const RawMetadataSchema = z.object({
+  guids: z.array(z.string()).optional().default([]),
+});
 
 const TautulliEnvelopeSchema = z.object({
   response: z.object({
@@ -64,6 +96,7 @@ const RawPlayerStatSchema = z.object({
 const RawHistoryItemSchema = z.object({
   title: z.string().optional().default(''),
   full_title: z.string().optional(),
+  grandparent_title: z.string().nullable().optional(),
   media_type: z.string().optional().default('unknown'),
   year: z
     .union([z.number(), z.string(), z.null()])
@@ -83,6 +116,10 @@ const RawHistoryItemSchema = z.object({
     .default(0)
     .transform((n) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0)),
   player: z.string().optional().default('Unknown'),
+  guid: z.string().nullable().optional(),
+  grandparent_guid: z.string().nullable().optional(),
+  rating_key: z.union([z.number(), z.string()]).nullable().optional(),
+  grandparent_rating_key: z.union([z.number(), z.string()]).nullable().optional(),
 });
 
 const RawHistoryDataSchema = z.object({
@@ -120,7 +157,61 @@ function redactSecret(message: string, secret: string): string {
 export function createTautulliClient(options: CreateTautulliClientOptions): TautulliStatsClient {
   const { config } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
+  const logWarn = (obj: Record<string, unknown>, msg: string): void => {
+    if (options.logger) {
+      options.logger.warn(obj, msg);
+    } else {
+      console.warn(JSON.stringify({ level: 'warn', msg, ...obj }));
+    }
+  };
   const cache = new Map<string, CacheEntry>();
+  const tmdbByRatingKey = new Map<string, { readonly tmdbId: number | null; readonly expiresAt: number }>();
+
+  async function resolveTmdbByRatingKey(
+    baseUrl: string,
+    apiKey: string,
+    ratingKey: string,
+    title: string,
+  ): Promise<number | null> {
+    const cached = tmdbByRatingKey.get(ratingKey);
+    if (cached) {
+      if (cached.expiresAt > Date.now()) {
+        // Re-insert so the map stays in least-recently-used order.
+        tmdbByRatingKey.delete(ratingKey);
+        tmdbByRatingKey.set(ratingKey, cached);
+        return cached.tmdbId;
+      }
+      tmdbByRatingKey.delete(ratingKey);
+    }
+    let tmdbId: number | null;
+    try {
+      const raw = await callTautulliCommand(baseUrl, apiKey, 'get_metadata', '', { rating_key: ratingKey });
+      const meta = RawMetadataSchema.parse(raw);
+      tmdbId = null;
+      for (const guid of meta.guids) {
+        const parsed = parseTmdbGuid(guid);
+        if (parsed !== null) {
+          tmdbId = parsed;
+          break;
+        }
+      }
+    } catch (err) {
+      // Not cached: a transient failure should be retried on the next load.
+      logWarn(
+        { ratingKey, title, err: err instanceof Error ? redactSecret(err.message, apiKey) : 'Unknown error' },
+        'Tautulli metadata lookup failed; skipping title for recommendations',
+      );
+      return null;
+    }
+    if (tmdbByRatingKey.size >= MAX_METADATA_CACHE_ENTRIES) {
+      const oldest = tmdbByRatingKey.keys().next().value;
+      if (oldest !== undefined) {
+        tmdbByRatingKey.delete(oldest);
+      }
+    }
+    tmdbByRatingKey.set(ratingKey, { tmdbId, expiresAt: Date.now() + METADATA_CACHE_TTL_MS });
+    return tmdbId;
+  }
 
   async function callTautulliCommand(
     baseUrl: string,
@@ -132,7 +223,7 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
     const params = new URLSearchParams({
       apikey: apiKey,
       cmd,
-      user_id: userId,
+      ...(userId.length > 0 ? { user_id: userId } : {}),
       ...extraParams,
     });
     const url = `${baseUrl}/api/v2?${params.toString()}`;
@@ -218,6 +309,109 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
         items,
         hasMore: start + parsed.data.length < parsed.recordsFiltered,
       });
+    },
+
+    async recentWatchedTmdb(user: AuthUser, limit: number): Promise<WatchedTmdbTitle[]> {
+      const rawUrl = config.tautulliUrl.trim();
+      const apiKey = config.tautulliApiKey.trim();
+      const plexUserId = user.plexUserId;
+      if (!rawUrl || !apiKey || plexUserId === null) {
+        return [];
+      }
+      const validation = validateServiceUrl(rawUrl);
+      if (!validation.ok || !validation.url) {
+        throw new Error('Invalid TAUTULLI_URL configuration');
+      }
+      const baseUrl = validation.url.toString().replace(/\/+$/, '');
+      const wanted = Math.min(MAX_RECENT_TITLES, Math.max(1, Math.floor(limit)));
+      // Episodes of one show collapse into a single title, so read well past `wanted` rows.
+      const rows = Math.min(MAX_RECENT_HISTORY_ROWS, wanted * RECENT_HISTORY_ROW_FACTOR);
+      const raw = await callTautulliCommand(baseUrl, apiKey, 'get_history', plexUserId, {
+        length: String(rows),
+        order_column: 'date',
+        order_dir: 'desc',
+      });
+      const parsed = RawHistoryDataSchema.parse(raw);
+
+      // Distinct history entries (one per movie or show), newest first, TMDb id known or not yet.
+      interface Pending {
+        readonly mediaType: 'movie' | 'tv';
+        readonly title: string;
+        readonly watchedAt: string;
+        readonly ratingKey: string | null;
+        readonly tmdbId: number | null;
+      }
+      const seenEntries = new Set<string>();
+      const pending: Pending[] = [];
+      for (const item of parsed.data) {
+        let mediaType: 'movie' | 'tv';
+        let tmdbId: number | null;
+        let title: string;
+        let ratingKey: string | null;
+        if (item.media_type === 'movie') {
+          mediaType = 'movie';
+          tmdbId = parseTmdbGuid(item.guid);
+          title = item.title;
+          ratingKey = item.rating_key === null || item.rating_key === undefined ? null : String(item.rating_key);
+        } else if (item.media_type === 'episode') {
+          mediaType = 'tv';
+          tmdbId = parseTmdbGuid(item.grandparent_guid);
+          title = item.grandparent_title ?? item.title;
+          ratingKey =
+            item.grandparent_rating_key === null || item.grandparent_rating_key === undefined
+              ? null
+              : String(item.grandparent_rating_key);
+        } else {
+          continue;
+        }
+        if (title.trim().length === 0 || (tmdbId === null && ratingKey === null)) {
+          continue;
+        }
+        const entryKey = tmdbId !== null ? `${mediaType}:${tmdbId}` : `rk:${mediaType}:${ratingKey}`;
+        if (seenEntries.has(entryKey)) {
+          continue;
+        }
+        seenEntries.add(entryKey);
+        pending.push({
+          mediaType,
+          title: title.trim(),
+          watchedAt: new Date(item.date * 1000).toISOString(),
+          ratingKey,
+          tmdbId,
+        });
+      }
+
+      // New-agent guids (`plex://...`) carry no TMDb id; resolve those through get_metadata, only as
+      // far down the list as needed to fill `wanted`, a few at a time.
+      const seen = new Set<string>();
+      const titles: WatchedTmdbTitle[] = [];
+      let cursor = 0;
+      while (cursor < pending.length && titles.length < wanted) {
+        // Never look up more than are still missing, nor more than the concurrency cap.
+        const chunk = pending.slice(cursor, cursor + Math.min(METADATA_CONCURRENCY, wanted - titles.length));
+        cursor += chunk.length;
+        const resolved = await Promise.all(
+          chunk.map(async (entry) => {
+            if (entry.tmdbId !== null || entry.ratingKey === null) {
+              return entry.tmdbId;
+            }
+            return resolveTmdbByRatingKey(baseUrl, apiKey, entry.ratingKey, entry.title);
+          }),
+        );
+        for (const [index, entry] of chunk.entries()) {
+          const tmdbId = resolved[index] ?? null;
+          if (tmdbId === null || titles.length >= wanted) {
+            continue;
+          }
+          const key = `${entry.mediaType}:${tmdbId}`;
+          if (seen.has(key)) {
+            continue;
+          }
+          seen.add(key);
+          titles.push({ tmdbId, mediaType: entry.mediaType, title: entry.title, watchedAt: entry.watchedAt });
+        }
+      }
+      return titles;
     },
 
     async getStatsForUser(
@@ -320,6 +514,7 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
 
     clearCache(): void {
       cache.clear();
+      tmdbByRatingKey.clear();
     },
   };
 }

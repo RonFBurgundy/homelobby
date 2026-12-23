@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { ServiceCategory, ServiceIcon, ServiceItem, ServiceStatusEntry } from '@homelobby/shared';
 import { usePreferencesContext, useServices } from '../../hooks';
+import { detectViewerPlatform, filterAppLinksForPlatform } from '../../services/appLinkPlatform';
 import { AudiobookIcon } from '../media';
 import { ToolButton, cardGridClass, useDensity } from '../ui';
 
@@ -161,6 +162,7 @@ export function ServicesView({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showHidden, setShowHidden] = useState<boolean>(false);
   const density = useDensity();
+  const viewerPlatform = useMemo(() => detectViewerPlatform(), []);
   const {
     preferences,
     error: preferencesError,
@@ -388,6 +390,20 @@ export function ServicesView({
                         ariaLabel={`Hide ${service.name}`}
                         onClick={() => hideService(service.slug)}
                       />
+                    )}
+                    {filterAppLinksForPlatform(service.appLinks, viewerPlatform).map(
+                      (appLink, index) => (
+                        <a
+                          key={`app-${appLink.url}-${index}`}
+                          href={appLink.url}
+                          rel="noopener noreferrer"
+                          data-app-link-platform={appLink.platform}
+                          className="tape-deck-btn h-9 px-2.5 text-xs text-[var(--text-secondary)]"
+                        >
+                          <span>{appLink.label}</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      ),
                     )}
                     {service.extraLinks.map((extra, index) => (
                       <a

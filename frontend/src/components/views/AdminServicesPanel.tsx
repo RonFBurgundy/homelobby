@@ -1,13 +1,19 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Pencil, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import {
+  APP_LINK_PLATFORMS,
+  MAX_APP_LINKS,
   ServiceCategorySchema,
+  appLinkOwnHost,
+  validateAppLinkUrl,
   ServiceIconSchema,
   ServiceVisibilitySchema,
   type AdminServiceItem,
+  type AppLinkPlatform,
   type CreateServiceRequest,
   type EnvServiceSyncResponse,
   type ServiceCategory,
+  type ServiceAppLink,
   type ServiceExtraLink,
   type ServiceIcon,
   type ServiceVisibility,
@@ -31,6 +37,19 @@ interface ExtraLinkDraft {
   url: string;
 }
 
+interface AppLinkDraft {
+  platform: AppLinkPlatform;
+  label: string;
+  url: string;
+}
+
+const APP_LINK_PLATFORM_LABELS: Record<AppLinkPlatform, string> = {
+  ios: 'iOS',
+  android: 'Android',
+  desktop: 'Desktop',
+  any: 'Any device',
+};
+
 interface FormState {
   name: string;
   slug: string;
@@ -43,6 +62,7 @@ interface FormState {
   launchUrl: string;
   actionLabel: string;
   extraLinks: ExtraLinkDraft[];
+  appLinks: AppLinkDraft[];
   healthProbeUrl: string;
   allowedPlexUserIds: string;
 }
@@ -59,6 +79,7 @@ const DEFAULT_FORM_STATE: FormState = {
   launchUrl: '',
   actionLabel: 'Open',
   extraLinks: [],
+  appLinks: [],
   healthProbeUrl: '',
   allowedPlexUserIds: '',
 };
@@ -116,6 +137,7 @@ function formStateFromService(service: AdminServiceItem): FormState {
     launchUrl: service.launchUrl,
     actionLabel: service.actionLabel || 'Open',
     extraLinks: service.extraLinks.map((link) => ({ label: link.label, url: link.url })),
+    appLinks: service.appLinks.map((link) => ({ platform: link.platform, label: link.label, url: link.url })),
     healthProbeUrl: service.healthProbeUrl ?? '',
     allowedPlexUserIds: service.allowedPlexUserIds.join(', '),
   };
@@ -216,6 +238,39 @@ export function AdminServicesPanel({
     }));
   };
 
+  const addAppLink = (): void => {
+    setForm((prev) => {
+      if (prev.appLinks.length >= MAX_APP_LINKS) {
+        return prev;
+      }
+      return { ...prev, appLinks: [...prev.appLinks, { platform: 'any', label: '', url: '' }] };
+    });
+  };
+
+  const updateAppLink = (index: number, patch: Partial<AppLinkDraft>): void => {
+    setForm((prev) => ({
+      ...prev,
+      appLinks: prev.appLinks.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
+    }));
+  };
+
+  const removeAppLink = (index: number): void => {
+    setForm((prev) => ({
+      ...prev,
+      appLinks: prev.appLinks.filter((_, idx) => idx !== index),
+    }));
+  };
+
+  const appLinkOwner = appLinkOwnHost(form.launchUrl.trim());
+  const appLinkError = (draft: AppLinkDraft): string | null => {
+    const url = draft.url.trim();
+    if (url.length === 0) {
+      return null;
+    }
+    const result = validateAppLinkUrl(url, appLinkOwner);
+    return result.ok ? null : (result.reason ?? 'Invalid app link URL');
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     setFormError(null);
@@ -237,6 +292,25 @@ export function AdminServicesPanel({
         return;
       }
       extraLinks.push({ label, url });
+    }
+
+    const appLinks: ServiceAppLink[] = [];
+    for (const draft of form.appLinks) {
+      const label = draft.label.trim();
+      const url = draft.url.trim();
+      if (label.length === 0 && url.length === 0) {
+        continue;
+      }
+      if (label.length === 0 || url.length === 0) {
+        setFormError('Each app link must include both a label and a URL.');
+        return;
+      }
+      const reason = appLinkError(draft);
+      if (reason !== null) {
+        setFormError(`App link "${label}": ${reason}`);
+        return;
+      }
+      appLinks.push({ platform: draft.platform, label, url });
     }
 
     const parsedSortOrder = Number.parseInt(form.sortOrder, 10);
@@ -265,6 +339,7 @@ export function AdminServicesPanel({
       launchUrl: form.launchUrl.trim(),
       actionLabel: trimmedActionLabel,
       extraLinks,
+      appLinks,
       healthProbeUrl: trimmedProbe.length > 0 ? trimmedProbe : null,
       allowedPlexUserIds,
     };
@@ -634,6 +709,112 @@ export function AdminServicesPanel({
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="col-span-full space-y-2 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="block text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                App Links (Optional)
+              </span>
+              <span className="text-micro text-[var(--text-muted)]">
+                Open a native app (plex://, jellyfin://) or an app-store link, shown by device.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={addAppLink}
+              disabled={form.appLinks.length >= MAX_APP_LINKS}
+              className="tape-deck-btn h-8 px-2.5 text-micro text-amber disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Add App Link</span>
+            </button>
+          </div>
+
+          {form.appLinks.length > 0 && (
+            <div className="space-y-2 pt-1">
+              {form.appLinks.map((draft, index) => {
+                const platformId = `${baseId}-app-platform-${index}`;
+                const labelId = `${baseId}-app-label-${index}`;
+                const urlId = `${baseId}-app-url-${index}`;
+                const errorId = `${baseId}-app-error-${index}`;
+                const urlError = appLinkError(draft);
+                return (
+                  <div key={index} className="space-y-1">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,2fr)_auto]">
+                      <div>
+                        <label htmlFor={platformId} className="sr-only">
+                          App link {index + 1} platform
+                        </label>
+                        <select
+                          id={platformId}
+                          name={`appLinks[${index}].platform`}
+                          value={draft.platform}
+                          onChange={(event) =>
+                            updateAppLink(index, {
+                              platform: event.target.value as AppLinkPlatform,
+                            })
+                          }
+                          className={inputClass}
+                        >
+                          {APP_LINK_PLATFORMS.map((platform) => (
+                            <option key={platform} value={platform}>
+                              {APP_LINK_PLATFORM_LABELS[platform]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor={labelId} className="sr-only">
+                          App link {index + 1} label
+                        </label>
+                        <input
+                          id={labelId}
+                          name={`appLinks[${index}].label`}
+                          type="text"
+                          maxLength={32}
+                          value={draft.label}
+                          onChange={(event) => updateAppLink(index, { label: event.target.value })}
+                          placeholder="Open in Plex"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={urlId} className="sr-only">
+                          App link {index + 1} URL
+                        </label>
+                        <input
+                          id={urlId}
+                          name={`appLinks[${index}].url`}
+                          type="text"
+                          value={draft.url}
+                          onChange={(event) => updateAppLink(index, { url: event.target.value })}
+                          aria-invalid={urlError !== null}
+                          aria-describedby={urlError !== null ? errorId : undefined}
+                          placeholder="plex://"
+                          className={inputClass}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeAppLink(index)}
+                        aria-label={`Remove app link ${index + 1}`}
+                        className="tape-deck-btn h-9 px-2.5 text-xs text-status-error"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    {urlError !== null && (
+                      <p id={errorId} role="alert" className="text-micro text-status-error">
+                        {urlError}
+                      </p>
+                    )}
                   </div>
                 );
               })}

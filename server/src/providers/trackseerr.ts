@@ -549,6 +549,16 @@ export class TrackseerrHttpError extends Error {
   }
 }
 
+export const TRACKSEERR_UNLINKED_MESSAGE = 'Music features need a linked Plex account';
+
+/** Thrown before any upstream call when a user without a Plex identity hits a per-user TrackSeerr action. */
+export class TrackseerrUnlinkedError extends TrackseerrHttpError {
+  constructor() {
+    super(409, TRACKSEERR_UNLINKED_MESSAGE);
+    this.name = 'TrackseerrUnlinkedError';
+  }
+}
+
 export class TrackseerrAuthRequiredError extends TrackseerrHttpError {
   constructor(status: number, message: string) {
     super(status, message);
@@ -760,10 +770,15 @@ export function createTrackseerrClient(
     return user.plexUserId !== null && user.plexUserId.length > 0 ? user.plexUserId : null;
   }
 
+  /** True when a user was supplied and has no Plex identity, so TrackSeerr holds no data for them. */
+  function isUnlinked(user: AuthUser | undefined): boolean {
+    return user !== undefined && linkedPlexId(user) === null;
+  }
+
   function requireLinkedPlexId(user: AuthUser): string {
     const plexId = linkedPlexId(user);
     if (plexId === null) {
-      throw new TrackseerrHttpError(403, 'TrackSeerr requires an account linked to Plex');
+      throw new TrackseerrUnlinkedError();
     }
     return plexId;
   }
@@ -1016,7 +1031,7 @@ export function createTrackseerrClient(
   ): Promise<MusicDiscoverResponse> {
     const query = (params.query ?? '').trim();
 
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return {
         configured: false,
         feed: params.feed,
@@ -1187,7 +1202,7 @@ export function createTrackseerrClient(
     offset: number,
     limit: number,
   ): Promise<MusicForMeRowPage> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { key, title: key, kind: 'albums', items: [], offset, hasMore: false };
     }
 
@@ -1219,7 +1234,7 @@ export function createTrackseerrClient(
   }
 
   async function discoverForMe(user: AuthUser): Promise<MusicForMeResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return {
         configured: false,
         rows: [],
@@ -1290,7 +1305,7 @@ export function createTrackseerrClient(
     kind: 'album' | 'artist',
     id: string,
   ): Promise<MusicDetailResponse | null> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return null;
     }
 
@@ -1548,7 +1563,7 @@ export function createTrackseerrClient(
   }
 
   async function listPlaylists(user: AuthUser): Promise<MusicPlaylistsResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return {
         configured: false,
         playlists: [],
@@ -1675,7 +1690,7 @@ export function createTrackseerrClient(
   }
 
   async function listMixes(user: AuthUser): Promise<MusicMixesResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { configured: false, mixes: [], maxMixes: MUSIC_MIX_MAX_COUNT };
     }
     const payload = await requestJson<Record<string, unknown>[] | undefined>(
@@ -1746,6 +1761,9 @@ export function createTrackseerrClient(
   }
 
   async function getMixResult(user: AuthUser, id: string): Promise<MusicMixResultResponse> {
+    if (isConfigured && isUnlinked(user)) {
+      return { result: null };
+    }
     if (!isConfigured) {
       throw new Error('TrackSeerr is not configured');
     }
@@ -1770,7 +1788,7 @@ export function createTrackseerrClient(
     if (!PLAYLIST_ID_RE.test(playlistId)) {
       throw new Error('Invalid playlist ID');
     }
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return {
         playlistId,
         tracks: [],
@@ -1851,7 +1869,7 @@ export function createTrackseerrClient(
   }
 
   async function listPlexPlaylists(user: AuthUser): Promise<PlexPlaylistsResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { configured: false, playlists: [] };
     }
     // Own playlists only: never send the admin-only `user` or `include_ignored` params.
@@ -1898,7 +1916,7 @@ export function createTrackseerrClient(
     if (!PLEX_RATING_KEY_RE.test(ratingKey)) {
       throw new Error('Invalid playlist key');
     }
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { items: [] };
     }
     const payload = await requestJson<unknown>(
@@ -1996,7 +2014,7 @@ export function createTrackseerrClient(
     query: string,
   ): Promise<MusicUnifiedSearchResponse> {
     const trimmedQuery = query.trim();
-    if (!isConfigured || trimmedQuery.length === 0) {
+    if (!isConfigured || isUnlinked(user) || trimmedQuery.length === 0) {
       return {
         configured: isConfigured,
         query: trimmedQuery,
@@ -2045,7 +2063,7 @@ export function createTrackseerrClient(
   }
 
   async function getLayout(user: AuthUser): Promise<MusicLayoutResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return {
         configured: false,
         rows: [],
@@ -2300,7 +2318,7 @@ export function createTrackseerrClient(
     user?: AuthUser,
     opts?: { readonly signal?: AbortSignal | undefined },
   ): Promise<TrackseerrScrobbleConfig | null> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return null;
     }
     const payload = await requestJson<Record<string, unknown>>(
@@ -2315,7 +2333,7 @@ export function createTrackseerrClient(
     user: AuthUser,
     page: { readonly limit: number; readonly offset: number },
   ): Promise<TrackseerrListensResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { configured: false, items: [], hasMore: false };
     }
     const limit = Math.min(50, Math.max(1, Math.floor(page.limit)));
@@ -2468,7 +2486,7 @@ export function createTrackseerrClient(
     user: AuthUser,
     opts?: { readonly signal?: AbortSignal | undefined },
   ): Promise<FavoriteArtistsResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return unconfiguredFavorites();
     }
     return normalizeFavoriteArtistsPayload(
@@ -2512,7 +2530,7 @@ export function createTrackseerrClient(
     user: AuthUser,
     params: { readonly q?: string; readonly seeds?: readonly string[] },
   ): Promise<ArtistSuggestion[]> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return [];
     }
     const q = (params.q ?? '').trim().slice(0, 200);
@@ -2537,7 +2555,7 @@ export function createTrackseerrClient(
   }
 
   async function getFavoriteRatings(user: AuthUser): Promise<FavoriteRatingStatus[]> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return [];
     }
     const payload = await requestJson<unknown>(user, '/api/account/favorite-artists/ratings');
@@ -2552,7 +2570,7 @@ export function createTrackseerrClient(
   }
 
   async function getConcertLocation(user?: AuthUser): Promise<TrackseerrConcertLocation | null> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return null;
     }
     const payload = await requestJson<Record<string, unknown>>(
@@ -2616,7 +2634,7 @@ export function createTrackseerrClient(
     query: string,
     user?: AuthUser,
   ): Promise<TrackseerrPlaceSuggestion[]> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return [];
     }
     const q = query.trim();
@@ -2650,7 +2668,7 @@ export function createTrackseerrClient(
   async function getNotificationInbox(
     user?: AuthUser,
   ): Promise<TrackseerrNotificationInboxResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { configured: false, items: [], total: 0, unread: 0 };
     }
     try {
@@ -2684,7 +2702,7 @@ export function createTrackseerrClient(
     readonly requiresUserAuth?: boolean;
     readonly unread: number;
   }> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { configured: false, unread: 0 };
     }
     try {
@@ -2753,7 +2771,7 @@ export function createTrackseerrClient(
     readonly requiresUserAuth?: boolean;
     readonly prefs: TrackseerrNotificationPrefItem[];
   }> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { configured: false, prefs: [] };
     }
     try {
@@ -2817,7 +2835,7 @@ export function createTrackseerrClient(
     readonly requiresUserAuth?: boolean;
     readonly channels: TrackseerrNotificationChannelItem[];
   }> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { configured: false, channels: [] };
     }
     try {
@@ -2907,7 +2925,7 @@ export function createTrackseerrClient(
   }
 
   async function getConcertsNearMe(user?: AuthUser): Promise<TrackseerrConcertsResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { configured: false, items: [] };
     }
     const payload = await requestJson<{
@@ -2927,7 +2945,7 @@ export function createTrackseerrClient(
   }
 
   async function getSavedConcerts(user?: AuthUser): Promise<TrackseerrConcertsResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { configured: false, items: [] };
     }
     const payload = await requestJson<{ readonly items?: Record<string, unknown>[] }>(
@@ -2944,7 +2962,7 @@ export function createTrackseerrClient(
     name: string,
     user?: AuthUser,
   ): Promise<TrackseerrConcertsResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { configured: false, items: [] };
     }
     const payload = await requestJson<{
@@ -3004,7 +3022,7 @@ export function createTrackseerrClient(
     params: { readonly artist: string; readonly album?: string },
     user?: AuthUser,
   ): Promise<TrackseerrStoreLinksResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { links: [] };
     }
     const searchParams: Record<string, string> = { artist: params.artist };
@@ -3069,7 +3087,7 @@ export function createTrackseerrClient(
   }
 
   async function listIssues(user?: AuthUser): Promise<TrackseerrIssuesResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || isUnlinked(user)) {
       return { configured: false, items: [] };
     }
     const payload = await requestJson<

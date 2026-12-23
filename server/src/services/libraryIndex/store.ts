@@ -46,6 +46,13 @@ function parseAuthors(raw: string, rowId: string): string[] {
   }
 }
 
+/** Largest serialized record kept per item; bigger payloads are skipped. */
+export const MAX_RECORD_BYTES = 64 * 1024;
+
+export interface LibraryIndexStoreLogger {
+  warn(obj: Record<string, unknown>, msg: string): void;
+}
+
 export interface IndexedFormatState {
   readonly sourceId: string;
   readonly format: string;
@@ -79,10 +86,24 @@ export interface LibraryIndexStore {
   itemsForGenre(genre: string): LibraryGenreItem[];
   seriesByExternalId(sourceId: string): Map<string, IndexedSeriesEntry>;
   titleFor(sourceId: string, externalId: string): string | null;
+  /** The full record stored for an item, or null when absent or unreadable. Callers must validate it. */
+  recordFor(sourceId: string, externalId: string): unknown | null;
   states(): IndexedFormatState[];
 }
 
-export function createLibraryIndexStore(db: Database.Database): LibraryIndexStore {
+export function createLibraryIndexStore(
+  db: Database.Database,
+  logger?: LibraryIndexStoreLogger,
+): LibraryIndexStore {
+  const deleteRecords = db.prepare('DELETE FROM library_item_records WHERE source_id = ?');
+  const insertRecord = db.prepare(
+    `INSERT OR REPLACE INTO library_item_records
+       (source_id, external_id, format, record, updated_at)
+     VALUES (?, ?, ?, ?, ?)`,
+  );
+  const selectRecord = db.prepare<[string, string], { record: string }>(
+    'SELECT record FROM library_item_records WHERE source_id = ? AND external_id = ? LIMIT 1',
+  );
   const deleteRows = db.prepare('DELETE FROM library_title_index WHERE source_id = ?');
   const deleteGenreRows = db.prepare('DELETE FROM library_genre_index WHERE source_id = ?');
   const deleteSeriesRows = db.prepare('DELETE FROM library_series_index WHERE source_id = ?');
@@ -195,6 +216,26 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
         insertSeriesRow.run(sourceId, externalId, seriesName, seriesPosition, now);
       }
 
+      deleteRecords.run(sourceId);
+      let skippedRecords = 0;
+      for (const t of titles) {
+        if (t.record === undefined || t.record === null) continue;
+        const externalId = t.externalId.trim().slice(0, 200);
+        if (externalId.length === 0) continue;
+        const json = JSON.stringify(t.record);
+        if (json === undefined || Buffer.byteLength(json, 'utf8') > MAX_RECORD_BYTES) {
+          skippedRecords += 1;
+          continue;
+        }
+        insertRecord.run(sourceId, externalId, format, json, now);
+      }
+      if (skippedRecords > 0) {
+        logger?.warn(
+          { source: sourceId, skipped: skippedRecords },
+          'Library item records skipped (oversize or unserializable)',
+        );
+      }
+
       return count;
     },
   );
@@ -203,6 +244,7 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
     deleteRows.run(sourceId);
     deleteGenreRows.run(sourceId);
     deleteSeriesRows.run(sourceId);
+    deleteRecords.run(sourceId);
     deleteState.run(sourceId);
   });
 
@@ -244,6 +286,19 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
     },
     titleFor: (sourceId, externalId) =>
       selectTitle.get(sourceId, externalId)?.title ?? null,
+    recordFor: (sourceId, externalId) => {
+      const row = selectRecord.get(sourceId, externalId);
+      if (!row) return null;
+      try {
+        return JSON.parse(row.record) as unknown;
+      } catch (err) {
+        logger?.warn(
+          { sourceId, externalId, err: err instanceof Error ? err.name : 'parse_error' },
+          'Stored library item record is not valid JSON',
+        );
+        return null;
+      }
+    },
     seriesByExternalId: (sourceId) => {
       const map = new Map<string, IndexedSeriesEntry>();
       for (const row of selectSeries.all(sourceId)) {

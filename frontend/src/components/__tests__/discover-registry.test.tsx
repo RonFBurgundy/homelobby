@@ -111,10 +111,11 @@ describe('Discover registry rules', () => {
 });
 
 describe('Default Discover registry', () => {
-  it('registers the seven built-in providers in feed order', () => {
+  it('registers the eight built-in providers in feed order', () => {
     expect(createDefaultDiscoverRegistry().providers().map((p) => p.id)).toEqual([
       'recent',
       'watchlist',
+      'recommendations',
       'seerr',
       'browse',
       'music',
@@ -232,7 +233,7 @@ describe('Feature-filtered Discover registry', () => {
     {
       name: 'movies_tv',
       available: featureSet(FEATURE_IDS.moviesTv),
-      providers: ['recent', 'watchlist', 'seerr', 'browse'],
+      providers: ['recent', 'watchlist', 'recommendations', 'seerr', 'browse'],
       filters: ['movies', 'tv'],
     },
     {

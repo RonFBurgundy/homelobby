@@ -37,6 +37,10 @@ import type { QuotaService } from '../services/quotas/index.js';
 import type { QuotaRegistry } from '../services/quotas/types.js';
 import type { RequestSourceRegistry } from '../services/requests/types.js';
 import type { UserStatProviderRegistry } from '../services/stats/types.js';
+import type {
+  CandidateSourceRegistry,
+  TasteSourceRegistry,
+} from '../services/recommendations/types.js';
 import type { WebhookAdapterRegistry } from '../services/webhooks/types.js';
 
 /** Launchpad service seed data, derived from a descriptor and its blueprint. */
@@ -91,6 +95,8 @@ export interface CapabilityRegistries {
   readonly onboarding: OnboardingRegistry;
   readonly webhookAdapters: WebhookAdapterRegistry;
   readonly userStats: UserStatProviderRegistry;
+  readonly tasteSources: TasteSourceRegistry;
+  readonly candidateSources: CandidateSourceRegistry;
   readonly availabilityListeners: AvailabilityListenerRegistry;
   readonly accountData: AccountDataRegistry;
 }

@@ -37,7 +37,12 @@ import {
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import { validateServiceUrl } from '../security/ssrf.js';
-import type { AccountLinkResult, MediaRequestProvider, SeerrWatchedRequest } from './types.js';
+import type {
+  AccountLinkResult,
+  MediaRequestProvider,
+  SeerrRecommendation,
+  SeerrWatchedRequest,
+} from './types.js';
 
 const SEERR_TIMEOUT_MS = 10_000;
 const USER_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -107,6 +112,7 @@ interface RawSeerrResult {
   readonly posterPath?: string | null;
   readonly backdropPath?: string | null;
   readonly voteAverage?: number;
+  readonly popularity?: number;
   readonly mediaInfo?: RawSeerrMediaInfo | null;
 }
 
@@ -937,6 +943,28 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
     };
     await Promise.all(Array.from({ length: Math.min(5, entries.length) }, () => worker()));
     return items.filter((item): item is SeerrMediaItem => item !== undefined);
+  }
+
+  async function listRecommendations(
+    mediaType: MediaRequestType,
+    tmdbId: number,
+  ): Promise<SeerrRecommendation[]> {
+    if (!isConfigured) {
+      return [];
+    }
+    const payload = await requestJson<RawSeerrDiscoverPayload>(
+      `/api/v1/${mediaType}/${tmdbId}/recommendations`,
+      { searchParams: { page: '1' } },
+    );
+    const raw = Array.isArray(payload.results) ? payload.results : [];
+    const items = normalizeMediaItems(raw, mediaType);
+    const popularityById = new Map<number, number>();
+    for (const entry of raw) {
+      if (typeof entry.id === 'number' && typeof entry.popularity === 'number' && Number.isFinite(entry.popularity)) {
+        popularityById.set(entry.id, entry.popularity);
+      }
+    }
+    return items.map((item) => ({ item, popularity: popularityById.get(item.id) ?? 0 }));
   }
 
   async function fetchMediaDetail(
@@ -2535,6 +2563,7 @@ function normalizeQuotaBucket(raw: RawSeerrQuotaBucket | null | undefined): Quot
     discover,
     discoverHome,
     getMediaDetail,
+    listRecommendations,
     getPersonDetail,
     getCollection,
     createRequest,

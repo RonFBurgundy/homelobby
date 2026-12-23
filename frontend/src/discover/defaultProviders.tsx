@@ -22,6 +22,7 @@ import {
   buildBrowseRows,
   buildMusicRows,
   buildRecentRows,
+  buildRecommendationsRows,
   buildSeerrRows,
   buildWatchlistRows,
   renderAudiobooksFilterView,
@@ -32,6 +33,7 @@ import {
   useBrowseRows,
   useMusicDiscover,
   useRecentRequestsRow,
+  useRecommendationsRow,
   useSeerrDiscover,
   useWatchlistRow,
   type AudiobooksDiscoverState,
@@ -40,6 +42,7 @@ import {
   type FilterViewContext,
   type MusicDiscoverState,
   type RecentRequestsRowState,
+  type RecommendationsRowState,
   type SeerrDiscoverState,
   type WatchlistRowState,
 } from './providers';
@@ -56,6 +59,7 @@ export const MUSIC_VIEW = discoverViewKey<MusicDiscoverState>('music');
 export const BOOKS_VIEW = discoverViewKey<BooksDiscoverState>('books');
 export const AUDIOBOOKS_VIEW = discoverViewKey<AudiobooksDiscoverState>('audiobooks');
 export const WATCHLIST_VIEW = discoverViewKey<WatchlistRowState>('watchlist');
+export const RECOMMENDATIONS_VIEW = discoverViewKey<RecommendationsRowState>('recommendations');
 export const RECENT_VIEW = discoverViewKey<RecentRequestsRowState>('recent');
 export const BROWSE_VIEW = discoverViewKey<BrowseRowsState>('browse');
 
@@ -154,6 +158,22 @@ const watchlistProvider: DiscoverRowProvider = {
         buildWatchlistRows(watchlistRow.watchlist, peers.view(SEERR_VIEW).configured, {
           openSeerrDetail,
         }),
+    };
+  },
+};
+
+const recommendationsProvider: DiscoverRowProvider = {
+  id: 'recommendations',
+  requiresAnyFeature: [FEATURE_IDS.moviesTv],
+  order: 25,
+  useProvider(ctx) {
+    const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
+    const row = useRecommendationsRow();
+    return {
+      load: defineLoad(row.load),
+      configured: row.data.configured && row.data.items.length > 0,
+      view: row,
+      buildRows: () => buildRecommendationsRows(row.data, { openSeerrDetail }),
     };
   },
 };
@@ -397,10 +417,11 @@ const audiobooksProvider: DiscoverRowProvider = {
   ],
 };
 
-/** The seven built-in providers, in registration order. */
+/** The built-in providers, in registration order. */
 export const DEFAULT_DISCOVER_PROVIDERS: ReadonlyArray<DiscoverRowProvider> = [
   recentProvider,
   watchlistProvider,
+  recommendationsProvider,
   seerrProvider,
   browseProvider,
   musicProvider,

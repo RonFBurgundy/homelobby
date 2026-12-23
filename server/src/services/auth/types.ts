@@ -1,0 +1,69 @@
+import type { UserRole } from '@homelobby/shared';
+import type { IdentitySignInPolicy } from '../../db/index.js';
+
+/** The verified identity an adapter hands to the core after a successful sign-in. */
+export interface AuthIdentity {
+  readonly provider: string;
+  readonly externalId: string;
+  readonly username: string;
+  readonly email: string | null;
+  /** True only when the provider vouches for the email (never for Plex). */
+  readonly emailVerified: boolean;
+  readonly thumb: string | null;
+  readonly role: UserRole;
+}
+
+export type AuthProviderKind = 'redirect' | 'credentials';
+
+export interface AuthStartContext {
+  readonly forwardUrl: string | undefined;
+}
+
+export interface AuthStartResult {
+  /** Opaque client-visible reference for the pending sign-in. */
+  readonly clientRef: string;
+  readonly authUrl: string;
+  /** Kept server-side between start and complete (e.g. the Plex PIN code); never sent to the client. */
+  readonly secret: string;
+  /** Extra fields returned to the client alongside clientRef/authUrl. */
+  readonly publicData?: Readonly<Record<string, string | number>>;
+}
+
+export interface AuthCompleteContext {
+  readonly clientRef: string;
+  readonly secret: string;
+  readonly input: unknown;
+}
+
+export type AuthCompleteResult =
+  | { readonly status: 'pending' }
+  | { readonly status: 'denied'; readonly reason: string }
+  | { readonly status: 'ok'; readonly identity: AuthIdentity };
+
+export interface AuthCredentialsContext {
+  readonly username: string;
+  readonly password: string;
+}
+
+export type AuthCredentialsResult =
+  | { readonly status: 'denied'; readonly reason: string }
+  | { readonly status: 'ok'; readonly identity: AuthIdentity };
+
+export interface AuthProviderAdapter {
+  /** Lowercase id matching /^[a-z][a-z0-9-]*$/; becomes part of the route path. */
+  readonly id: string;
+  readonly label: string;
+  readonly kind: AuthProviderKind;
+  isConfigured(): boolean;
+  signInPolicy(): IdentitySignInPolicy;
+  start?(ctx: AuthStartContext): Promise<AuthStartResult>;
+  complete?(ctx: AuthCompleteContext): Promise<AuthCompleteResult>;
+  verifyCredentials?(ctx: AuthCredentialsContext): Promise<AuthCredentialsResult>;
+}
+
+export interface AuthProviderRegistry {
+  register(adapter: AuthProviderAdapter): void;
+  get(id: string): AuthProviderAdapter | undefined;
+  list(): readonly AuthProviderAdapter[];
+  listConfigured(): readonly AuthProviderAdapter[];
+}

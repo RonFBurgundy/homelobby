@@ -9,6 +9,10 @@ import { createOnboardingRegistry, OnboardingLinkHostError } from '../services/o
 import type { OnboardingLogger, OnboardingRegistry } from '../services/onboarding/types.js';
 import { createNativeQuotaRegistry } from '../services/quotas/native.js';
 import { createQuotaRegistry } from '../services/quotas/registry.js';
+import {
+  createCandidateSourceRegistry,
+  createTasteSourceRegistry,
+} from '../services/recommendations/registry.js';
 import { createRequestSourceRegistry } from '../services/requests/registry.js';
 import { createRequestStatsProvider } from '../services/stats/sources/requests.js';
 import { createUserStatProviderRegistry } from '../services/stats/registry.js';
@@ -109,6 +113,8 @@ const fillers: Fillers = {
     registerCapability(d, 'userStats', r, s);
     registerCoreUserStats(r, s);
   },
+  tasteSources: (r, d, s) => registerCapability(d, 'tasteSources', r, s),
+  candidateSources: (r, d, s) => registerCapability(d, 'candidateSources', r, s),
   availabilityListeners: (r, d, s) => registerCapability(d, 'availabilityListeners', r, s),
   accountData: (r, d, s) => registerCapability(d, 'accountData', r, s),
 };
@@ -150,6 +156,8 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     onboarding: provided.onboarding ?? createOnboardingRegistryFor(onboardingOptions),
     webhookAdapters: provided.webhookAdapters ?? createWebhookAdapterRegistry(),
     userStats: provided.userStats ?? createUserStatProviderRegistry(),
+    tasteSources: provided.tasteSources ?? createTasteSourceRegistry(),
+    candidateSources: provided.candidateSources ?? createCandidateSourceRegistry(),
     availabilityListeners: provided.availabilityListeners ?? createAvailabilityListenerRegistry(),
     accountData: provided.accountData ?? createAccountDataRegistry(),
   };
@@ -174,6 +182,10 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
       if (!provided.onboarding) fillers.onboarding(registries.onboarding, descriptors, shared, o);
       if (!provided.webhookAdapters) fillers.webhookAdapters(registries.webhookAdapters, descriptors, shared, o);
       if (!provided.userStats) fillers.userStats(registries.userStats, descriptors, shared, o);
+      if (!provided.tasteSources) fillers.tasteSources(registries.tasteSources, descriptors, shared, o);
+      if (!provided.candidateSources) {
+        fillers.candidateSources(registries.candidateSources, descriptors, shared, o);
+      }
       if (!provided.availabilityListeners) {
         fillers.availabilityListeners(registries.availabilityListeners, descriptors, shared, o);
       }
@@ -283,6 +295,24 @@ export function createDefaultUserStatProviderRegistry(
 ): CapabilityRegistries['userStats'] {
   const registry = createUserStatProviderRegistry();
   fillers.userStats(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultTasteSourceRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['tasteSources'] {
+  const registry = createTasteSourceRegistry();
+  fillers.tasteSources(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultCandidateSourceRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['candidateSources'] {
+  const registry = createCandidateSourceRegistry();
+  fillers.candidateSources(registry, descriptors, shared, {});
   return registry;
 }
 

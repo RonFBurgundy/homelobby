@@ -35,6 +35,7 @@ export interface LibraryIndexService {
   itemsForGenre(genre: string): LibraryGenreItem[];
   seriesByExternalId(sourceId: string): Map<string, IndexedSeriesEntry>;
   titleFor(sourceId: string, externalId: string): string | null;
+  recordFor(sourceId: string, externalId: string): unknown | null;
   start(): void;
   stop(): Promise<void>;
 }
@@ -60,7 +61,7 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
   const maxEnrichAttempts = options.maxEnrichAttempts ?? CALIBRE_MAX_ENRICH;
   const maxConsecutiveEnrichFailures =
     options.maxConsecutiveEnrichFailures ?? MAX_CONSECUTIVE_ENRICH_FAILURES;
-  const store: LibraryIndexStore = createLibraryIndexStore(options.db);
+  const store: LibraryIndexStore = createLibraryIndexStore(options.db, logger);
   const now = options.now ?? (() => new Date());
   const inFlight = new Map<string, Promise<void>>();
   /** At most one queued rebuild per source, started when the running one finishes. */
@@ -312,6 +313,7 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
     itemsForGenre: (genre) => store.itemsForGenre(genre),
     seriesByExternalId: (sourceId) => store.seriesByExternalId(sourceId),
     titleFor: (sourceId, externalId) => store.titleFor(sourceId, externalId),
+    recordFor: (sourceId, externalId) => store.recordFor(sourceId, externalId),
     start() {
       if (startTimer || intervalTimer) return;
       stopped = false;

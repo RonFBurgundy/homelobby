@@ -326,6 +326,7 @@ describe('real source adapters emit genres and coverUrl', () => {
         genres: ['Sci-Fi', 'Space Opera'],
         coverUrl: '/api/books/7/cover',
         seriesName: null,
+        record: expect.objectContaining({ id: 7, title: 'With Cover' }),
       },
       {
         externalId: '8',
@@ -334,6 +335,7 @@ describe('real source adapters emit genres and coverUrl', () => {
         genres: ['Biography'],
         coverUrl: null,
         seriesName: null,
+        record: expect.objectContaining({ id: 8, title: 'No Cover' }),
       },
     ]);
   });
@@ -372,6 +374,7 @@ describe('real source adapters emit genres and coverUrl', () => {
         genres: ['Fantasy', 'Adventure'],
         coverUrl: '/api/audiobooks/li-1/cover',
         seriesName: null,
+        record: expect.objectContaining({ id: 'li-1', title: 'Listening Book' }),
       },
     ]);
   });

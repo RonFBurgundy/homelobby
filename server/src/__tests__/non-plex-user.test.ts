@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   AccountSummaryResponseSchema,
   AuthMeResponseSchema,
+  CreateMusicMixRequestSchema,
   MusicAccountResponseSchema,
   UserStatsResponseSchema,
   WatchHistoryResponseSchema,
@@ -226,5 +227,111 @@ describe('users without a Plex identity', () => {
     await expect(client.deleteRequest(user, '1')).rejects.toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(h.calls).toHaveLength(0);
+  });
+  const UNLINKED_GET_ROUTES: readonly string[] = [
+    '/api/requests/music?feed=trending',
+    '/api/requests/music/search?q=radiohead',
+    '/api/requests/music/for-me',
+    '/api/requests/music/for-me/rows/new-releases',
+    '/api/requests/music/for-me/layout',
+    '/api/requests/music/detail/album/abc123',
+    '/api/requests/music/requests',
+    '/api/requests/music/playlists',
+    '/api/requests/music/playlists/p1/tracks',
+    '/api/requests/music/plex-playlists',
+    '/api/requests/music/plex-playlists/123/items',
+    '/api/requests/music/mixes',
+    '/api/requests/music/mixes/mix-1/result',
+    '/api/requests/music/account',
+    '/api/requests/music/concerts/near-me',
+    '/api/requests/music/concerts/saved',
+    '/api/requests/music/concerts/artist?name=Radiohead',
+    '/api/requests/music/store-links?artist=Radiohead&album=OK',
+    '/api/requests/music/issues',
+    '/api/account/trackseerr/scrobbles',
+    '/api/account/trackseerr/location',
+    '/api/account/trackseerr/location/search?q=Berlin',
+    '/api/account/trackseerr/notifications/inbox',
+    '/api/account/trackseerr/notifications/unread-count',
+    '/api/account/trackseerr/notifications/prefs',
+    '/api/account/trackseerr/notifications/channels',
+    '/api/account/music/favorite-artists',
+    '/api/account/music/favorite-artists/suggestions',
+    '/api/account/music/favorite-artists/ratings',
+    '/api/account/music/listens',
+  ];
+
+  it.each(UNLINKED_GET_ROUTES)('GET %s returns 200 without calling TrackSeerr', async (url) => {
+    const h = await setup();
+    const res = await h.app.inject({ method: 'GET', url, headers: { cookie: h.cookie } });
+    expect(res.statusCode, res.body).toBeLessThan(500);
+    expect([200, 404]).toContain(res.statusCode);
+    expect(h.calls.filter((c) => c.url.includes(':5251'))).toHaveLength(0);
+  });
+
+  it('empty shapes: playlists, mixes and listens are empty lists for an unlinked user', async () => {
+    const h = await setup();
+    const get = async (url: string) =>
+      (await h.app.inject({ method: 'GET', url, headers: { cookie: h.cookie } })).json() as Record<string, unknown>;
+    expect((await get('/api/requests/music/playlists'))['playlists']).toEqual([]);
+    expect((await get('/api/requests/music/mixes'))['mixes']).toEqual([]);
+    expect((await get('/api/account/music/listens'))['items']).toEqual([]);
+    expect((await get('/api/account/trackseerr/notifications/inbox'))['items']).toEqual([]);
+    expect((await get('/api/requests/music/mixes/mix-1/result'))['result']).toBeNull();
+  });
+
+  it('TrackSeerr-only GET routes return 409 with the linked-account message', async () => {
+    const h = await setup();
+    for (const url of [
+      '/api/requests/music/concerts/evt1/calendar.ics',
+      '/api/requests/music/issues/issue1/comments',
+    ]) {
+      const res = await h.app.inject({ method: 'GET', url, headers: { cookie: h.cookie } });
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({ error: 'Music features need a linked Plex account' });
+    }
+    expect(h.calls.filter((c) => c.url.includes(':5251'))).toHaveLength(0);
+  });
+
+  it('a TrackSeerr mutation returns 409 with the linked-account message and no upstream call', async () => {
+    const h = await setup();
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/requests/music/playlists',
+      headers: { cookie: h.cookie },
+      payload: { name: 'Road trip' },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({
+      error: 'Music features need a linked Plex account',
+      code: 'music_unlinked',
+    });
+    expect(h.calls.filter((c) => c.url.includes(':5251'))).toHaveLength(0);
+  });
+
+  it('client throws the unlinked error for direct per-user calls and returns empty shapes for reads', async () => {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      TRACKSEERR_URL: 'http://192.168.1.10:5251',
+      TRACKSEERR_API_KEY: 'trackseerr-key',
+    });
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response('{}', { status: 200 }));
+    const client = createTrackseerrClient({ config, fetchImpl });
+    const user = {
+      id: 9,
+      plexUserId: null,
+      authProvider: 'fake-idp',
+      subject: null,
+      username: 'oidc-user',
+      email: null,
+      thumb: null,
+      role: 'user' as const,
+    };
+    expect((await client.listPlaylists(user)).playlists).toEqual([]);
+    expect((await client.listMixes(user)).mixes).toEqual([]);
+    await expect(client.createMix(user, CreateMusicMixRequestSchema.parse({ mixType: 'daily_blend' }))).rejects.toThrow(
+      'Music features need a linked Plex account',
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

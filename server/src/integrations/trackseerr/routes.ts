@@ -40,6 +40,7 @@ import {
   UpdateMusicLayoutRequestSchema,
 } from '@homelobby/shared';
 import {
+  TRACKSEERR_UNLINKED_MESSAGE,
   TrackseerrForbiddenError,
   TrackseerrHttpError,
 } from '../../providers/trackseerr.js';
@@ -63,6 +64,49 @@ const MUSIC_ISSUE_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
  * `registerRoutes`; URLs, guards and payloads are unchanged.
  */
 export async function registerTrackseerrRoutes(
+  app: FastifyInstance,
+  deps: RouteDeps<MusicRequestProvider>,
+): Promise<void> {
+  await registerTrackseerrRoutesGated(app, {
+    ...deps,
+    guards: { ...deps.guards, requireAuth: withUnlinkedGate(deps.guards.requireAuth) },
+  });
+}
+
+/**
+ * GET routes with no meaningful empty shape (a single calendar file, one issue thread); an unlinked
+ * user gets the same 409 as a mutation instead of a generic upstream failure.
+ */
+const UNLINKED_GATED_GET_ROUTES: ReadonlySet<string> = new Set([
+  '/api/requests/music/concerts/:eventId/calendar.ics',
+  '/api/requests/music/issues/:id/comments',
+]);
+
+/**
+ * Wraps the shared auth guard: after normal authentication, a user without a Plex identity is
+ * stopped with a 409 on every mutation (and the gated GETs above) before any handler or upstream
+ * call. Every other GET reaches the provider, which returns its empty shape for unlinked users.
+ */
+function withUnlinkedGate(requireAuth: RouteDeps<MusicRequestProvider>['guards']['requireAuth']) {
+  const gated: typeof requireAuth = async function gatedRequireAuth(request, reply) {
+    await requireAuth.call(this, request, reply, () => undefined);
+    if (reply.sent) {
+      return reply;
+    }
+    const user = request.authSession?.user;
+    if (!user || (user.plexUserId !== null && user.plexUserId.length > 0)) {
+      return undefined;
+    }
+    const readOnly = request.method === 'GET' || request.method === 'HEAD';
+    if (readOnly && !UNLINKED_GATED_GET_ROUTES.has(request.routeOptions.url ?? '')) {
+      return undefined;
+    }
+    return reply.code(409).send({ error: TRACKSEERR_UNLINKED_MESSAGE, code: 'music_unlinked' });
+  };
+  return gated;
+}
+
+async function registerTrackseerrRoutesGated(
   app: FastifyInstance,
   deps: RouteDeps<MusicRequestProvider>,
 ): Promise<void> {

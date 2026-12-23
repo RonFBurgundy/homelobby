@@ -40,6 +40,8 @@ export function mixErrorMessage(code: MusicMixErrorCode | null): string {
       return "You've reached the maximum of 10 mixes.";
     case 'invalid':
       return 'Check the mix settings.';
+    case 'music_unlinked':
+      return 'Music features need a linked Plex account.';
     case null:
       return "Couldn't reach TrackSeerr. Try again.";
   }

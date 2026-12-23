@@ -52,6 +52,7 @@ GET /api/audiobooks/:id/cover
 GET /api/audiobooks/:id/download
 GET /api/audiobooks/collections
 GET /api/auth/me
+GET /api/auth/providers
 GET /api/auth/verify
 GET /api/books
 GET /api/books/:id/cover
@@ -61,6 +62,7 @@ GET /api/books/collections
 GET /api/books/collections/:kind/:id
 GET /api/books/ereaders
 GET /api/branding/asset/:file
+GET /api/discover/recommendations
 GET /api/features
 GET /api/guides/config
 GET /api/health
@@ -145,6 +147,9 @@ POST /api/admin/status/refresh
 POST /api/admin/upgrades/donations
 POST /api/admin/upgrades/goals
 POST /api/admin/users/:id/revoke-sessions
+POST /api/auth/:provider/complete
+POST /api/auth/:provider/credentials
+POST /api/auth/:provider/start
 POST /api/auth/logout
 POST /api/auth/logout-all
 POST /api/auth/plex/pin

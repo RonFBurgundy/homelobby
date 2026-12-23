@@ -3,10 +3,12 @@ import { warnCorruptValue } from './corruptData.js';
 import { z } from 'zod';
 import {
   ServiceCategorySchema,
+  ServiceAppLinkSchema,
   ServiceExtraLinkSchema,
   type AdminServiceItem,
   type AuthUser,
   type CreateServiceRequest,
+  type ServiceAppLink,
   type ServiceCategory,
   type ServiceExtraLink,
   type ServiceIcon,
@@ -18,6 +20,7 @@ import {
 const AllowedPlexUserIdsDbSchema = z.array(z.string());
 const CategoriesDbSchema = z.array(ServiceCategorySchema);
 const ExtraLinksDbSchema = z.array(ServiceExtraLinkSchema);
+const AppLinksDbSchema = z.array(ServiceAppLinkSchema);
 
 interface PublicServiceRow {
   readonly id: number;
@@ -29,6 +32,7 @@ interface PublicServiceRow {
   readonly launch_url: string;
   readonly action_label: string;
   readonly extra_links: string;
+  readonly app_links: string;
   readonly icon: ServiceIcon;
   readonly visibility: ServiceVisibility;
   readonly allowed_plex_user_ids: string;
@@ -52,6 +56,7 @@ const ADMIN_SERVICE_COLUMNS = `
   launch_url,
   action_label,
   extra_links,
+  app_links,
   health_probe_url,
   icon,
   visibility,
@@ -153,6 +158,21 @@ function parseExtraLinks(raw: string, rowId: number): ServiceExtraLink[] {
   }
 }
 
+function parseAppLinks(raw: string, rowId: number): ServiceAppLink[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const result = AppLinksDbSchema.safeParse(parsed);
+    if (!result.success) {
+      warnCorruptValue('services', 'app_links', rowId, 'schema_mismatch');
+      return [];
+    }
+    return result.data;
+  } catch (err) {
+    warnCorruptValue('services', 'app_links', rowId, err instanceof Error ? err.name : 'parse_error');
+    return [];
+  }
+}
+
 function mapServiceItem(row: PublicServiceRow): ServiceItem {
   const categories = parseCategories(row.categories, row.category, row.id);
   const primaryCategory = categories[0] ?? row.category;
@@ -167,6 +187,7 @@ function mapServiceItem(row: PublicServiceRow): ServiceItem {
     launchUrl: row.launch_url,
     actionLabel,
     extraLinks: parseExtraLinks(row.extra_links, row.id),
+    appLinks: parseAppLinks(row.app_links, row.id),
     icon: row.icon,
     visibility: row.visibility,
     sortOrder: row.sort_order,
@@ -196,6 +217,7 @@ export function listVisibleServicesForUser(db: Database.Database, user: AuthUser
       launch_url,
       action_label,
       extra_links,
+      app_links,
       icon,
       visibility,
       allowed_plex_user_ids,
@@ -261,9 +283,10 @@ export function getAdminServiceBySlug(
   return row ? mapAdminServiceItem(row) : null;
 }
 
-export type CreateServiceInput = Omit<CreateServiceRequest, 'actionLabel' | 'extraLinks'> & {
+export type CreateServiceInput = Omit<CreateServiceRequest, 'actionLabel' | 'extraLinks' | 'appLinks'> & {
   readonly actionLabel?: string;
   readonly extraLinks?: readonly ServiceExtraLink[];
+  readonly appLinks?: readonly ServiceAppLink[];
 };
 
 export function createService(
@@ -275,6 +298,7 @@ export function createService(
   const primaryCategory = categories[0] ?? 'other';
   const actionLabel = (input.actionLabel ?? 'Open').trim() || 'Open';
   const extraLinks = input.extraLinks ?? [];
+  const appLinks = input.appLinks ?? [];
 
   const stmt = db.prepare<
     [
@@ -282,6 +306,7 @@ export function createService(
       string,
       string,
       ServiceCategory,
+      string,
       string,
       string,
       string,
@@ -306,6 +331,7 @@ export function createService(
       launch_url,
       action_label,
       extra_links,
+      app_links,
       health_probe_url,
       icon,
       visibility,
@@ -315,7 +341,7 @@ export function createService(
       created_at,
       updated_at
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     RETURNING ${ADMIN_SERVICE_COLUMNS}
   `);
 
@@ -329,6 +355,7 @@ export function createService(
       input.launchUrl,
       actionLabel,
       JSON.stringify(extraLinks),
+      JSON.stringify(appLinks),
       input.healthProbeUrl,
       input.icon,
       input.visibility,
@@ -370,6 +397,7 @@ export function updateService(
   const launchUrl = input.launchUrl ?? existing.launchUrl;
   const actionLabel = (input.actionLabel ?? existing.actionLabel).trim() || 'Open';
   const extraLinks = input.extraLinks ?? existing.extraLinks;
+  const appLinks = input.appLinks ?? existing.appLinks;
   const healthProbeUrl =
     input.healthProbeUrl !== undefined ? input.healthProbeUrl : existing.healthProbeUrl;
   const icon = input.icon ?? existing.icon;
@@ -385,6 +413,7 @@ export function updateService(
       string,
       string,
       ServiceCategory,
+      string,
       string,
       string,
       string,
@@ -410,6 +439,7 @@ export function updateService(
       launch_url = ?,
       action_label = ?,
       extra_links = ?,
+      app_links = ?,
       health_probe_url = ?,
       icon = ?,
       visibility = ?,
@@ -431,6 +461,7 @@ export function updateService(
       launchUrl,
       actionLabel,
       JSON.stringify(extraLinks),
+      JSON.stringify(appLinks),
       healthProbeUrl,
       icon,
       visibility,

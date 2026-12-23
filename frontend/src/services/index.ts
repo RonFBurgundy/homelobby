@@ -69,3 +69,4 @@ export * from './generalSettingsApi';
 export * from './notificationDefaultsApi';
 export * from './savedItemsApi';
 export * from './libraryItemsApi';
+export * from './appLinkPlatform';

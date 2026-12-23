@@ -250,6 +250,7 @@ describe('tautulli stat provider', () => {
   const statsProvider = (getStatsForUser: StatsProvider['getStatsForUser']): StatsProvider => ({
     getStatsForUser,
     getHistoryForUser: vi.fn(),
+    recentWatchedTmdb: vi.fn(),
     clearCache: vi.fn(),
   });
 

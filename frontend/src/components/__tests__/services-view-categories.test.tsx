@@ -27,6 +27,7 @@ function card(slug: string, categories: ServiceItem['categories']): Record<strin
     launchUrl: 'https://example.test',
     icon: 'globe',
     extraLinks: [],
+    appLinks: [],
     categories,
   };
 }
@@ -105,5 +106,26 @@ describe('ServicesView status LEDs and preference errors', () => {
     expect(html).toMatch(/role="alert"[^>]*>Failed to save preferences</);
     const clean = renderToStaticMarkup(<ServicesView isAdmin={false} csrfToken={null} userId={1} />);
     expect(clean).not.toContain('role="alert"');
+  });
+});
+
+describe('ServicesView app links', () => {
+  it('renders only app links matching the viewer platform, without target=_blank', () => {
+    state.services = [
+      {
+        ...card('plex', ['media']),
+        appLinks: [
+          { platform: 'ios', label: 'iOS App', url: 'plex://ios' },
+          { platform: 'desktop', label: 'Desktop App', url: 'https://app.plex.tv/desktop' },
+          { platform: 'any', label: 'Plexamp', url: 'plexamp://' },
+        ],
+      },
+    ];
+    const html = renderToStaticMarkup(<ServicesView isAdmin={false} csrfToken={null} userId={1} />);
+    // Test environment has no mobile user agent, so the viewer is treated as desktop.
+    expect(html).toContain('Desktop App');
+    expect(html).toContain('Plexamp');
+    expect(html).not.toContain('iOS App');
+    expect(html).toContain('href="plexamp://"');
   });
 });

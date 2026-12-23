@@ -130,6 +130,7 @@ export function createCalibreWebTitleSource(
               existingSeries && existingSeries.length > 0
                 ? existingSeries
                 : (seriesByBookId.get(String(book.id)) ?? null),
+            record: book,
           };
         }
         // Stop when the feed ends, or if the upstream fails to advance the cursor.
@@ -163,6 +164,7 @@ export function createAudiobookshelfTitleSource(
             genres: item.genres,
             coverUrl: item.coverUrl,
             seriesName: item.seriesName ?? null,
+            record: item,
           };
         }
         if (!res.hasMore) return;

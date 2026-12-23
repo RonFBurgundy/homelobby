@@ -1,4 +1,4 @@
-import type { LibraryItemResponse } from '@homelobby/shared';
+import { BookItemSchema, type LibraryItemResponse } from '@homelobby/shared';
 import type { AudiobookshelfClient } from '../../providers/audiobookshelf.js';
 import type { CalibreWebClient } from '../../providers/calibreWeb.js';
 
@@ -50,14 +50,20 @@ function trimSubtitle(title: string): string {
 
 export function createCalibreItemResolver(
   calibreWeb: Pick<CalibreWebClient, 'listBooks'> & { readonly isConfigured: boolean },
+  recordFor: (sourceId: string, externalId: string) => unknown | null,
 ): LibraryItemResolver {
   return {
     sourceId: 'calibre-web',
     format: 'ebook',
     isConfigured: () => calibreWeb.isConfigured,
     async fetchById(externalId, hint) {
-      // Calibre-Web OPDS has no single-book endpoint, so locate the book through a title search.
-      if (!NUMERIC_ID.test(externalId) || !hint.title) return null;
+      if (!NUMERIC_ID.test(externalId)) return null;
+      // The index stores each book's full record; stored JSON is re-validated, never trusted.
+      const stored = BookItemSchema.safeParse(recordFor('calibre-web', externalId));
+      if (stored.success) return { format: 'ebook', sourceId: 'calibre-web', item: stored.data };
+      // Rows indexed before records were stored: Calibre-Web OPDS has no single-book endpoint, so
+      // locate the book through a title search (first results page only).
+      if (!hint.title) return null;
       const queries = [hint.title];
       const trimmed = trimSubtitle(hint.title);
       if (trimmed.length > 0 && trimmed !== hint.title) queries.push(trimmed);

@@ -44,6 +44,8 @@ import { createSeerrQuotaSource, createTrackseerrQuotaSource } from '../services
 import { createBooksRequestSource } from '../services/requests/sources/books.js';
 import { createSeerrRequestSource } from '../services/requests/sources/seerr.js';
 import { createTrackseerrRequestSource } from '../services/requests/sources/trackseerr.js';
+import { createSeerrCandidateSource } from '../services/recommendations/sources/seerr.js';
+import { createTautulliTasteSource } from '../services/recommendations/sources/tautulli.js';
 import { createTautulliStatProvider } from '../services/stats/sources/tautulli.js';
 import { createTrackseerrStatProvider } from '../services/stats/sources/trackseerr.js';
 import { createSeerrAccountDataProvider } from './seerr/accountData.js';
@@ -111,6 +113,9 @@ export const seerrDescriptor: IntegrationDescriptor<MediaRequestProvider> = {
     accountData: (registry, { client }) => {
       if (client) registry.register(createSeerrAccountDataProvider(client));
     },
+    candidateSources: (registry, { client }) => {
+      if (client) registry.register(createSeerrCandidateSource({ seerr: client }));
+    },
     notificationSources: (registry) => registry.register(seerrNotificationSource),
     webhookAdapters: (registry) => registry.register(seerrWebhookAdapter),
   },
@@ -120,7 +125,7 @@ export const seerrDescriptor: IntegrationDescriptor<MediaRequestProvider> = {
       id: 'movies_tv',
       label: 'Movies and TV',
       description: 'Browse, request and track movies and shows.',
-      routePrefixes: ['/api/requests/media', '/api/account/seerr'],
+      routePrefixes: ['/api/requests/media', '/api/account/seerr', '/api/discover/recommendations'],
       isConfigured: ({ client }) => client?.isConfigured === true,
     },
   ],
@@ -368,6 +373,17 @@ export const tautulliDescriptor: IntegrationDescriptor<StatsProvider> = {
   capabilities: ['stats'],
   summaryOrder: 5,
   register: {
+    tasteSources: (registry, { client, core }) => {
+      if (client) {
+        registry.register(
+          createTautulliTasteSource({
+            stats: client,
+            configured:
+              core.config.tautulliUrl.trim().length > 0 && core.config.tautulliApiKey.trim().length > 0,
+          }),
+        );
+      }
+    },
     userStats: (registry, { client, core }) => {
       if (client) {
         registry.register(
@@ -391,8 +407,8 @@ export const tautulliDescriptor: IntegrationDescriptor<StatsProvider> = {
         config.tautulliUrl.trim().length > 0 && config.tautulliApiKey.trim().length > 0,
     },
   ],
-  create({ config, overrides }) {
-    const provider = overrides.stats ?? createTautulliClient({ config });
+  create({ config, logger, overrides }) {
+    const provider = overrides.stats ?? createTautulliClient({ config, logger });
     const configured =
       config.tautulliUrl.trim().length > 0 && config.tautulliApiKey.trim().length > 0;
     return {
