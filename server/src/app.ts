@@ -66,6 +66,9 @@ import {
 } from './services/podcasts/index.js';
 import { createMediaAvailabilityService } from './services/mediaAvailability/index.js';
 import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
+import { registerCollectionGapsRoutes } from './routes/collectionGaps.js';
+import { createCollectionGapsService, type CollectionGapSource } from './services/collectionGaps/index.js';
+import { listLiveBookRequestExternalIds } from './db/bookRequests.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAuthProviderAdminRoutes } from './routes/authProviders.js';
 import { registerTotpRoutes } from './routes/totp.js';
@@ -208,6 +211,8 @@ export interface BuildAppOptions {
   readonly quotaRegistry?: QuotaRegistry;
   /** Extra native quota sources registered after the built-ins (tests register fakes). */
   readonly extraNativeQuotaSources?: readonly NativeQuotaSource[];
+  /** Extra missing-volume sources (tests register a fake second one). */
+  readonly extraCollectionGapSources?: readonly CollectionGapSource[];
   /** Account data providers added after the descriptors' own (tests, embedding). */
   readonly extraAccountDataProviders?: readonly AccountDataProvider[];
   /** Per-provider time limit for `GET /api/account/summary`, in milliseconds. */
@@ -658,6 +663,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   for (const source of registries.musicLibrarySources.list()) {
     registries.libraryTitleSources.register(createMusicLibraryTitleSource(source, app.log));
   }
+  for (const source of options.extraCollectionGapSources ?? []) {
+    registries.collectionGaps.register(source);
+  }
   for (const source of options.extraNativeQuotaSources ?? []) {
     registries.nativeQuotas.register(source);
   }
@@ -853,6 +861,17 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     libraryIndex,
     itemResolvers,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerCollectionGapsRoutes(app, {
+    db,
+    service: createCollectionGapsService({
+      sources: registries.collectionGaps,
+      canSee: (user, contentType) =>
+        features.isAvailable(contentType === 'audiobook' ? 'audiobooks' : 'books', user),
+      requestedIds: (contentType) => listLiveBookRequestExternalIds(db, contentType),
+      logger: app.log,
+    }),
     sessionSecret: config.sessionSecret,
   });
   await registerComicsRoutes(app, { db, sources: registries.comicSources, sessionSecret: config.sessionSecret });

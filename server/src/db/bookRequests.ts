@@ -422,3 +422,23 @@ export function listOpenFulfilmentRequests(
     )
     .all(backendId);
 }
+
+/**
+ * Provider ids of every request that is still live (pending, approved or already available) for
+ * the kind, from any user. A `shelfmark:` prefix on the stored id is ignored.
+ */
+export function listLiveBookRequestExternalIds(
+  db: Database.Database,
+  kind: BookRequestKind,
+): Set<string> {
+  const rows = db
+    .prepare<[BookRequestKind], { external_id: string }>(
+      `
+      SELECT DISTINCT external_id
+      FROM book_requests
+      WHERE kind = ? AND external_id IS NOT NULL AND status IN ('pending', 'approved', 'available')
+      `,
+    )
+    .all(kind);
+  return new Set(rows.map((row) => row.external_id.replace(/^shelfmark:/, '').trim()));
+}

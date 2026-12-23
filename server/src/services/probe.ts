@@ -5,6 +5,8 @@ export interface ProbeUrlOptions {
   readonly url: string;
   readonly timeoutMs: number;
   readonly fetchImpl?: typeof fetch;
+  /** Also parse a small JSON response body into `body` (never throws; absent when unreadable). */
+  readonly readBody?: boolean;
 }
 
 export interface ProbeUrlResult {
@@ -17,6 +19,24 @@ export interface ProbeUrlResult {
   readonly errorName?: string | undefined;
   /** Why the SSRF check refused the URL; the request was never sent. */
   readonly blockedReason?: string | undefined;
+  /** Parsed JSON body, only when `readBody` was set and the response was small valid JSON. */
+  readonly body?: unknown;
+}
+
+const MAX_BODY_BYTES = 64 * 1024;
+
+async function readSmallJson(response: Response): Promise<unknown> {
+  const declared = Number(response.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    await response.body?.cancel().catch(() => {});
+    return undefined;
+  }
+  const text = await response.text().catch(() => '');
+  if (text.length === 0 || text.length > MAX_BODY_BYTES) return undefined;
+  // Not JSON means no body; the probe result itself is unaffected.
+  return Promise.resolve()
+    .then(() => JSON.parse(text) as unknown)
+    .catch(() => undefined);
 }
 
 function classifyStatusCode(statusCode: number): ServiceHealthState {
@@ -62,11 +82,17 @@ export async function probeUrl(options: ProbeUrlOptions): Promise<ProbeUrlResult
       signal: AbortSignal.timeout(options.timeoutMs),
     });
     const latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
-    await response.body?.cancel().catch(() => {});
+    let body: unknown;
+    if (options.readBody === true) {
+      body = await readSmallJson(response);
+    } else {
+      await response.body?.cancel().catch(() => {});
+    }
     return {
       state: classifyStatusCode(response.status),
       latencyMs,
       statusCode: response.status,
+      ...(body !== undefined ? { body } : {}),
     };
   } catch (err) {
     return {

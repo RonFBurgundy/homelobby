@@ -87,6 +87,7 @@ GET /api/library/items/audiobookshelf/:externalId
 GET /api/library/items/calibre-web/:externalId
 GET /api/library/items/kavita/:externalId
 GET /api/library/items/komga/:externalId
+GET /api/library/series-gaps
 GET /api/music-library/:sourceId/albums/:albumId
 GET /api/music-library/:sourceId/artists/:artistId
 GET /api/music-library/:sourceId/cover/:coverId
@@ -195,6 +196,7 @@ POST /api/issues/:provider
 POST /api/issues/:provider/:id/comments
 POST /api/issues/:provider/:id/status
 POST /api/library/formats
+POST /api/library/series-gaps/refresh
 POST /api/onboarding/cards/:id/dismiss
 POST /api/requests/books
 POST /api/requests/books/issues

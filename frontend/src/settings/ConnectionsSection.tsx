@@ -14,7 +14,7 @@ import {
   Sparkles,
   Tv,
 } from 'lucide-react';
-import type { ConnectionItem, ConnectionState, ServiceIcon } from '@homelobby/shared';
+import type { ConnectionDetail, ConnectionItem, ConnectionState, ServiceIcon } from '@homelobby/shared';
 import { copyText, type CopyOutcome } from '../services/clipboard';
 import { fetchConnections } from '../services/connectionsApi';
 import { AudiobookIcon } from '../components/media';
@@ -39,6 +39,12 @@ const STATE_CHIP: Record<ConnectionState, { readonly label: string; readonly ton
   configured: { label: 'Set up', tone: 'neutral' },
   incomplete: { label: 'Missing settings', tone: 'attention' },
   not_configured: { label: 'Not set up', tone: 'off' },
+};
+
+const DETAIL_TONE: Record<ConnectionDetail['tone'], StatusTone> = {
+  good: 'success',
+  warn: 'attention',
+  neutral: 'neutral',
 };
 
 function CopyNamesButton({ names }: { readonly names: readonly string[] }): JSX.Element {
@@ -95,6 +101,7 @@ function ConnectionRow({ item }: { readonly item: ConnectionItem }): JSX.Element
   const showMissing = item.state === 'incomplete' || item.state === 'not_configured';
   const missingRequired = showMissing ? item.env.filter((v) => v.required && !v.set).map((v) => v.name) : [];
   const unsetOptional = showMissing ? item.env.filter((v) => !v.required && !v.set).map((v) => v.name) : [];
+  const details = item.details ?? [];
   const hasNames = missingRequired.length > 0 || unsetOptional.length > 0;
   return (
     <ListRow
@@ -103,6 +110,16 @@ function ConnectionRow({ item }: { readonly item: ConnectionItem }): JSX.Element
       meta={item.description}
       status={<StatusChip tone={chip.tone} label={chip.label} />}
     >
+      {details.length > 0 ? (
+        <ul className="mt-1 space-y-1 border-t border-line-subtle pt-2" aria-label={`${item.name} health`}>
+          {details.map((detail) => (
+            <li key={detail.label} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-ink-secondary">{detail.label}</span>
+              <StatusChip tone={DETAIL_TONE[detail.tone]} label={detail.value} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {hasNames ? (
         <div className="mt-1 space-y-2 border-t border-line-subtle pt-2">
           {missingRequired.length > 0 ? <NameList label="Still needed" names={missingRequired} /> : null}

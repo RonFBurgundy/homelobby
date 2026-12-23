@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import type {
+  ConnectionDetail,
   ServiceCategory,
   ServiceIcon,
   ServiceVisibility,
@@ -29,6 +30,7 @@ import type { LibraryTitleSourceRegistry } from '../services/libraryIndex/types.
 import type { FeatureService } from '../services/features/index.js';
 import type { BookReconciler } from '../services/bookReconcile.js';
 import type { BookFulfilmentRegistry } from '../services/bookFulfilment/types.js';
+import type { CollectionGapSourceRegistry } from '../services/collectionGaps/types.js';
 import type { MediaBackendRegistry } from '../services/mediaBackends/types.js';
 import type {
   AvailabilityWatcher,
@@ -61,6 +63,12 @@ export interface ServiceBlueprint {
   readonly sortOrder: number;
   readonly actionLabel: string;
   readonly getUrl: (config: AppConfig, env: IntegrationEnv) => string;
+  /**
+   * Turns the parsed JSON of the health probe into extra facts for the admin Connections card.
+   * Must whitelist what it returns and return `[]` for a body it does not recognise (an older
+   * version of the service), which hides the line.
+   */
+  readonly describeHealth?: (body: unknown) => readonly ConnectionDetail[];
   /** This integration's declared environment, for `getUrl`. Bound where the config is known. */
   readonly env: IntegrationEnv;
 }
@@ -112,6 +120,8 @@ export interface CapabilityRegistries {
   readonly musicLibrarySources: MusicLibrarySourceRegistry;
   /** Libraries that can say which movies and shows they hold, whatever the request backend reports. */
   readonly mediaAvailability: MediaAvailabilitySourceRegistry;
+  /** Services that can say which volumes of the library's series are missing. */
+  readonly collectionGaps: CollectionGapSourceRegistry;
 }
 
 /** Minimal logger the capability hooks may use; every service logger in the app satisfies it. */

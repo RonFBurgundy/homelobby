@@ -44,3 +44,4 @@ export { ServicesView, type ServicesViewProps } from './ServicesView';
 export { StatsView, type StatsViewProps } from './StatsView';
 export { StatusView, type StatusViewProps } from './StatusView';
 export { UpgradesView, type UpgradesViewProps } from './UpgradesView';
+export { SeriesGapsList, SeriesGapsPanel, type SeriesGapsListProps, type SeriesGapsPanelProps } from './SeriesGapsPanel';

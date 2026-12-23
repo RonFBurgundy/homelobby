@@ -29,6 +29,7 @@ import { BookCover, BookCoverCard, BookDetailModal } from '../media';
 import { sortBooksBySeriesPosition } from '../media/BookDetailModal';
 import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
+import { SeriesGapsPanel } from './SeriesGapsPanel';
 
 const NO_DEVICES: UseBooksResult['ereaderDevices'] = [];
 const NO_LOCAL_TITLES: readonly string[] = [];
@@ -79,6 +80,7 @@ function formatDateLabel(iso: string): string {
 export function BooksView({
   state,
   availableFeatures,
+  isAdmin = false,
   csrfToken,
   userId = null,
   onOpenAccount,
@@ -108,6 +110,7 @@ export function BooksView({
   const [showCollectionFilter, setShowCollectionFilter] = useState<boolean>(false);
   const [collectionFilterQuery, setCollectionFilterQuery] = useState<string>('');
   const [showGenres, setShowGenres] = useState<boolean>(false);
+  const [showGaps, setShowGaps] = useState<boolean>(false);
   const searchId = useId();
   const deviceSelectId = useId();
 
@@ -305,8 +308,8 @@ export function BooksView({
   }, [selectedBook, authorBooks, modalSeries]);
 
   const showingSearch = state.query.trim().length > 0;
-  const isSavedView = !showingSearch && !showGenres && state.mode === 'saved';
-  const isDownloadsView = !showingSearch && !showGenres && state.mode === 'downloads';
+  const isSavedView = !showingSearch && !showGenres && !showGaps && state.mode === 'saved';
+  const isDownloadsView = !showingSearch && !showGenres && !showGaps && state.mode === 'downloads';
   const isGenresActive =
     showGenres && !showingSearch && selectedBookCollection === null && state.configured !== false;
   const libraryGenres = useLibraryGenres({
@@ -492,11 +495,13 @@ export function BooksView({
           showingSearch={showingSearch}
           hasSelectedCollection={selectedBookCollection !== null}
           showGenres={showGenres}
+          showGaps={showGaps}
           savedCount={state.bookmarks.length}
           downloadsCount={state.downloads.length}
           onSelectMode={(mode) => {
             setSelectedBookCollection(null);
             setShowGenres(false);
+            setShowGaps(false);
             if (showingSearch) {
               state.setQuery('');
             }
@@ -507,7 +512,16 @@ export function BooksView({
             if (showingSearch) {
               state.setQuery('');
             }
+            setShowGaps(false);
             setShowGenres(true);
+          }}
+          onSelectGaps={() => {
+            setSelectedBookCollection(null);
+            if (showingSearch) {
+              state.setQuery('');
+            }
+            setShowGenres(false);
+            setShowGaps(true);
           }}
         />
       </div>
@@ -580,6 +594,8 @@ export function BooksView({
               the Home Lobby container to browse and download books directly here.
             </p>
           </div>
+        ) : showGaps ? (
+          <SeriesGapsPanel format="ebook" csrfToken={csrfToken ?? null} isAdmin={isAdmin} />
         ) : showGenres ? (
           <LibraryGenresPanel
             format="ebook"
@@ -681,10 +697,12 @@ export interface BooksModeTabsProps {
   readonly showingSearch: boolean;
   readonly hasSelectedCollection: boolean;
   readonly showGenres?: boolean;
+  readonly showGaps?: boolean;
   readonly savedCount: number;
   readonly downloadsCount: number;
   readonly onSelectMode: (mode: BooksTabMode) => void;
   readonly onSelectGenres?: () => void;
+  readonly onSelectGaps?: () => void;
 }
 
 export function BooksModeTabs({
@@ -692,12 +710,15 @@ export function BooksModeTabs({
   showingSearch,
   hasSelectedCollection,
   showGenres = false,
+  showGaps = false,
   savedCount,
   downloadsCount,
   onSelectMode,
   onSelectGenres,
+  onSelectGaps,
 }: BooksModeTabsProps): JSX.Element {
-  const genresEngaged = showGenres && !showingSearch && !hasSelectedCollection;
+  const gapsEngaged = showGaps && !showingSearch && !hasSelectedCollection;
+  const genresEngaged = !showGaps && showGenres && !showingSearch && !hasSelectedCollection;
   return (
     <div
       role="group"
@@ -706,7 +727,7 @@ export function BooksModeTabs({
     >
       {MODE_OPTIONS.map((option) => {
         const engaged =
-          !showGenres && activeMode === option.id && !showingSearch && !hasSelectedCollection;
+          !showGenres && !showGaps && activeMode === option.id && !showingSearch && !hasSelectedCollection;
         const badgeCount =
           option.id === 'saved'
             ? savedCount
@@ -738,6 +759,16 @@ export function BooksModeTabs({
       >
         {genresEngaged && <span className="tape-deck-indicator" aria-hidden="true" />}
         <span>Genres</span>
+      </button>
+      <button
+        type="button"
+        data-active={gapsEngaged}
+        aria-pressed={gapsEngaged}
+        onClick={() => onSelectGaps?.()}
+        className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
+      >
+        {gapsEngaged && <span className="tape-deck-indicator" aria-hidden="true" />}
+        <span>Missing</span>
       </button>
     </div>
   );

@@ -22,6 +22,14 @@ export const ConnectionEnvVarSchema = z.object({
 });
 export type ConnectionEnvVar = z.infer<typeof ConnectionEnvVarSchema>;
 
+/** One extra fact an integration reports about itself (admin only), e.g. a background job's health. */
+export const ConnectionDetailSchema = z.object({
+  label: z.string().min(1).max(60),
+  value: z.string().min(1).max(120),
+  tone: z.enum(['good', 'warn', 'neutral']),
+});
+export type ConnectionDetail = z.infer<typeof ConnectionDetailSchema>;
+
 export const ConnectionItemSchema = z.object({
   slug: z.string().min(1),
   name: z.string().min(1),
@@ -32,6 +40,8 @@ export const ConnectionItemSchema = z.object({
   /** Feature ids this integration provides. */
   features: z.array(z.string()),
   checkedAt: z.string().nullable(),
+  /** Extra health facts read from the service's health response; absent when it reports none. */
+  details: z.array(ConnectionDetailSchema).optional(),
 });
 export type ConnectionItem = z.infer<typeof ConnectionItemSchema>;
 

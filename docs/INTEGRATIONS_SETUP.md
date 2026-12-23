@@ -251,6 +251,14 @@ SHELFMARK_AUTO_FULFILL=false
 - When `SHELFMARK_AUTO_FULFILL=true`, Home Lobby checks Shelfmark's Prowlarr releases for a high-confidence match (matching author + title, preferred `epub`/`m4b` formats, healthy seeders, and rejecting comics/graphic novels, box sets, and non-English releases). Confident matches are queued directly via `/api/releases/download` and marked `approved`; ambiguous or missing matches fall back safely to a pending Shelfmark request.
 - Admins get a quick **Shelfmark** button on each pending request to open that title in Shelfmark. Regular users never see `SHELFMARK_URL`.
 
+#### Missing series volumes and scheduler health (Shelfmark 1.9+)
+
+- Books and Audiobooks each get a **Missing** tab listing the volumes of series you already own that the library lacks, with a Request button per volume. It needs **Shelfmark 1.9 or newer** and a **Hardcover API token set in Shelfmark** (not in Home Lobby). Home Lobby reads Shelfmark's admin series report with `SHELFMARK_API_KEY` (an admin key) and caches it for 30 minutes, so opening the tab never starts a rebuild. The first build can take a couple of minutes; the tab shows progress. An admin can press **Refresh** to rebuild (rate limited).
+- Requesting a missing volume goes through the normal Home Lobby request path, so per-user quotas, the in-flight guard, "Requested by <user> via Home Lobby" attribution and the configured fulfilment backend all apply. Home Lobby never uses Shelfmark's bulk series-gap request endpoint for users.
+- Older Shelfmark answers 404 and the tab explains it needs 1.9; a missing Hardcover token is explained the same way.
+- Settings > Connections shows a **Hardcover sync scheduler** line on the Shelfmark card (running, off, or stale or failing) from Shelfmark's `/api/health`. It is visible to admins only and hidden for older Shelfmark versions.
+- Leave Shelfmark's **Also fulfil users' book requests** setting **off** while `SHELFMARK_AUTO_FULFILL=true`. Pick one owner: with both on, the same request can be downloaded twice.
+
 ### AudioBookRequest (audiobook requests)
 
 [AudioBookRequest](https://github.com/markbeep/AudioBookRequest) (ABR) can fulfil audiobook requests instead of Shelfmark. Home Lobby sends every request under one service key and keeps the real requester in its own request record, the same model as Shelfmark: "Requested by <user> via Home Lobby".

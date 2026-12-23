@@ -1,4 +1,4 @@
-import type { ConnectionEnvVar, ConnectionItem, ConnectionState } from '@homelobby/shared';
+import type { ConnectionDetail, ConnectionEnvVar, ConnectionItem, ConnectionState } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import type { IntegrationDescriptor } from '../integrations/types.js';
 import { integrationEnvFor } from './integrationEnv.js';
@@ -22,6 +22,7 @@ export interface CreateConnectionServiceOptions {
 interface ProbeOutcome {
   readonly state: ConnectionState;
   readonly checkedAt: string;
+  readonly details: readonly ConnectionDetail[];
 }
 
 function hasRequirements(descriptor: IntegrationDescriptor): boolean {
@@ -64,10 +65,16 @@ export function createConnectionService(options: CreateConnectionServiceOptions)
     const blueprint = descriptor.blueprint;
     const base = blueprint?.getUrl(config, integrationEnvFor(descriptor, config)).trim().replace(/\/+$/, '') ?? '';
     if (!blueprint || base === '') {
-      return { state: 'configured', checkedAt };
+      return { state: 'configured', checkedAt, details: [] };
     }
     const url = blueprint.healthProbePath ? `${base}${blueprint.healthProbePath}` : base;
-    const result = await probeUrl({ url, timeoutMs: config.statusProbeTimeoutMs, fetchImpl });
+    const describeHealth = blueprint.describeHealth;
+    const result = await probeUrl({
+      url,
+      timeoutMs: config.statusProbeTimeoutMs,
+      fetchImpl,
+      ...(describeHealth ? { readBody: true } : {}),
+    });
     if (result.state === 'offline') {
       logger?.warn(
         {
@@ -77,9 +84,13 @@ export function createConnectionService(options: CreateConnectionServiceOptions)
         },
         'Connection check failed',
       );
-      return { state: 'unreachable', checkedAt };
+      return { state: 'unreachable', checkedAt, details: [] };
     }
-    return { state: 'reachable', checkedAt };
+    return {
+      state: 'reachable',
+      checkedAt,
+      details: describeHealth && result.body !== undefined ? describeHealth(result.body) : [],
+    };
   }
 
   async function run(): Promise<ConnectionItem[]> {
@@ -90,6 +101,7 @@ export function createConnectionService(options: CreateConnectionServiceOptions)
         const setCount = required.filter((v) => v.set).length;
         let state: ConnectionState;
         let checkedAt: string | null = null;
+        let details: readonly ConnectionDetail[] = [];
         if (setCount === 0 && required.length > 0) {
           state = 'not_configured';
         } else if (setCount < required.length) {
@@ -100,6 +112,7 @@ export function createConnectionService(options: CreateConnectionServiceOptions)
           const outcome = await probe(descriptor);
           state = outcome.state;
           checkedAt = outcome.checkedAt;
+          details = outcome.details;
         }
         return {
           slug: descriptor.slug,
@@ -110,6 +123,7 @@ export function createConnectionService(options: CreateConnectionServiceOptions)
           env,
           features: (descriptor.features ?? []).map((f) => f.id),
           checkedAt,
+          ...(details.length > 0 ? { details: [...details] } : {}),
         };
       }),
     );

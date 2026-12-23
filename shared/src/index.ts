@@ -22,6 +22,7 @@ export * from './serviceIcon.js';
 export * from './serviceAppLinks.js';
 export * from './authProviders.js';
 export * from './connections.js';
+export * from './collectionGaps.js';
 export * from './savedItems.js';
 export * from './banners.js';
 

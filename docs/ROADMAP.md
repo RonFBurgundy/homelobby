@@ -62,6 +62,7 @@ Read-only, non-admin adapters so off-site users can browse libraries and grab fi
 - **Kavita & Komga — First-Class REST Adapters (Medium Priority):**
   - Komga is done (Supported): the `comics` feature, a Comics page, per-book downloads and a `comic` library format, behind a generic comics source registry (`comicSources`). Kavita is done (Supported) as the second source on that registry (0.9.x Auth Key, series browsing, per-book downloads); collections and reading lists are not browsed yet.
   - Basic OPDS already works via the Calibre-Web provider.
+- **Missing series volumes (Done, Supported):** a "Missing" tab on Books and Audiobooks lists volumes of owned series that the library lacks, behind a generic collection gap registry (`collectionGaps`) with Shelfmark 1.9 as the first source. Requests reuse Home Lobby's own request path. The Shelfmark card also shows the Hardcover sync scheduler's health.
 - **Booklore (Medium Priority):**
   - The Komga adapter can point at Booklore's `/komga` API once Booklore accepts an API key there (it documents Basic auth only).
   - Modern Calibre-Web alternative with a clean REST API, OPDS, and e-reader delivery support.

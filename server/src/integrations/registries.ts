@@ -1,6 +1,7 @@
 import { createAccountDataRegistry } from '../services/accountData/registry.js';
 import { createAvailabilityCheckerRegistry, createAvailabilityListenerRegistry } from '../services/availability/registry.js';
 import { createBookFulfilmentRegistry } from '../services/bookFulfilment/registry.js';
+import { createCollectionGapSourceRegistry } from '../services/collectionGaps/registry.js';
 import { createComicSourceRegistry } from '../services/comics/registry.js';
 import { createMediaBackendRegistry } from '../services/mediaBackends/registry.js';
 import { createMediaAvailabilitySourceRegistry } from '../services/mediaAvailability/registry.js';
@@ -127,6 +128,7 @@ const fillers: Fillers = {
   mediaBackends: (r, d, s) => registerCapability(d, 'mediaBackends', r, s),
   musicLibrarySources: (r, d, s) => registerCapability(d, 'musicLibrarySources', r, s),
   mediaAvailability: (r, d, s) => registerCapability(d, 'mediaAvailability', r, s),
+  collectionGaps: (r, d, s) => registerCapability(d, 'collectionGaps', r, s),
 };
 
 /** Registries a caller supplies instead of the built ones; an undefined entry means "build it". */
@@ -175,6 +177,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     mediaBackends: provided.mediaBackends ?? createMediaBackendRegistry(),
     musicLibrarySources: provided.musicLibrarySources ?? createMusicLibrarySourceRegistry(),
     mediaAvailability: provided.mediaAvailability ?? createMediaAvailabilitySourceRegistry(),
+    collectionGaps: provided.collectionGaps ?? createCollectionGapSourceRegistry(),
   };
   return {
     registries,
@@ -217,6 +220,9 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
       }
       if (!provided.mediaAvailability) {
         fillers.mediaAvailability(registries.mediaAvailability, descriptors, shared, o);
+      }
+      if (!provided.collectionGaps) {
+        fillers.collectionGaps(registries.collectionGaps, descriptors, shared, o);
       }
     },
   };

@@ -337,4 +337,57 @@ describe('GET /api/admin/connections', () => {
     expect(configured?.state).toBe('configured');
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('shows the Shelfmark scheduler line for a 1.9 health body and hides it for an older one', async () => {
+    const bodyFor = (body: unknown): typeof fetch =>
+      vi.fn<typeof fetch>(async (input) =>
+        String(input).includes('shelf-host')
+          ? new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+          : okResponse(),
+      );
+    const env = { SHELFMARK_URL: SECRET_VALUES['SHELFMARK_URL'] ?? '' };
+    const stale = await setup(env, bodyFor({ status: 'ok', scheduler: { enabled: true, healthy: false, seconds_since_last_cycle: 90_000, secret: 'x' } }));
+    const warn = (await fetchList(stale.server, stale.admin)).find((i) => i.slug === 'shelfmark');
+    expect(warn?.details).toEqual([
+      { label: 'Hardcover sync scheduler', value: 'Stale or failing (last cycle 25h ago)', tone: 'warn' },
+    ]);
+    expect(JSON.stringify(warn)).not.toContain('secret');
+    await app?.close();
+    const old = await setup(env, bodyFor({ status: 'ok', coordinator: 'running' }));
+    const plain = (await fetchList(old.server, old.admin)).find((i) => i.slug === 'shelfmark');
+    expect(plain?.state).toBe('reachable');
+    expect(plain?.details).toBeUndefined();
+  });
+
+  it('reads a registered fake integration health detail through its own describeHealth', async () => {
+    const fake: IntegrationDescriptor = {
+      slug: 'fakeflix',
+      name: 'Fakeflix',
+      description: 'Fake streaming',
+      categories: ['media'],
+      icon: 'film',
+      blueprint: {
+        healthProbePath: '/health',
+        visibility: 'admin_only',
+        sortOrder: 99,
+        actionLabel: 'Open',
+        getUrl: (config) => config.shelfmarkUrl,
+        describeHealth: (body) =>
+          typeof body === 'object' && body !== null && 'queue' in body
+            ? [{ label: 'Queue', value: 'Backed up', tone: 'warn' }]
+            : [],
+      },
+      envKeys: ['SHELFMARK_URL'],
+      capabilities: [],
+      create: () => ({}),
+    };
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response('{"queue":9}', { status: 200 }));
+    const service = createConnectionService({
+      descriptors: [fake],
+      config: loadConfig({ NODE_ENV: 'test', SHELFMARK_URL: 'http://fakeflix.example.test' }),
+      fetchImpl: fetchMock,
+    });
+    const [item] = await service.list();
+    expect(item?.details).toEqual([{ label: 'Queue', value: 'Backed up', tone: 'warn' }]);
+  });
 });

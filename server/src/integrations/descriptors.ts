@@ -50,6 +50,8 @@ import { createSeerrMediaBackend } from '../services/mediaBackends/sources/seerr
 import { createOmbiRequestSource } from '../services/requests/sources/ombi.js';
 import { createOmbiQuotaSource } from '../services/quotas/ombi.js';
 import { createAudiobookRequestBackend } from '../services/bookFulfilment/sources/audiobookrequest.js';
+import { describeShelfmarkHealth } from '../providers/shelfmarkHealth.js';
+import { createShelfmarkGapSource } from '../services/collectionGaps/sources/shelfmark.js';
 import { createBookFulfilmentWatcher } from '../services/bookFulfilment/watcher.js';
 import { createBooksIssueProvider } from '../services/issues/sources/books.js';
 import { createSeerrIssueProvider } from '../services/issues/sources/seerr.js';
@@ -400,11 +402,22 @@ export const shelfmarkDescriptor: IntegrationDescriptor<BookToolsProvider> = {
     sortOrder: 50,
     actionLabel: 'Open',
     getUrl: (config) => config.shelfmarkUrl,
+    describeHealth: describeShelfmarkHealth,
   },
   envKeys: ['SHELFMARK_URL'],
   optionalEnvKeys: ['SHELFMARK_API_KEY', 'HARDCOVER_API_TOKEN'],
   capabilities: ['book_metadata'],
   summaryOrder: 4,
+  register: {
+    collectionGaps: (registry, { core }) =>
+      registry.register(
+        createShelfmarkGapSource({
+          baseUrl: core.config.shelfmarkUrl,
+          apiKey: core.config.shelfmarkApiKey,
+          logger: core.logger,
+        }),
+      ),
+  },
   features: [
     {
       id: 'books',

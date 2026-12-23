@@ -8,6 +8,7 @@ import { AudiobookCoverCard, AudiobookDetailModal, AudiobookIcon } from '../medi
 import { sortAudiobooksBySeriesPosition } from '../media/AudiobookDetailModal';
 import { ArtCard, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
+import { SeriesGapsPanel } from './SeriesGapsPanel';
 
 const NO_LOCAL_TITLES: readonly string[] = [];
 
@@ -52,7 +53,7 @@ export interface AudiobooksViewProps {
   readonly onOpenAccount?: () => void;
 }
 
-export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.Element {
+export function AudiobooksView({ userId, csrfToken, isAdmin = false }: AudiobooksViewProps): JSX.Element {
   const [audiobooks, setAudiobooks] = useState<AudiobookItem[]>([]);
   const [audiobooksConfigured, setAudiobooksConfigured] = useState<boolean | null>(null);
   const [audiobooksLoading, setAudiobooksLoading] = useState<boolean>(false);
@@ -73,6 +74,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
   const [savedError, setSavedError] = useState<string | null>(null);
   const [showSaved, setShowSaved] = useState<boolean>(false);
   const [showGenres, setShowGenres] = useState<boolean>(false);
+  const [showGaps, setShowGaps] = useState<boolean>(false);
   const searchId = useId();
 
   useEffect(() => {
@@ -323,6 +325,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
                   setCollectionFilterQuery('');
                   setShowSaved(false);
                   setShowGenres(false);
+                  setShowGaps(false);
                   setAudiobookQuery(event.target.value);
                 }}
                 placeholder="Search audiobooks..."
@@ -358,6 +361,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
                 onSelect={(item) => {
                   setShowSaved(false);
                   setShowGenres(false);
+                  setShowGaps(false);
                   setSelectedAudiobookCollection(item);
                   setShowCollectionFilter(false);
                   setCollectionFilterQuery('');
@@ -365,6 +369,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
                 onClear={() => {
                   setShowSaved(false);
                   setShowGenres(false);
+                  setShowGaps(false);
                   setSelectedAudiobookCollection(null);
                   setShowCollectionFilter(false);
                   setCollectionFilterQuery('');
@@ -391,6 +396,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
             const engaged =
               !showSaved &&
               !showGenres &&
+              !showGaps &&
               audiobookSort === option.id &&
               selectedAudiobookCollection === null;
             return (
@@ -404,6 +410,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
                   setCollectionFilterQuery('');
                   setShowSaved(false);
                   setShowGenres(false);
+                  setShowGaps(false);
                   setAudiobookSort(option.id);
                 }}
                 className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
@@ -422,6 +429,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
               setShowCollectionFilter(false);
               setCollectionFilterQuery('');
               setShowSaved(false);
+              setShowGaps(false);
               setShowGenres(true);
             }}
             className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
@@ -440,6 +448,7 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
               setShowCollectionFilter(false);
               setCollectionFilterQuery('');
               setShowGenres(false);
+              setShowGaps(false);
               setShowSaved(true);
             }}
             className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
@@ -448,6 +457,25 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
               <span className="tape-deck-indicator" aria-hidden="true" />
             )}
             <span>Saved ({savedItems.length})</span>
+          </button>
+          <button
+            type="button"
+            data-active={showGaps && selectedAudiobookCollection === null}
+            aria-pressed={showGaps && selectedAudiobookCollection === null}
+            onClick={() => {
+              setSelectedAudiobookCollection(null);
+              setShowCollectionFilter(false);
+              setCollectionFilterQuery('');
+              setShowGenres(false);
+              setShowSaved(false);
+              setShowGaps(true);
+            }}
+            className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
+          >
+            {showGaps && selectedAudiobookCollection === null && (
+              <span className="tape-deck-indicator" aria-hidden="true" />
+            )}
+            <span>Missing</span>
           </button>
         </div>
       </div>
@@ -472,6 +500,8 @@ export function AudiobooksView({ userId, csrfToken }: AudiobooksViewProps): JSX.
             }}
             saveDisabled={!csrfToken}
           />
+        ) : showGaps ? (
+          <SeriesGapsPanel format="audiobook" csrfToken={csrfToken ?? null} isAdmin={isAdmin} />
         ) : showSaved ? (
           <SavedAudiobooksGrid
             items={savedItems}

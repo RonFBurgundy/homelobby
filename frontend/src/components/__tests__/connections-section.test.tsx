@@ -93,4 +93,14 @@ describe('ConnectionsList', () => {
     expect(html).not.toContain('<input');
     expect(html).not.toContain('<form');
   });
+
+  it('shows a health detail line with its tone, and nothing when the service reports none', () => {
+    const withDetail = render([
+      item({ details: [{ label: 'Hardcover sync scheduler', value: 'Stale or failing (last cycle 8h ago)', tone: 'warn' }] }),
+    ]);
+    expect(withDetail).toContain('Hardcover sync scheduler');
+    expect(withDetail).toContain('Stale or failing (last cycle 8h ago)');
+    expect(withDetail).toContain('text-amber');
+    expect(render([item()])).not.toContain('health');
+  });
 });
