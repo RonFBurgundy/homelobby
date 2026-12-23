@@ -6,6 +6,7 @@ import {
   DiscoverLayoutResponseSchema,
   RecentRequestsResponseSchema,
   LocalNotificationInboxResponseSchema,
+  AppriseSettingsResponseSchema,
   LocalNotificationSourcesResponseSchema,
   LocalNotificationUnreadCountResponseSchema,
   UserPreferencesSchema,
@@ -36,6 +37,7 @@ import {
   type UserWebhooksResponse,
   type DiscoverLayoutRowPref,
   type LocalNotificationInboxResponse,
+  type AppriseSettingsResponse,
   type LocalNotificationSourcesResponse,
   type LocalNotificationUnreadCountResponse,
   type RecentRequestsQuery,
@@ -762,4 +764,30 @@ export async function testUserWebhook(
     fetchImpl,
   );
   return UserWebhookTestResponseSchema.parse(data);
+}
+
+const APPRISE_URL = '/api/account/notifications/apprise';
+
+export async function fetchAppriseSettings(
+  fetchImpl: typeof fetch = fetch,
+): Promise<AppriseSettingsResponse> {
+  const data = await requestJson(APPRISE_URL, { method: 'GET' }, fetchImpl);
+  return AppriseSettingsResponseSchema.parse(data);
+}
+
+export async function updateAppriseTags(
+  tags: readonly string[],
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AppriseSettingsResponse> {
+  const data = await requestJson(
+    APPRISE_URL,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify({ tags }),
+    },
+    fetchImpl,
+  );
+  return AppriseSettingsResponseSchema.parse(data);
 }

@@ -8,7 +8,14 @@ import type { LookupAllFn, WebhookTransport } from './security/publicUrl.js';
 import fastifyStatic from '@fastify/static';
 import type Database from 'better-sqlite3';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { FEATURE_IDS, HealthResponseSchema, type HealthResponse } from '@homelobby/shared';
+import {
+  FEATURE_IDS,
+  HealthResponseSchema,
+  type HealthResponse,
+  type UserRole,
+} from '@homelobby/shared';
+import { appriseDescriptor, createAppriseSetup } from './integrations/apprise.js';
+import { integrationEnvFor } from './integrations/env.js';
 import type { AppConfig } from './config.js';
 import { createRateLimitOptions } from './security/rateLimit.js';
 import { getUserPreferences, openDatabase } from './db/index.js';
@@ -22,6 +29,7 @@ import {
 import { registerIssuesRoutes } from './routes/issues.js';
 import { registerOnboardingRoutes } from './routes/onboarding.js';
 import {
+  createAppriseChannel,
   createEmailChannel,
   createNotificationDefaults,
   createWebhookChannel,
@@ -211,6 +219,8 @@ export interface BuildAppOptions {
   /** Test seams for personal webhooks: DNS lookup and the pinned HTTPS transport. */
   readonly webhookLookup?: LookupAllFn;
   readonly webhookTransport?: WebhookTransport;
+  /** The only way Apprise reaches the network; tests pass a fake. Defaults to global fetch. */
+  readonly appriseFetch?: typeof fetch;
   /** Override the recent-requests source registry (tests register extra sources). */
   readonly requestSources?: RequestSourceRegistry;
   /** Override the Discover footer stat providers (tests register extra integrations). */
@@ -511,6 +521,17 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     ...(options.webhookTransport ? { transport: options.webhookTransport } : {}),
   });
 
+  const apprise = createAppriseSetup(integrationEnvFor(appriseDescriptor, config), {
+    logger: app.log,
+    ...(options.appriseFetch ? { fetchImpl: options.appriseFetch } : {}),
+  });
+  const appriseHasTags = apprise.policy.userTags.length + apprise.policy.adminTags.length > 0;
+  if (apprise.client.isConfigured && !appriseHasTags) {
+    app.log.warn({}, 'Apprise is configured but APPRISE_TAGS and APPRISE_ADMIN_TAGS are empty; the channel is off');
+  }
+  const appriseRoleOf = (userId: number): UserRole | null =>
+    db.prepare<[number], { role: UserRole }>('SELECT role FROM users WHERE id = ?').get(userId)?.role ?? null;
+
   // Capability registries start empty (or are the caller's); descriptors fill them below, once the
   // core services they may use exist. Services hold the registries by reference.
   const onboardingLinkHosts = resolveOnboardingLinkHosts(options.onboardingEnv ?? process.env);
@@ -553,6 +574,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         emailDefaultFor: notificationDefaults.emailDefaultFor,
       }),
       createWebhookChannel({ service: webhookService, appOrigin: config.appOrigin }),
+      ...(apprise.client.isConfigured && appriseHasTags
+        ? [
+            createAppriseChannel({
+              client: apprise.client,
+              policy: apprise.policy,
+              roleOf: appriseRoleOf,
+              appOrigin: config.appOrigin,
+            }),
+          ]
+        : []),
     ],
     prefs: (userId) => getUserPreferences(db, userId),
     logger: app.log,
@@ -877,6 +908,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     notifications: notificationService,
     emailDefaultFor: notificationDefaults.emailDefaultFor,
     webhooks: webhookService,
+    apprise: apprise.client.isConfigured && appriseHasTags ? apprise.policy : null,
     accountLinking,
     sessionSecret: config.sessionSecret,
   });

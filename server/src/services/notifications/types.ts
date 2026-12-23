@@ -1,4 +1,4 @@
-import type { UserPreferences } from '@homelobby/shared';
+import type { NotificationChannelPrefKey, UserPreferences } from '@homelobby/shared';
 
 /** Minimal structured logger; Fastify's logger satisfies it. */
 export interface NotificationLogger {
@@ -58,7 +58,7 @@ export interface NotificationRecipient {
 
 /** The per-channel preference maps a channel may read. */
 export type ChannelPreferences = Pick<UserPreferences, 'notificationEmail'> &
-  Partial<Pick<UserPreferences, 'notificationWebhook'>>;
+  Partial<Pick<UserPreferences, 'notificationWebhook' | 'notificationApprise' | 'appriseTags'>>;
 
 export interface ChannelContext {
   readonly recipient: NotificationRecipient;
@@ -76,7 +76,7 @@ export interface NotificationChannel {
   /** Human label for the settings UI. Channels without UI metadata are not listed there. */
   readonly label?: string;
   /** Preference field holding this channel's per-source toggles. */
-  readonly preferenceKey?: 'notificationEmail' | 'notificationWebhook';
+  readonly preferenceKey?: NotificationChannelPrefKey;
   /** The user's effective toggle for a source (override, else default). */
   resolvePreference?(prefs: ChannelPreferences, source: NotificationSourceDefinition): boolean;
   /** Whether the channel can deliver at all right now (e.g. SMTP configured). */

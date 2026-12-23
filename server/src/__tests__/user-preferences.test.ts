@@ -102,7 +102,7 @@ describe('User preferences routes', () => {
     const { app: s, alice } = await setupApp();
     const res = await s.inject({ method: 'GET', url: URL, headers: { cookie: alice.cookie } });
     expect(res.statusCode).toBe(200);
-    expect(UserPreferencesSchema.parse(res.json())).toEqual({ density: 'comfortable', hiddenServices: [], notificationEmail: {}, notificationWebhook: {} });
+    expect(UserPreferencesSchema.parse(res.json())).toEqual({ density: 'comfortable', hiddenServices: [], notificationEmail: {}, notificationWebhook: {}, notificationApprise: {}, appriseTags: [] });
   });
 
   it('requires auth and CSRF', async () => {
@@ -130,15 +130,15 @@ describe('User preferences routes', () => {
 
     const hidden = await put(alice, { hiddenServices: [' plex ', 'plex', 'seerr', 'kuma', 'seerr'] });
     expect(hidden.statusCode).toBe(200);
-    expect(hidden.json()).toEqual({ density: 'comfortable', hiddenServices: ['plex', 'seerr', 'kuma'], notificationEmail: {}, notificationWebhook: {} });
+    expect(hidden.json()).toEqual({ density: 'comfortable', hiddenServices: ['plex', 'seerr', 'kuma'], notificationEmail: {}, notificationWebhook: {}, notificationApprise: {}, appriseTags: [] });
 
     const density = await put(alice, { density: 'compact' });
-    expect(density.json()).toEqual({ density: 'compact', hiddenServices: ['plex', 'seerr', 'kuma'], notificationEmail: {}, notificationWebhook: {} });
+    expect(density.json()).toEqual({ density: 'compact', hiddenServices: ['plex', 'seerr', 'kuma'], notificationEmail: {}, notificationWebhook: {}, notificationApprise: {}, appriseTags: [] });
 
     const bobGet = await s.inject({ method: 'GET', url: URL, headers: { cookie: bob.cookie } });
-    expect(bobGet.json()).toEqual({ density: 'comfortable', hiddenServices: [], notificationEmail: {}, notificationWebhook: {} });
+    expect(bobGet.json()).toEqual({ density: 'comfortable', hiddenServices: [], notificationEmail: {}, notificationWebhook: {}, notificationApprise: {}, appriseTags: [] });
     const aliceGet = await s.inject({ method: 'GET', url: URL, headers: { cookie: alice.cookie } });
-    expect(aliceGet.json()).toEqual({ density: 'compact', hiddenServices: ['plex', 'seerr', 'kuma'], notificationEmail: {}, notificationWebhook: {} });
+    expect(aliceGet.json()).toEqual({ density: 'compact', hiddenServices: ['plex', 'seerr', 'kuma'], notificationEmail: {}, notificationWebhook: {}, notificationApprise: {}, appriseTags: [] });
   });
 
   it('toggles a single notification source without clobbering others, and persists it', async () => {
@@ -184,7 +184,7 @@ describe('User preferences routes', () => {
     expect(getUserPreferences(database, alice.id)).toEqual({
       density: 'compact',
       hiddenServices: ['plex'],
-      notificationEmail: {}, notificationWebhook: {},
+      notificationEmail: {}, notificationWebhook: {}, notificationApprise: {}, appriseTags: [],
     });
   });
 
@@ -219,7 +219,7 @@ describe('User preferences routes', () => {
     expect(getUserPreferences(database, alice.id, onInvalid)).toEqual({
       density: 'comfortable',
       hiddenServices: [],
-      notificationEmail: {}, notificationWebhook: {},
+      notificationEmail: {}, notificationWebhook: {}, notificationApprise: {}, appriseTags: [],
     });
     expect(onInvalid).toHaveBeenCalledTimes(1);
 
@@ -229,6 +229,6 @@ describe('User preferences routes', () => {
 
     const res = await s.inject({ method: 'GET', url: URL, headers: { cookie: alice.cookie } });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ density: 'comfortable', hiddenServices: [], notificationEmail: {}, notificationWebhook: {} });
+    expect(res.json()).toEqual({ density: 'comfortable', hiddenServices: [], notificationEmail: {}, notificationWebhook: {}, notificationApprise: {}, appriseTags: [] });
   });
 });

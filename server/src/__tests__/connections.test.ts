@@ -122,6 +122,7 @@ describe('GET /api/admin/connections', () => {
       'navidrome',
       'tautulli',
       'uptime-kuma',
+      'apprise',
     ]);
     expect(items.every((i) => i.state === 'not_configured' && i.checkedAt === null)).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();

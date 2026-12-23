@@ -24,6 +24,7 @@ GET /api/account/music/favorite-artists
 GET /api/account/music/favorite-artists/ratings
 GET /api/account/music/favorite-artists/suggestions
 GET /api/account/music/listens
+GET /api/account/notifications/apprise
 GET /api/account/notifications/inbox
 GET /api/account/notifications/sources
 GET /api/account/notifications/unread-count
@@ -212,6 +213,7 @@ POST /api/requests/music/playlists
 POST /api/requests/music/requests/batch
 PUT /api/account/discover-layout
 PUT /api/account/music/favorite-artists
+PUT /api/account/notifications/apprise
 PUT /api/account/preferences
 PUT /api/account/seerr/discover-prefs
 PUT /api/account/seerr/notifications

@@ -176,6 +176,7 @@ describe('IntegrationRegistry rules', () => {
       'navidrome',
       'tautulli',
       'uptime-kuma',
+      'apprise',
       'homelobby',
     ]);
   });

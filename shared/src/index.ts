@@ -2147,6 +2147,9 @@ export type UpdateDiscoverLayoutRequest = z.infer<typeof UpdateDiscoverLayoutReq
 export const UiDensitySchema = z.enum(['comfortable', 'compact']);
 export type UiDensity = z.infer<typeof UiDensitySchema>;
 export const NotificationSourceSlugSchema = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
+/** An Apprise tag an admin exposes. Letters, digits, `_` and `-` only, so a tag can never carry separators. */
+export const AppriseTagSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
+export type AppriseTag = z.infer<typeof AppriseTagSchema>;
 export const UserPreferencesSchema = z.object({
   density: UiDensitySchema,
   hiddenServices: z.array(z.string().trim().min(1).max(100)).max(100),
@@ -2160,9 +2163,17 @@ export const UserPreferencesSchema = z.object({
     .record(NotificationSourceSlugSchema, z.boolean())
     .refine((v) => Object.keys(v).length <= 50, { message: 'Too many notification sources' })
     .default({}),
+  /** Per-source Apprise opt-in; a missing key means off. */
+  notificationApprise: z
+    .record(NotificationSourceSlugSchema, z.boolean())
+    .refine((v) => Object.keys(v).length <= 50, { message: 'Too many notification sources' })
+    .default({}),
+  /** The admin-exposed Apprise tags this user routes to. Written only through the Apprise settings route. */
+  appriseTags: z.array(AppriseTagSchema).max(50).default([]),
 });
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>;
-export const UpdateUserPreferencesRequestSchema = UserPreferencesSchema.partial()
+export const UpdateUserPreferencesRequestSchema = UserPreferencesSchema.omit({ appriseTags: true })
+  .partial()
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
 export type UpdateUserPreferencesRequest = z.infer<typeof UpdateUserPreferencesRequestSchema>;
@@ -2171,7 +2182,30 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   hiddenServices: [],
   notificationEmail: {},
   notificationWebhook: {},
+  notificationApprise: {},
+  appriseTags: [],
 };
+
+export const AppriseTagOptionSchema = z.object({
+  tag: AppriseTagSchema,
+  /** Only administrators see and can pick admin-only tags. */
+  adminOnly: z.boolean(),
+});
+export type AppriseTagOption = z.infer<typeof AppriseTagOptionSchema>;
+
+export const AppriseSettingsResponseSchema = z.object({
+  /** False when Apprise is not configured on this server; the page then shows nothing. */
+  available: z.boolean(),
+  /** The tags this user may pick, never any address or URL. */
+  tags: z.array(AppriseTagOptionSchema),
+  selected: z.array(AppriseTagSchema),
+});
+export type AppriseSettingsResponse = z.infer<typeof AppriseSettingsResponseSchema>;
+
+export const UpdateAppriseTagsRequestSchema = z.object({
+  tags: z.array(AppriseTagSchema).max(50),
+});
+export type UpdateAppriseTagsRequest = z.infer<typeof UpdateAppriseTagsRequestSchema>;
 
 // --- Home Lobby-owned notifications (integrations without native notifications) ---
 
@@ -2226,7 +2260,11 @@ export const LocalNotificationSourceItemSchema = z.object({
 export type LocalNotificationSourceItem = z.infer<typeof LocalNotificationSourceItemSchema>;
 
 /** Preference field that stores a channel's per-source toggles. */
-export const NotificationChannelPrefKeySchema = z.enum(['notificationEmail', 'notificationWebhook']);
+export const NotificationChannelPrefKeySchema = z.enum([
+  'notificationEmail',
+  'notificationWebhook',
+  'notificationApprise',
+]);
 export type NotificationChannelPrefKey = z.infer<typeof NotificationChannelPrefKeySchema>;
 
 export const LocalNotificationChannelItemSchema = z.object({

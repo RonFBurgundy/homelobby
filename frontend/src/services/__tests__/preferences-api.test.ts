@@ -15,7 +15,7 @@ describe('preferences api', () => {
       json({ density: 'compact', hiddenServices: ['plex'] }),
     );
     const result = await fetchUserPreferences(fetchImpl);
-    expect(result).toEqual({ density: 'compact', hiddenServices: ['plex'], notificationEmail: {}, notificationWebhook: {} });
+    expect(result).toEqual({ density: 'compact', hiddenServices: ['plex'], notificationEmail: {}, notificationWebhook: {}, notificationApprise: {}, appriseTags: [] });
     const [url, init] = fetchImpl.mock.calls[0] ?? [];
     expect(url).toBe('/api/account/preferences');
     expect(init?.method).toBe('GET');

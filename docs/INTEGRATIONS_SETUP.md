@@ -330,6 +330,32 @@ UPTIME_KUMA_URL=http://192.168.1.10:3001
 UPTIME_KUMA_SLUG=your-status-page-slug
 ```
 
+## Apprise (notification delivery)
+
+[Apprise](https://github.com/caronc/apprise-api) lets one notification reach Discord, Telegram, Pushover, ntfy and many more. Home Lobby treats it as one more delivery channel next to email and personal webhooks. Users never type an Apprise URL: you define the destinations on your Apprise server and put a tag on each, and users choose among the tags you expose.
+
+1. Run Apprise API on your private network (image `caronc/apprise`) with these settings, so a caller cannot supply its own targets:
+   - `APPRISE_STATELESS_MODE=disabled` (rejects calls that carry `urls`)
+   - `APPRISE_CONFIG_LOCK=yes`, and `APPRISE_ATTACH_SIZE=0`
+   - Optionally `APPRISE_AUTH_REQUIRED=yes` with `APPRISE_USER` and `APPRISE_PASSWORD`, and `APPRISE_ADMIN=no`
+2. In the Apprise console, create a config key (for example `homelobby`) whose entries carry tags, for example `family=discord://...` and `ops=tgram://...`.
+3. Set the variables on Home Lobby:
+
+```env
+APPRISE_URL=http://192.168.1.10:8000
+APPRISE_CONFIG_KEY=homelobby
+APPRISE_TAGS=family,discord
+APPRISE_ADMIN_TAGS=ops
+# Only when the Apprise server requires a login:
+# APPRISE_USERNAME=
+# APPRISE_PASSWORD=
+```
+
+- `APPRISE_TAGS` is the list every user may choose from. `APPRISE_ADMIN_TAGS` lists tags only administrators see and can choose (a tag in both lists is admin-only). Tags use letters, digits, `_` and `-`. With no tags, the channel stays off.
+- Users turn on the Apprise switch per notification type under Account > Notifications, then tick their destinations. One Apprise call is sent per notification, with the user's chosen tags.
+- The config key and credentials are read only from the environment, are never returned by the API and never logged. The server only ever sends `title`, `body`, `type`, `format` and `tag`; it does not follow redirects.
+- Settings > Connections lists Apprise and whether its variables are set. It does not probe the server.
+
 ## Adding notifications for a new integration
 
 Seerr and TrackSeerr notify users themselves; Home Lobby shows their inboxes. An integration that cannot (like ebook/audiobook requests) uses the shared notification capability in `server/src/services/notifications/`. The inbox routes, email channel, scheduler and bell read from registries, so none of them change.

@@ -77,6 +77,7 @@ import { seerrWebhookAdapter } from '../services/webhooks/adapters/seerr.js';
 import { registerHomelobbyRoutes } from './homelobby/routes.js';
 import { registerSeerrRoutes } from './seerr/routes.js';
 import { registerTrackseerrRoutes } from './trackseerr/routes.js';
+import { appriseDescriptor } from './apprise.js';
 import { parseUrlEnv } from './env.js';
 import { createIntegrationRegistry, type IntegrationRegistry } from './registry.js';
 import type { IntegrationDescriptor } from './types.js';
@@ -832,6 +833,7 @@ export function createDefaultIntegrationRegistry(): IntegrationRegistry {
     navidromeDescriptor,
     tautulliDescriptor,
     uptimeKumaDescriptor,
+    appriseDescriptor,
     homelobbyDescriptor,
   ]);
 }

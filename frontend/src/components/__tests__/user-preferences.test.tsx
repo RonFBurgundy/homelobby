@@ -76,7 +76,7 @@ describe('DisplayTab', () => {
     const html = renderToStaticMarkup(
       <PreferencesProvider
         value={prefs({
-          preferences: { density: 'compact', hiddenServices: ['plex', 'mystery'], notificationEmail: {}, notificationWebhook: {} },
+          preferences: { density: 'compact', hiddenServices: ['plex', 'mystery'], notificationEmail: {}, notificationWebhook: {}, notificationApprise: {}, appriseTags: [] },
           error: 'Failed to save preferences',
         })}
       >

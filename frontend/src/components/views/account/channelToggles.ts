@@ -50,9 +50,7 @@ export function channelPrefPatch(
   source: string,
   enabled: boolean,
 ): UpdateUserPreferencesRequest {
-  return prefKey === 'notificationWebhook'
-    ? { notificationWebhook: { [source]: enabled } }
-    : { notificationEmail: { [source]: enabled } };
+  return { [prefKey]: { [source]: enabled } };
 }
 
 export function channelUnavailableNote(channel: LocalNotificationChannelItem): string {

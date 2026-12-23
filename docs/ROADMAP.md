@@ -69,9 +69,8 @@ Read-only, non-admin adapters so off-site users can browse libraries and grab fi
   - Support native app URI schemes (`plex://`, `plexamp://`, `jellyfin://`, etc.) on Service Launchpad cards without leaking internal LAN URLs.
 - **Server Announcements & Maintenance Banners (Low Effort):**
   - Admin-posted announcement banners on Discover Home, plus surfacing active Uptime Kuma maintenance/incident banners prominently.
-- **Unified User Notifications / Apprise (Medium Priority — Security-Gated):**
-  - Allow users to receive ready-notifications across request backends.
-  - **Security Requirement:** Home Lobby will *never* accept raw arbitrary user-supplied Apprise URLs (which create an SSRF risk against internal LAN services). Any Apprise integration must restrict end-users to strictly allowlisted, validated public notification channels (e.g., email via configured SMTP or validated webhook domains) or admin-configured server-side targets.
+- **Apprise (Supported):**
+  - Another delivery channel next to email and personal webhooks, driven by the same per-source toggles. Targets live in a stored config on an Apprise server the admin runs; Home Lobby only calls `POST /notify/{key}` with a tag it chose from the admin's list (`APPRISE_TAGS`, plus `APPRISE_ADMIN_TAGS` for administrators only). Users pick tags, never addresses, so there is no user-supplied Apprise URL and no SSRF path to the LAN. Home Lobby never sends the stateless `urls` field or attachments.
 
 ---
 

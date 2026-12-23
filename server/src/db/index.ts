@@ -1266,6 +1266,17 @@ export function setUserDiscoverLayout(
 
 export type PreferencesWarning = (details: { readonly userId: number; readonly reason: string }) => void;
 
+function defaultPreferences(): UserPreferences {
+  return {
+    ...DEFAULT_USER_PREFERENCES,
+    hiddenServices: [],
+    notificationEmail: {},
+    notificationWebhook: {},
+    notificationApprise: {},
+    appriseTags: [],
+  };
+}
+
 export function getUserPreferences(
   db: Database.Database,
   userId: number,
@@ -1277,7 +1288,7 @@ export function getUserPreferences(
     )
     .get(userId);
   if (!row) {
-    return { ...DEFAULT_USER_PREFERENCES, hiddenServices: [], notificationEmail: {}, notificationWebhook: {} };
+    return defaultPreferences();
   }
   let reason: string;
   try {
@@ -1290,7 +1301,7 @@ export function getUserPreferences(
     reason = `stored preferences are not valid JSON: ${error instanceof Error ? error.name : 'unknown error'}`;
   }
   onInvalid?.({ userId, reason });
-  return { ...DEFAULT_USER_PREFERENCES, hiddenServices: [], notificationEmail: {}, notificationWebhook: {} };
+  return defaultPreferences();
 }
 
 export function updateUserPreferences(
@@ -1318,6 +1329,11 @@ export function updateUserPreferences(
       ...current.notificationWebhook,
       ...(patch.notificationWebhook ?? {}),
     },
+    notificationApprise: {
+      ...current.notificationApprise,
+      ...(patch.notificationApprise ?? {}),
+    },
+    appriseTags: [...new Set(patch.appriseTags ?? current.appriseTags)],
   };
   db.prepare<[number, string, string]>(
     `

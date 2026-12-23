@@ -2,6 +2,8 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import {
   AccountSummaryResponseSchema,
+  AppriseSettingsResponseSchema,
+  UpdateAppriseTagsRequestSchema,
   CreateUserWebhookRequestSchema,
   MAX_WEBHOOKS_PER_USER,
   UserWebhookTestResponseSchema,
@@ -44,6 +46,8 @@ import {
   WebhookRequestError,
   type NotificationService,
   type WebhookService,
+  type AppriseTagPolicy,
+  allowedAppriseTags,
 } from '../services/notifications/index.js';
 
 export interface AccountRoutesOptions {
@@ -59,6 +63,8 @@ export interface AccountRoutesOptions {
   /** Admin email default per source, so the page shows what delivery will use. */
   readonly emailDefaultFor?: (def: NotificationSourceDefinition) => boolean;
   readonly webhooks?: WebhookService;
+  /** The admin's Apprise tag policy; null or absent when Apprise is not configured. */
+  readonly apprise?: AppriseTagPolicy | null;
   readonly sessionSecret?: string;
 }
 
@@ -323,6 +329,68 @@ export async function registerAccountRoutes(
             channels.map((c) => [c.id, c.resolvePreference?.(prefs, def) ?? false]),
           ),
         })),
+      });
+    },
+  );
+
+  // --- Apprise tags (the user picks from the admin's list; no addresses or URLs ever) ---
+
+  app.get(
+    '/api/account/notifications/apprise',
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const authSession = request.authSession;
+      if (!authSession) {
+        return reply.code(401).send({ error: 'Authentication required' });
+      }
+      const policy = opts.apprise;
+      if (!policy) {
+        return AppriseSettingsResponseSchema.parse({ available: false, tags: [], selected: [] });
+      }
+      const allowed = allowedAppriseTags(policy, authSession.user.role);
+      const prefs = getUserPreferences(opts.db, authSession.user.id, (details) => {
+        request.log.warn(details, 'Stored user preferences were invalid; using defaults');
+      });
+      return AppriseSettingsResponseSchema.parse({
+        available: true,
+        tags: allowed.map((tag) => ({ tag, adminOnly: policy.adminTags.includes(tag) })),
+        selected: prefs.appriseTags.filter((t) => allowed.includes(t)),
+      });
+    },
+  );
+
+  app.put(
+    '/api/account/notifications/apprise',
+    { preHandler: [requireAuth, requireCsrf], config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const authSession = request.authSession;
+      if (!authSession) {
+        return reply.code(401).send({ error: 'Authentication required' });
+      }
+      const policy = opts.apprise;
+      if (!policy) {
+        return reply.code(404).send({ error: 'Apprise is not set up on this server' });
+      }
+      const body = UpdateAppriseTagsRequestSchema.safeParse(request.body);
+      if (!body.success) {
+        return reply.code(400).send({ error: 'Invalid tag list' });
+      }
+      const allowed = allowedAppriseTags(policy, authSession.user.role);
+      if (!body.data.tags.every((t) => allowed.includes(t))) {
+        return reply.code(400).send({ error: 'One or more tags are not available' });
+      }
+      const saved = updateUserPreferences(
+        opts.db,
+        authSession.user.id,
+        { appriseTags: body.data.tags },
+        (details) => {
+          request.log.warn(details, 'Stored user preferences were invalid; using defaults');
+        },
+      );
+      return AppriseSettingsResponseSchema.parse({
+        available: true,
+        tags: allowed.map((tag) => ({ tag, adminOnly: policy.adminTags.includes(tag) })),
+        selected: saved.appriseTags,
       });
     },
   );

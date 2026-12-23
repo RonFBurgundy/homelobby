@@ -12,6 +12,22 @@ export {
   type CreateNotificationDefaultsOptions,
 } from './defaults.js';
 export { createEmailChannel, type EmailChannelOptions } from './channels.js';
+export {
+  createAppriseClient,
+  parseAppriseTags,
+  isAppriseConfigKey,
+  AppriseError,
+  APPRISE_TIMEOUT_MS,
+  type AppriseClient,
+  type AppriseMessage,
+  type CreateAppriseClientOptions,
+} from './appriseClient.js';
+export {
+  createAppriseChannel,
+  allowedAppriseTags,
+  type AppriseChannelOptions,
+  type AppriseTagPolicy,
+} from './appriseChannel.js';
 export { createWebhookChannel, type WebhookChannelOptions } from './webhookChannel.js';
 export {
   createWebhookService,
