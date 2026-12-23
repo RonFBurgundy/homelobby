@@ -28,6 +28,8 @@ export const AdminOidcConfigSchema = z.object({
   autoRegister: z.boolean(),
   matchByVerifiedEmail: z.boolean(),
   trustProviderEmails: z.boolean(),
+  /** `acr` values that count as the provider having done a second factor (in addition to `amr`). */
+  mfaAcrValues: GroupListSchema,
   /** The exact redirect URI to register at the identity provider. */
   redirectUri: z.string(),
   /** Fields currently pinned by environment variables (read-only in the UI). */
@@ -51,6 +53,7 @@ export const UpdateOidcConfigSchema = z
     autoRegister: z.boolean(),
     matchByVerifiedEmail: z.boolean(),
     trustProviderEmails: z.boolean(),
+    mfaAcrValues: GroupListSchema,
   })
   .partial()
   .strict();

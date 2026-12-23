@@ -212,6 +212,15 @@ export function OidcForm({
           hint="Comma separated. Members become admins; everyone else is a regular user."
           onChange={(adminGroups) => set({ adminGroups })}
         />
+        <TextField
+          id="signin-oidc-mfa-acr"
+          locked={false}
+          label="Second-step authentication levels"
+          value={draft.mfaAcrValues}
+          disabled={off}
+          hint="Comma separated acr values your provider sends after a second step. Most providers send amr instead, which needs no setup."
+          onChange={(mfaAcrValues) => set({ mfaAcrValues })}
+        />
       </div>
 
       <ToggleRow

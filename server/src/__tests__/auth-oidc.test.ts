@@ -380,13 +380,57 @@ describe('generic OIDC sign-in', { timeout: 30_000 }, () => {
       expect(totp.confirmSetup(row.id, totpAt(secret, Date.now())).ok).toBe(true);
     }
 
-    it('skips the authenticator step when provider MFA is trusted (default)', async () => {
+    it('skips the authenticator step when provider MFA is trusted and the ID token reports a second factor', async () => {
       const h = await setup();
       await enrolOidcUser(h);
-      const again = await signIn(h, { sub: 'sub-mfa', claims: { preferred_username: 'mfauser' } });
+      const again = await signIn(h, {
+        sub: 'sub-mfa',
+        claims: { preferred_username: 'mfauser', amr: ['pwd', 'OTP'] },
+      });
       expect(again.res.headers.location).toBe('/');
       expect(again.res.cookies.find((c) => c.name === SESSION_COOKIE_NAME)).toBeTruthy();
       expect(again.res.cookies.find((c) => c.name === MFA_TICKET_COOKIE_NAME)).toBeUndefined();
+    });
+
+    it('asks for the authenticator code when amr only lists a password, or is missing', async () => {
+      const h = await setup();
+      await enrolOidcUser(h);
+      for (const claims of [
+        { preferred_username: 'mfauser', amr: ['pwd'] },
+        { preferred_username: 'mfauser', amr: 'pwd' },
+        { preferred_username: 'mfauser' },
+      ]) {
+        const again = await signIn(h, { sub: 'sub-mfa', claims });
+        expect(again.res.headers.location).toBe('/?mfa=1');
+        expect(again.res.cookies.find((c) => c.name === SESSION_COOKIE_NAME)).toBeUndefined();
+        expect(again.res.cookies.find((c) => c.name === MFA_TICKET_COOKIE_NAME)?.value).toBeTruthy();
+      }
+    });
+
+    it('ignores an amr that only the userinfo endpoint reports', async () => {
+      const h = await setup();
+      await enrolOidcUser(h);
+      const again = await signIn(h, {
+        sub: 'sub-mfa',
+        claims: { preferred_username: 'mfauser' },
+        userinfo: { amr: ['mfa'] },
+      });
+      expect(again.res.headers.location).toBe('/?mfa=1');
+    });
+
+    it('trusts an admin-listed acr value, and users without an authenticator are unaffected', async () => {
+      const h = await setup({ configure: { mfaAcrValues: ['https://refeds.org/profile/mfa'] } });
+      await enrolOidcUser(h);
+      const viaAcr = await signIn(h, {
+        sub: 'sub-mfa',
+        claims: { preferred_username: 'mfauser', acr: 'https://refeds.org/profile/MFA' },
+      });
+      expect(viaAcr.res.headers.location).toBe('/');
+      expect(viaAcr.res.cookies.find((c) => c.name === SESSION_COOKIE_NAME)).toBeTruthy();
+
+      const plain = await signIn(h, { sub: 'sub-plain', claims: { preferred_username: 'plainuser' } });
+      expect(plain.res.headers.location).toBe('/');
+      expect(plain.res.cookies.find((c) => c.name === SESSION_COOKIE_NAME)).toBeTruthy();
     });
 
     it('redirects to the code screen instead of creating a session when trust is off', async () => {
@@ -400,7 +444,10 @@ describe('generic OIDC sign-in', { timeout: 30_000 }, () => {
       });
       expect(off.statusCode).toBe(200);
 
-      const again = await signIn(h, { sub: 'sub-mfa', claims: { preferred_username: 'mfauser' } });
+      const again = await signIn(h, {
+        sub: 'sub-mfa',
+        claims: { preferred_username: 'mfauser', amr: ['mfa'] },
+      });
       expect(again.res.statusCode).toBe(302);
       expect(again.res.headers.location).toBe('/?mfa=1');
       expect(again.res.cookies.find((c) => c.name === SESSION_COOKIE_NAME)).toBeUndefined();
@@ -914,6 +961,7 @@ describe('generic OIDC sign-in', { timeout: 30_000 }, () => {
         autoRegister: true,
         matchByVerifiedEmail: true,
         trustProviderEmails: false,
+        mfaAcrValues: [],
         envLocked: [],
       } as const;
       const disco = await client.discover(idp.issuer);

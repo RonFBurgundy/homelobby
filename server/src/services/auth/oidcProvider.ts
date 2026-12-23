@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { IdentitySignInPolicy } from '../../db/index.js';
 import { validateServiceUrl } from '../../security/ssrf.js';
 import { OIDC_PROVIDER_ID, type OidcEffectiveConfig, type OidcSettingsStore } from './oidcSettings.js';
-import type { AuthIdentity, AuthProviderAdapter } from './types.js';
+import type { AuthAssurance, AuthIdentity, AuthProviderAdapter } from './types.js';
 
 export { OIDC_PROVIDER_ID };
 
@@ -347,6 +347,35 @@ export function oidcExternalId(issuer: string, sub: string): string {
   return `${createHash('sha256').update(issuer, 'utf8').digest('hex').slice(0, 12)}:${sub}`;
 }
 
+/** RFC 8176 `amr` values that name a second factor (case-insensitive). `pwd` and friends do not. */
+const MULTI_FACTOR_AMR = new Set(['mfa', 'otp', 'hwk', 'swk', 'sms', 'fido', 'webauthn', 'totp']);
+
+/** True when the ID token reports a multi-factor `amr` value or an admin-listed `acr`. */
+export function reportsSecondFactor(
+  assurance: AuthAssurance | undefined,
+  acrValues: readonly string[],
+): boolean {
+  if (!assurance) {
+    return false;
+  }
+  if (assurance.amr.some((value) => MULTI_FACTOR_AMR.has(value.toLowerCase()))) {
+    return true;
+  }
+  const acr = assurance.acr?.toLowerCase();
+  return acr !== undefined && acrValues.some((value) => value.toLowerCase() === acr);
+}
+
+/** `amr` and `acr` come from the signed ID token only, never from the userinfo response. */
+function extractAssurance(idClaims: Record<string, unknown>): AuthAssurance {
+  const rawAmr = idClaims.amr;
+  const amr = Array.isArray(rawAmr)
+    ? rawAmr.filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 100).slice(0, 20)
+    : typeof rawAmr === 'string' && rawAmr.length > 0 && rawAmr.length <= 100
+      ? [rawAmr]
+      : [];
+  return { amr, acr: claimString(idClaims, 'acr', 200) };
+}
+
 function buildIdentity(claims: Record<string, unknown>, cfg: OidcEffectiveConfig): AuthIdentity {
   const sub = claims.sub;
   if (typeof sub !== 'string' || sub.length === 0 || sub.length > 180) {
@@ -393,6 +422,7 @@ export function createOidcAuthProvider(
     kind: 'redirect',
     handlesCallback: true,
     providesSecondFactor: true,
+    secondFactorReported: (identity) => reportsSecondFactor(identity.assurance, settings.effective().mfaAcrValues),
     client,
     isConfigured: () => settings.isConfigured(),
     signInPolicy(): IdentitySignInPolicy {
@@ -483,7 +513,7 @@ export function createOidcAuthProvider(
         ? await client.fetchUserInfo(disco, tokens.access_token, String(idClaims.sub))
         : {};
       const claims = { ...userInfo, ...idClaims };
-      const identity = buildIdentity(claims, cfg);
+      const identity: AuthIdentity = { ...buildIdentity(claims, cfg), assurance: extractAssurance(idClaims) };
 
       if (cfg.allowedGroups.length > 0) {
         const groups = extractGroups(claims, cfg.groupsClaim);

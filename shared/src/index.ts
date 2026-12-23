@@ -1293,11 +1293,19 @@ export type ServiceItem = z.infer<typeof ServiceItemSchema>;
 
 export const AdminServiceItemSchema = ServiceItemSchema.extend({
   healthProbeUrl: HttpUrlSchema.nullable(),
-  allowedPlexUserIds: z.array(z.string().min(1)),
+  /** Provider-qualified identities (`"<provider>:<externalId>"`) allowed to open an allowlist service. */
+  allowedSubjects: z.array(z.string().min(1)),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type AdminServiceItem = z.infer<typeof AdminServiceItemSchema>;
+
+const ServiceSubjectSchema = z
+  .string()
+  .trim()
+  .min(3)
+  .max(250)
+  .regex(/^[a-z][a-z0-9-]*:.+$/);
 
 const ServiceBaseRequestSchema = z.object({
   slug: z
@@ -1317,7 +1325,7 @@ const ServiceBaseRequestSchema = z.object({
   healthProbeUrl: HttpUrlSchema.nullable().optional().default(null),
   icon: ServiceIconSchema.default('globe'),
   visibility: ServiceVisibilitySchema.default('all_users'),
-  allowedPlexUserIds: z.array(z.string().trim().min(1)).default([]),
+  allowedSubjects: z.array(ServiceSubjectSchema).max(500).default([]),
   sortOrder: z.number().int().min(0).max(9999).default(100),
   enabled: z.boolean().default(true),
 });

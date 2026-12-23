@@ -14,6 +14,7 @@ export interface OidcDraft {
   readonly autoRegister: boolean;
   readonly matchByVerifiedEmail: boolean;
   readonly trustProviderEmails: boolean;
+  readonly mfaAcrValues: string;
 }
 
 export function splitGroups(text: string): string[] {
@@ -36,6 +37,7 @@ export function draftFromConfig(config: AdminOidcConfig): OidcDraft {
     autoRegister: config.autoRegister,
     matchByVerifiedEmail: config.matchByVerifiedEmail,
     trustProviderEmails: config.trustProviderEmails,
+    mfaAcrValues: config.mfaAcrValues.join(', '),
   };
 }
 
@@ -58,6 +60,7 @@ export function buildOidcPatch(draft: OidcDraft, config: AdminOidcConfig): Updat
   set(null, 'autoRegister', draft.autoRegister);
   set(null, 'matchByVerifiedEmail', draft.matchByVerifiedEmail);
   set(null, 'trustProviderEmails', draft.trustProviderEmails);
+  set(null, 'mfaAcrValues', splitGroups(draft.mfaAcrValues));
   if (draft.clientSecret.length > 0 && !locked.has('clientSecret')) {
     patch.clientSecret = draft.clientSecret;
   }

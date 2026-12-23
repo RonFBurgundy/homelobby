@@ -41,9 +41,11 @@ See the [roadmap](ROADMAP.md) for the full list of out-of-scope services.
 ## Hardening checklist
 
 - Serve Home Lobby over HTTPS only, and set `APP_ORIGIN` to the exact public URL.
-- Use a long random `SESSION_SECRET` (`openssl rand -hex 32`).
+- Use a long random `SESSION_SECRET` (`openssl rand -hex 32`) and keep it stable. It seals authenticator secrets, recovery codes and the OIDC client secret: rotating it signs everyone out, invalidates authenticator enrolments (admins reset them in Settings > Users; people enrol again) and requires re-entering the OIDC client secret. A startup warning names these effects if stored secrets no longer open.
 - Keep every backend service on a private network. Give Home Lobby read-only accounts where an integration allows it.
-- Set `TRUST_PROXY` to your proxy's address, and nothing broader.
+- Set `TRUST_PROXY` to your proxy's address, and nothing broader. Without it behind a reverse proxy every visitor shares the proxy's IP, so the per-IP limits become one bucket for everyone (a startup-time warning is logged once when `X-Forwarded-For` is seen). Username and password sign-ins are also limited per account (10 failures in 15 minutes), independent of source address.
+- Forward-auth (`/api/auth/verify`) applies the same admin authenticator policy as the admin routes, and service allowlists are keyed by provider identity (`<provider>:<id>`), so Plex, Jellyfin and OIDC users can all be listed.
+- With an OIDC provider, people who have an authenticator app are skipped at the code step only when the provider's ID token reports a second factor (`amr` such as `mfa`, `otp`, `hwk`, or an admin-listed `acr`).
 - Never add LAN hosts to `USER_WEBHOOK_ALLOWED_HOSTS`.
 - Back up `/data` and keep Home Lobby updated.
 

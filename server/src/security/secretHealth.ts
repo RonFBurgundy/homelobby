@@ -1,0 +1,64 @@
+import type Database from 'better-sqlite3';
+import { createSecretBox, openSecret, SecretBoxError } from './secretBox.js';
+
+export interface SecretHealthLogger {
+  warn(obj: Record<string, unknown>, msg: string): void;
+}
+
+export interface SecretHealthReport {
+  /** Which kinds of sealed values exist but cannot be opened with the current SESSION_SECRET. */
+  readonly unreadable: readonly ('authenticator' | 'oidc')[];
+}
+
+const TOTP_PURPOSE = 'totp-secret';
+const OIDC_PURPOSE = 'auth-provider:oidc';
+
+/**
+ * SESSION_SECRET seals authenticator secrets, recovery-code hashes and the stored OIDC client secret.
+ * Sample one of each; if one cannot be opened, the key changed since it was written. Logs one warning
+ * naming the consequences, and never the values.
+ */
+export function checkSealedSecrets(
+  db: Database.Database,
+  sessionSecret: string,
+  logger: SecretHealthLogger,
+): SecretHealthReport {
+  const unreadable: ('authenticator' | 'oidc')[] = [];
+
+  const totp = db
+    .prepare<[], { readonly secret_enc: string }>('SELECT secret_enc FROM user_totp LIMIT 1')
+    .get();
+  if (totp) {
+    let opened = true;
+    try {
+      createSecretBox(sessionSecret, TOTP_PURPOSE).open(totp.secret_enc);
+    } catch (err) {
+      if (!(err instanceof SecretBoxError)) {
+        throw err;
+      }
+      opened = false;
+    }
+    if (!opened) {
+      unreadable.push('authenticator');
+    }
+  }
+
+  const oidc = db
+    .prepare<[string], { readonly secret: string | null }>(
+      'SELECT secret FROM auth_provider_settings WHERE provider_id = ?',
+    )
+    .get('oidc');
+  if (oidc?.secret && openSecret(oidc.secret, sessionSecret, OIDC_PURPOSE) === null) {
+    unreadable.push('oidc');
+  }
+
+  if (unreadable.length > 0) {
+    logger.warn(
+      { unreadable },
+      'SESSION_SECRET no longer matches stored secrets (it was changed or rotated). Authenticator-app enrolments ' +
+        'are unusable: admins reset them in Settings > Users and people enrol again. The OpenID Connect client secret ' +
+        'must be entered again. Restore the previous SESSION_SECRET to recover without resetting anything.',
+    );
+  }
+  return { unreadable };
+}

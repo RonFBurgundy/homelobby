@@ -112,7 +112,7 @@ describe('/api/services and /api/admin/services routes', () => {
       healthProbeUrl: 'http://192.168.1.11:32400/identity',
       icon: 'tv',
       visibility: 'all_users',
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: 10,
       enabled: true,
     });
@@ -380,7 +380,7 @@ describe('/api/services and /api/admin/services routes', () => {
       healthProbeUrl: 'http://192.168.1.11:32400/identity',
       icon: 'tv',
       visibility: 'all_users',
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: 10,
       enabled: true,
     });
@@ -394,7 +394,7 @@ describe('/api/services and /api/admin/services routes', () => {
       healthProbeUrl: 'http://192.168.1.11:8181/status',
       icon: 'server',
       visibility: 'admin_only',
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: 20,
       enabled: true,
     });
@@ -408,7 +408,7 @@ describe('/api/services and /api/admin/services routes', () => {
       healthProbeUrl: 'http://192.168.1.11:13378/healthcheck',
       icon: 'headphones',
       visibility: 'allowlist',
-      allowedPlexUserIds: ['plex-user-allowed'],
+      allowedSubjects: ['plex:plex-user-allowed'],
       sortOrder: 30,
       enabled: true,
     });
@@ -422,7 +422,7 @@ describe('/api/services and /api/admin/services routes', () => {
       healthProbeUrl: 'http://192.168.1.11:9999/health',
       icon: 'globe',
       visibility: 'all_users',
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: 40,
       enabled: false,
     });
@@ -439,7 +439,7 @@ describe('/api/services and /api/admin/services routes', () => {
     expect(adminParsed.services.map((s) => s.slug)).toEqual(['plex', 'tautulli', 'audiobookshelf']);
     for (const item of adminRaw.services) {
       expect('healthProbeUrl' in item).toBe(false);
-      expect('allowedPlexUserIds' in item).toBe(false);
+      expect('allowedSubjects' in item).toBe(false);
     }
 
     // Allowed user sees plex + audiobookshelf
@@ -454,7 +454,7 @@ describe('/api/services and /api/admin/services routes', () => {
     expect(aliceParsed.services.map((s) => s.slug)).toEqual(['plex', 'audiobookshelf']);
     for (const item of aliceRaw.services) {
       expect('healthProbeUrl' in item).toBe(false);
-      expect('allowedPlexUserIds' in item).toBe(false);
+      expect('allowedSubjects' in item).toBe(false);
     }
 
     // Other user sees only plex
@@ -469,7 +469,7 @@ describe('/api/services and /api/admin/services routes', () => {
     expect(bobParsed.services.map((s) => s.slug)).toEqual(['plex']);
     for (const item of bobRaw.services) {
       expect('healthProbeUrl' in item).toBe(false);
-      expect('allowedPlexUserIds' in item).toBe(false);
+      expect('allowedSubjects' in item).toBe(false);
     }
   });
 

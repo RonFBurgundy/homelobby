@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Pencil, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import {
   APP_LINK_PLATFORMS,
@@ -12,6 +12,7 @@ import {
   type AppLinkPlatform,
   type CreateServiceRequest,
   type EnvServiceSyncResponse,
+  type FeatureAccessUser,
   type ServiceCategory,
   type ServiceAppLink,
   type ServiceExtraLink,
@@ -20,6 +21,7 @@ import {
   type UpdateServiceRequest,
 } from '@homelobby/shared';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
+import { fetchFeatureAccess } from '../../services/featuresApi';
 
 export interface AdminServicesPanelProps {
   readonly services: AdminServiceItem[];
@@ -30,6 +32,8 @@ export interface AdminServicesPanelProps {
   readonly onUpdate: (id: number, input: UpdateServiceRequest) => Promise<AdminServiceItem>;
   readonly onDelete: (id: number) => Promise<void>;
   readonly onSyncFromEnv?: () => Promise<EnvServiceSyncResponse>;
+  /** Subject-keyed user list for the allowlist picker; defaults to the feature-access directory. */
+  readonly loadUsers?: () => Promise<FeatureAccessUser[]>;
 }
 
 interface ExtraLinkDraft {
@@ -64,7 +68,7 @@ interface FormState {
   extraLinks: ExtraLinkDraft[];
   appLinks: AppLinkDraft[];
   healthProbeUrl: string;
-  allowedPlexUserIds: string;
+  allowedSubjects: string[];
 }
 
 const DEFAULT_FORM_STATE: FormState = {
@@ -81,7 +85,7 @@ const DEFAULT_FORM_STATE: FormState = {
   extraLinks: [],
   appLinks: [],
   healthProbeUrl: '',
-  allowedPlexUserIds: '',
+  allowedSubjects: [],
 };
 
 const MAX_EXTRA_LINKS = 6;
@@ -139,7 +143,7 @@ function formStateFromService(service: AdminServiceItem): FormState {
     extraLinks: service.extraLinks.map((link) => ({ label: link.label, url: link.url })),
     appLinks: service.appLinks.map((link) => ({ platform: link.platform, label: link.label, url: link.url })),
     healthProbeUrl: service.healthProbeUrl ?? '',
-    allowedPlexUserIds: service.allowedPlexUserIds.join(', '),
+    allowedSubjects: [...service.allowedSubjects],
   };
 }
 
@@ -152,6 +156,7 @@ export function AdminServicesPanel({
   onUpdate,
   onDelete,
   onSyncFromEnv,
+  loadUsers = fetchFeatureAccess,
 }: AdminServicesPanelProps): JSX.Element {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState<boolean>(false);
@@ -161,6 +166,40 @@ export function AdminServicesPanel({
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminServiceItem | null>(null);
   useHistoryLayer(deleteTarget !== null, () => setDeleteTarget(null));
+
+  const [directoryUsers, setDirectoryUsers] = useState<FeatureAccessUser[] | null>(null);
+  const [directoryError, setDirectoryError] = useState<string | null>(null);
+  const needsDirectory = showForm && form.visibility === 'allowlist';
+  useEffect(() => {
+    if (!needsDirectory || directoryUsers !== null) {
+      return;
+    }
+    let cancelled = false;
+    loadUsers()
+      .then((users) => {
+        if (!cancelled) {
+          setDirectoryUsers(users);
+          setDirectoryError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setDirectoryError(err instanceof Error ? err.message : 'Unable to load users');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsDirectory, directoryUsers, loadUsers]);
+
+  const toggleSubject = (subject: string): void => {
+    setForm((prev) => ({
+      ...prev,
+      allowedSubjects: prev.allowedSubjects.includes(subject)
+        ? prev.allowedSubjects.filter((item) => item !== subject)
+        : [...prev.allowedSubjects, subject],
+    }));
+  };
 
   const baseId = useId();
   const nameId = `${baseId}-name`;
@@ -318,13 +357,7 @@ export function AdminServicesPanel({
     const trimmedProbe = form.healthProbeUrl.trim();
     const trimmedActionLabel = form.actionLabel.trim() || 'Open';
     const primaryCategory = form.categories[0] ?? 'other';
-    const allowedPlexUserIds =
-      form.visibility === 'allowlist'
-        ? form.allowedPlexUserIds
-            .split(',')
-            .map((entry) => entry.trim())
-            .filter((entry) => entry.length > 0)
-        : [];
+    const allowedSubjects = form.visibility === 'allowlist' ? [...form.allowedSubjects] : [];
 
     const payload: CreateServiceRequest = {
       name: form.name.trim(),
@@ -341,7 +374,7 @@ export function AdminServicesPanel({
       extraLinks,
       appLinks,
       healthProbeUrl: trimmedProbe.length > 0 ? trimmedProbe : null,
-      allowedPlexUserIds,
+      allowedSubjects,
     };
 
     try {
@@ -840,22 +873,65 @@ export function AdminServicesPanel({
         </div>
 
         {form.visibility === 'allowlist' && (
-          <div className="col-span-full">
-            <label htmlFor={allowedUsersId} className={labelClass}>
-              Allowed Plex User IDs (Comma-Separated)
-            </label>
-            <input
-              id={allowedUsersId}
-              name="allowedPlexUserIds"
-              type="text"
-              value={form.allowedPlexUserIds}
-              onChange={(event) => {
-                setForm((prev) => ({ ...prev, allowedPlexUserIds: event.target.value }));
-              }}
-              placeholder="plex-user-1, plex-user-2"
-              className={inputClass}
-            />
-          </div>
+          <fieldset className="col-span-full" aria-describedby={`${allowedUsersId}-hint`}>
+            <legend className={labelClass}>Allowed Users</legend>
+            <p id={`${allowedUsersId}-hint`} className="mb-2 text-xs text-ink-secondary">
+              Anyone who signs in as one of these accounts, through Plex, Jellyfin, or your identity provider.
+              Admins always have access.
+            </p>
+            {directoryError ? (
+              <p role="alert" className="mb-2 text-xs text-status-error">
+                {directoryError}
+              </p>
+            ) : null}
+            {(() => {
+              const known = new Set((directoryUsers ?? []).map((user) => user.subject));
+              const rows = [
+                ...(directoryUsers ?? []).map((user) => ({
+                  subject: user.subject,
+                  label: user.username,
+                  provider: user.provider,
+                })),
+                // Allowed subjects that are not in the directory yet stay visible so saving never drops them.
+                ...form.allowedSubjects
+                  .filter((subject) => !known.has(subject))
+                  .map((subject) => ({ subject, label: subject, provider: subject.split(':')[0] ?? '' })),
+              ];
+              if (rows.length === 0) {
+                return (
+                  <p className="text-xs text-ink-secondary">
+                    {directoryUsers === null && directoryError === null ? 'Loading users...' : 'No users found yet.'}
+                  </p>
+                );
+              }
+              return (
+                <ul className="max-h-56 space-y-1 overflow-y-auto">
+                  {rows.map((row) => {
+                    const checkboxId = `${allowedUsersId}-${row.subject}`;
+                    return (
+                      <li key={row.subject}>
+                        <label
+                          htmlFor={checkboxId}
+                          className="flex cursor-pointer items-center gap-2 rounded-[4px] border border-[var(--border-subtle)] px-2 py-1.5 text-xs"
+                        >
+                          <input
+                            id={checkboxId}
+                            name="allowedSubjects"
+                            type="checkbox"
+                            value={row.subject}
+                            checked={form.allowedSubjects.includes(row.subject)}
+                            onChange={() => toggleSubject(row.subject)}
+                          />
+                          <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                          <span className="font-mono text-micro uppercase text-ink-secondary">{row.provider}</span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              );
+            })()}
+          </fieldset>
         )}
 
         <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">

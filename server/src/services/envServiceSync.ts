@@ -53,7 +53,7 @@ export function syncServicesFromEnv(
       healthProbeUrl,
       icon: blueprint.icon,
       visibility: blueprint.visibility,
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: blueprint.sortOrder,
       enabled: true,
     });

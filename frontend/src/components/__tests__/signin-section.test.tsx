@@ -22,6 +22,7 @@ const CONFIG: AdminOidcConfig = {
   autoRegister: true,
   matchByVerifiedEmail: true,
   trustProviderEmails: false,
+  mfaAcrValues: [],
   redirectUri: 'https://hl.example.com/api/auth/oidc/callback',
   envLocked: [],
   configured: true,

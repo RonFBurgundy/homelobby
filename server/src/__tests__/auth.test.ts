@@ -812,7 +812,7 @@ describe('/api/auth routes', () => {
       healthProbeUrl: null,
       icon: 'book',
       visibility: 'all_users',
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: 10,
       enabled: true,
     });
@@ -825,7 +825,7 @@ describe('/api/auth routes', () => {
       healthProbeUrl: null,
       icon: 'book',
       visibility: 'allowlist',
-      allowedPlexUserIds: ['plex-alice'],
+      allowedSubjects: ['plex:plex-alice'],
       sortOrder: 20,
       enabled: true,
     });
@@ -838,7 +838,7 @@ describe('/api/auth routes', () => {
       healthProbeUrl: null,
       icon: 'server',
       visibility: 'admin_only',
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: 30,
       enabled: true,
     });

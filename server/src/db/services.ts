@@ -17,7 +17,7 @@ import {
   type UpdateServiceRequest,
 } from '@homelobby/shared';
 
-const AllowedPlexUserIdsDbSchema = z.array(z.string());
+const AllowedSubjectsDbSchema = z.array(z.string());
 const CategoriesDbSchema = z.array(ServiceCategorySchema);
 const ExtraLinksDbSchema = z.array(ServiceExtraLinkSchema);
 const AppLinksDbSchema = z.array(ServiceAppLinkSchema);
@@ -35,7 +35,7 @@ interface PublicServiceRow {
   readonly app_links: string;
   readonly icon: ServiceIcon;
   readonly visibility: ServiceVisibility;
-  readonly allowed_plex_user_ids: string;
+  readonly allowed_subjects: string;
   readonly sort_order: number;
   readonly enabled: number;
 }
@@ -60,7 +60,7 @@ const ADMIN_SERVICE_COLUMNS = `
   health_probe_url,
   icon,
   visibility,
-  allowed_plex_user_ids,
+  allowed_subjects,
   sort_order,
   enabled,
   created_at,
@@ -88,22 +88,22 @@ function isUniqueSlugError(err: unknown): boolean {
   );
 }
 
-function parseAllowedPlexUserIds(raw: string, rowId: number): string[] {
+function parseAllowedSubjects(raw: string, rowId: number): string[] {
   try {
     const parsed: unknown = JSON.parse(raw);
-    const result = AllowedPlexUserIdsDbSchema.safeParse(parsed);
+    const result = AllowedSubjectsDbSchema.safeParse(parsed);
     if (!result.success) {
-      warnCorruptValue('services', 'allowed_plex_user_ids', rowId, 'schema_mismatch');
+      warnCorruptValue('services', 'allowed_subjects', rowId, 'schema_mismatch');
       return [];
     }
     return result.data;
   } catch (err) {
-    warnCorruptValue('services', 'allowed_plex_user_ids', rowId, err instanceof Error ? err.name : 'parse_error');
+    warnCorruptValue('services', 'allowed_subjects', rowId, err instanceof Error ? err.name : 'parse_error');
     return [];
   }
 }
 
-function serializeAllowedPlexUserIds(ids: readonly string[]): string {
+function serializeAllowedSubjects(ids: readonly string[]): string {
   return JSON.stringify(Array.from(new Set(ids)));
 }
 
@@ -199,10 +199,37 @@ function mapAdminServiceItem(row: ServiceRow): AdminServiceItem {
   return {
     ...mapServiceItem(row),
     healthProbeUrl: row.health_probe_url,
-    allowedPlexUserIds: parseAllowedPlexUserIds(row.allowed_plex_user_ids, row.id),
+    allowedSubjects: parseAllowedSubjects(row.allowed_subjects, row.id),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+/** Every `<provider>:<externalId>` subject the user can sign in as (primary subject plus linked identities). */
+export function listUserSubjects(db: Database.Database, user: Pick<AuthUser, 'id' | 'subject'>): string[] {
+  const rows = db
+    .prepare<[number], { readonly provider: string; readonly external_id: string }>(
+      'SELECT provider, external_id FROM user_auth_identities WHERE user_id = ?',
+    )
+    .all(user.id);
+  const subjects = new Set(rows.map((row) => `${row.provider}:${row.external_id}`));
+  if (user.subject) {
+    subjects.add(user.subject);
+  }
+  return [...subjects];
+}
+
+/** True when any of the user's identities is on the service's subject allowlist. */
+export function userIsAllowlisted(
+  db: Database.Database,
+  user: Pick<AuthUser, 'id' | 'subject'>,
+  allowedSubjects: readonly string[],
+): boolean {
+  if (allowedSubjects.length === 0) {
+    return false;
+  }
+  const allowed = new Set(allowedSubjects);
+  return listUserSubjects(db, user).some((subject) => allowed.has(subject));
 }
 
 export function listVisibleServicesForUser(db: Database.Database, user: AuthUser): ServiceItem[] {
@@ -220,7 +247,7 @@ export function listVisibleServicesForUser(db: Database.Database, user: AuthUser
       app_links,
       icon,
       visibility,
-      allowed_plex_user_ids,
+      allowed_subjects,
       sort_order,
       enabled
     FROM services
@@ -240,8 +267,7 @@ export function listVisibleServicesForUser(db: Database.Database, user: AuthUser
         return true;
       }
       if (row.visibility === 'allowlist') {
-        const allowedIds = parseAllowedPlexUserIds(row.allowed_plex_user_ids, row.id);
-        return user.plexUserId !== null && allowedIds.includes(user.plexUserId);
+        return userIsAllowlisted(db, user, parseAllowedSubjects(row.allowed_subjects, row.id));
       }
       return false;
     })
@@ -335,7 +361,7 @@ export function createService(
       health_probe_url,
       icon,
       visibility,
-      allowed_plex_user_ids,
+      allowed_subjects,
       sort_order,
       enabled,
       created_at,
@@ -359,7 +385,7 @@ export function createService(
       input.healthProbeUrl,
       input.icon,
       input.visibility,
-      serializeAllowedPlexUserIds(input.allowedPlexUserIds),
+      serializeAllowedSubjects(input.allowedSubjects),
       input.sortOrder,
       input.enabled ? 1 : 0,
       now,
@@ -402,7 +428,7 @@ export function updateService(
     input.healthProbeUrl !== undefined ? input.healthProbeUrl : existing.healthProbeUrl;
   const icon = input.icon ?? existing.icon;
   const visibility = input.visibility ?? existing.visibility;
-  const allowedPlexUserIds = input.allowedPlexUserIds ?? existing.allowedPlexUserIds;
+  const allowedSubjects = input.allowedSubjects ?? existing.allowedSubjects;
   const sortOrder = input.sortOrder ?? existing.sortOrder;
   const enabled = input.enabled ?? existing.enabled;
   const updatedAt = new Date().toISOString();
@@ -443,7 +469,7 @@ export function updateService(
       health_probe_url = ?,
       icon = ?,
       visibility = ?,
-      allowed_plex_user_ids = ?,
+      allowed_subjects = ?,
       sort_order = ?,
       enabled = ?,
       updated_at = ?
@@ -465,7 +491,7 @@ export function updateService(
       healthProbeUrl,
       icon,
       visibility,
-      serializeAllowedPlexUserIds(allowedPlexUserIds),
+      serializeAllowedSubjects(allowedSubjects),
       sortOrder,
       enabled ? 1 : 0,
       updatedAt,

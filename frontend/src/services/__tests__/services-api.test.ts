@@ -37,7 +37,7 @@ const sampleService: ServiceItem = {
 const sampleAdminService: AdminServiceItem = {
   ...sampleService,
   healthProbeUrl: 'https://plex.example.com/identity',
-  allowedPlexUserIds: [],
+  allowedSubjects: [],
   createdAt: '2026-12-14T00:00:00.000Z',
   updatedAt: '2026-12-14T00:00:00.000Z',
 };
@@ -85,7 +85,7 @@ describe('services API client', () => {
       healthProbeUrl: 'https://plex.example.com/identity',
       icon: 'tv',
       visibility: 'all_users',
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: 10,
       enabled: true,
     };

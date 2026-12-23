@@ -16,7 +16,7 @@
     "sortOrder": 10,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.10:32400/identity",
-    "allowedPlexUserIds": []
+    "allowedSubjects": []
   },
   {
     "slug": "seerr",
@@ -36,7 +36,7 @@
     "sortOrder": 20,
     "enabled": true,
     "healthProbeUrl": "https://seerr.example.com/api/v1/status",
-    "allowedPlexUserIds": []
+    "allowedSubjects": []
   },
   {
     "slug": "trackseerr",
@@ -56,7 +56,7 @@
     "sortOrder": 30,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.11:5055/api/health",
-    "allowedPlexUserIds": []
+    "allowedSubjects": []
   },
   {
     "slug": "calibre-web",
@@ -75,7 +75,7 @@
     "sortOrder": 40,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.12:8083",
-    "allowedPlexUserIds": []
+    "allowedSubjects": []
   },
   {
     "slug": "audiobookshelf",
@@ -94,7 +94,7 @@
     "sortOrder": 45,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.16:13378",
-    "allowedPlexUserIds": []
+    "allowedSubjects": []
   },
   {
     "slug": "shelfmark",
@@ -115,7 +115,7 @@
     "sortOrder": 50,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.13:8084/api/health",
-    "allowedPlexUserIds": []
+    "allowedSubjects": []
   },
   {
     "slug": "tautulli",
@@ -134,7 +134,7 @@
     "sortOrder": 80,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.14:8181/status",
-    "allowedPlexUserIds": []
+    "allowedSubjects": []
   },
   {
     "slug": "uptime-kuma",
@@ -153,6 +153,6 @@
     "sortOrder": 90,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.15:3001",
-    "allowedPlexUserIds": []
+    "allowedSubjects": []
   }
 ]

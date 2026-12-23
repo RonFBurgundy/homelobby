@@ -89,6 +89,7 @@ describe('db and sessions', () => {
       { version: 41, name: '041_user_totp' },
       { version: 44, name: '044_library_external_refs' },
       { version: 45, name: '045_identity_hardening' },
+      { version: 46, name: '046_service_allowed_subjects' },
     ]);
 
     const seriesCols = db

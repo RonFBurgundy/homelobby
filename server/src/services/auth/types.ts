@@ -11,6 +11,13 @@ export interface AuthIdentity {
   readonly emailVerified: boolean;
   readonly thumb: string | null;
   readonly role: UserRole;
+  /** Authentication assurance the provider reported for this sign-in (OIDC `amr` / `acr`). Never stored. */
+  readonly assurance?: AuthAssurance;
+}
+
+export interface AuthAssurance {
+  readonly amr: readonly string[];
+  readonly acr: string | null;
 }
 
 export type AuthProviderKind = 'redirect' | 'credentials';
@@ -66,6 +73,11 @@ export interface AuthProviderAdapter {
    * HomeLobby's authenticator step while the admin's "trust provider MFA" setting is on.
    */
   readonly providesSecondFactor?: boolean;
+  /**
+   * When present, a provider-enforced second factor only counts for sign-ins where this returns true
+   * (e.g. the ID token's `amr` lists a multi-factor method). Without it, `providesSecondFactor` is enough.
+   */
+  secondFactorReported?(identity: AuthIdentity): boolean;
   isConfigured(): boolean;
   signInPolicy(): IdentitySignInPolicy;
   start?(ctx: AuthStartContext): Promise<AuthStartResult>;

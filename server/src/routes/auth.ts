@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  MFA_SETUP_REQUIRED_CODE,
   type AuthUser,
   type AuthCompleteResponse,
   AuthCompleteRequestSchema,
@@ -16,7 +17,7 @@ import {
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import { getUserById, resolveIdentityUser } from '../db/index.js';
-import { getAdminServiceBySlug } from '../db/services.js';
+import { getAdminServiceBySlug, userIsAllowlisted } from '../db/services.js';
 import {
   clearSessionCookie,
   createAuthPreHandlers,
@@ -40,6 +41,7 @@ import {
   PLEX_PROVIDER_ID,
 } from '../services/auth/index.js';
 import type { PlexAuthClient } from '../services/plexAuth.js';
+import { createFailureLimiter } from '../security/failureLimiter.js';
 import { ipOnlyRateLimit } from '../security/rateLimit.js';
 import { adminMfaSetupRequired, readMfaPolicy } from '../security/mfaPolicy.js';
 import { createTotpService, type TotpService } from '../services/totp/index.js';
@@ -47,6 +49,8 @@ import { createTotpService, type TotpService } from '../services/totp/index.js';
 export const PLEX_PIN_COOKIE_NAME = 'homelobby_plex_pin';
 /** Pending-sign-in nonce cookie for every non-Plex provider (scoped by path to `/api/auth/<provider>`). */
 export const AUTH_PENDING_COOKIE_NAME = 'homelobby_auth_pending';
+const CREDENTIAL_MAX_FAILURES = 10;
+const CREDENTIAL_FAILURE_WINDOW_MS = 15 * 60 * 1000;
 const NOT_REGISTERED_MESSAGE = 'No account for this sign-in. Ask an admin for access.';
 /** Pending second-factor ticket cookie, scoped to `/api/auth/mfa`. */
 export const MFA_TICKET_COOKIE_NAME = 'homelobby_mfa_ticket';
@@ -163,6 +167,11 @@ export async function registerAuthRoutes(
     opts.config.sessionSecret,
   );
   const pendingStore = createPendingStore();
+  // Per-account guess budget on credential sign-ins, on top of the per-IP route limit.
+  const credentialFailures = createFailureLimiter({
+    maxFailures: CREDENTIAL_MAX_FAILURES,
+    windowMs: CREDENTIAL_FAILURE_WINDOW_MS,
+  });
   const mfaTickets = createMfaTicketStore();
   const totp =
     opts.totp ??
@@ -233,6 +242,20 @@ export async function registerAuthRoutes(
         return reply.code(401).send({ error: 'Authentication required' });
       }
 
+      // Same admin policy HomeLobby's own admin routes enforce: an admin who still owes an authenticator
+      // is not handed `Remote-Role: admin` until they enrol.
+      if (adminMfaSetupRequired(opts.db, session.user)) {
+        if (request.query.redirect === '1' || request.query.redirect === 'true') {
+          return reply
+            .code(302)
+            .header('Location', `${new URL(opts.config.appOrigin).origin}/`)
+            .send();
+        }
+        return reply
+          .code(403)
+          .send({ error: 'Set up an authenticator app to use admin features.', code: MFA_SETUP_REQUIRED_CODE });
+      }
+
       const rawSlug = typeof request.query.service === 'string' ? request.query.service.trim() : '';
       if (rawSlug.length > 0) {
         const service = getAdminServiceBySlug(opts.db, rawSlug);
@@ -245,8 +268,7 @@ export async function registerAuthRoutes(
           }
           if (
             service.visibility === 'allowlist' &&
-            (session.user.plexUserId === null ||
-              !service.allowedPlexUserIds.includes(session.user.plexUserId))
+            !userIsAllowlisted(opts.db, session.user, service.allowedSubjects)
           ) {
             return reply.code(403).send({ error: 'Service access denied' });
           }
@@ -312,7 +334,10 @@ export async function registerAuthRoutes(
       throw new Error('Signed-in user could not be loaded');
     }
 
-    const skipsOwnMfa = adapter.providesSecondFactor === true && readMfaPolicy(opts.db).trustProviderMfa;
+    const skipsOwnMfa =
+      adapter.providesSecondFactor === true &&
+      readMfaPolicy(opts.db).trustProviderMfa &&
+      (adapter.secondFactorReported ? adapter.secondFactorReported(identity) : true);
     if (!skipsOwnMfa && totp.isEnabled(user.id)) {
       // First factor passed but no session yet: hand out a short-lived single-use ticket instead.
       reply.setCookie(MFA_TICKET_COOKIE_NAME, mfaTickets.issue(user.id, adapter.id), {
@@ -449,6 +474,7 @@ export async function registerAuthRoutes(
       return reply.code(400).send({ error: 'Invalid or expired sign-in session' });
     }
     if (outcome.status === 'denied') {
+      // The entry is already consumed above, so a re-poll answers 400 instead of hanging on `pending`.
       return reply.code(403).send({ error: outcome.reason });
     }
 
@@ -647,6 +673,14 @@ export async function registerAuthRoutes(
         return reply.code(400).send({ error: 'Invalid sign-in request' });
       }
 
+      const throttleKey = `${adapter.id}:${parsedBody.data.username.trim().toLowerCase()}`;
+      if (credentialFailures.isBlocked(throttleKey)) {
+        request.log.warn({ provider: adapter.id }, 'Credentials sign-in throttled for account');
+        return reply
+          .code(429)
+          .send({ error: 'Too many sign-in attempts. Please wait a few minutes and try again.' });
+      }
+
       let outcome: Awaited<ReturnType<NonNullable<AuthProviderAdapter['verifyCredentials']>>> | undefined;
       try {
         outcome = await adapter.verifyCredentials?.({
@@ -661,6 +695,7 @@ export async function registerAuthRoutes(
         return reply.code(502).send({ error: `Unable to verify ${adapter.label} sign-in` });
       }
       if (!outcome || outcome.status === 'denied') {
+        credentialFailures.recordFailure(throttleKey);
         request.log.warn(
           { provider: adapter.id, reason: outcome?.reason ?? 'unsupported' },
           'Credentials sign-in denied',
@@ -668,6 +703,7 @@ export async function registerAuthRoutes(
         return reply.code(401).send({ error: 'Invalid username or password' });
       }
 
+      credentialFailures.reset(throttleKey);
       const response = completeSignIn(outcome.identity, adapter, request, reply);
       if (!response) {
         return reply.code(403).send({ error: NOT_REGISTERED_MESSAGE });

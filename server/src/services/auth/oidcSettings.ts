@@ -26,6 +26,8 @@ export interface OidcEffectiveConfig {
   readonly autoRegister: boolean;
   readonly matchByVerifiedEmail: boolean;
   readonly trustProviderEmails: boolean;
+  /** `acr` values the identity provider uses to say a second factor happened (besides `amr`). */
+  readonly mfaAcrValues: readonly string[];
   readonly envLocked: readonly OidcConfigField[];
 }
 
@@ -40,6 +42,7 @@ const StoredConfigSchema = z
     autoRegister: z.boolean().optional(),
     matchByVerifiedEmail: z.boolean().optional(),
     trustProviderEmails: z.boolean().optional(),
+    mfaAcrValues: z.array(z.string()).optional(),
   })
   .passthrough();
 type StoredConfig = z.infer<typeof StoredConfigSchema>;
@@ -194,6 +197,7 @@ export function createOidcSettingsStore(options: {
       autoRegister: stored.config.autoRegister ?? true,
       matchByVerifiedEmail: stored.config.matchByVerifiedEmail ?? true,
       trustProviderEmails: stored.config.trustProviderEmails ?? false,
+      mfaAcrValues: stored.config.mfaAcrValues ?? [],
       envLocked: locked,
     };
   }
@@ -221,6 +225,7 @@ export function createOidcSettingsStore(options: {
         autoRegister: cfg.autoRegister,
         matchByVerifiedEmail: cfg.matchByVerifiedEmail,
         trustProviderEmails: cfg.trustProviderEmails,
+        mfaAcrValues: [...cfg.mfaAcrValues],
         redirectUri,
         envLocked: [...cfg.envLocked],
         configured: cfg.enabled && complete(cfg),
@@ -260,6 +265,7 @@ export function createOidcSettingsStore(options: {
         ...(patch.trustProviderEmails !== undefined
           ? { trustProviderEmails: patch.trustProviderEmails }
           : {}),
+        ...(patch.mfaAcrValues !== undefined ? { mfaAcrValues: patch.mfaAcrValues } : {}),
       };
       const nextEnabled = patch.enabled ?? stored.enabled;
       const nextSecret = patch.clientSecret ?? stored.secret;

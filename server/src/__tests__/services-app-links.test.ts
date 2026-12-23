@@ -144,7 +144,7 @@ describe('service app links', () => {
       healthProbeUrl: null,
       icon: 'tv',
       visibility: 'all_users',
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: 1,
       enabled: true,
     });

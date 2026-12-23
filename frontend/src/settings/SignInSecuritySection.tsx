@@ -40,8 +40,8 @@ export function SignInSecurityForm({ settings, busyKey, canSave, error, onChange
           }
         />
         <ListRow
-          title={<span id="signin-security-trust">Trust sign-in providers that ask for their own second step</span>}
-          meta="People who sign in through such a provider are not asked for another code."
+          title={<span id="signin-security-trust">Trust the identity provider's own second step when it reports one</span>}
+          meta="Others are asked for their authenticator code unless the provider says a second step happened."
           status={
             <FeatureSwitch
               labelId="signin-security-trust"

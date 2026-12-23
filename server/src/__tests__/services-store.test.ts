@@ -48,7 +48,7 @@ describe('services store & migration 002', () => {
         healthProbeUrl: 'http://192.168.1.10:32400/identity',
         icon: 'tv',
         visibility: 'allowlist',
-        allowedPlexUserIds: ['plex-1', 'plex-2', 'plex-1'],
+        allowedSubjects: ['plex:1', 'plex:2', 'plex:1'],
         sortOrder: 10,
         enabled: true,
       });
@@ -57,7 +57,7 @@ describe('services store & migration 002', () => {
       expect(created.id).toBeGreaterThan(0);
       expect(created.slug).toBe('plex-media');
       expect(created.healthProbeUrl).toBe('http://192.168.1.10:32400/identity');
-      expect(created.allowedPlexUserIds).toEqual(['plex-1', 'plex-2']);
+      expect(created.allowedSubjects).toEqual(['plex:1', 'plex:2']);
       expect(created.enabled).toBe(true);
 
       const fetched = getAdminServiceById(db, created.id);
@@ -72,13 +72,13 @@ describe('services store & migration 002', () => {
         name: 'Plex Home',
         healthProbeUrl: null,
         enabled: false,
-        allowedPlexUserIds: ['plex-3', 'plex-3'],
+        allowedSubjects: ['plex:3', 'plex:3'],
       });
       expect(updated).not.toBeNull();
       expect(updated?.name).toBe('Plex Home');
       expect(updated?.healthProbeUrl).toBeNull();
       expect(updated?.enabled).toBe(false);
-      expect(updated?.allowedPlexUserIds).toEqual(['plex-3']);
+      expect(updated?.allowedSubjects).toEqual(['plex:3']);
       expect(updated?.slug).toBe('plex-media');
 
       expect(updateService(db, 99999, { name: 'Missing' })).toBeNull();
@@ -189,7 +189,7 @@ describe('services store & migration 002', () => {
           category: 'books',
           launchUrl: 'https://books.example.com',
           visibility: 'allowlist',
-          allowedPlexUserIds: ['user-allowed'],
+          allowedSubjects: ['plex:user-allowed'],
           enabled: true,
         }),
       );
@@ -222,7 +222,7 @@ describe('services store & migration 002', () => {
     }
   });
 
-  it('listVisibleServicesForUser strips healthProbeUrl and allowedPlexUserIds from user DTOs', () => {
+  it('listVisibleServicesForUser strips healthProbeUrl and allowedSubjects from user DTOs', () => {
     const db = openDatabase(':memory:');
     try {
       const user = upsertUser(db, {
@@ -242,7 +242,7 @@ describe('services store & migration 002', () => {
           launchUrl: 'https://abs.example.com',
           healthProbeUrl: 'http://10.0.0.5:13378/ping',
           visibility: 'allowlist',
-          allowedPlexUserIds: ['user-1'],
+          allowedSubjects: ['plex:user-1'],
           enabled: true,
         }),
       );
@@ -252,7 +252,7 @@ describe('services store & migration 002', () => {
       const item = visible[0];
       expect(item).toBeDefined();
       expect('healthProbeUrl' in (item as object)).toBe(false);
-      expect('allowedPlexUserIds' in (item as object)).toBe(false);
+      expect('allowedSubjects' in (item as object)).toBe(false);
     } finally {
       db.close();
     }

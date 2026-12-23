@@ -131,7 +131,7 @@ describe('admin pieces', () => {
       />,
     );
     expect(html).toContain('Require authenticator codes for admins');
-    expect(html).toContain('Trust sign-in providers');
+    expect(html).toContain('Trust the identity provider');
     expect(html).toContain('aria-checked="true"');
     expect(html).toContain('aria-checked="false"');
     expect(html).toContain('Set up an authenticator app on your own account first.');

@@ -138,8 +138,8 @@ describe('users without a Plex identity', () => {
     if (!db) throw new Error('db missing');
     const now = new Date().toISOString();
     db.prepare(
-      `INSERT INTO services (slug, name, category, categories, launch_url, visibility, allowed_plex_user_ids, created_at, updated_at)
-       VALUES ('wiki', 'Wiki', 'media', '["media"]', 'https://wiki.example.com', 'allowlist', '["plex-1"]', ?, ?)`,
+      `INSERT INTO services (slug, name, category, categories, launch_url, visibility, allowed_subjects, created_at, updated_at)
+       VALUES ('wiki', 'Wiki', 'media', '["media"]', 'https://wiki.example.com', 'allowlist', '["plex:1"]', ?, ?)`,
     ).run(now, now);
     const res = await h.app.inject({
       method: 'GET',

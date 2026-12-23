@@ -105,7 +105,7 @@ describe('/api/status and /api/admin/status/refresh routes', () => {
       healthProbeUrl: 'http://192.168.1.11:32400/identity',
       icon: 'tv',
       visibility: 'all_users',
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: 10,
       enabled: true,
     });
@@ -119,7 +119,7 @@ describe('/api/status and /api/admin/status/refresh routes', () => {
       healthProbeUrl: 'http://192.168.1.51:9000/health',
       icon: 'globe',
       visibility: 'admin_only',
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: 20,
       enabled: true,
     });
@@ -205,7 +205,7 @@ describe('/api/status and /api/admin/status/refresh routes', () => {
       healthProbeUrl: 'http://192.168.1.11:32400/identity',
       icon: 'tv',
       visibility: 'all_users',
-      allowedPlexUserIds: [],
+      allowedSubjects: [],
       sortOrder: 10,
       enabled: true,
     });

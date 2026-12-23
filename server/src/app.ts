@@ -7,6 +7,8 @@ import rateLimit from '@fastify/rate-limit';
 import type { LookupAllFn, WebhookTransport } from './security/publicUrl.js';
 import fastifyStatic from '@fastify/static';
 import type Database from 'better-sqlite3';
+import { createUntrustedProxyWarner } from './security/proxyWarning.js';
+import { checkSealedSecrets } from './security/secretHealth.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import {
   FEATURE_IDS,
@@ -314,6 +316,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   app.addHook('onSend', async (_request, reply, payload) => {
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
     return payload;
+  });
+
+  const warnIfProxyUntrusted = createUntrustedProxyWarner(config.trustProxy, app.log);
+  app.addHook('onRequest', async (request) => {
+    warnIfProxyUntrusted(request.headers);
   });
 
   app.addHook('onRequest', async (request, reply) => {
@@ -712,6 +719,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     watcherScheduler.start();
     libraryIndex.start();
   }
+
+  checkSealedSecrets(db, config.sessionSecret, app.log);
 
   // Fastify runs onClose hooks in reverse registration order, so shutdown is one ordered hook:
   // stop every writer, drain in-flight work, and only then close the database.
