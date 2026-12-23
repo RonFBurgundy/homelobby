@@ -81,7 +81,7 @@ export async function registerSeerrRoutes(
 
       try {
         const result = await media().discover({ feed, query, page });
-        return SeerrDiscoverResponseSchema.parse(result);
+        return SeerrDiscoverResponseSchema.parse(await core.mediaAvailability.overlayDiscover(result));
       } catch (err) {
         request.log.warn(
           { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
@@ -132,7 +132,7 @@ export async function registerSeerrRoutes(
     async (request, reply) => {
       try {
         const result = await media().discoverHome();
-        return SeerrHomeResponseSchema.parse(result);
+        return SeerrHomeResponseSchema.parse(await core.mediaAvailability.overlayHome(result));
       } catch (err) {
         request.log.warn(
           { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
@@ -160,7 +160,7 @@ export async function registerSeerrRoutes(
         if (!detail) {
           return reply.code(404).send({ error: 'Media not found' });
         }
-        return SeerrMediaDetailSchema.parse(detail);
+        return SeerrMediaDetailSchema.parse(await core.mediaAvailability.overlayDetail(detail));
       } catch (err) {
         request.log.warn(
           { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
@@ -186,7 +186,7 @@ export async function registerSeerrRoutes(
         if (!person) {
           return reply.code(404).send({ error: 'Person not found' });
         }
-        return SeerrPersonDetailSchema.parse(person);
+        return SeerrPersonDetailSchema.parse(await core.mediaAvailability.overlayPerson(person));
       } catch (err) {
         request.log.warn(
           { err: err instanceof Error ? err.message : 'Unknown error' },
@@ -212,7 +212,7 @@ export async function registerSeerrRoutes(
         if (!collection) {
           return reply.code(404).send({ error: 'Collection not found' });
         }
-        return SeerrCollectionSchema.parse(collection);
+        return SeerrCollectionSchema.parse(await core.mediaAvailability.overlayCollection(collection));
       } catch (err) {
         request.log.warn(
           { err: err instanceof Error ? err.message : 'Unknown error' },
@@ -385,7 +385,7 @@ export async function registerSeerrRoutes(
 
       try {
         const result = await seerr.discoverByGenre(typeParsed.data, genreId, page);
-        return SeerrDiscoverResponseSchema.parse(result);
+        return SeerrDiscoverResponseSchema.parse(await core.mediaAvailability.overlayResults(result));
       } catch (err) {
         request.log.warn(
           { err: err instanceof Error ? err.message : 'Unknown error' },
@@ -439,7 +439,7 @@ export async function registerSeerrRoutes(
 
       try {
         const result = await seerr.discoverNetwork(networkId, rawPage);
-        return SeerrNetworkMediaResponseSchema.parse(result);
+        return SeerrNetworkMediaResponseSchema.parse(await core.mediaAvailability.overlayResults(result));
       } catch (err) {
         if (err instanceof SeerrNetworkNotAllowedError) {
           return reply.code(404).send({ error: 'Network not found' });
@@ -496,7 +496,7 @@ export async function registerSeerrRoutes(
 
       try {
         const result = await seerr.discoverStudio(studioId, rawPage);
-        return SeerrStudioMediaResponseSchema.parse(result);
+        return SeerrStudioMediaResponseSchema.parse(await core.mediaAvailability.overlayResults(result));
       } catch (err) {
         if (err instanceof SeerrStudioNotAllowedError) {
           return reply.code(404).send({ error: 'Studio not found' });
@@ -524,7 +524,7 @@ export async function registerSeerrRoutes(
       try {
         const result = await seerr.listWatchlist(authSession.user);
         reply.header('Cache-Control', 'private, max-age=60');
-        return SeerrWatchlistResponseSchema.parse(result);
+        return SeerrWatchlistResponseSchema.parse(await core.mediaAvailability.overlayWatchlist(result));
       } catch (err) {
         request.log.warn(
           { err: err instanceof Error ? err.message : 'Unknown error' },

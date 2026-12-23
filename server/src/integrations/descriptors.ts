@@ -5,7 +5,11 @@ import {
 import {
   createAudiobookshelfTitleSource,
   createCalibreWebTitleSource,
+  createJellyfinTitleSources,
+  JELLYFIN_REF_TMDB_MOVIE,
+  JELLYFIN_REF_TMDB_TV,
 } from '../services/libraryIndex/sources.js';
+import { createLibraryIndexMediaAvailabilitySource } from '../services/mediaAvailability/libraryIndexSource.js';
 import { createBookDiscoverClient, type BookDiscoverProvider } from '../providers/bookDiscover.js';
 import { createBookMetadataClient } from '../providers/bookMetadata.js';
 import {
@@ -125,6 +129,28 @@ export const jellyfinDescriptor: IntegrationDescriptor<JellyfinClient> = {
   envKeys: ['JELLYFIN_URL'],
   optionalEnvKeys: ['JELLYFIN_API_KEY'],
   capabilities: [],
+  register: {
+    // The library is paged into the index (it has no provider-id filter), then movie/TV availability
+    // is answered from that index by TMDB id.
+    libraryTitleSources: (registry, { client, core }) => {
+      if (!client) return;
+      for (const source of createJellyfinTitleSources(client, core.logger)) registry.register(source);
+    },
+    mediaAvailability: (registry, { client, core }) => {
+      if (!client) return;
+      registry.register(
+        createLibraryIndexMediaAvailabilitySource({
+          id: 'jellyfin',
+          libraryIndex: core.libraryIndex,
+          formats: {
+            movie: { format: 'movie', scheme: JELLYFIN_REF_TMDB_MOVIE },
+            tv: { format: 'tv', scheme: JELLYFIN_REF_TMDB_TV },
+          },
+          isConfigured: () => client.isConfigured() && client.hasApiKey(),
+        }),
+      );
+    },
+  },
   create({ env, logger, overrides }) {
     return {
       provider:

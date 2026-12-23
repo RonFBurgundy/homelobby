@@ -161,6 +161,17 @@ Notes: Seerr may offer only one webhook slot, so if you already use it for somet
 
 ---
 
+## Jellyfin library availability (Movies, TV and Music)
+
+With `JELLYFIN_API_KEY` set next to `JELLYFIN_URL`, Home Lobby pages your Jellyfin library every six hours (and shortly after startup) and indexes each movie, show and album by its provider ids. Create the key in Jellyfin under Dashboard > API Keys; Home Lobby only reads item names and ids with it, never file paths.
+
+- Movies and shows that Seerr or Ombi report as unknown show as "In library" when Jellyfin holds the same TMDB id (matched by id, never by title). A title that is requested, processing or partly available keeps that status.
+- Music items on Discover show as in library when an album with the same title and artist is in Jellyfin (or the MusicBrainz id matches).
+- Metadata matters: items Jellyfin could not identify (no TMDB id) are not matched. Refresh the metadata in Jellyfin if a title you own does not show up.
+- Without the API key, Jellyfin sign-in still works; only availability is off.
+
+---
+
 ## Ombi (Requests > Movies & TV)
 
 [Ombi](https://ombi.io) takes movie and TV requests for setups that do not run Seerr. Home Lobby uses one service API key and the `UserName` header, so each request is made as the matching Ombi user: Ombi applies that user's request limits and permissions, and the request shows under their name in Ombi.

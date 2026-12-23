@@ -21,6 +21,10 @@ import {
 } from '../../services/bookReconcile.js';
 import { createBookFulfilmentRegistry } from '../../services/bookFulfilment/registry.js';
 import { createMediaBackendRegistry } from '../../services/mediaBackends/registry.js';
+import {
+  createMediaAvailabilityService,
+  createMediaAvailabilitySourceRegistry,
+} from '../../services/mediaAvailability/index.js';
 import { createFeatureService } from '../../services/features/index.js';
 import { createRequestSourceRegistry } from '../../services/requests/registry.js';
 import type { LibraryIndexService } from '../../services/libraryIndex/service.js';
@@ -65,6 +69,10 @@ export function createTestShared(options: TestSharedOptions = {}): CapabilitySha
     requestSources: createRequestSourceRegistry(),
     bookFulfilment: createBookFulfilmentRegistry(),
     mediaBackends: createMediaBackendRegistry(),
+    mediaAvailability: createMediaAvailabilityService({
+      sources: createMediaAvailabilitySourceRegistry(),
+      logger: { warn: vi.fn() },
+    }),
     requestStatusWatcher: { id: 'request-status', intervalMs: 180_000, run: async () => undefined },
     features: featureService,
     ...options.core,

@@ -3,6 +3,7 @@ import { createAvailabilityCheckerRegistry, createAvailabilityListenerRegistry }
 import { createBookFulfilmentRegistry } from '../services/bookFulfilment/registry.js';
 import { createComicSourceRegistry } from '../services/comics/registry.js';
 import { createMediaBackendRegistry } from '../services/mediaBackends/registry.js';
+import { createMediaAvailabilitySourceRegistry } from '../services/mediaAvailability/registry.js';
 import { createMusicLibrarySourceRegistry } from '../services/musicLibrary/registry.js';
 import { createIssueProviderRegistry } from '../services/issues/registry.js';
 import { createLibraryTitleSourceRegistry } from '../services/libraryIndex/registry.js';
@@ -125,6 +126,7 @@ const fillers: Fillers = {
   comicSources: (r, d, s) => registerCapability(d, 'comicSources', r, s),
   mediaBackends: (r, d, s) => registerCapability(d, 'mediaBackends', r, s),
   musicLibrarySources: (r, d, s) => registerCapability(d, 'musicLibrarySources', r, s),
+  mediaAvailability: (r, d, s) => registerCapability(d, 'mediaAvailability', r, s),
 };
 
 /** Registries a caller supplies instead of the built ones; an undefined entry means "build it". */
@@ -172,6 +174,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     comicSources: provided.comicSources ?? createComicSourceRegistry(),
     mediaBackends: provided.mediaBackends ?? createMediaBackendRegistry(),
     musicLibrarySources: provided.musicLibrarySources ?? createMusicLibrarySourceRegistry(),
+    mediaAvailability: provided.mediaAvailability ?? createMediaAvailabilitySourceRegistry(),
   };
   return {
     registries,
@@ -211,6 +214,9 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
       }
       if (!provided.musicLibrarySources) {
         fillers.musicLibrarySources(registries.musicLibrarySources, descriptors, shared, o);
+      }
+      if (!provided.mediaAvailability) {
+        fillers.mediaAvailability(registries.mediaAvailability, descriptors, shared, o);
       }
     },
   };
@@ -323,6 +329,15 @@ export function createDefaultMusicLibrarySourceRegistry(
 ): CapabilityRegistries['musicLibrarySources'] {
   const registry = createMusicLibrarySourceRegistry();
   fillers.musicLibrarySources(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultMediaAvailabilityRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['mediaAvailability'] {
+  const registry = createMediaAvailabilitySourceRegistry();
+  fillers.mediaAvailability(registry, descriptors, shared, {});
   return registry;
 }
 

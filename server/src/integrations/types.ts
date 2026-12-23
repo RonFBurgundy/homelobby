@@ -21,6 +21,8 @@ import type {
 } from '../services/availability/types.js';
 import type { ComicSourceRegistry } from '../services/comics/types.js';
 import type { MusicLibrarySourceRegistry } from '../services/musicLibrary/types.js';
+import type { MediaAvailabilityService } from '../services/mediaAvailability/service.js';
+import type { MediaAvailabilitySourceRegistry } from '../services/mediaAvailability/types.js';
 import type { IssueProviderRegistry } from '../services/issues/types.js';
 import type { LibraryIndexService } from '../services/libraryIndex/service.js';
 import type { LibraryTitleSourceRegistry } from '../services/libraryIndex/types.js';
@@ -108,6 +110,8 @@ export interface CapabilityRegistries {
   /** Movie and TV request backends (Seerr, Ombi, ...); one is active at a time. */
   readonly mediaBackends: MediaBackendRegistry;
   readonly musicLibrarySources: MusicLibrarySourceRegistry;
+  /** Libraries that can say which movies and shows they hold, whatever the request backend reports. */
+  readonly mediaAvailability: MediaAvailabilitySourceRegistry;
 }
 
 /** Minimal logger the capability hooks may use; every service logger in the app satisfies it. */
@@ -139,6 +143,8 @@ export interface CoreServices {
   readonly requestSources: RequestSourceRegistry;
   readonly bookFulfilment: BookFulfilmentRegistry;
   readonly mediaBackends: MediaBackendRegistry;
+  /** Raises `unknown` movie/TV status to `available` from the registered libraries. */
+  readonly mediaAvailability: MediaAvailabilityService;
   readonly requestStatusWatcher: AvailabilityWatcher;
   readonly features: FeatureService;
   /** Clock override for tests. */

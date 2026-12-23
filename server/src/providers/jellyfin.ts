@@ -45,6 +45,42 @@ const QuickConnectStateSchema = z.object({
   Authenticated: z.boolean(),
 });
 
+/**
+ * One library item, reduced to the whitelist Home Lobby indexes. `Path` and every other upstream
+ * field are dropped here, so a raw Jellyfin item never reaches the index or the browser.
+ */
+const LibraryItemSchema = z.object({
+  Id: z.string().min(1).max(64),
+  Name: z.string().min(1).max(500),
+  Type: z.string().min(1).max(64),
+  ProductionYear: z.number().int().optional(),
+  AlbumArtist: z.string().max(500).optional(),
+  ProviderIds: z.record(z.string(), z.string().nullable()).optional(),
+});
+
+const LibraryPageSchema = z.object({
+  Items: z.array(z.unknown()),
+  TotalRecordCount: z.number().int().nonnegative(),
+});
+
+export type JellyfinLibraryItemType = 'Movie' | 'Series' | 'MusicAlbum';
+
+export interface JellyfinLibraryItem {
+  /** Lowercase hex id without dashes. */
+  readonly id: string;
+  readonly name: string;
+  readonly type: string;
+  readonly year: number | null;
+  readonly albumArtist: string | null;
+  /** Provider id map with lowercase keys (`tmdb`, `tvdb`, `imdb`, `musicbrainzalbum`, ...) and trimmed non-empty values. */
+  readonly providerIds: Readonly<Record<string, string>>;
+}
+
+export interface JellyfinLibraryPage {
+  readonly items: readonly JellyfinLibraryItem[];
+  readonly totalRecordCount: number;
+}
+
 export interface JellyfinUser {
   /** Lowercase hex id without dashes, stable across renames. */
   readonly id: string;
@@ -91,6 +127,12 @@ export interface JellyfinClient {
   /** True once a signed-in Jellyfin device approved the code. */
   connectQuickConnect(secret: string): Promise<boolean>;
   authenticateWithQuickConnect(secret: string): Promise<JellyfinAuthResult>;
+  /** One page of library items of the given types, with their provider ids. Needs the API key. */
+  listLibraryItemsPage(options: {
+    readonly startIndex: number;
+    readonly limit: number;
+    readonly types: readonly JellyfinLibraryItemType[];
+  }): Promise<JellyfinLibraryPage>;
 }
 
 export interface CreateJellyfinClientOptions {
@@ -343,6 +385,62 @@ export function createJellyfinClient(options: CreateJellyfinClientOptions): Jell
       }
       const parsed = QuickConnectStateSchema.safeParse(await response.json());
       return parsed.success && parsed.data.Authenticated;
+    },
+
+    async listLibraryItemsPage({ startIndex, limit, types }) {
+      if (!hasApiKey()) {
+        throw new Error('Jellyfin library listing needs JELLYFIN_API_KEY');
+      }
+      if (!Number.isSafeInteger(startIndex) || startIndex < 0 || !Number.isSafeInteger(limit) || limit < 1) {
+        throw new Error('Invalid Jellyfin library page window');
+      }
+      const query = new URLSearchParams({
+        recursive: 'true',
+        includeItemTypes: types.join(','),
+        fields: 'ProviderIds',
+        enableImages: 'false',
+        enableUserData: 'false',
+        startIndex: String(startIndex),
+        limit: String(limit),
+      });
+      const response = await send(`/Items?${query.toString()}`, {
+        method: 'GET',
+        authorization: apiKeyHeader(),
+      });
+      if (!response.ok) {
+        throw new Error(`Jellyfin responded with status ${response.status}`);
+      }
+      const page = LibraryPageSchema.safeParse(await response.json());
+      if (!page.success) {
+        throw new Error('Jellyfin returned an unexpected library page');
+      }
+      const items: JellyfinLibraryItem[] = [];
+      let skipped = 0;
+      for (const entry of page.data.Items) {
+        const parsed = LibraryItemSchema.safeParse(entry);
+        if (!parsed.success) {
+          skipped += 1;
+          continue;
+        }
+        const providerIds: Record<string, string> = {};
+        for (const [key, value] of Object.entries(parsed.data.ProviderIds ?? {})) {
+          const trimmed = value?.trim() ?? '';
+          if (trimmed.length > 0) providerIds[key.toLowerCase()] = trimmed;
+        }
+        const albumArtist = parsed.data.AlbumArtist?.trim() ?? '';
+        items.push({
+          id: normalizeJellyfinId(parsed.data.Id),
+          name: parsed.data.Name,
+          type: parsed.data.Type,
+          year: parsed.data.ProductionYear ?? null,
+          albumArtist: albumArtist.length > 0 ? albumArtist : null,
+          providerIds,
+        });
+      }
+      if (skipped > 0) {
+        logger?.warn({ skipped }, 'Skipped malformed Jellyfin library items');
+      }
+      return { items, totalRecordCount: page.data.TotalRecordCount };
     },
 
     async authenticateWithQuickConnect(secret) {

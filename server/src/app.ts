@@ -64,6 +64,7 @@ import {
   createPodcastSourceRegistry,
   type PodcastSource,
 } from './services/podcasts/index.js';
+import { createMediaAvailabilityService } from './services/mediaAvailability/index.js';
 import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAuthProviderAdminRoutes } from './routes/authProviders.js';
@@ -638,6 +639,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     requestSources: registries.requestSources,
     bookFulfilment: registries.bookFulfilment,
     mediaBackends: registries.mediaBackends,
+    mediaAvailability: createMediaAvailabilityService({ sources: registries.mediaAvailability, logger: app.log }),
     requestStatusWatcher,
     features,
   };

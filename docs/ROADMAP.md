@@ -32,7 +32,7 @@ Sign-in is Plex-only today. These land before the first tagged release, in this 
 3. **Jellyfin.** Sign-in through the Jellyfin API with admin detection, and request matching for Jellyfin users in Seerr. Emby is a candidate to follow.
 4. **Authenticator app codes (TOTP).** Recovery codes, and an option to require a code for admins. OIDC providers can already enforce their own second factor.
 
-Library availability checks for Jellyfin and Emby (movies, TV, and music) come after sign-in.
+Jellyfin library availability (movies, TV, and music) is in: Home Lobby pages the library into its index, and titles Seerr reports as unknown show as in library when the TMDB id matches. Emby availability is still to do.
 
 ### 2. Request Backends (Movies, TV, Music, Books)
 
