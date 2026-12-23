@@ -7,6 +7,8 @@ Variables are checked when the server starts. An invalid value (for example a po
 - [Server](#server)
 - [Sessions and cookies](#sessions-and-cookies)
 - [Plex](#plex)
+- [Jellyfin](#jellyfin)
+- [OpenID Connect](#openid-connect)
 - [Integrations](#integrations)
 - [Books and e-readers](#books-and-e-readers)
 - [Notifications and webhooks](#notifications-and-webhooks)
@@ -14,7 +16,7 @@ Variables are checked when the server starts. An invalid value (for example a po
 - [Status probes](#status-probes)
 - [Theming](#theming)
 
-"Required" below means Home Lobby will not start, or sign-in will not work, without it. Everything else can be left unset.
+"Required" below means Home Lobby will not start, or sign-in will not work, without it. Everything else can be left unset. You need at least one working sign-in method: [Plex](#plex), [Jellyfin](#jellyfin), or [OpenID Connect](#openid-connect).
 
 ## Server
 
@@ -41,12 +43,39 @@ Variables are checked when the server starts. An invalid value (for example a po
 
 ## Plex
 
+Plex sign-in is on only when both `PLEX_SERVER_URL` and `PLEX_SERVER_TOKEN` are set.
+
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `PLEX_SERVER_URL` | Yes | empty | Base URL of your Plex server, for example `http://192.168.1.10:32400`. |
-| `PLEX_SERVER_TOKEN` | Yes | empty | An `X-Plex-Token` for your server. Used to check that a user has access to it. |
+| `PLEX_SERVER_URL` | Yes, for Plex sign-in | empty | Base URL of your Plex server, for example `http://192.168.1.10:32400`. |
+| `PLEX_SERVER_TOKEN` | Yes, for Plex sign-in | empty | An `X-Plex-Token` for your server. Used to check that a user has access to it. |
 | `PLEX_MACHINE_ID` | No | empty | Your server's `machineIdentifier`. When blank it is read from `PLEX_SERVER_URL/identity`. |
 | `PLEX_CLIENT_IDENTIFIER` | No | `homelobby` | Client identifier sent to Plex during PIN sign-in. |
+
+## Jellyfin
+
+Jellyfin is both a sign-in method and a library source. Set up steps are in [Jellyfin](INTEGRATIONS_SETUP.md#jellyfin-sign-in-and-library-availability).
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `JELLYFIN_URL` | Yes, for Jellyfin sign-in | empty | Base URL of your Jellyfin server, for example `http://192.168.1.10:8096`. Setting it turns on username and password sign-in with Jellyfin accounts. |
+| `JELLYFIN_API_KEY` | No | empty | Jellyfin API key (Dashboard > API Keys). Turns on library availability ("In library" on Discover). Without it, sign-in still works. |
+
+## OpenID Connect
+
+You can set these here or in **Settings > Sign-in**. A value set in the environment wins over a saved value, and the matching field is locked in the admin page. When `OIDC_ISSUER`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET` are all set, OpenID Connect is on and cannot be turned off from the admin page. Other options (create users on first sign-in, match by verified email, trust the provider's emails, second-step `acr` values) are set only in the admin page. Set-up steps are in [OpenID Connect sign-in](INTEGRATIONS_SETUP.md#openid-connect-sign-in).
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `OIDC_ISSUER` | No | empty | Issuer URL, exactly as the provider reports it. Must be `https`. |
+| `OIDC_CLIENT_ID` | No | empty | Client ID from your provider. |
+| `OIDC_CLIENT_SECRET` | No | empty | Client secret. A secret saved in the admin page is encrypted with `SESSION_SECRET`; see [Sessions and cookies](#sessions-and-cookies). |
+| `OIDC_LABEL` | No | `Single sign-on` | Text on the sign-in button. |
+| `OIDC_GROUPS_CLAIM` | No | `groups` | Name of the claim that holds the user's groups. |
+| `OIDC_ALLOWED_GROUPS` | No | empty (everyone the provider signs in) | Comma-separated groups allowed to sign in. Members of an admin group are always allowed. |
+| `OIDC_ADMIN_GROUPS` | No | empty (nobody is admin) | Comma-separated groups whose members become admins. |
+
+The redirect URI to register with your provider is `<APP_ORIGIN>/api/auth/oidc/callback`.
 
 ## Integrations
 
@@ -57,13 +86,13 @@ Each integration is optional. Leave its variables empty to turn it off. URLs sho
 | `SEERR_URL`, `SEERR_API_KEY` | empty | Seerr, Overseerr, or Jellyseerr for Movies and TV. |
 | `OMBI_URL`, `OMBI_API_KEY` | empty | Ombi for movie and TV requests (admin-grade key). See [Integrations setup](INTEGRATIONS_SETUP.md). |
 | `OMBI_PREFERRED` | `false` | `true` makes Ombi the active browse and request backend when Seerr is also configured. |
-| `APPRISE_URL`, `APPRISE_CONFIG_KEY` | empty | Apprise API as a notification channel, using one stored config key. See [Integrations setup](INTEGRATIONS_SETUP.md). |
+| `APPRISE_URL`, `APPRISE_CONFIG_KEY` | empty | Apprise API as a notification channel, using one stored config key. See [Apprise](INTEGRATIONS_SETUP.md#apprise-notification-delivery). |
 | `APPRISE_TAGS`, `APPRISE_ADMIN_TAGS` | empty | Tags users may choose, and tags only administrators may choose. |
 | `APPRISE_USERNAME`, `APPRISE_PASSWORD` | empty | HTTP Basic login for an Apprise server with auth on. |
 | `TRACKSEERR_URL`, `TRACKSEERR_API_KEY` | empty | TrackSeerr for music. |
 | `TRACKSEERR_INTERNAL_SECRET` | empty | TrackSeerr's `INTERNAL_CORE_SECRET`, at least 32 characters. Lets Home Lobby sign per-user assertions so TrackSeerr can attribute requests to the right Plex user. |
 | `CALIBRE_WEB_URL`, `CALIBRE_WEB_USERNAME`, `CALIBRE_WEB_PASSWORD` | empty | Calibre-Web OPDS library. Use a dedicated read-only account. |
-| `AUDIOBOOKSHELF_URL`, `AUDIOBOOKSHELF_API_KEY` | empty | Audiobookshelf, read-only: browse, availability badges, downloads. |
+| `AUDIOBOOKSHELF_URL`, `AUDIOBOOKSHELF_API_KEY` | empty | Audiobookshelf, read-only: browse audiobooks, availability badges, downloads. If the account can see a podcast library, the Podcasts page appears with no extra variables. |
 | `SHELFMARK_URL`, `SHELFMARK_API_KEY` | empty | Shelfmark for ebook and audiobook search and requests. |
 | `SHELFMARK_AUTO_FULFILL` | `false` | `true` or `false`. When `true`, a request with a high-confidence release is queued in Shelfmark automatically; otherwise it waits for approval. |
 | `KOMGA_URL`, `KOMGA_API_KEY` | empty | Komga, read-only: browse comics and manga series and download volumes. See [Integrations setup](INTEGRATIONS_SETUP.md). |

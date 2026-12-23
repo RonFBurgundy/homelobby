@@ -13,7 +13,7 @@
 
 One place for your users to request movies, TV, music, and books, report problems, and check service status. They sign in once and only ever talk to Home Lobby. Your other apps stay on your private network. You choose which integrations to connect, and features you have not set up stay hidden.
 
-Sign-in uses Plex today. OIDC, Jellyfin, and authenticator app codes are [planned](docs/ROADMAP.md) before the first tagged release.
+People can sign in with Plex, with a Jellyfin account, or through an OpenID Connect provider such as Authentik, Authelia, Keycloak, or Pocket ID. Authenticator app codes are optional. See [Choose how people sign in](docs/INSTALL.md#choose-how-people-sign-in).
 
 <details>
 <summary><strong>Screenshots</strong> (click to expand, click a picture to see it full size)</summary>
@@ -46,19 +46,21 @@ All pictures are in [docs/screenshots](docs/screenshots/).
 
 ## What it does
 
-- **Discover.** One scrolling home page with `All`, `Movies`, `TV`, `Music`, and `Books` views, a `Recently Requested` row, live search across your connected services, and per-user row reordering and hiding.
-- **Request.** Movies and TV through Seerr, music through TrackSeerr, and ebooks and audiobooks through Shelfmark. Each request is attributed to the signed-in user, and users can report issues on titles.
-- **Read and listen.** Browse your Calibre-Web and Audiobookshelf libraries, download files, and send ebooks straight to a Kindle or Kobo by email.
-- **Know what is up.** Service launchpad with live status LEDs, optional Uptime Kuma status pages, personal Tautulli watch stats, and server upgrade goals.
-- **Stay notified.** In-app notifications when a request is approved, available, or declined, plus optional personal webhooks to Discord, Slack, or ntfy.
+- **Sign in your way.** Plex, Jellyfin (username and password), or any OpenID Connect provider. Accounts are linked only by a verified email, usernames are unique, and users can add an authenticator app with recovery codes. Admins can require one for admin accounts. See [Security](docs/SECURITY.md).
+- **Discover.** One scrolling home page with `All`, `Movies`, `TV`, `Music`, and `Books` views, a `Recently Requested` row, a personal recommendations row, live search across your connected services, and per-user row reordering and hiding. Titles already in your library show as available.
+- **Request.** Movies and TV through Seerr (Overseerr, Jellyseerr) or Ombi, music through TrackSeerr, ebooks through Shelfmark, and audiobooks through Shelfmark or AudioBookRequest. Each request is attributed to the signed-in user, and users can report issues on titles.
+- **Browse and download.** Ebooks from Calibre-Web, audiobooks and podcasts from Audiobookshelf, comics and manga from Komga or Kavita, and your own music from Navidrome. Files download through Home Lobby, and ebooks can be sent to a Kindle or Kobo by email. A library panel shows every format you own for a title.
+- **Know what is up.** Service launchpad with live status LEDs and optional native-app links, announcements and Uptime Kuma incident banners, personal Tautulli watch stats, and server upgrade goals.
+- **Stay notified.** In-app notifications when a request is approved, available, or declined, plus optional personal webhooks to Discord, Slack, or ntfy, and delivery through Apprise.
+- **Control access.** Turn features off globally or per user, and limit a launchpad service to chosen people by their sign-in identity.
 - **Make it yours.** Set the app name and logo, and edit the colour theme from the admin panel. See [Theming](docs/CONFIGURATION.md#theming).
-- **Gate other apps.** Use Home Lobby's Plex sign-in as a forward-auth check in front of any standalone web app. See [Cloudflare Tunnel and forward-auth](docs/FORWARD_AUTH_GATE.md).
+- **Gate other apps.** Use Home Lobby's sign-in as a forward-auth check in front of any standalone web app. See [Cloudflare Tunnel and forward-auth](docs/FORWARD_AUTH_GATE.md).
 
 Home Lobby is built for your server's users, not as an admin console. It never connects to `*arr` apps or download clients, and it never needs a Docker socket. See the [roadmap](docs/ROADMAP.md) for what is planned and what is out of scope.
 
 ## Quick start
 
-You need a Plex server and its token. Create a `.env` file next to the compose file:
+This example uses Plex sign-in, so you need a Plex server and its token. Jellyfin and OpenID Connect are set up the same way afterwards; see [Choose how people sign in](docs/INSTALL.md#choose-how-people-sign-in). Create a `.env` file next to the compose file:
 
 ```bash
 APP_ORIGIN=https://home.example.com
@@ -101,9 +103,9 @@ Open `http://<host>:3001` and sign in with the Plex account that owns the server
 
 ## Documentation
 
-- [Install guide](docs/INSTALL.md): Docker Compose, Unraid, first sign-in, reverse proxies, updating.
+- [Install guide](docs/INSTALL.md): Docker Compose, Unraid, choosing how people sign in, reverse proxies, updating.
 - [Configuration reference](docs/CONFIGURATION.md): every environment variable, plus theming.
-- [Setting up integrations](docs/INTEGRATIONS_SETUP.md): Plex, Seerr, TrackSeerr, Shelfmark, Calibre-Web, Audiobookshelf, Tautulli, Uptime Kuma, SMTP.
+- [Setting up integrations](docs/INTEGRATIONS_SETUP.md): sign-in (Plex, Jellyfin, OpenID Connect), Seerr, Ombi, TrackSeerr, Shelfmark, AudioBookRequest, Calibre-Web, Audiobookshelf, Komga, Kavita, Navidrome, Tautulli, Uptime Kuma, SMTP, Apprise.
 - [Cloudflare Tunnel and forward-auth](docs/FORWARD_AUTH_GATE.md): expose Home Lobby, and protect standalone apps.
 - [External services](docs/EXTERNAL_SERVICES.md): everything Home Lobby talks to and when.
 - [Security](docs/SECURITY.md): the security model and how to report a vulnerability.

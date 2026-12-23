@@ -10,7 +10,13 @@ Report it privately through [GitHub security advisories](https://github.com/RonF
 
 Home Lobby is built to be the only internet-facing container in your media stack. It follows a least-privilege model.
 
-**Authentication.** Users sign in with Plex PIN OAuth. Home Lobby checks that the user has access to your Plex server before creating a session; people without access are rejected. The Plex server owner receives the `admin` role.
+**Authentication.** Sign-in goes through a provider registry. Plex uses PIN OAuth and checks that the user has access to your Plex server. Jellyfin checks the username and password against your Jellyfin server, then signs that Jellyfin session out and keeps Home Lobby's own. OpenID Connect uses the authorization code flow with PKCE (`S256`), checks the ID token signature, issuer, audience, and nonce, and can limit sign-in to allowed groups. People without access are rejected. The Plex server owner, Jellyfin administrators, and members of the OpenID Connect admin groups receive the `admin` role.
+
+**Accounts.** Each person has one account. Usernames are unique (case-insensitive); a clash is stored as `<name>-<provider>`. A sign-in joins an existing account only when the provider reports the email as verified and exactly one account has it. An unverified email never links accounts. Jellyfin reports no email, so it never links by email. For OpenID Connect, admins can turn email matching off, stop automatic account creation, or choose to trust the provider's emails (needed for Authentik, which marks emails unverified by default). Username and password sign-ins are throttled per account (10 failures in 15 minutes) as well as per IP.
+
+**Authenticator app codes.** People can add a time-based code (TOTP) app and get 10 single-use recovery codes. Admins can require it for admin accounts and can reset a person's enrolment. Wrong codes are limited to 10 in 15 minutes. When an OpenID Connect ID token reports a second factor (an `amr` value such as `mfa`, `otp`, or `hwk`, or an `acr` value the admin listed), Home Lobby skips its own code step for people who have enrolled, unless an admin turns that trust off.
+
+**Sealed secrets.** `SESSION_SECRET` signs cookies and also encrypts authenticator secrets, recovery codes, and the OpenID Connect client secret stored in the database. See the hardening checklist for what happens when it changes.
 
 **Sessions.** Sessions are signed, `HttpOnly`, `SameSite=Lax` cookies backed by rows in SQLite, so a session can be revoked immediately. Cookies are `Secure` by default in production.
 
@@ -44,8 +50,9 @@ See the [roadmap](ROADMAP.md) for the full list of out-of-scope services.
 - Use a long random `SESSION_SECRET` (`openssl rand -hex 32`) and keep it stable. It seals authenticator secrets, recovery codes and the OIDC client secret: rotating it signs everyone out, invalidates authenticator enrolments (admins reset them in Settings > Users; people enrol again) and requires re-entering the OIDC client secret. A startup warning names these effects if stored secrets no longer open.
 - Keep every backend service on a private network. Give Home Lobby read-only accounts where an integration allows it.
 - Set `TRUST_PROXY` to your proxy's address, and nothing broader. Without it behind a reverse proxy every visitor shares the proxy's IP, so the per-IP limits become one bucket for everyone (a startup-time warning is logged once when `X-Forwarded-For` is seen). Username and password sign-ins are also limited per account (10 failures in 15 minutes), independent of source address.
-- Forward-auth (`/api/auth/verify`) applies the same admin authenticator policy as the admin routes, and service allowlists are keyed by provider identity (`<provider>:<id>`), so Plex, Jellyfin and OIDC users can all be listed.
-- With an OIDC provider, people who have an authenticator app are skipped at the code step only when the provider's ID token reports a second factor (`amr` such as `mfa`, `otp`, `hwk`, or an admin-listed `acr`).
+- Forward-auth (`/api/auth/verify`) applies the same admin authenticator policy as the admin routes: with "require for admins" on, an admin who has not enrolled gets `403`. Service allowlists are keyed by sign-in identity (`<provider>:<id>`), so Plex, Jellyfin and OIDC users can all be listed. `Remote-Email` is sent only when the provider verified the address.
+- With an OIDC provider, people who have an authenticator app are skipped at the code step only when the provider's ID token reports a second factor (`amr` such as `mfa`, `otp`, `hwk`, or an admin-listed `acr`). Turn this trust off in **Settings > Sign-in > Security** if you do not rely on your provider's second factor.
+- Register `<APP_ORIGIN>/api/auth/oidc/callback` as the only redirect URI at your provider, and use an `https` issuer.
 - Never add LAN hosts to `USER_WEBHOOK_ALLOWED_HOSTS`.
 - Back up `/data` and keep Home Lobby updated.
 

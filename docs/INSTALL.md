@@ -5,6 +5,7 @@ Home Lobby runs as one container. This guide covers Docker Compose and Unraid. A
 - [Before you start](#before-you-start)
 - [Docker Compose](#docker-compose)
 - [Unraid](#unraid)
+- [Choose how people sign in](#choose-how-people-sign-in)
 - [First sign-in](#first-sign-in)
 - [Reverse proxies and the public URL](#reverse-proxies-and-the-public-url)
 - [Backups](#backups)
@@ -15,11 +16,13 @@ Home Lobby runs as one container. This guide covers Docker Compose and Unraid. A
 
 You need:
 
-- A Plex server, and its `X-Plex-Token`. See [Plex setup](INTEGRATIONS_SETUP.md#plex-required).
+- A way for people to sign in: a Plex server and its `X-Plex-Token` ([Plex setup](INTEGRATIONS_SETUP.md#plex)), a Jellyfin server, or an OpenID Connect provider. See [Choose how people sign in](#choose-how-people-sign-in).
 - The public URL users will visit, for example `https://home.example.com`. It must match `APP_ORIGIN` exactly.
-- A random secret for signing sessions: `openssl rand -hex 32`.
+- A random secret for signing sessions: `openssl rand -hex 32`. Keep it; see the warning below.
 
 The image is public: `ghcr.io/ronfburgundy/homelobby:latest`. No registry login is needed.
+
+> **Keep `SESSION_SECRET` stable.** It signs session cookies and also encrypts authenticator-app secrets, recovery codes, and the stored OpenID Connect client secret. If you change or lose it, everyone is signed out, existing authenticator enrolments stop working (an admin resets them in **Settings > Users** and people enrol again), and the OpenID Connect client secret must be entered again. Home Lobby logs a warning at startup when it finds stored secrets it can no longer open. Restoring the old value fixes all of this. Back it up with your `.env` file.
 
 ## Docker Compose
 
@@ -97,9 +100,20 @@ Home Lobby ships an Unraid template, [`unraid/homelobby.xml`](../unraid/homelobb
 
 More detail, including `TRUST_PROXY` values for common proxy layouts, is in the [Unraid guide](../unraid/README.md).
 
+## Choose how people sign in
+
+You can enable more than one method. Each person has one account, even if they use several methods.
+
+- **Plex.** Set `PLEX_SERVER_URL` and `PLEX_SERVER_TOKEN`. Only people with access to your Plex server can sign in, and the server owner becomes admin. See [Plex](INTEGRATIONS_SETUP.md#plex).
+- **Jellyfin.** Set `JELLYFIN_URL`. People sign in with their Jellyfin username and password, and Jellyfin administrators become admins. Add `JELLYFIN_API_KEY` for library availability. See [Jellyfin](INTEGRATIONS_SETUP.md#jellyfin-sign-in-and-library-availability).
+- **OpenID Connect.** Works with Authentik, Authelia, Keycloak, Pocket ID, and similar providers. Configure it in **Settings > Sign-in** or with the `OIDC_*` variables. The redirect URI is `<APP_ORIGIN>/api/auth/oidc/callback`. See [OpenID Connect](INTEGRATIONS_SETUP.md#openid-connect-sign-in).
+- **Authenticator app codes (optional).** Each person can add a time-based code (TOTP) app and gets recovery codes in **Account**. Admins can require it for admin accounts in **Settings > Sign-in**, and can reset someone's enrolment in **Settings > Users**. See [Security](SECURITY.md).
+
+A new sign-in joins an existing account only when the provider reports a verified email and exactly one account has that address. An unverified email never links accounts. Jellyfin does not report emails, so Jellyfin sign-ins never link by email. For OpenID Connect, admins can turn email matching off and can stop unknown people from creating accounts on first sign-in.
+
 ## First sign-in
 
-Open Home Lobby and sign in with Plex. The first time the **Plex server owner** signs in, they get the `admin` role. Everyone else who has access to your Plex server signs in as a regular user. People without access are turned away.
+Open Home Lobby and sign in. With Plex, the **Plex server owner** gets the `admin` role and everyone else who has access to your Plex server is a regular user. People without access are turned away. With Jellyfin, Jellyfin administrators are admins. With OpenID Connect, members of the configured admin groups are admins.
 
 As admin, open **Services** to add launchpad cards and check the status of what you connected.
 
@@ -109,7 +123,7 @@ Only Home Lobby needs to be reachable from the internet. Keep every backend serv
 
 - Set `APP_ORIGIN` to the exact public URL, including `https://`. Mismatches break sign-in and form submissions.
 - Keep `COOKIE_SECURE` at its production default (`true`) when serving over HTTPS.
-- Set `TRUST_PROXY` to your proxy's address, for example `172.17.0.1` for the Docker bridge gateway or `127.0.0.1` for a proxy on the same host. Leave it empty if nothing sits in front of Home Lobby.
+- Set `TRUST_PROXY` to your proxy's address, for example `172.17.0.1` for the Docker bridge gateway or `127.0.0.1` for a proxy on the same host. Leave it empty if nothing sits in front of Home Lobby. Rate limits and sign-in throttles are counted per client IP, so without it behind a proxy every signed-out visitor shares one limit (Home Lobby logs a warning when it sees `X-Forwarded-For` while this is unset). Do not set it to `true` unless the proxy is the only thing that can reach Home Lobby.
 - Make the proxy forward `X-Forwarded-For` and `X-Forwarded-Proto`, and point it at `http://<host>:3001`.
 
 For a Cloudflare Tunnel setup, and to protect other apps with Home Lobby's sign-in, see [Cloudflare Tunnel and forward-auth](FORWARD_AUTH_GATE.md).

@@ -11,6 +11,7 @@ These are the only outside servers Home Lobby contacts on the public internet:
 | Server | What for | When | Account needed |
 |---|---|---|---|
 | `plex.tv` (`/api/v2/pins`, `/api/v2/user`, `/api/servers/.../shared_servers`) | Sign-in with Plex PIN OAuth and checking that the user has access to your Plex server | Only when someone signs in | Your Plex server token (`PLEX_SERVER_TOKEN`) |
+| Your OpenID Connect issuer (discovery, token, key set and userinfo endpoints) | Sign-in with OpenID Connect | Only when someone signs in, and when you test the settings. Only if you set up OpenID Connect; it may be on your own network or public | Your client ID and client secret |
 | `openlibrary.org` (`/search.json`) and `covers.openlibrary.org` | Searching books and loading cover art in **Requests > Books & Audio** | Only when someone types in the book request search box, and only if `SHELFMARK_URL` is not set or does not answer | No |
 | `image.tmdb.org` | Movie and TV posters shown in the browser | Only when someone opens **Requests > Movies & TV** (loaded by the browser from poster paths returned by Seerr) | No |
 
@@ -18,7 +19,7 @@ Home Lobby does not phone home, send telemetry, or check for updates in the back
 
 ## Self-hosted services on your network
 
-All of these are optional except Plex. Home Lobby only talks to the ones whose URL you set in environment variables. Every configured URL is checked by `server/src/security/ssrf.ts` (HTTP/HTTPS only, no embedded credentials, no cloud metadata IPs). All API keys and passwords stay on the server and are redacted from logs.
+All of these are optional, but you need at least one sign-in method (Plex, Jellyfin, or OpenID Connect). Home Lobby only talks to the ones whose URL you set in environment variables. Every configured URL is checked by `server/src/security/ssrf.ts` (HTTP/HTTPS only, no embedded credentials, no cloud metadata IPs). All API keys and passwords stay on the server and are redacted from logs.
 
 ### Plex Media Server (`PLEX_SERVER_URL`)
 - **Code:** `server/src/services/plexAuth.ts`

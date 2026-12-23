@@ -10,29 +10,39 @@ These integrations are implemented in Home Lobby today:
 
 | Category | Service | Notes |
 | --- | --- | --- |
-| **Auth** | **Plex** | PIN OAuth + server membership verification + forward-auth gate (`/api/auth/verify`) |
+| **Sign-in** | **Plex** | PIN OAuth + server membership verification |
+| **Sign-in** | **Jellyfin** | Username and password checked against Jellyfin; Jellyfin administrators become admins |
+| **Sign-in** | **OpenID Connect** | Authentik, Authelia, Keycloak, Pocket ID. PKCE, groups claim, allowed and admin groups, provider-reported second factor |
+| **Sign-in** | **Authenticator app codes** | TOTP, recovery codes, admin reset, optional requirement for admins |
+| **Forward-auth** | **`/api/auth/verify`** | Gate for standalone apps; `Remote-User`, `Remote-Subject`, `Remote-Email` (verified only), per-service allowlists, admin authenticator policy |
 | **Movies & TV Requests** | **Seerr / Overseerr / Jellyseerr** | Unified v1 API adapter with per-user attribution and quotas |
+| **Movies & TV Requests** | **Ombi** | Requests made as the Ombi user linked by media-server account id |
+| **Library availability** | **Jellyfin** | "In library" on movies, TV and music, matched by TMDB or MusicBrainz id |
 | **Music Requests** | **TrackSeerr** | Discovery, requests, playlists, concerts, HMAC-SHA256 Gateway Assertions |
 | **Books & Audio Requests** | **Shelfmark** | Metadata search & eBook/Audiobook request forwarding (+ Hardcover / Open Library discovery) |
+| **Audiobook Requests** | **AudioBookRequest** | Audiobook requests under one service key, requester kept in Home Lobby |
 | **eBook Library & Delivery** | **Calibre-Web / CWA** | OPDS browsing, cover/download proxy, and direct SMTP **Send to Kindle / Kobo** |
 | **Audiobook Library** | **Audiobookshelf (ABS)** | Read-only LAN proxy for browse, discover, availability badges, and authenticated downloads |
+| **Podcasts** | **Audiobookshelf podcasts** | Browse shows and download episodes through Home Lobby (no RSS feeds by design) |
+| **Comics** | **Komga, Kavita** | Comics page, per-book downloads, `comic` library format |
+| **Music Library** | **Navidrome / OpenSubsonic** | Music Library page and "In Library" badges, browse only |
+| **Notifications** | **Apprise** | Delivery channel using tags from the admin's config key |
 | **Watch Stats** | **Tautulli** | Per-user watch stats scoped strictly to the signed-in user |
-| **Status & Launchpad** | **Uptime Kuma + Service Launchpad** | Built-in SSRF-guarded health probes, Uptime Kuma status pages, and visibility-scoped app cards |
+| **Status & Launchpad** | **Uptime Kuma + Service Launchpad** | Built-in SSRF-guarded health probes, Uptime Kuma status pages and incident banners, visibility-scoped app cards, native-app links, announcements |
+| **Discover** | **Recommendations and library formats** | Personal recommendations row and a unified formats panel per title |
 
 ---
 
 ## Open-Source Integration Backlog
 
-### 1. Authentication & Identity (Highest Priority)
+### 1. Authentication & Identity
 
-Sign-in is Plex-only today. These land before the first tagged release, in this order:
+Shipped: the sign-in provider registry (Plex, Jellyfin, generic OpenID Connect), verified-email account linking with unique usernames, authenticator app codes with recovery codes and an admin requirement, forward-auth that follows the same rules, and service allowlists by sign-in identity. Details are in [Setting up integrations](INTEGRATIONS_SETUP.md#plex).
 
-1. **Sign-in providers.** One shared provider interface, with Plex as the first provider and a Plex ID no longer required on every account. The admin chooses which sign-in methods are enabled, and each person keeps one account. A new sign-in joins an existing account only when the provider reports the email as verified and exactly one account has that address (the same behavior as Audiobookshelf and Immich, with an admin toggle to turn it off). An unverified email never links accounts, and the admin decides per provider whether unknown users get a new account.
-2. **Generic OIDC (Authentik, Authelia, Keycloak, Pocket ID).** One standards-compliant OpenID Connect adapter instead of vendor-specific code, with an admin group claim.
-3. **Jellyfin.** Sign-in through the Jellyfin API with admin detection, and request matching for Jellyfin users in Seerr. Emby is a candidate to follow.
-4. **Authenticator app codes (TOTP).** Recovery codes, and an option to require a code for admins. OIDC providers can already enforce their own second factor.
+Still to do:
 
-Jellyfin library availability (movies, TV, and music) is in: Home Lobby pages the library into its index, and titles Seerr reports as unknown show as in library when the TMDB id matches. Emby availability is still to do.
+- **Emby.** Sign-in and library availability, written as one more adapter.
+- **Jellyfin Quick Connect.** Sign in with a code from another signed-in device.
 
 ### 2. Request Backends (Movies, TV, Music, Books)
 
@@ -50,7 +60,7 @@ Home Lobby routes user requests through dedicated, multi-user request managers �
 Read-only, non-admin adapters so off-site users can browse libraries and grab files for e-readers and offline players without exposing backend UIs.
 
 - **Kavita & Komga — First-Class REST Adapters (Medium Priority):**
-  - Komga is done: the `comics` feature, a Comics page, per-book downloads and a `comic` library format, behind a generic comics source registry (`comicSources`). Kavita is done as the second source on that registry (0.9.x Auth Key, series browsing, per-book downloads); collections and reading lists are not browsed yet.
+  - Komga is done (Supported): the `comics` feature, a Comics page, per-book downloads and a `comic` library format, behind a generic comics source registry (`comicSources`). Kavita is done (Supported) as the second source on that registry (0.9.x Auth Key, series browsing, per-book downloads); collections and reading lists are not browsed yet.
   - Basic OPDS already works via the Calibre-Web provider.
 - **Booklore (Medium Priority):**
   - The Komga adapter can point at Booklore's `/komga` API once Booklore accepts an API key there (it documents Basic auth only).
@@ -65,10 +75,10 @@ Read-only, non-admin adapters so off-site users can browse libraries and grab fi
 
 - **Jellystat / Streamystats (High Priority alongside Jellyfin):**
   - The Tautulli equivalent for Jellyfin — provides per-user personal watch stats for non-Plex servers.
-- **Mobile Deep Links on Launchpad Cards (Low Effort):**
-  - Support native app URI schemes (`plex://`, `plexamp://`, `jellyfin://`, etc.) on Service Launchpad cards without leaking internal LAN URLs.
-- **Server Announcements & Maintenance Banners (Low Effort):**
-  - Admin-posted announcement banners on Discover Home, plus surfacing active Uptime Kuma maintenance/incident banners prominently.
+- **Mobile Deep Links on Launchpad Cards (Supported):**
+  - Native app URI schemes (`plex:`, `plexamp:`, `jellyfin:`, and others) and app-store links on launchpad cards, up to four per card, without exposing LAN URLs.
+- **Server Announcements & Maintenance Banners (Supported):**
+  - Admin-posted announcement banners on Discover, plus Uptime Kuma incident and maintenance banners.
 - **Apprise (Supported):**
   - Another delivery channel next to email and personal webhooks, driven by the same per-source toggles. Targets live in a stored config on an Apprise server the admin runs; Home Lobby only calls `POST /notify/{key}` with a tag it chose from the admin's list (`APPRISE_TAGS`, plus `APPRISE_ADMIN_TAGS` for administrators only). Users pick tags, never addresses, so there is no user-supplied Apprise URL and no SSRF path to the LAN. Home Lobby never sends the stateless `urls` field or attachments.
 
