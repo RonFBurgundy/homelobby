@@ -5,7 +5,7 @@ import type { AuthProviderAdapter } from './types.js';
 export const PLEX_PROVIDER_ID = 'plex';
 export const PLEX_DENIED_REASON = 'This Plex account does not have access to this server';
 
-const PLEX_POLICY: IdentitySignInPolicy = { matchByVerifiedEmail: false, autoRegister: true };
+const PLEX_POLICY: IdentitySignInPolicy = { matchByVerifiedEmail: true, autoRegister: true };
 
 export function createPlexAuthProvider(
   plexAuth: PlexAuthClient,
@@ -47,7 +47,7 @@ export function createPlexAuthProvider(
           externalId: plexUser.plexUserId,
           username: plexUser.username,
           email: plexUser.email,
-          emailVerified: false,
+          emailVerified: plexUser.email !== null,
           thumb: plexUser.thumb,
           role: access.role,
         },

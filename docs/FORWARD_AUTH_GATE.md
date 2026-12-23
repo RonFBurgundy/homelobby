@@ -95,7 +95,7 @@ Internet
    ```text
    GET http://homelobby:3001/api/auth/verify?service=<slug>&redirect=1
    ```
-   - **Valid Plex-member session & allowed for `<slug>`:** returns `200 OK` with `Remote-User`, `Remote-Email`, `Remote-Role`, `X-Auth-User`, and `X-Plex-User-Id` headers. The proxy forwards the request to your app.
+   - **Valid Plex-member session & allowed for `<slug>`:** returns `200 OK` with `Remote-User`, `Remote-Subject`, `Remote-Email`, `Remote-Role`, `X-Auth-User`, and `X-Plex-User-Id` headers. `Remote-User` is the user's Home Lobby username, which is unique (case-insensitive); a name already taken by another account is stored as `<name>-<provider>`. `Remote-Subject` is the stable `<provider>:<id>` identity key, for apps that can key on it. `Remote-Email` is sent only when the sign-in provider verified the address. Non-ASCII characters in any value are percent-encoded as UTF-8. The proxy forwards the request to your app.
    - **Not signed in:** returns `302` to `APP_ORIGIN` (when `redirect=1`) or `401` (without `redirect=1`). **Not a single packet reaches the downstream app.**
    - **Signed in, but blocked by service visibility (`admin_only` / `allowlist`):** returns `403 Forbidden`.
 
@@ -117,7 +117,7 @@ http://yourdomain.com {
 http://audio.yourdomain.com {
     forward_auth homelobby:3001 {
         uri /api/auth/verify?service=audiobookshelf&redirect=1
-        copy_headers Remote-User Remote-Email Remote-Role X-Auth-User X-Plex-User-Id
+        copy_headers Remote-User Remote-Subject Remote-Email Remote-Role X-Auth-User X-Plex-User-Id
     }
     reverse_proxy audiobookshelf:13378
 }

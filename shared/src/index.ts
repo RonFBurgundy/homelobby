@@ -1167,6 +1167,8 @@ export const AuthUserSchema = z.object({
   subject: z.string().min(1).nullable(),
   username: z.string().min(1),
   email: z.string().nullable(),
+  /** True only when the identity provider vouched for `email`; absent or false means display-only. */
+  emailVerified: z.boolean().optional(),
   thumb: z.string().nullable(),
   role: UserRoleSchema,
 });

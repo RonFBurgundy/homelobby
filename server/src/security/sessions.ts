@@ -49,6 +49,7 @@ interface SessionJoinRow {
   readonly expires_at: string;
   readonly user_id: number;
   readonly plex_user_id: string | null;
+  readonly email_verified: number;
   readonly auth_provider: string;
   readonly username: string;
   readonly email: string | null;
@@ -130,6 +131,7 @@ export function getSessionByToken(
         u.auth_provider,
         u.username,
         u.email,
+        u.email_verified,
         u.thumb,
         u.role,
         ${USER_SUBJECT_SQL} AS subject
@@ -162,6 +164,7 @@ export function getSessionByToken(
       authProvider: row.auth_provider,
       username: row.username,
       email: row.email,
+      emailVerified: row.email_verified === 1,
       thumb: row.thumb,
       role: row.role,
       subject: row.subject,

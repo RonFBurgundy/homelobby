@@ -7,7 +7,7 @@ export interface AuthIdentity {
   readonly externalId: string;
   readonly username: string;
   readonly email: string | null;
-  /** True only when the provider vouches for the email (never for Plex). */
+  /** True only when the provider vouches for the email (plex.tv account emails count as verified). */
   readonly emailVerified: boolean;
   readonly thumb: string | null;
   readonly role: UserRole;

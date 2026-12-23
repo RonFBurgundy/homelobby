@@ -27,20 +27,48 @@ interface UserRow {
   readonly auth_provider: string;
   readonly username: string;
   readonly email: string | null;
+  readonly email_verified: number;
   readonly thumb: string | null;
   readonly role: UserRole;
   readonly subject: string | null;
 }
 
 /**
- * SQL scalar expression (for a `users` row aliased `u`) yielding the user's primary-identity subject
- * `"<provider>:<externalId>"`, or NULL when no identity exists for their auth provider.
+ * SQL scalar expression (for a `users` row aliased `u`) yielding the user's stable subject
+ * `"<provider>:<externalId>"`. The value is stored once, at account creation, from the primary
+ * identity (migration 45 backfills older rows) and is never recomputed.
  */
-export const USER_SUBJECT_SQL = `(
-  SELECT u.auth_provider || ':' || MIN(i.external_id)
-  FROM user_auth_identities i
-  WHERE i.user_id = u.id AND i.provider = u.auth_provider
-)`;
+export const USER_SUBJECT_SQL = 'u.subject';
+
+/**
+ * Picks a username no other user (case-insensitively) holds. A taken name becomes
+ * `<name>-<provider>`, then `<name>-<provider>-2`, `-3` and so on. `excludeUserId` is the user
+ * being renamed (their own current name never counts as taken); pass 0 for a new user.
+ */
+export function pickUniqueUsername(
+  db: Database.Database,
+  desired: string,
+  provider: string,
+  excludeUserId: number,
+): string {
+  const taken = db.prepare<[string, number]>(
+    'SELECT 1 FROM users WHERE lower(username) = lower(?) AND id != ? LIMIT 1',
+  );
+  const base = desired.length > 0 ? desired : provider;
+  if (!taken.get(base, excludeUserId)) {
+    return base;
+  }
+  const suffixed = `${base}-${provider}`;
+  if (!taken.get(suffixed, excludeUserId)) {
+    return suffixed;
+  }
+  for (let n = 2; ; n += 1) {
+    const candidate = `${suffixed}-${n}`;
+    if (!taken.get(candidate, excludeUserId)) {
+      return candidate;
+    }
+  }
+}
 
 const SUBJECT_PROVIDER_PATTERN = /^[a-z][a-z0-9-]*$/;
 const SUBJECT_EXTERNAL_ID_MAX = 200;
@@ -810,6 +838,51 @@ const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 45,
+    name: '045_identity_hardening',
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE users ADD COLUMN subject TEXT;
+        ALTER TABLE user_auth_identities ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;
+        -- plex.tv account emails are verified; other providers are treated as unverified until their next sign-in.
+        UPDATE user_auth_identities SET email_verified = 1 WHERE provider = 'plex' AND email IS NOT NULL;
+        UPDATE users SET email_verified = 1 WHERE auth_provider = 'plex' AND email IS NOT NULL;
+        UPDATE users SET subject = (
+          SELECT users.auth_provider || ':' || MIN(i.external_id)
+          FROM user_auth_identities i
+          WHERE i.user_id = users.id AND i.provider = users.auth_provider
+        );
+      `);
+      const rows = db
+        .prepare<[], { readonly id: number; readonly username: string; readonly auth_provider: string }>(
+          'SELECT id, username, auth_provider FROM users ORDER BY id ASC',
+        )
+        .all();
+      const seen = new Set<string>();
+      const rename = db.prepare<[string, number]>('UPDATE users SET username = ? WHERE id = ?');
+      for (const row of rows) {
+        const key = row.username.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          continue;
+        }
+        let n = 1;
+        let candidate = `${row.username}-${row.auth_provider}`;
+        while (seen.has(candidate.toLowerCase())) {
+          n += 1;
+          candidate = `${row.username}-${row.auth_provider}-${n}`;
+        }
+        seen.add(candidate.toLowerCase());
+        rename.run(candidate, row.id);
+      }
+      db.exec(`
+        CREATE UNIQUE INDEX idx_users_username_lower ON users(lower(username));
+        CREATE UNIQUE INDEX idx_users_subject ON users(subject);
+      `);
+    },
+  },
 ];
 
 function mapUserRow(row: UserRow): AuthUser {
@@ -819,6 +892,7 @@ function mapUserRow(row: UserRow): AuthUser {
     authProvider: row.auth_provider,
     username: row.username,
     email: row.email,
+    emailVerified: row.email_verified === 1,
     thumb: row.thumb,
     role: row.role,
     subject: row.subject,
@@ -894,59 +968,32 @@ export function runMigrationsUpTo(db: Database.Database, maxVersion: number): vo
   }
 }
 
+/**
+ * Creates or refreshes a Plex-primary user. A thin wrapper over {@link resolveIdentityUser} so every
+ * sign-in shares one identity path (plex.tv account emails count as verified).
+ */
 export function upsertUser(db: Database.Database, input: UpsertUserInput): AuthUser {
-  const now = new Date().toISOString();
-  const stmt = db.prepare<[string, string, string | null, string | null, UserRole, string, string, string], UserRow>(`
-    INSERT INTO users (
-      plex_user_id,
-      username,
-      email,
-      thumb,
-      role,
-      created_at,
-      updated_at,
-      last_login_at
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(plex_user_id) DO UPDATE SET
-      username = excluded.username,
-      email = excluded.email,
-      thumb = excluded.thumb,
-      role = excluded.role,
-      updated_at = excluded.updated_at,
-      last_login_at = excluded.last_login_at
-    RETURNING id, plex_user_id, auth_provider, username, email, thumb, role, NULL AS subject
-  `);
-
-  const identityStmt = db.prepare<[string, number, string | null, string, string]>(`
-    INSERT INTO user_auth_identities (provider, external_id, user_id, email, created_at, updated_at)
-    VALUES ('plex', ?, ?, ?, ?, ?)
-    ON CONFLICT(provider, external_id) DO UPDATE SET
-      user_id = excluded.user_id,
-      email = excluded.email,
-      updated_at = excluded.updated_at
-  `);
-
-  const run = db.transaction((): UserRow => {
-    const row = stmt.get(
-      input.plexUserId,
-      input.username,
-      input.email,
-      input.thumb,
-      input.role,
-      now,
-      now,
-      now,
-    );
-    if (!row) {
-      throw new Error('Failed to upsert user');
-    }
-    identityStmt.run(input.plexUserId, row.id, input.email, now, now);
-    return row;
-  });
-
-  const upserted = run();
-  return getUserById(db, upserted.id) ?? mapUserRow(upserted);
+  const result = resolveIdentityUser(
+    db,
+    {
+      provider: 'plex',
+      externalId: input.plexUserId,
+      username: input.username,
+      email: input.email,
+      emailVerified: input.email !== null,
+      thumb: input.thumb,
+      role: input.role,
+    },
+    { matchByVerifiedEmail: false, autoRegister: true },
+  );
+  if (result.status !== 'ok') {
+    throw new Error('Failed to upsert user');
+  }
+  const user = getUserById(db, result.userId);
+  if (!user) {
+    throw new Error('Failed to upsert user');
+  }
+  return user;
 }
 
 export interface ProviderIdentityInput {
@@ -990,7 +1037,17 @@ export function resolveIdentityUser(
   }
 
   const ts = now.toISOString();
+  const emailVerified = identity.email !== null && identity.emailVerified ? 1 : 0;
   const run = db.transaction((): IdentitySignInResult => {
+    // A Plex identity also fills users.plex_user_id (when still empty) so Plex-backed integrations work.
+    const adoptPlexId = (userId: number): void => {
+      if (identity.provider !== 'plex') return;
+      db.prepare<[string, number, string]>(
+        `UPDATE users SET plex_user_id = ? WHERE id = ? AND plex_user_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM users WHERE plex_user_id = ?)`,
+      ).run(identity.externalId, userId, identity.externalId);
+    };
+
     const existing = db
       .prepare<[string, string], { readonly user_id: number }>(
         'SELECT user_id FROM user_auth_identities WHERE provider = ? AND external_id = ?',
@@ -998,38 +1055,69 @@ export function resolveIdentityUser(
       .get(identity.provider, identity.externalId);
     if (existing) {
       const owner = db
-        .prepare<[number], { readonly auth_provider: string }>('SELECT auth_provider FROM users WHERE id = ?')
+        .prepare<[number], { readonly auth_provider: string; readonly username: string }>(
+          'SELECT auth_provider, username FROM users WHERE id = ?',
+        )
         .get(existing.user_id);
       if (owner?.auth_provider === identity.provider) {
-        // The account's primary provider owns role and profile.
-        db.prepare<[string, string | null, string | null, UserRole, string, string, number]>(
-          `UPDATE users SET username = ?, email = ?, thumb = ?, role = ?, updated_at = ?, last_login_at = ?
+        // The account's primary provider owns role and profile. A rename that would collide is skipped.
+        let username = owner.username;
+        if (identity.username !== owner.username) {
+          const clash = db
+            .prepare<[string, number], { readonly id: number }>(
+              'SELECT id FROM users WHERE lower(username) = lower(?) AND id != ? LIMIT 1',
+            )
+            .get(identity.username, existing.user_id);
+          if (clash) {
+            console.warn(
+              JSON.stringify({
+                level: 'warn',
+                msg: 'Skipped username update: name already belongs to another user',
+                userId: existing.user_id,
+                provider: identity.provider,
+              }),
+            );
+          } else if (identity.username.length > 0) {
+            username = identity.username;
+          }
+        }
+        db.prepare<[string, string | null, number, string | null, UserRole, string, string, number]>(
+          `UPDATE users SET username = ?, email = ?, email_verified = ?, thumb = ?, role = ?, updated_at = ?, last_login_at = ?
            WHERE id = ?`,
-        ).run(identity.username, identity.email, identity.thumb, identity.role, ts, ts, existing.user_id);
+        ).run(username, identity.email, emailVerified, identity.thumb, identity.role, ts, ts, existing.user_id);
       } else {
         // A secondary identity (linked by email) must not change role or profile.
         db.prepare<[string, number]>('UPDATE users SET last_login_at = ? WHERE id = ?').run(ts, existing.user_id);
       }
-      db.prepare<[string | null, string, string, string]>(
-        'UPDATE user_auth_identities SET email = ?, updated_at = ? WHERE provider = ? AND external_id = ?',
-      ).run(identity.email, ts, identity.provider, identity.externalId);
+      db.prepare<[string | null, number, string, string, string]>(
+        'UPDATE user_auth_identities SET email = ?, email_verified = ?, updated_at = ? WHERE provider = ? AND external_id = ?',
+      ).run(identity.email, emailVerified, ts, identity.provider, identity.externalId);
+      adoptPlexId(existing.user_id);
       return { status: 'ok', userId: existing.user_id, linked: 'existing' };
     }
 
     const insertIdentity = (userId: number): void => {
-      db.prepare<[string, string, number, string | null, string, string]>(
-        `INSERT INTO user_auth_identities (provider, external_id, user_id, email, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(identity.provider, identity.externalId, userId, identity.email, ts, ts);
+      db.prepare<[string, string, number, string | null, number, string, string]>(
+        `INSERT INTO user_auth_identities (provider, external_id, user_id, email, email_verified, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(identity.provider, identity.externalId, userId, identity.email, emailVerified, ts, ts);
     };
 
-    if (policy.matchByVerifiedEmail && identity.emailVerified && identity.email) {
+    if (policy.matchByVerifiedEmail && emailVerified === 1 && identity.email) {
+      // Only an account whose own email is verified can be a link target, and never one that already
+      // has an identity from this provider (a second IdP account must not take it over).
       const matches = db
-        .prepare<[string], { readonly id: number }>('SELECT id FROM users WHERE lower(email) = lower(?) LIMIT 2')
-        .all(identity.email);
+        .prepare<[string, string], { readonly id: number }>(
+          `SELECT u.id FROM users u
+           WHERE lower(u.email) = lower(?) AND u.email_verified = 1
+             AND NOT EXISTS (SELECT 1 FROM user_auth_identities i WHERE i.user_id = u.id AND i.provider = ?)
+           LIMIT 2`,
+        )
+        .all(identity.email, identity.provider);
       const [match] = matches;
       if (matches.length === 1 && match) {
         insertIdentity(match.id);
+        adoptPlexId(match.id);
         db.prepare<[string, number]>('UPDATE users SET last_login_at = ? WHERE id = ?').run(ts, match.id);
         return { status: 'ok', userId: match.id, linked: 'email' };
       }
@@ -1037,13 +1125,15 @@ export function resolveIdentityUser(
 
     if (policy.autoRegister) {
       const plexUserId = identity.provider === 'plex' ? identity.externalId : null;
+      const username = pickUniqueUsername(db, identity.username, identity.provider, 0);
+      const subject = subjectFor(identity.provider, identity.externalId);
       const created = db
-        .prepare<[string | null, string, string | null, string | null, UserRole, string, string, string, string], { readonly id: number }>(
-          `INSERT INTO users (plex_user_id, username, email, thumb, role, created_at, updated_at, last_login_at, auth_provider)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        .prepare<[string | null, string, string | null, number, string | null, UserRole, string, string, string, string, string], { readonly id: number }>(
+          `INSERT INTO users (plex_user_id, username, email, email_verified, thumb, role, created_at, updated_at, last_login_at, auth_provider, subject)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            RETURNING id`,
         )
-        .get(plexUserId, identity.username, identity.email, identity.thumb, identity.role, ts, ts, ts, identity.provider);
+        .get(plexUserId, username, identity.email, emailVerified, identity.thumb, identity.role, ts, ts, ts, identity.provider, subject);
       if (!created) {
         throw new Error('Failed to create user');
       }
@@ -1072,7 +1162,7 @@ export function listUserIdentities(
 
 export function getUserById(db: Database.Database, userId: number): AuthUser | null {
   const stmt = db.prepare<[number], UserRow>(
-    `SELECT u.id, u.plex_user_id, u.auth_provider, u.username, u.email, u.thumb, u.role, ${USER_SUBJECT_SQL} AS subject FROM users u WHERE u.id = ?`,
+    `SELECT u.id, u.plex_user_id, u.auth_provider, u.username, u.email, u.email_verified, u.thumb, u.role, ${USER_SUBJECT_SQL} AS subject FROM users u WHERE u.id = ?`,
   );
   const row = stmt.get(userId);
   return row ? mapUserRow(row) : null;
@@ -1081,7 +1171,7 @@ export function getUserById(db: Database.Database, userId: number): AuthUser | n
 export function listUsers(db: Database.Database): AuthUser[] {
   const rows = db
     .prepare<[], UserRow>(
-      `SELECT u.id, u.plex_user_id, u.auth_provider, u.username, u.email, u.thumb, u.role, ${USER_SUBJECT_SQL} AS subject FROM users u ORDER BY u.id ASC`,
+      `SELECT u.id, u.plex_user_id, u.auth_provider, u.username, u.email, u.email_verified, u.thumb, u.role, ${USER_SUBJECT_SQL} AS subject FROM users u ORDER BY u.id ASC`,
     )
     .all();
   return rows.map(mapUserRow);

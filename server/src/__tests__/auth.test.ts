@@ -785,7 +785,7 @@ describe('/api/auth routes', () => {
     });
     const memberUser = upsertUser(db, {
       plexUserId: 'plex-alice',
-      username: 'alice',
+      username: 'alice-member',
       email: 'alice@example.com',
       thumb: null,
       role: 'user',
@@ -863,10 +863,10 @@ describe('/api/auth routes', () => {
       cookies: { [SESSION_COOKIE_NAME]: memberSession.rawToken },
     });
     expect(okRes.statusCode).toBe(200);
-    expect(okRes.headers['remote-user']).toBe('alice');
+    expect(okRes.headers['remote-user']).toBe('alice-member');
     expect(okRes.headers['remote-email']).toBe('alice@example.com');
     expect(okRes.headers['remote-role']).toBe('user');
-    expect(okRes.headers['x-auth-user']).toBe('alice');
+    expect(okRes.headers['x-auth-user']).toBe('alice-member');
     expect(okRes.headers['x-plex-user-id']).toBe('plex-alice');
 
     // Allowlist allows alice, blocks bob, allows admin

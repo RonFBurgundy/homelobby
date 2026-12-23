@@ -623,7 +623,7 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
       }
     }
 
-    if (user.email) {
+    if (user.email && user.emailVerified === true) {
       const lowerEmail = user.email.toLowerCase();
       const matchByEmail = users.find(
         (entry) => typeof entry.email === 'string' && entry.email.toLowerCase() === lowerEmail,

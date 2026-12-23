@@ -15,7 +15,7 @@ import {
   PlexPinStartResponseSchema,
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
-import { getUserById, resolveIdentityUser, upsertUser } from '../db/index.js';
+import { getUserById, resolveIdentityUser } from '../db/index.js';
 import { getAdminServiceBySlug } from '../db/services.js';
 import {
   clearSessionCookie,
@@ -142,8 +142,16 @@ function parseUserIdParam(raw: unknown): number | null {
   return id;
 }
 
+/**
+ * Makes a value safe for a response header: control characters are dropped and anything outside
+ * ASCII is percent-encoded as UTF-8 (Node throws on characters above U+00FF).
+ */
 function sanitizeHeaderValue(value: string): string {
-  return value.replace(/[\r\n]+/g, '').trim();
+  return value
+    .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '\ufffd')
+    .replace(/[\u0000-\u001f\u007f]+/g, '')
+    .trim()
+    .replace(/[^\u0020-\u007e]/gu, (ch) => encodeURIComponent(ch));
 }
 
 export async function registerAuthRoutes(
@@ -255,7 +263,10 @@ export async function registerAuthRoutes(
       if (session.user.plexUserId !== null) {
         reply.header('X-Plex-User-Id', sanitizeHeaderValue(session.user.plexUserId));
       }
-      if (session.user.email) {
+      if (session.user.subject) {
+        reply.header('Remote-Subject', sanitizeHeaderValue(session.user.subject));
+      }
+      if (session.user.email && session.user.emailVerified === true) {
         reply.header('Remote-Email', sanitizeHeaderValue(session.user.email));
       }
 
@@ -292,24 +303,13 @@ export async function registerAuthRoutes(
     request: FastifyRequest,
     reply: FastifyReply,
   ): AuthCompleteResponse | null {
-    let user: AuthUser | null;
-    if (identity.provider === PLEX_PROVIDER_ID) {
-      user = upsertUser(opts.db, {
-        plexUserId: identity.externalId,
-        username: identity.username,
-        email: identity.email,
-        thumb: identity.thumb,
-        role: identity.role,
-      });
-    } else {
-      const resolved = resolveIdentityUser(opts.db, identity, adapter.signInPolicy());
-      if (resolved.status === 'not_registered') {
-        return null;
-      }
-      user = getUserById(opts.db, resolved.userId);
-      if (!user) {
-        throw new Error('Signed-in user could not be loaded');
-      }
+    const resolved = resolveIdentityUser(opts.db, identity, adapter.signInPolicy());
+    if (resolved.status === 'not_registered') {
+      return null;
+    }
+    const user = getUserById(opts.db, resolved.userId);
+    if (!user) {
+      throw new Error('Signed-in user could not be loaded');
     }
 
     const skipsOwnMfa = adapter.providesSecondFactor === true && readMfaPolicy(opts.db).trustProviderMfa;
