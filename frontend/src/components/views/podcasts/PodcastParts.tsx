@@ -1,16 +1,30 @@
 import { useEffect, useId } from 'react';
-import { Download, Loader2, Podcast as PodcastIcon, X } from 'lucide-react';
+import { Bookmark, Download, Loader2, Podcast as PodcastIcon, X } from 'lucide-react';
 import type { PodcastEpisode, PodcastSummary } from '@homelobby/shared';
 import { useHistoryLayer } from '../../../hooks/useHistoryLayer';
-import { ArtCard, ListRow, StatusChip } from '../../ui';
+import { ArtCard, ListRow, StatusChip, ToolButton } from '../../ui';
 import { formatEpisodeDate, formatEpisodeDuration, formatEpisodeSize } from './podcastFormat';
+
+/** Saved-item key for a podcast (`<sourceId>:<podcastId>`). */
+export function podcastSavedId(podcast: Pick<PodcastSummary, 'sourceId' | 'id'>): string {
+  return `${podcast.sourceId}:${podcast.id}`;
+}
 
 export interface PodcastCardProps {
   readonly podcast: PodcastSummary;
   readonly onOpen: (podcast: PodcastSummary) => void;
+  readonly saved?: boolean;
+  readonly onToggleSaved?: (podcast: PodcastSummary) => void;
+  readonly saveDisabled?: boolean;
 }
 
-export function PodcastCard({ podcast, onOpen }: PodcastCardProps): JSX.Element {
+export function PodcastCard({
+  podcast,
+  onOpen,
+  saved = false,
+  onToggleSaved,
+  saveDisabled = false,
+}: PodcastCardProps): JSX.Element {
   return (
     <ArtCard
       aspect="square"
@@ -26,6 +40,19 @@ export function PodcastCard({ podcast, onOpen }: PodcastCardProps): JSX.Element 
         </p>
       }
       onOpen={() => onOpen(podcast)}
+      tools={
+        onToggleSaved ? (
+          <ToolButton
+            icon={<Bookmark className={saved ? 'fill-current text-amber' : undefined} />}
+            label={saved ? 'Saved' : 'Save'}
+            ariaLabel={saved ? 'Remove from saved' : 'Save podcast'}
+            ariaPressed={saved}
+            variant={saved ? 'accent' : 'default'}
+            disabled={saveDisabled}
+            onClick={() => onToggleSaved(podcast)}
+          />
+        ) : undefined
+      }
     />
   );
 }
@@ -34,14 +61,34 @@ export interface PodcastGridProps {
   readonly podcasts: readonly PodcastSummary[];
   readonly gridClass: string;
   readonly onOpen: (podcast: PodcastSummary) => void;
+  readonly savedIds?: ReadonlySet<string>;
+  readonly onToggleSaved?: (podcast: PodcastSummary) => void;
+  readonly saveDisabled?: boolean;
 }
 
-export function PodcastGrid({ podcasts, gridClass, onOpen }: PodcastGridProps): JSX.Element {
+export function PodcastGrid({
+  podcasts,
+  gridClass,
+  onOpen,
+  savedIds,
+  onToggleSaved,
+  saveDisabled = false,
+}: PodcastGridProps): JSX.Element {
   return (
     <div className={gridClass}>
-      {podcasts.map((podcast) => (
-        <PodcastCard key={`${podcast.sourceId}:${podcast.id}`} podcast={podcast} onOpen={onOpen} />
-      ))}
+      {podcasts.map((podcast) => {
+        const key = podcastSavedId(podcast);
+        return (
+          <PodcastCard
+            key={key}
+            podcast={podcast}
+            onOpen={onOpen}
+            saved={savedIds?.has(key) ?? false}
+            onToggleSaved={onToggleSaved}
+            saveDisabled={saveDisabled}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -104,6 +151,9 @@ export interface PodcastDetailModalProps {
   readonly hasMore: boolean;
   readonly onLoadMore: () => void;
   readonly onClose: () => void;
+  readonly saved?: boolean;
+  readonly onToggleSaved?: () => void;
+  readonly saveDisabled?: boolean;
 }
 
 export function PodcastDetailModal({
@@ -115,6 +165,9 @@ export function PodcastDetailModal({
   hasMore,
   onLoadMore,
   onClose,
+  saved = false,
+  onToggleSaved,
+  saveDisabled = false,
 }: PodcastDetailModalProps): JSX.Element {
   useHistoryLayer(true, onClose);
   const titleId = useId();
@@ -177,9 +230,22 @@ export function PodcastDetailModal({
               {podcast.description ? (
                 <p className="whitespace-pre-line text-xs text-[var(--text-secondary)]">{podcast.description}</p>
               ) : null}
-              <p className="font-mono text-micro uppercase tracking-wider text-[var(--text-muted)]">
-                {totalEpisodes} {totalEpisodes === 1 ? 'episode' : 'episodes'}, newest first
-              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <p className="font-mono text-micro uppercase tracking-wider text-[var(--text-muted)]">
+                  {totalEpisodes} {totalEpisodes === 1 ? 'episode' : 'episodes'}, newest first
+                </p>
+                {onToggleSaved ? (
+                  <ToolButton
+                    icon={<Bookmark className={saved ? 'fill-current text-amber' : undefined} />}
+                    label={saved ? 'Saved' : 'Save'}
+                    ariaLabel={saved ? 'Remove from saved' : 'Save podcast'}
+                    ariaPressed={saved}
+                    variant={saved ? 'accent' : 'default'}
+                    disabled={saveDisabled}
+                    onClick={onToggleSaved}
+                  />
+                ) : null}
+              </div>
             </div>
           </div>
 

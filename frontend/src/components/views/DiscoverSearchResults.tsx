@@ -5,16 +5,35 @@ import type {
   BookItem,
   BookRequestKind,
   BookSearchResult,
+  ComicSeries,
   MusicDiscoveryItem,
+  PodcastSummary,
 } from '@homelobby/shared';
 import type { UseUnifiedSearchResult } from '../../hooks/useUnifiedSearch';
 import { useFocusedRow } from '../../hooks/useFocusedRow';
+import { useLibraryFormats, type LibraryFormatsLookup } from '../../hooks/useLibraryFormats';
 import {
   countDomainItems,
   groupMatchesDomain,
   listSearchDomains,
   type SearchRenderContext,
 } from '../../search';
+
+const NO_LOCAL_TITLES: Readonly<Record<string, readonly string[]>> = {};
+
+function isMusicAlbumItem(value: unknown): value is MusicDiscoveryItem {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'itemType' in value &&
+    value.itemType === 'album' &&
+    'title' in value &&
+    typeof value.title === 'string' &&
+    'artist' in value &&
+    typeof value.artist === 'string' &&
+    value.artist.trim().length > 0
+  );
+}
 
 /** 'all' or the id of a domain contributed by a registered search provider. */
 export type SearchDomainFilter = string;
@@ -32,11 +51,14 @@ export interface DiscoverSearchResultsProps {
   readonly musicRequestingId: string | null;
   readonly onOpenLibraryBook: (book: BookItem) => void;
   readonly onOpenAudiobook: (item: AudiobookItem) => void;
+  readonly onOpenComic?: (series: ComicSeries) => void;
+  readonly onOpenPodcast?: (podcast: PodcastSummary) => void;
   readonly onRequestBook: (book: BookSearchResult, kind: BookRequestKind) => Promise<void>;
   readonly requestingBookId: string | null;
   readonly requestedBookIds: ReadonlySet<string>;
   readonly bookRequestError: string | null;
   readonly canRequest: boolean;
+  readonly libraryFormats?: LibraryFormatsLookup;
 }
 
 export function DiscoverSearchResults({
@@ -52,13 +74,33 @@ export function DiscoverSearchResults({
   musicRequestingId,
   onOpenLibraryBook,
   onOpenAudiobook,
+  onOpenComic,
+  onOpenPodcast,
   onRequestBook,
   requestingBookId,
   requestedBookIds,
   bookRequestError,
   canRequest,
+  libraryFormats: libraryFormatsProp,
 }: DiscoverSearchResultsProps): JSX.Element {
   const { groups, providers } = search;
+
+  const musicLookupItems = useMemo(
+    () =>
+      groups
+        .filter((group) => group.id === 'music')
+        .flatMap((group) =>
+          group.items
+            .filter(isMusicAlbumItem)
+            .map((item) => ({ title: item.title, authors: [item.artist] })),
+        ),
+    [groups],
+  );
+  const musicLibraryFormats = useLibraryFormats({
+    titles: musicLookupItems,
+    local: NO_LOCAL_TITLES,
+  });
+  const libraryFormats = libraryFormatsProp ?? musicLibraryFormats;
 
   const visibleGroups = useMemo(
     () =>
@@ -99,9 +141,12 @@ export function DiscoverSearchResults({
     musicRequestingId,
     onOpenLibraryBook,
     onOpenAudiobook,
+    onOpenComic,
+    onOpenPodcast,
     onRequestBook,
     requestingBookId,
     requestedBookIds,
+    libraryFormats,
   };
 
   return (

@@ -260,7 +260,7 @@ export function DiscoverView({
     };
   }, [active, userId, reloadTick]);
 
-  const { openSeerrDetail, openMusicDetail, openBook, openAudiobook } = useMemo(
+  const { openSeerrDetail, openMusicDetail, openBook, openAudiobook, openComic, openPodcast } = useMemo(
     () => createDetailOpeners(openDetail),
     [openDetail],
   );
@@ -589,6 +589,8 @@ export function DiscoverView({
             musicRequestingId={musicRequestingId}
             onOpenLibraryBook={openBook}
             onOpenAudiobook={openAudiobook}
+            onOpenComic={openComic}
+            onOpenPodcast={openPodcast}
             onRequestBook={books?.handleRequestBook ?? noopAsync}
             requestingBookId={books?.requestingBookId ?? null}
             requestedBookIds={books?.requestedBookIds ?? NO_REQUESTED_BOOKS}

@@ -78,9 +78,9 @@ export * from './savedItemsApi';
 export * from './libraryItemsApi';
 export * from './appLinkPlatform';
 export * from './bannersApi';
-export { fetchPodcastDetail, fetchPodcasts } from './podcastsApi';
+export { fetchPodcastDetail, fetchPodcasts, fetchRecentPodcastEpisodes } from './podcastsApi';
 export type { FetchPodcastDetailParams, FetchPodcastsParams } from './podcastsApi';
-export { fetchComicSeries, fetchComics } from './comicsApi';
+export { fetchComicSeries, fetchComics, fetchRecentComics } from './comicsApi';
 export type { FetchComicSeriesParams, FetchComicsParams } from './comicsApi';
 export {
   fetchMusicLibraryAlbum,

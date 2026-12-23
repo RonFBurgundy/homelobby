@@ -3,6 +3,9 @@ import {
   type AudiobookItem,
   type BookDiscoverItem,
   type BookItem,
+  type ComicSeries,
+  type PodcastSummary,
+  type RecentPodcastEpisode,
   type RecentRequestItem,
 } from '@homelobby/shared';
 import type { DetailRef } from './types';
@@ -25,6 +28,32 @@ export function audiobookRef(item: AudiobookItem): DetailRef {
 
 export function discoverBookRef(book: BookDiscoverItem, kind: string = 'book'): DetailRef {
   return { provider: 'book-discovery', kind, id: book.id, seed: book };
+}
+
+export function comicRef(series: ComicSeries): DetailRef {
+  return { provider: 'comics', kind: 'series', id: `${series.sourceId}:${series.id}`, seed: series };
+}
+
+export function podcastRef(podcast: PodcastSummary): DetailRef {
+  return { provider: 'podcasts', kind: 'podcast', id: `${podcast.sourceId}:${podcast.id}`, seed: podcast };
+}
+
+export function podcastEpisodeRef(episode: RecentPodcastEpisode): DetailRef {
+  const seed: PodcastSummary = {
+    sourceId: episode.sourceId,
+    id: episode.podcastId,
+    title: episode.podcastTitle ?? episode.title,
+    author: null,
+    description: null,
+    episodeCount: 0,
+    coverUrl: episode.coverUrl,
+  };
+  return {
+    provider: 'podcasts',
+    kind: 'podcast',
+    id: `${episode.sourceId}:${episode.podcastId}`,
+    seed,
+  };
 }
 
 /** Provider slug of the generic request detail (request groups and single track requests). */

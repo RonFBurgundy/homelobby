@@ -86,6 +86,8 @@ describe('detail registry', () => {
       'audiobookshelf',
       'book-discovery',
       'requests',
+      'comics',
+      'podcasts',
     ]);
     expect(registry.resolve(seerrRef('tv', 5))?.id).toBe('seerr');
     expect(registry.resolve({ provider: 'seerr', kind: 'tv', id: 'abc' })).toBeUndefined();

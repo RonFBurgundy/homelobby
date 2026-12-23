@@ -3,6 +3,9 @@ import type {
   AudiobookItem,
   BookDiscoverItem,
   BookItem,
+  ComicSeries,
+  PodcastSummary,
+  RecentPodcastEpisode,
   RecentRequestItem,
 } from '@homelobby/shared';
 import type { DiscoverFilter } from '../filters';
@@ -27,6 +30,9 @@ export interface UnifiedRowsActions {
   readonly openBook: (book: BookItem) => void;
   readonly openAudiobook: (item: AudiobookItem) => void;
   readonly openDiscoverBook: (book: BookDiscoverItem) => void;
+  readonly openComic: (series: ComicSeries) => void;
+  readonly openPodcast: (podcast: PodcastSummary) => void;
+  readonly openPodcastEpisode: (episode: RecentPodcastEpisode) => void;
   readonly onNavigate: (tab: string) => void;
   readonly setFilter: (next: DiscoverFilter) => void;
   readonly loadMoreMusicRow: (key: string) => Promise<void>;

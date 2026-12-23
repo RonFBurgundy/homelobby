@@ -20,7 +20,9 @@ import {
   buildAudiobookRows,
   buildBooksRows,
   buildBrowseRows,
+  buildComicsRows,
   buildMusicRows,
+  buildPodcastRows,
   buildRecentRows,
   buildRecommendationsRows,
   buildSeerrRows,
@@ -31,7 +33,9 @@ import {
   useAudiobooksDiscover,
   useBooksDiscover,
   useBrowseRows,
+  useComicsDiscover,
   useMusicDiscover,
+  usePodcastsDiscover,
   useRecentRequestsRow,
   useRecommendationsRow,
   useSeerrDiscover,
@@ -39,8 +43,10 @@ import {
   type AudiobooksDiscoverState,
   type BooksDiscoverState,
   type BrowseRowsState,
+  type ComicsDiscoverState,
   type FilterViewContext,
   type MusicDiscoverState,
+  type PodcastsDiscoverState,
   type RecentRequestsRowState,
   type RecommendationsRowState,
   type SeerrDiscoverState,
@@ -58,6 +64,8 @@ export const SEERR_VIEW = discoverViewKey<SeerrDiscoverState>('seerr');
 export const MUSIC_VIEW = discoverViewKey<MusicDiscoverState>('music');
 export const BOOKS_VIEW = discoverViewKey<BooksDiscoverState>('books');
 export const AUDIOBOOKS_VIEW = discoverViewKey<AudiobooksDiscoverState>('audiobooks');
+export const COMICS_VIEW = discoverViewKey<ComicsDiscoverState>('comics');
+export const PODCASTS_VIEW = discoverViewKey<PodcastsDiscoverState>('podcasts');
 export const WATCHLIST_VIEW = discoverViewKey<WatchlistRowState>('watchlist');
 export const RECOMMENDATIONS_VIEW = discoverViewKey<RecommendationsRowState>('recommendations');
 export const RECENT_VIEW = discoverViewKey<RecentRequestsRowState>('recent');
@@ -421,6 +429,46 @@ const audiobooksProvider: DiscoverRowProvider = {
   ],
 };
 
+const comicsProvider: DiscoverRowProvider = {
+  id: 'comics',
+  requiresAnyFeature: [FEATURE_IDS.comics],
+  order: 80,
+  useProvider(ctx) {
+    const { openComic } = useDetailOpeners(ctx.openDetail);
+    const comics = useComicsDiscover();
+    return {
+      load: defineLoad(comics.load),
+      configured: comics.configured && comics.recentComics.length > 0,
+      view: comics,
+      buildRows: () =>
+        buildComicsRows(comics.configured, comics.recentComics, {
+          openComic,
+          onNavigate: ctx.onNavigate,
+        }),
+    };
+  },
+};
+
+const podcastsProvider: DiscoverRowProvider = {
+  id: 'podcasts',
+  requiresAnyFeature: [FEATURE_IDS.podcasts],
+  order: 90,
+  useProvider(ctx) {
+    const { openPodcastEpisode } = useDetailOpeners(ctx.openDetail);
+    const podcasts = usePodcastsDiscover();
+    return {
+      load: defineLoad(podcasts.load),
+      configured: podcasts.configured && podcasts.recentEpisodes.length > 0,
+      view: podcasts,
+      buildRows: () =>
+        buildPodcastRows(podcasts.configured, podcasts.recentEpisodes, {
+          openPodcastEpisode,
+          onNavigate: ctx.onNavigate,
+        }),
+    };
+  },
+};
+
 /** The built-in providers, in registration order. */
 export const DEFAULT_DISCOVER_PROVIDERS: ReadonlyArray<DiscoverRowProvider> = [
   recentProvider,
@@ -431,4 +479,6 @@ export const DEFAULT_DISCOVER_PROVIDERS: ReadonlyArray<DiscoverRowProvider> = [
   musicProvider,
   booksProvider,
   audiobooksProvider,
+  comicsProvider,
+  podcastsProvider,
 ];

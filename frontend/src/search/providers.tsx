@@ -4,7 +4,9 @@ import type {
   BookItem,
   BookRequestKind,
   BookSearchResult,
+  ComicSeries,
   MusicDiscoveryItem,
+  PodcastSummary,
   SeerrMediaItem,
 } from '@homelobby/shared';
 import {
@@ -13,6 +15,8 @@ import {
   fetchMediaDiscover,
   searchRequestableBooks,
 } from '../services/api';
+import { fetchComics } from '../services/comicsApi';
+import { fetchPodcasts } from '../services/podcastsApi';
 import { searchMusicUnified } from '../services/trackseerrApi';
 import { FeedRowFrame } from '../components/ui/FeedRowFrame';
 import {
@@ -23,6 +27,9 @@ import {
   MusicCoverCard,
   resolveMusicDetailTarget,
 } from '../components/media';
+import { ComicSeriesCard } from '../components/views/comics/ComicParts';
+import { PodcastCard } from '../components/views/podcasts/PodcastParts';
+import { isInMusicLibrary } from '../discover/providers/music';
 import { FEATURE_IDS } from '@homelobby/shared';
 import { createSearchRegistry } from './registry';
 import type { SearchGroup, SearchProvider, SearchRegistry, SearchRenderContext } from './types';
@@ -34,6 +41,8 @@ export interface SearchProviderDeps {
   readonly fetchBooksFn?: typeof fetchBooks;
   readonly fetchAudiobooksFn?: typeof fetchAudiobooks;
   readonly searchRequestableBooksFn?: typeof searchRequestableBooks;
+  readonly fetchComicsFn?: typeof fetchComics;
+  readonly fetchPodcastsFn?: typeof fetchPodcasts;
 }
 
 function signalFetch(signal: AbortSignal): typeof fetch {
@@ -133,6 +142,7 @@ function trackseerrMusicProvider(deps: SearchProviderDeps): SearchProvider {
                   key={`search-music-${item.itemType}-${item.id}`}
                   item={item}
                   showRequestAction={ctx.canRequest}
+                  inLibrary={isInMusicLibrary(item, ctx.libraryFormats)}
                   requestingId={ctx.musicRequestingId}
                   onRequest={ctx.onRequestMusicItem}
                   onOpenDetail={() => ctx.onOpenMusicDetail(target.kind, target.id)}
@@ -362,6 +372,88 @@ function bookRequestsProvider(deps: SearchProviderDeps): SearchProvider {
   };
 }
 
+function libraryComicsProvider(deps: SearchProviderDeps): SearchProvider {
+  const providerId = 'library-comics';
+  return {
+    id: providerId,
+    label: 'Comics',
+    domain: 'comics',
+    order: 60,
+    requiresAnyFeature: [FEATURE_IDS.comics],
+    async search(query, signal) {
+      const run = deps.fetchComicsFn ?? fetchComics;
+      const res = await run({ q: query, limit: 16 }, signalFetch(signal));
+      const items: readonly ComicSeries[] = res.configured ? res.items : [];
+      const group: SearchGroup = {
+        id: 'library-comics',
+        title: 'In Your Comics Library',
+        providerId,
+        items,
+        render: (ctx) => (
+          <FeedRowFrame
+            rowKey={rowKeyOf('library-comics')}
+            title="In Your Comics Library"
+            isFocused={ctx.focusedKey === rowKeyOf('library-comics')}
+            registerRowRef={ctx.registerRowRef}
+            cardDensity="poster"
+            fullWidth
+          >
+            {items.map((series) => (
+              <ComicSeriesCard
+                key={`search-lib-comic-${series.sourceId}:${series.id}`}
+                series={series}
+                onOpen={(selected) => ctx.onOpenComic?.(selected)}
+              />
+            ))}
+          </FeedRowFrame>
+        ),
+      };
+      return [group];
+    },
+  };
+}
+
+function libraryPodcastsProvider(deps: SearchProviderDeps): SearchProvider {
+  const providerId = 'library-podcasts';
+  return {
+    id: providerId,
+    label: 'Podcasts',
+    domain: 'podcasts',
+    order: 70,
+    requiresAnyFeature: [FEATURE_IDS.podcasts],
+    async search(query, signal) {
+      const run = deps.fetchPodcastsFn ?? fetchPodcasts;
+      const res = await run({ q: query, limit: 16 }, signalFetch(signal));
+      const items: readonly PodcastSummary[] = res.configured ? res.items : [];
+      const group: SearchGroup = {
+        id: 'library-podcasts',
+        title: 'In Your Podcasts',
+        providerId,
+        items,
+        render: (ctx) => (
+          <FeedRowFrame
+            rowKey={rowKeyOf('library-podcasts')}
+            title="In Your Podcasts"
+            isFocused={ctx.focusedKey === rowKeyOf('library-podcasts')}
+            registerRowRef={ctx.registerRowRef}
+            cardDensity="square"
+            fullWidth
+          >
+            {items.map((podcast) => (
+              <PodcastCard
+                key={`search-lib-podcast-${podcast.sourceId}:${podcast.id}`}
+                podcast={podcast}
+                onOpen={(selected) => ctx.onOpenPodcast?.(selected)}
+              />
+            ))}
+          </FeedRowFrame>
+        ),
+      };
+      return [group];
+    },
+  };
+}
+
 let defaultRegistry: SearchRegistry | null = null;
 
 /** The app-wide registry unified search runs against. Register extra providers at startup. */
@@ -378,5 +470,7 @@ export function createDefaultSearchRegistry(deps: SearchProviderDeps = {}): Sear
   registry.register(calibreBooksProvider(deps));
   registry.register(audiobookshelfProvider(deps));
   registry.register(bookRequestsProvider(deps));
+  registry.register(libraryComicsProvider(deps));
+  registry.register(libraryPodcastsProvider(deps));
   return registry;
 }

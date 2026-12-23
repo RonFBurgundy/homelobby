@@ -1,9 +1,57 @@
-import { ArrowLeft, BookOpen } from 'lucide-react';
+import { ArrowLeft, BookOpen, BookOpenText, Podcast as PodcastIcon } from 'lucide-react';
 import type { LibraryGenre, LibraryGenreItem } from '@homelobby/shared';
 import { AudiobookIcon } from '../media';
 import { ArtCard, HorizontalRail, cardGridClass, useDensity } from '../ui';
 
-export type LibraryGenreFormat = 'ebook' | 'audiobook';
+export type LibraryGenreFormat = 'ebook' | 'audiobook' | 'comic' | 'podcast';
+
+const FORMAT_COPY: Record<
+  LibraryGenreFormat,
+  {
+    readonly aspect: 'book' | 'square';
+    readonly plural: string;
+    readonly genreNoun: string;
+    readonly fallbackSubtitle: string;
+  }
+> = {
+  ebook: {
+    aspect: 'book',
+    plural: 'books',
+    genreNoun: 'eBook',
+    fallbackSubtitle: 'Unknown Author',
+  },
+  audiobook: {
+    aspect: 'square',
+    plural: 'audiobooks',
+    genreNoun: 'audiobook',
+    fallbackSubtitle: 'Unknown Author',
+  },
+  comic: {
+    aspect: 'book',
+    plural: 'comics',
+    genreNoun: 'comic',
+    fallbackSubtitle: 'Unknown creator',
+  },
+  podcast: {
+    aspect: 'square',
+    plural: 'podcasts',
+    genreNoun: 'podcast',
+    fallbackSubtitle: 'Unknown host',
+  },
+};
+
+function formatPlaceholderIcon(format: LibraryGenreFormat): JSX.Element {
+  switch (format) {
+    case 'audiobook':
+      return <AudiobookIcon className="h-10 w-10 text-amber/60" aria-hidden="true" />;
+    case 'comic':
+      return <BookOpenText className="h-10 w-10 text-amber/60" aria-hidden="true" />;
+    case 'podcast':
+      return <PodcastIcon className="h-10 w-10 text-amber/60" aria-hidden="true" />;
+    case 'ebook':
+      return <BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />;
+  }
+}
 
 export interface LibraryGenresPanelProps {
   readonly format: LibraryGenreFormat;
@@ -35,7 +83,7 @@ export function LibraryGenresPanel({
   onBack,
 }: LibraryGenresPanelProps): JSX.Element {
   const density = useDensity();
-  const isAudiobook = format === 'audiobook';
+  const copy = FORMAT_COPY[format];
   const filteredGenres = genres.filter((genre) => genre.format === format);
 
   if (selectedGenre !== null) {
@@ -78,25 +126,19 @@ export function LibraryGenresPanel({
           </div>
         ) : formatItems.length === 0 ? (
           <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-            No {isAudiobook ? 'audiobooks' : 'books'} found in {selectedGenre}.
+            No {copy.plural} found in {selectedGenre}.
           </div>
         ) : (
           <div className={cardGridClass(density, 'poster')}>
             {formatItems.map((item) => (
               <ArtCard
                 key={`${item.format}-${item.externalId}`}
-                aspect={isAudiobook ? 'square' : 'book'}
+                aspect={copy.aspect}
                 imageUrl={item.coverUrl}
                 imageAlt={`Cover for ${item.title}`}
-                placeholderIcon={
-                  isAudiobook ? (
-                    <AudiobookIcon className="h-10 w-10 text-amber/60" aria-hidden="true" />
-                  ) : (
-                    <BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />
-                  )
-                }
+                placeholderIcon={formatPlaceholderIcon(format)}
                 title={item.title}
-                subtitle={item.authors.join(', ') || 'Unknown Author'}
+                subtitle={item.authors.join(', ') || copy.fallbackSubtitle}
               />
             ))}
           </div>
@@ -122,7 +164,7 @@ export function LibraryGenresPanel({
         </div>
       ) : filteredGenres.length === 0 ? (
         <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-          No {isAudiobook ? 'audiobook' : 'eBook'} genres indexed yet.
+          No {copy.genreNoun} genres indexed yet.
         </div>
       ) : (
         <div className="space-y-6">

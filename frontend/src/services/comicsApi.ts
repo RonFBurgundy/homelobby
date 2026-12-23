@@ -1,8 +1,10 @@
 import {
   ComicSeriesDetailResponseSchema,
   ComicsResponseSchema,
+  RecentComicsResponseSchema,
   type ComicSeriesDetailResponse,
   type ComicsResponse,
+  type RecentComicsResponse,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
 
@@ -47,4 +49,19 @@ export async function fetchComicSeries(
   const base = `/api/comics/${encodeURIComponent(sourceId)}/${encodeURIComponent(seriesId)}`;
   const data = await requestJson(qs ? `${base}?${qs}` : base, { method: 'GET' }, fetchImpl);
   return ComicSeriesDetailResponseSchema.parse(data);
+}
+
+export async function fetchRecentComics(
+  limit?: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<RecentComicsResponse> {
+  const search = new URLSearchParams();
+  if (limit && limit > 0) search.set('limit', String(limit));
+  const qs = search.toString();
+  const data = await requestJson(
+    qs ? `/api/comics/recent?${qs}` : '/api/comics/recent',
+    { method: 'GET' },
+    fetchImpl,
+  );
+  return RecentComicsResponseSchema.parse(data);
 }

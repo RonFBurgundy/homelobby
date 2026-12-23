@@ -1,8 +1,10 @@
 import {
   PodcastDetailResponseSchema,
   PodcastsResponseSchema,
+  RecentPodcastEpisodesResponseSchema,
   type PodcastDetailResponse,
   type PodcastsResponse,
+  type RecentPodcastEpisodesResponse,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
 
@@ -44,4 +46,19 @@ export async function fetchPodcastDetail(
   const base = `/api/podcasts/${encodeURIComponent(sourceId)}/${encodeURIComponent(podcastId)}`;
   const data = await requestJson(qs ? `${base}?${qs}` : base, { method: 'GET' }, fetchImpl);
   return PodcastDetailResponseSchema.parse(data);
+}
+
+export async function fetchRecentPodcastEpisodes(
+  limit?: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<RecentPodcastEpisodesResponse> {
+  const search = new URLSearchParams();
+  if (limit && limit > 0) search.set('limit', String(limit));
+  const qs = search.toString();
+  const data = await requestJson(
+    qs ? `/api/podcasts/recent-episodes?${qs}` : '/api/podcasts/recent-episodes',
+    { method: 'GET' },
+    fetchImpl,
+  );
+  return RecentPodcastEpisodesResponseSchema.parse(data);
 }

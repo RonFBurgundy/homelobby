@@ -111,7 +111,7 @@ describe('Discover registry rules', () => {
 });
 
 describe('Default Discover registry', () => {
-  it('registers the eight built-in providers in feed order', () => {
+  it('registers the ten built-in providers in feed order', () => {
     expect(createDefaultDiscoverRegistry().providers().map((p) => p.id)).toEqual([
       'recent',
       'watchlist',
@@ -121,6 +121,8 @@ describe('Default Discover registry', () => {
       'music',
       'books',
       'audiobooks',
+      'comics',
+      'podcasts',
     ]);
   });
 
@@ -287,21 +289,21 @@ describe('Feature-filtered Discover registry', () => {
   });
 
   it('shows a fake provider requiring "comics" only when comics is available', () => {
-    const comics: DiscoverRowProvider = {
+    const fakeComics: DiscoverRowProvider = {
       ...fakeflix,
-      id: 'comics',
+      id: 'fake-comics',
       requiresAnyFeature: ['comics'],
-      filters: [{ ...(fakeflix.filters ?? [])[0]!, id: 'comics', label: 'Comics', requiresAnyFeature: ['comics'] }],
+      filters: [{ ...(fakeflix.filters ?? [])[0]!, id: 'fake-comics', label: 'Fake Comics', requiresAnyFeature: ['comics'] }],
     };
     const source = createDefaultDiscoverRegistry();
-    const release = source.register(comics);
-    expect(ids(filterDiscoverRegistry(source, featureSet()).providers())).not.toContain('comics');
-    expect(ids(filterDiscoverRegistry(source, featureSet()).filters())).not.toContain('comics');
+    const release = source.register(fakeComics);
+    expect(ids(filterDiscoverRegistry(source, featureSet()).providers())).not.toContain('fake-comics');
+    expect(ids(filterDiscoverRegistry(source, featureSet()).filters())).not.toContain('fake-comics');
     const withComics = filterDiscoverRegistry(source, featureSet('comics'));
-    expect(ids(withComics.providers())).toContain('comics');
-    expect(ids(withComics.filters())).toContain('comics');
-    expect(renderWith(featureSet(), 'all', source)).not.toContain('>Comics<');
-    expect(renderWith(featureSet('comics'), 'all', source)).toContain('>Comics<');
+    expect(ids(withComics.providers())).toContain('fake-comics');
+    expect(ids(withComics.filters())).toContain('fake-comics');
+    expect(renderWith(featureSet(), 'all', source)).not.toContain('>Fake Comics<');
+    expect(renderWith(featureSet('comics'), 'all', source)).toContain('>Fake Comics<');
     release();
   });
 

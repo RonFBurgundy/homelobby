@@ -55,6 +55,8 @@ describe('search registry', () => {
       'Music',
       'Books',
       'Audiobooks',
+      'Comics',
+      'Podcasts',
     ]);
     const custom = [{ ...provider('fakeflix', 1, async () => [], 'streaming'), label: 'Fakeflix' }];
     expect(listSearchDomains(custom)).toEqual([{ id: 'streaming', label: 'Fakeflix' }]);
@@ -132,6 +134,8 @@ describe('extension without core edits (fakeflix)', () => {
       fetchBooksFn: vi.fn().mockResolvedValue({ configured: false }),
       fetchAudiobooksFn: vi.fn().mockResolvedValue({ configured: false }),
       searchRequestableBooksFn: vi.fn().mockResolvedValue({ results: [] }),
+      fetchComicsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false, libraries: [] }),
+      fetchPodcastsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
     });
     registry.register({
       id: 'fakeflix',
@@ -191,6 +195,8 @@ describe('feature-gated search providers', () => {
     ['music', features(FEATURE_IDS.music), ['trackseerr-music']],
     ['books', features(FEATURE_IDS.books), ['calibre-web-books', 'book-requests']],
     ['audiobooks', features(FEATURE_IDS.audiobooks), ['audiobookshelf', 'book-requests']],
+    ['comics', features(FEATURE_IDS.comics), ['library-comics']],
+    ['podcasts', features(FEATURE_IDS.podcasts), ['library-podcasts']],
     ['stats only', features(FEATURE_IDS.stats), []],
   ])('lists the right providers with %s', (_name, available, expected) => {
     expect(listed(available)).toEqual(expected);
@@ -203,6 +209,8 @@ describe('feature-gated search providers', () => {
       'calibre-web-books',
       'audiobookshelf',
       'book-requests',
+      'library-comics',
+      'library-podcasts',
     ]);
   });
 
@@ -213,6 +221,8 @@ describe('feature-gated search providers', () => {
       fetchBooksFn: vi.fn(),
       fetchAudiobooksFn: vi.fn(),
       searchRequestableBooksFn: vi.fn(),
+      fetchComicsFn: vi.fn(),
+      fetchPodcastsFn: vi.fn(),
     };
     const outcome = await executeSearch(
       'dune',

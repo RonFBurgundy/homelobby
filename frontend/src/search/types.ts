@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react';
 import type { FeatureRequirement } from '../features/availability';
+import type { LibraryFormatsLookup } from '../hooks/useLibraryFormats';
 import type {
   AudiobookItem,
   BookItem,
   BookRequestKind,
   BookSearchResult,
+  ComicSeries,
   MusicDiscoveryItem,
+  PodcastSummary,
 } from '@homelobby/shared';
 
 /** Callbacks and view state every group renderer may use. Owned by the core, filled by the view. */
@@ -21,9 +24,12 @@ export interface SearchRenderContext {
   readonly musicRequestingId: string | null;
   readonly onOpenLibraryBook: (book: BookItem) => void;
   readonly onOpenAudiobook: (item: AudiobookItem) => void;
+  readonly onOpenComic?: (series: ComicSeries) => void;
+  readonly onOpenPodcast?: (podcast: PodcastSummary) => void;
   readonly onRequestBook: (book: BookSearchResult, kind: BookRequestKind) => Promise<void>;
   readonly requestingBookId: string | null;
   readonly requestedBookIds: ReadonlySet<string>;
+  readonly libraryFormats?: LibraryFormatsLookup;
 }
 
 export interface SearchGroup {

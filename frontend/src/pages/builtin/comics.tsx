@@ -11,5 +11,5 @@ export const comicsPage: PageDef = {
   icon: BookOpenText,
   order: 33,
   requiresAnyFeature: [FEATURE_IDS.comics],
-  render: () => <ComicsView />,
+  render: (ctx) => <ComicsView userId={ctx.user.id} csrfToken={ctx.csrfToken} />,
 };

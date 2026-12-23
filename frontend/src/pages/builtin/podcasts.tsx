@@ -11,5 +11,5 @@ export const podcastsPage: PageDef = {
   icon: Podcast,
   order: 32,
   requiresAnyFeature: [FEATURE_IDS.podcasts],
-  render: () => <PodcastsView />,
+  render: (ctx) => <PodcastsView userId={ctx.user.id} csrfToken={ctx.csrfToken} />,
 };

@@ -16,8 +16,11 @@ export { createDefaultDetailRegistry, type DefaultDetailDeps } from './providers
 export {
   audiobookRef,
   bookRef,
+  comicRef,
   discoverBookRef,
   musicRef,
+  podcastEpisodeRef,
+  podcastRef,
   REQUEST_DETAIL_PROVIDER,
   requestGroupRef,
   requestItemFromSeed,

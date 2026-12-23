@@ -137,6 +137,17 @@ function fakeDeps(data: FakeData): SearchProviderDeps {
       source: 'shelfmark',
       results: data.requestable ?? [],
     }),
+    fetchComicsFn: vi.fn().mockResolvedValue({
+      configured: false,
+      items: [],
+      hasMore: false,
+      libraries: [],
+    }),
+    fetchPodcastsFn: vi.fn().mockResolvedValue({
+      configured: false,
+      items: [],
+      hasMore: false,
+    }),
   };
 }
 

@@ -3,12 +3,18 @@ import type {
   AudiobookItem,
   BookDiscoverItem,
   BookItem,
+  ComicSeries,
+  PodcastSummary,
+  RecentPodcastEpisode,
 } from '@homelobby/shared';
 import {
   audiobookRef,
   bookRef,
+  comicRef,
   discoverBookRef,
   musicRef,
+  podcastEpisodeRef,
+  podcastRef,
   seerrRef,
   type DetailHostState,
 } from '../detail';
@@ -21,6 +27,9 @@ export interface DetailOpeners {
   readonly openBook: (book: BookItem) => void;
   readonly openAudiobook: (item: AudiobookItem) => void;
   readonly openDiscoverBook: (book: BookDiscoverItem) => void;
+  readonly openComic: (series: ComicSeries) => void;
+  readonly openPodcast: (podcast: PodcastSummary) => void;
+  readonly openPodcastEpisode: (episode: RecentPodcastEpisode) => void;
 }
 
 /** Per-integration "open this item" callbacks built on the shared detail host. */
@@ -31,6 +40,9 @@ export function createDetailOpeners(openDetail: OpenDetailFn): DetailOpeners {
     openBook: (book) => openDetail(bookRef(book)),
     openAudiobook: (item) => openDetail(audiobookRef(item)),
     openDiscoverBook: (book) => openDetail(discoverBookRef(book)),
+    openComic: (series) => openDetail(comicRef(series)),
+    openPodcast: (podcast) => openDetail(podcastRef(podcast)),
+    openPodcastEpisode: (episode) => openDetail(podcastEpisodeRef(episode)),
   };
 }
 

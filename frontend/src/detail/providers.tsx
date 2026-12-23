@@ -1,20 +1,28 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   AudiobookItem,
   BookDiscoverItem,
   BookItem,
   BookRequestKind,
+  ComicBook,
+  ComicSeries,
   CreateMediaRequest,
   CreateMediaRequestResponse,
   CreateMusicRequest,
   MusicDetailResponse,
   MusicDiscoveryItem,
+  PodcastEpisode,
+  PodcastSummary,
   SeerrMediaDetail,
 } from '@homelobby/shared';
 import { AudiobookDetailModal, BookDetailModal, BookRequestModal } from '../components/media';
+import { ComicSeriesDetailModal } from '../components/views/comics/ComicParts';
+import { PodcastDetailModal } from '../components/views/podcasts/PodcastParts';
 import { MusicDetailModal } from '../components/views/requests/MusicDetailModal';
 import { RequestDetailModal } from '../components/views/requests/RequestDetailModal';
 import { SeerrMediaDetailModal } from '../components/views/requests/SeerrMediaDetailModal';
+import { fetchComicSeries } from '../services/comicsApi';
+import { fetchPodcastDetail } from '../services/podcastsApi';
 import { fetchSeerrMediaDetail, submitSeerrMediaRequest } from '../services/seerrApi';
 import { fetchMusicDetail } from '../services/trackseerrApi';
 import { setRequestsFocus } from '../navigation/requestsFocus';
@@ -126,6 +134,26 @@ export function isAudiobookSeed(value: unknown): value is AudiobookItem {
 
 export function isBookDiscoverSeed(value: unknown): value is BookDiscoverItem {
   return isObject(value) && typeof value['id'] === 'string' && typeof value['title'] === 'string' && Array.isArray(value['authors']) && 'provider' in value;
+}
+
+export function isComicSeriesSeed(value: unknown): value is ComicSeries {
+  return (
+    isObject(value) &&
+    typeof value['sourceId'] === 'string' &&
+    typeof value['id'] === 'string' &&
+    typeof value['title'] === 'string' &&
+    typeof value['bookCount'] === 'number'
+  );
+}
+
+export function isPodcastSummarySeed(value: unknown): value is PodcastSummary {
+  return (
+    isObject(value) &&
+    typeof value['sourceId'] === 'string' &&
+    typeof value['id'] === 'string' &&
+    typeof value['title'] === 'string' &&
+    typeof value['episodeCount'] === 'number'
+  );
 }
 
 function SeerrDetail({
@@ -348,7 +376,140 @@ function createRequestsProvider(deps: DefaultDetailDeps): DetailProvider {
   };
 }
 
-/** Registry with the built-in providers (Seerr, TrackSeerr, Calibre-Web, Audiobookshelf, book discovery, request groups). */
+function ComicDetail({
+  seed,
+  ctx,
+}: {
+  readonly seed: ComicSeries;
+  readonly ctx: DetailContext;
+}): JSX.Element {
+  const [series, setSeries] = useState<ComicSeries>(seed);
+  const [books, setBooks] = useState<ComicBook[]>([]);
+  const [totalBooks, setTotalBooks] = useState<number>(seed.bookCount);
+  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadBooks = useCallback(
+    (offset: number): void => {
+      setLoading(true);
+      setError(null);
+      void fetchComicSeries(seed.sourceId, seed.id, { offset, limit: 50 })
+        .then((detail) => {
+          setSeries(detail.series);
+          setBooks((prev) => (offset === 0 ? detail.books : [...prev, ...detail.books]));
+          setTotalBooks(detail.totalBooks);
+          setHasMore(detail.hasMore);
+        })
+        .catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : 'Unable to load books.');
+        })
+        .finally(() => setLoading(false));
+    },
+    [seed.sourceId, seed.id],
+  );
+
+  useEffect(() => {
+    setSeries(seed);
+    setBooks([]);
+    setTotalBooks(seed.bookCount);
+    setHasMore(false);
+    loadBooks(0);
+  }, [seed, loadBooks]);
+
+  return (
+    <ComicSeriesDetailModal
+      series={series}
+      books={books}
+      totalBooks={totalBooks}
+      loading={loading}
+      error={error}
+      hasMore={hasMore}
+      onLoadMore={() => loadBooks(books.length)}
+      onClose={ctx.onClose}
+    />
+  );
+}
+
+function PodcastDetail({
+  seed,
+  ctx,
+}: {
+  readonly seed: PodcastSummary;
+  readonly ctx: DetailContext;
+}): JSX.Element {
+  const [podcast, setPodcast] = useState<PodcastSummary>(seed);
+  const [episodes, setEpisodes] = useState<PodcastEpisode[]>([]);
+  const [totalEpisodes, setTotalEpisodes] = useState<number>(seed.episodeCount);
+  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadEpisodes = useCallback(
+    (offset: number): void => {
+      setLoading(true);
+      setError(null);
+      void fetchPodcastDetail(seed.sourceId, seed.id, { offset, limit: 25 })
+        .then((detail) => {
+          setPodcast(detail.podcast);
+          setEpisodes((prev) => (offset === 0 ? detail.episodes : [...prev, ...detail.episodes]));
+          setTotalEpisodes(detail.totalEpisodes);
+          setHasMore(detail.hasMore);
+        })
+        .catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : 'Unable to load episodes.');
+        })
+        .finally(() => setLoading(false));
+    },
+    [seed.sourceId, seed.id],
+  );
+
+  useEffect(() => {
+    setPodcast(seed);
+    setEpisodes([]);
+    setTotalEpisodes(seed.episodeCount);
+    setHasMore(false);
+    loadEpisodes(0);
+  }, [seed, loadEpisodes]);
+
+  return (
+    <PodcastDetailModal
+      podcast={podcast}
+      episodes={episodes}
+      totalEpisodes={totalEpisodes}
+      loading={loading}
+      error={error}
+      hasMore={hasMore}
+      onLoadMore={() => loadEpisodes(episodes.length)}
+      onClose={ctx.onClose}
+    />
+  );
+}
+
+function createComicsProvider(): DetailProvider {
+  return {
+    id: 'comics',
+    canOpen: (ref) => ref.provider === 'comics' && ref.kind === 'series' && isComicSeriesSeed(ref.seed),
+    render: (ref, ctx) => {
+      if (!isComicSeriesSeed(ref.seed)) return null;
+      return <ComicDetail seed={ref.seed} ctx={ctx} />;
+    },
+  };
+}
+
+function createPodcastsProvider(): DetailProvider {
+  return {
+    id: 'podcasts',
+    canOpen: (ref) =>
+      ref.provider === 'podcasts' && ref.kind === 'podcast' && isPodcastSummarySeed(ref.seed),
+    render: (ref, ctx) => {
+      if (!isPodcastSummarySeed(ref.seed)) return null;
+      return <PodcastDetail seed={ref.seed} ctx={ctx} />;
+    },
+  };
+}
+
+/** Registry with the built-in providers (Seerr, TrackSeerr, Calibre-Web, Audiobookshelf, book discovery, request groups, comics, podcasts). */
 export function createDefaultDetailRegistry(deps: DefaultDetailDeps = NOOP_DEPS): DetailRegistry {
   const registry = createDetailRegistry();
   registry.register(createSeerrProvider(deps));
@@ -357,5 +518,7 @@ export function createDefaultDetailRegistry(deps: DefaultDetailDeps = NOOP_DEPS)
   registry.register(createAudiobookshelfProvider(deps));
   registry.register(createBookDiscoveryProvider(deps));
   registry.register(createRequestsProvider(deps));
+  registry.register(createComicsProvider());
+  registry.register(createPodcastsProvider());
   return registry;
 }

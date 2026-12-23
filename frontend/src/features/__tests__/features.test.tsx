@@ -71,7 +71,14 @@ describe('visibleNavItems', () => {
   const media = discoverFeatureIds(createDefaultDiscoverRegistry());
 
   it('derives the built-in media feature ids from the registry', () => {
-    expect([...media].sort()).toEqual(['audiobooks', 'books', 'movies_tv', 'music']);
+    expect([...media].sort()).toEqual([
+      'audiobooks',
+      'books',
+      'comics',
+      'movies_tv',
+      'music',
+      'podcasts',
+    ]);
   });
 
   it('shows only Services with nothing configured', () => {

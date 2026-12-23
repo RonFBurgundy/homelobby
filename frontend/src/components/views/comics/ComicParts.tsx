@@ -1,16 +1,30 @@
 import { useEffect, useId } from 'react';
-import { BookOpenText, Download, Loader2, X } from 'lucide-react';
+import { Bookmark, BookOpenText, Download, Loader2, X } from 'lucide-react';
 import type { ComicBook, ComicSeries } from '@homelobby/shared';
 import { useHistoryLayer } from '../../../hooks/useHistoryLayer';
-import { ArtCard, ListRow, StatusChip } from '../../ui';
+import { ArtCard, ListRow, StatusChip, ToolButton } from '../../ui';
 import { comicBookFacts, comicBookNumberLabel } from './comicFormat';
+
+/** Saved-item key for a comic series (`<sourceId>:<seriesId>`). */
+export function comicSavedId(series: Pick<ComicSeries, 'sourceId' | 'id'>): string {
+  return `${series.sourceId}:${series.id}`;
+}
 
 export interface ComicSeriesCardProps {
   readonly series: ComicSeries;
   readonly onOpen: (series: ComicSeries) => void;
+  readonly saved?: boolean;
+  readonly onToggleSaved?: (series: ComicSeries) => void;
+  readonly saveDisabled?: boolean;
 }
 
-export function ComicSeriesCard({ series, onOpen }: ComicSeriesCardProps): JSX.Element {
+export function ComicSeriesCard({
+  series,
+  onOpen,
+  saved = false,
+  onToggleSaved,
+  saveDisabled = false,
+}: ComicSeriesCardProps): JSX.Element {
   return (
     <ArtCard
       aspect="book"
@@ -28,6 +42,19 @@ export function ComicSeriesCard({ series, onOpen }: ComicSeriesCardProps): JSX.E
         ) : undefined
       }
       onOpen={() => onOpen(series)}
+      tools={
+        onToggleSaved ? (
+          <ToolButton
+            icon={<Bookmark className={saved ? 'fill-current text-amber' : undefined} />}
+            label={saved ? 'Saved' : 'Save'}
+            ariaLabel={saved ? 'Remove from saved' : 'Save comic'}
+            ariaPressed={saved}
+            variant={saved ? 'accent' : 'default'}
+            disabled={saveDisabled}
+            onClick={() => onToggleSaved(series)}
+          />
+        ) : undefined
+      }
     />
   );
 }
@@ -36,14 +63,34 @@ export interface ComicSeriesGridProps {
   readonly series: readonly ComicSeries[];
   readonly gridClass: string;
   readonly onOpen: (series: ComicSeries) => void;
+  readonly savedIds?: ReadonlySet<string>;
+  readonly onToggleSaved?: (series: ComicSeries) => void;
+  readonly saveDisabled?: boolean;
 }
 
-export function ComicSeriesGrid({ series, gridClass, onOpen }: ComicSeriesGridProps): JSX.Element {
+export function ComicSeriesGrid({
+  series,
+  gridClass,
+  onOpen,
+  savedIds,
+  onToggleSaved,
+  saveDisabled = false,
+}: ComicSeriesGridProps): JSX.Element {
   return (
     <div className={gridClass}>
-      {series.map((entry) => (
-        <ComicSeriesCard key={`${entry.sourceId}:${entry.id}`} series={entry} onOpen={onOpen} />
-      ))}
+      {series.map((entry) => {
+        const key = comicSavedId(entry);
+        return (
+          <ComicSeriesCard
+            key={key}
+            series={entry}
+            onOpen={onOpen}
+            saved={savedIds?.has(key) ?? false}
+            onToggleSaved={onToggleSaved}
+            saveDisabled={saveDisabled}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -92,6 +139,9 @@ export interface ComicSeriesDetailModalProps {
   readonly hasMore: boolean;
   readonly onLoadMore: () => void;
   readonly onClose: () => void;
+  readonly saved?: boolean;
+  readonly onToggleSaved?: () => void;
+  readonly saveDisabled?: boolean;
 }
 
 export function ComicSeriesDetailModal({
@@ -103,6 +153,9 @@ export function ComicSeriesDetailModal({
   hasMore,
   onLoadMore,
   onClose,
+  saved = false,
+  onToggleSaved,
+  saveDisabled = false,
 }: ComicSeriesDetailModalProps): JSX.Element {
   useHistoryLayer(true, onClose);
   const titleId = useId();
@@ -172,9 +225,22 @@ export function ComicSeriesDetailModal({
               {series.summary ? (
                 <p className="whitespace-pre-line text-xs text-[var(--text-secondary)]">{series.summary}</p>
               ) : null}
-              <p className="font-mono text-micro uppercase tracking-wider text-[var(--text-muted)]">
-                {totalBooks} {totalBooks === 1 ? 'book' : 'books'}
-              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <p className="font-mono text-micro uppercase tracking-wider text-[var(--text-muted)]">
+                  {totalBooks} {totalBooks === 1 ? 'book' : 'books'}
+                </p>
+                {onToggleSaved ? (
+                  <ToolButton
+                    icon={<Bookmark className={saved ? 'fill-current text-amber' : undefined} />}
+                    label={saved ? 'Saved' : 'Save'}
+                    ariaLabel={saved ? 'Remove from saved' : 'Save comic'}
+                    ariaPressed={saved}
+                    variant={saved ? 'accent' : 'default'}
+                    disabled={saveDisabled}
+                    onClick={onToggleSaved}
+                  />
+                ) : null}
+              </div>
             </div>
           </div>
 
