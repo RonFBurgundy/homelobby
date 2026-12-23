@@ -114,9 +114,9 @@ describe('visibleNavItems', () => {
   it('lets a fake integration unlock the Discover-backed tabs without editing core', () => {
     const registry = createDefaultDiscoverRegistry();
     const fake: DiscoverRowProvider = {
-      id: 'comics',
+      id: 'panelarr',
       order: 90,
-      requiresAnyFeature: ['comics'],
+      requiresAnyFeature: ['panelarr'],
       useProvider: () => ({
         load: defineLoad({ start: () => Promise.resolve(null), apply: () => undefined }),
         configured: false,
@@ -125,9 +125,9 @@ describe('visibleNavItems', () => {
     };
     registry.register(fake);
     const mediaIds = discoverFeatureIds(registry);
-    expect(mediaIds).toContain('comics');
+    expect(mediaIds).toContain('panelarr');
     expect(ids([], mediaIds)).toEqual(['services']);
-    expect(ids(['comics', FEATURE_IDS.status, FEATURE_IDS.upgrades, FEATURE_IDS.issues], mediaIds)).toEqual([
+    expect(ids(['panelarr', FEATURE_IDS.status, FEATURE_IDS.upgrades, FEATURE_IDS.issues], mediaIds)).toEqual([
       'discover', 'requests', 'issues', 'services', 'status', 'upgrades',
     ]);
   });

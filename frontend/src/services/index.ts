@@ -79,3 +79,5 @@ export * from './appLinkPlatform';
 export * from './bannersApi';
 export { fetchPodcastDetail, fetchPodcasts } from './podcastsApi';
 export type { FetchPodcastDetailParams, FetchPodcastsParams } from './podcastsApi';
+export { fetchComicSeries, fetchComics } from './comicsApi';
+export type { FetchComicSeriesParams, FetchComicsParams } from './comicsApi';

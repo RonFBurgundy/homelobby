@@ -216,6 +216,26 @@ AUDIOBOOKREQUEST_API_KEY=
 - When ABR marks a request fulfilled, Home Lobby marks it available and notifies the requester within about five minutes. A fulfilled request that also appears in Audiobookshelf is picked up by the normal library check as well.
 - The Settings > Connections card probes `GET /api/health`.
 
+### Komga (comics and manga)
+
+[Komga](https://komga.org) serves comics, manga and EPUB/PDF files. Home Lobby adds a Comics page (series grid, library filter, search, per-book downloads), indexes every series so it shows next to the ebook and audiobook formats of the same title, and exposes it through the `comics` feature (admins can switch it off globally or per user).
+
+1. In Komga, create a user for Home Lobby with only the `FILE_DOWNLOAD` role (no `ADMIN`) and share only the libraries it should expose. That user's key cannot change anything.
+2. Sign in as that user and create an API key: User settings > API keys, or `POST /api/v2/users/me/api-keys` with basic auth and `{"comment": "home-lobby"}`. The key is shown once.
+3. Set the variables and restart Home Lobby:
+
+```env
+KOMGA_URL=http://192.168.1.10:25600
+KOMGA_API_KEY=
+```
+
+- Every Komga series is indexed and shown in the `comic` library format, whatever its files are (CBZ, CBR, EPUB, PDF). Each book row shows its file type, page count and size. EPUBs from Komga are not merged into the `ebook` format (Calibre-Web keeps that).
+- Komga's filesystem paths, hashes and internal metadata never reach the browser: Home Lobby keeps only whitelisted fields and serves covers and files through its own routes. Only the Home Lobby server needs to reach Komga.
+- The launchpad card (admin only) and the Settings > Connections card probe `GET /api/v1/claim`, which Komga answers without authentication, so a wrong key shows as offline.
+- Komga collections and read lists are not browsed yet; filter by library instead.
+
+**Booklore.** Booklore (now in maintenance mode) exposes a Komga-compatible API under `/komga`, so `KOMGA_URL=http://192.168.1.10:6060/komga` points this same adapter at it. Two caveats, neither verified against a running Booklore: its Komga API is documented to use HTTP Basic auth rather than API keys, while this adapter only sends `X-API-Key`, so it will not authenticate until Booklore accepts a key there; and Booklore's own OPDS feed keeps working through the Calibre-Web provider in the meantime.
+
 ### Request quotas (Home Lobby-enforced)
 
 Seerr and TrackSeerr enforce their own quotas, so Home Lobby only displays them. Integrations without native quotas, today ebook and audiobook requests, are limited by Home Lobby itself. Limits are set by env vars, and an admin can also change them while the app runs. A saved value wins over the variable, and going back to the server default restores the variable. Admins are exempt from the limits. Every variable follows one convention, `REQUEST_LIMIT_<INTEGRATION>_<KIND>` and `REQUEST_LIMIT_DAYS_<INTEGRATION>`, with upper-cased slugs:

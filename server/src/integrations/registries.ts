@@ -1,6 +1,7 @@
 import { createAccountDataRegistry } from '../services/accountData/registry.js';
 import { createAvailabilityCheckerRegistry, createAvailabilityListenerRegistry } from '../services/availability/registry.js';
 import { createBookFulfilmentRegistry } from '../services/bookFulfilment/registry.js';
+import { createComicSourceRegistry } from '../services/comics/registry.js';
 import { createIssueProviderRegistry } from '../services/issues/registry.js';
 import { createLibraryTitleSourceRegistry } from '../services/libraryIndex/registry.js';
 import { createNotificationSourceRegistry } from '../services/notifications/sources.js';
@@ -119,6 +120,7 @@ const fillers: Fillers = {
   availabilityListeners: (r, d, s) => registerCapability(d, 'availabilityListeners', r, s),
   accountData: (r, d, s) => registerCapability(d, 'accountData', r, s),
   bookFulfilment: (r, d, s) => registerCapability(d, 'bookFulfilment', r, s),
+  comicSources: (r, d, s) => registerCapability(d, 'comicSources', r, s),
 };
 
 /** Registries a caller supplies instead of the built ones; an undefined entry means "build it". */
@@ -163,6 +165,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     availabilityListeners: provided.availabilityListeners ?? createAvailabilityListenerRegistry(),
     accountData: provided.accountData ?? createAccountDataRegistry(),
     bookFulfilment: provided.bookFulfilment ?? createBookFulfilmentRegistry(),
+    comicSources: provided.comicSources ?? createComicSourceRegistry(),
   };
   return {
     registries,
@@ -196,6 +199,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
       if (!provided.bookFulfilment) {
         fillers.bookFulfilment(registries.bookFulfilment, descriptors, shared, o);
       }
+      if (!provided.comicSources) fillers.comicSources(registries.comicSources, descriptors, shared, o);
     },
   };
 }
@@ -280,6 +284,15 @@ export function createDefaultLibraryTitleSourceRegistry(
 ): CapabilityRegistries['libraryTitleSources'] {
   const registry = createLibraryTitleSourceRegistry();
   fillers.libraryTitleSources(registry, descriptors, shared, {});
+  return registry;
+}
+
+export function createDefaultComicSourceRegistry(
+  shared: CapabilityShared,
+  descriptors: readonly IntegrationDescriptor[] = defaultDescriptors(),
+): CapabilityRegistries['comicSources'] {
+  const registry = createComicSourceRegistry();
+  fillers.comicSources(registry, descriptors, shared, {});
   return registry;
 }
 

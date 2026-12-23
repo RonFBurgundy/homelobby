@@ -221,7 +221,7 @@ async function readSharedLists(h: Harness, who: Who): Promise<{
 
 async function featureAvailable(h: Harness): Promise<boolean | undefined> {
   const res = await h.get('/api/features', h.alice);
-  return FeaturesResponseSchema.parse(res.json).features.find((f) => f.id === 'comics')?.available;
+  return FeaturesResponseSchema.parse(res.json).features.find((f) => f.id === 'panelarr')?.available;
 }
 
 describe('a new service that is not set up', () => {
@@ -232,7 +232,7 @@ describe('a new service that is not set up', () => {
 
     const connections = ConnectionsResponseSchema.parse((await h.get('/api/admin/connections', h.admin)).json).connections;
     const panelarr = connections.find((c) => c.slug === 'panelarr');
-    expect(panelarr).toMatchObject({ name: 'Panelarr', state: 'not_configured', features: ['comics'], checkedAt: null });
+    expect(panelarr).toMatchObject({ name: 'Panelarr', state: 'not_configured', features: ['panelarr'], checkedAt: null });
     expect(panelarr?.env).toEqual([
       { name: 'PANELARR_URL', required: true, set: false },
       { name: 'PANELARR_API_KEY', required: true, set: false },
@@ -294,8 +294,8 @@ describe('a new service that is set up', () => {
     });
 
     const admin = AdminFeaturesResponseSchema.parse((await h.get('/api/admin/features', h.admin)).json).features;
-    expect(admin.find((f) => f.id === 'comics')).toEqual({
-      id: 'comics',
+    expect(admin.find((f) => f.id === 'panelarr')).toEqual({
+      id: 'panelarr',
       label: 'Comics',
       description: 'Search, request and track comics.',
       configured: true,
@@ -483,9 +483,9 @@ describe('request quota for a new service', () => {
     expect(refused).toMatchObject({ status: 429, json: { error: 'Comic requests requests are currently disabled' } });
     expect(h.upstream.requests.filter((r) => r.method === 'POST')).toHaveLength(postsBefore);
 
-    expect((await h.send('PUT', '/api/admin/features/comics', h.admin, { enabled: false })).status).toBe(200);
+    expect((await h.send('PUT', '/api/admin/features/panelarr', h.admin, { enabled: false })).status).toBe(200);
     expect(await listed()).toBeUndefined();
-    expect((await h.send('PUT', '/api/admin/features/comics', h.admin, { enabled: true })).status).toBe(200);
+    expect((await h.send('PUT', '/api/admin/features/panelarr', h.admin, { enabled: true })).status).toBe(200);
     expect((await listed())?.kinds[0]).toMatchObject({ limit: 0, overridden: true });
   });
 });
@@ -505,16 +505,16 @@ describe('email defaults for a new service', () => {
     const account = LocalNotificationSourcesResponseSchema.parse((await h.get('/api/account/notifications/sources', h.alice)).json);
     expect(account.sources.find((s) => s.source === 'comics')).toMatchObject({ emailDefault: true, emailEnabled: true });
 
-    expect((await h.send('PUT', '/api/admin/features/comics', h.admin, { enabled: false })).status).toBe(200);
+    expect((await h.send('PUT', '/api/admin/features/panelarr', h.admin, { enabled: false })).status).toBe(200);
     expect(await listed()).toBeUndefined();
-    expect((await h.send('PUT', '/api/admin/features/comics', h.admin, { enabled: true })).status).toBe(200);
+    expect((await h.send('PUT', '/api/admin/features/panelarr', h.admin, { enabled: true })).status).toBe(200);
     expect(await listed()).toMatchObject({ email: true, overridden: true });
   });
 });
 
 describe('an admin switching a new service off', () => {
   async function switchComics(h: Harness, enabled: boolean): Promise<void> {
-    const res = await h.send('PUT', '/api/admin/features/comics', h.admin, { enabled });
+    const res = await h.send('PUT', '/api/admin/features/panelarr', h.admin, { enabled });
     expect(res.status).toBe(200);
   }
 

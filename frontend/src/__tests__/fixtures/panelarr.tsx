@@ -14,12 +14,12 @@ import type { SearchGroup, SearchRegistry } from '../../search';
 import type { SettingsSectionRegistry } from '../../settings';
 
 /**
- * The whole frontend side of the invented Panelarr (comics) service, written against public
+ * The whole frontend side of the invented Panelarr (panelarr) service, written against public
  * exports only. Everything it needs from the server goes through `PanelarrApi`, so a test can
  * count what it calls.
  */
 
-export const PANELARR_FEATURE = 'comics';
+export const PANELARR_FEATURE = 'panelarr';
 const FEATURE = [PANELARR_FEATURE] as const;
 
 export interface PanelarrApi {
@@ -58,7 +58,7 @@ const READING_SCHEMA: PanelSchema<{ unread: number }> = {
 
 function discoverProvider(api: PanelarrApi): DiscoverRowProvider {
   return {
-    id: 'comics',
+    id: 'panelarr',
     order: 85,
     requiresAnyFeature: FEATURE,
     useProvider() {
@@ -74,20 +74,20 @@ function discoverProvider(api: PanelarrApi): DiscoverRowProvider {
         configured: true,
         buildRows: () =>
           titles.map((title) => ({
-            key: 'comics_pull_list',
+            key: 'panelarr_pull_list',
             title,
-            render: () => <section key="comics_pull_list">{`ROW:${title}`}</section>,
+            render: () => <section key="panelarr_pull_list">{`ROW:${title}`}</section>,
           })),
       };
     },
     filters: [
       {
-        id: 'comics',
-        label: 'Comics',
+        id: 'panelarr',
+        label: 'Panelarr',
         order: 70,
         requiresAnyFeature: FEATURE,
-        searchPlaceholder: 'Search comics...',
-        render: () => <div>BODY:comics</div>,
+        searchPlaceholder: 'Search panelarr...',
+        render: () => <div>BODY:panelarr</div>,
       },
     ],
   };
@@ -95,9 +95,9 @@ function discoverProvider(api: PanelarrApi): DiscoverRowProvider {
 
 function requestAdapter(api: PanelarrApi): RequestUiAdapter {
   return {
-    id: 'comics',
-    domain: 'comics',
-    label: 'Comics',
+    id: 'panelarr',
+    domain: 'panelarr',
+    label: 'Panelarr',
     icon: Newspaper,
     order: 40,
     requiresAnyFeature: FEATURE,
@@ -106,9 +106,9 @@ function requestAdapter(api: PanelarrApi): RequestUiAdapter {
       return {
         items: [
           {
-            key: 'comics-1',
-            adapterId: 'comics',
-            domain: 'comics',
+            key: 'panelarr-1',
+            adapterId: 'panelarr',
+            domain: 'panelarr',
             domainLabel: 'Comic',
             title: 'Saga',
             subtitle: 'Issue 12',
@@ -117,7 +117,7 @@ function requestAdapter(api: PanelarrApi): RequestUiAdapter {
             createdAt: '2026-03-02T00:00:00.000Z',
             sortTime: 1,
             canCancel: true,
-            onCancel: () => ctx.runCancel('comics-1', async () => undefined),
+            onCancel: () => ctx.runCancel('panelarr-1', async () => undefined),
             issueTarget: null,
             groupId: null,
             groupKind: null,
@@ -139,8 +139,8 @@ function requestAdapter(api: PanelarrApi): RequestUiAdapter {
 
 function inboxAdapter(api: PanelarrApi): InboxAdapter {
   return {
-    id: 'comics',
-    label: 'Comics',
+    id: 'panelarr',
+    label: 'Panelarr',
     requiresAnyFeature: FEATURE,
     fetchItems: () => api.fetchInbox(),
     fetchUnread: () => api.fetchUnread(),
@@ -158,35 +158,35 @@ export function registerPanelarr(registries: PanelarrRegistries, api: PanelarrAp
 
   releases.push(
     registries.pages.register({
-      id: 'comics',
-      label: 'Comics',
+      id: 'panelarr',
+      label: 'Panelarr',
       description: 'Comic library',
       group: 'media',
       icon: Newspaper,
       order: 35,
       mobile: true,
       requiresAnyFeature: FEATURE,
-      render: () => <section data-testid="comics-view">Comic shelf</section>,
+      render: () => <section data-testid="panelarr-view">Panelarr shelf</section>,
     }),
   );
 
   releases.push(registries.discover.register(discoverProvider(api)));
 
   releases.push(registries.search.register({
-    id: 'comics',
-    label: 'Comics',
-    domain: 'comics',
+    id: 'panelarr',
+    label: 'Panelarr',
+    domain: 'panelarr',
     order: 55,
     requiresAnyFeature: FEATURE,
     async search(query, signal): Promise<readonly SearchGroup[]> {
       const titles = await api.search(query, signal);
       return [
         {
-          id: 'comics-results',
-          title: 'Comics',
-          providerId: 'comics',
+          id: 'panelarr-results',
+          title: 'Panelarr',
+          providerId: 'panelarr',
           items: titles,
-          render: () => <span>{`rendered-comics:${titles.join(',')}`}</span>,
+          render: () => <span>{`rendered-panelarr:${titles.join(',')}`}</span>,
         },
       ];
     },
@@ -198,13 +198,13 @@ export function registerPanelarr(registries: PanelarrRegistries, api: PanelarrAp
   releases.push(registries.inbox.register(inboxAdapter(api)));
 
   releases.push(registries.accountSections.register({
-    id: 'comics',
-    label: 'Comics',
+    id: 'panelarr',
+    label: 'Panelarr',
     icon: BookOpen,
     order: 35,
     standalone: true,
     requiresAnyFeature: FEATURE,
-    render: () => <p>Comics reading list</p>,
+    render: () => <p>Panelarr reading list</p>,
   }));
 
   releases.push(registries.accountPanels.register({
@@ -215,18 +215,18 @@ export function registerPanelarr(registries: PanelarrRegistries, api: PanelarrAp
     requiresAnyFeature: FEATURE,
     render: ({ data }) => {
       const parsed = parsePanelData('panelarr.reading', READING_SCHEMA, data);
-      return parsed ? <p>{`Unread comics: ${parsed.unread}`}</p> : null;
+      return parsed ? <p>{`Unread panelarr: ${parsed.unread}`}</p> : null;
     },
   }));
 
   releases.push(registries.settingsSections.register({
-    id: 'comics',
-    label: 'Comics',
-    description: 'Comics library options.',
+    id: 'panelarr',
+    label: 'Panelarr',
+    description: 'Panelarr library options.',
     icon: Settings2,
     order: 50,
     requiresAnyFeature: FEATURE,
-    render: () => <p>Comics settings body</p>,
+    render: () => <p>Panelarr settings body</p>,
   }));
 
   return () => {

@@ -1,0 +1,15 @@
+import { BookOpenText } from 'lucide-react';
+import { FEATURE_IDS } from '@homelobby/shared';
+import { ComicsView } from '../../components/views';
+import type { PageDef } from '../types';
+
+export const comicsPage: PageDef = {
+  id: 'comics',
+  label: 'Comics',
+  description: 'Comics and manga library',
+  group: 'media',
+  icon: BookOpenText,
+  order: 33,
+  requiresAnyFeature: [FEATURE_IDS.comics],
+  render: () => <ComicsView />,
+};

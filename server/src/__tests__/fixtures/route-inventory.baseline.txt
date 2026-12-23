@@ -69,6 +69,11 @@ GET /api/books/collections
 GET /api/books/collections/:kind/:id
 GET /api/books/ereaders
 GET /api/branding/asset/:file
+GET /api/comics
+GET /api/comics/:sourceId/:seriesId
+GET /api/comics/:sourceId/:seriesId/books/:bookId/cover
+GET /api/comics/:sourceId/:seriesId/books/:bookId/download
+GET /api/comics/:sourceId/:seriesId/cover
 GET /api/discover/recommendations
 GET /api/features
 GET /api/guides/config
@@ -79,6 +84,7 @@ GET /api/library/genres
 GET /api/library/genres/:genre
 GET /api/library/items/audiobookshelf/:externalId
 GET /api/library/items/calibre-web/:externalId
+GET /api/library/items/komga/:externalId
 GET /api/onboarding/cards
 GET /api/podcasts
 GET /api/podcasts/:sourceId/:podcastId

@@ -61,6 +61,7 @@ Each integration is optional. Leave its variables empty to turn it off. URLs sho
 | `AUDIOBOOKSHELF_URL`, `AUDIOBOOKSHELF_API_KEY` | empty | Audiobookshelf, read-only: browse, availability badges, downloads. |
 | `SHELFMARK_URL`, `SHELFMARK_API_KEY` | empty | Shelfmark for ebook and audiobook search and requests. |
 | `SHELFMARK_AUTO_FULFILL` | `false` | `true` or `false`. When `true`, a request with a high-confidence release is queued in Shelfmark automatically; otherwise it waits for approval. |
+| `KOMGA_URL`, `KOMGA_API_KEY` | empty | Komga, read-only: browse comics and manga series and download volumes. See [Integrations setup](INTEGRATIONS_SETUP.md). |
 | `AUDIOBOOKREQUEST_URL`, `AUDIOBOOKREQUEST_API_KEY` | empty | AudioBookRequest for audiobook requests. Set both to route audiobook requests there instead of Shelfmark. See [Integrations setup](INTEGRATIONS_SETUP.md). |
 | `HARDCOVER_API_TOKEN` | empty | Hardcover token for book discovery rows. When unset, Home Lobby falls back to Open Library. |
 | `TAUTULLI_URL`, `TAUTULLI_API_KEY` | empty | Tautulli for per-user watch stats. |

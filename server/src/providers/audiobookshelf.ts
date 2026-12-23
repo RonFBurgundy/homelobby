@@ -8,6 +8,7 @@ import type {
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import { validateServiceUrl } from '../security/ssrf.js';
+import { openUpstreamDownload } from './downloadStream.js';
 import {
   extractPodcastList,
   normalizePodcastDetail,
@@ -22,8 +23,6 @@ export type {
 } from './audiobookshelfPodcasts.js';
 
 const API_TIMEOUT_MS = 10_000;
-const DOWNLOAD_HEADERS_TIMEOUT_MS = 30_000;
-const DOWNLOAD_IDLE_TIMEOUT_MS = 120_000;
 const MAX_COVER_BYTES = 5 * 1024 * 1024;
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 100;
@@ -392,37 +391,6 @@ function sortItems(items: AudiobookItem[], sort: AudiobookSort): AudiobookItem[]
   });
 }
 
-function sanitizeFilename(raw: string, fallback: string): string {
-  const cleaned = raw
-    .replace(/[/\\?%*:|"<>]/g, '_')
-    .replace(/[\r\n\t\0]/g, '')
-    .trim();
-  return cleaned.length > 0 ? cleaned : fallback;
-}
-
-function parseFilenameFromDisposition(headerValue: string | null, fallback: string): string {
-  if (!headerValue) {
-    return fallback;
-  }
-  const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(headerValue);
-  if (utf8Match && utf8Match[1]) {
-    try {
-      return sanitizeFilename(decodeURIComponent(utf8Match[1]), fallback);
-    } catch {
-      return sanitizeFilename(utf8Match[1], fallback);
-    }
-  }
-  const quotedMatch = /filename="([^"]+)"/i.exec(headerValue);
-  if (quotedMatch && quotedMatch[1]) {
-    return sanitizeFilename(quotedMatch[1], fallback);
-  }
-  const plainMatch = /filename=([^;]+)/i.exec(headerValue);
-  if (plainMatch && plainMatch[1]) {
-    return sanitizeFilename(plainMatch[1], fallback);
-  }
-  return fallback;
-}
-
 function clampLimit(raw?: number): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) {
     return DEFAULT_LIMIT;
@@ -479,121 +447,20 @@ export function createAudiobookshelfClient(
   }
 
   /** Streams one ABS file with a headers timeout, an idle timeout and caller-abort propagation. */
-  async function openDownloadStream(
+  function openDownloadStream(
     url: string,
     apiKey: string,
     fallbackFilename: string,
     signal: AbortSignal | undefined,
   ): Promise<AudiobookDownloadStreamPayload | null> {
-    const controller = new AbortController();
-    const callerSignal = signal;
-    const onCallerAbort = () => {
-      controller.abort(callerSignal?.reason);
-    };
-
-    if (callerSignal) {
-      if (callerSignal.aborted) {
-        controller.abort(callerSignal.reason);
-      } else {
-        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-      }
-    }
-
-    const headersTimer = setTimeout(() => {
-      controller.abort(new Error('Audiobookshelf download headers timeout'));
-    }, DOWNLOAD_HEADERS_TIMEOUT_MS);
-
-    let response: Response;
-    try {
-      response = await fetchImpl(
-        url,
-        {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-          },
-          redirect: 'manual',
-          signal: controller.signal,
-        },
-      );
-    } catch (err) {
-      clearTimeout(headersTimer);
-      callerSignal?.removeEventListener('abort', onCallerAbort);
-      throw err;
-    }
-    clearTimeout(headersTimer);
-
-    if (response.status === 404) {
-      callerSignal?.removeEventListener('abort', onCallerAbort);
-      await response.body?.cancel().catch(() => undefined);
-      return null;
-    }
-    if (!response.ok) {
-      callerSignal?.removeEventListener('abort', onCallerAbort);
-      await response.body?.cancel().catch(() => undefined);
-      throw new Error(`Audiobookshelf download responded with status ${response.status}`);
-    }
-
-          const filename = parseFilenameFromDisposition(
-      response.headers.get('content-disposition'),
-      sanitizeFilename(fallbackFilename, 'download'),
-    );
-
-    const upstreamBody = response.body;
-    if (!upstreamBody) {
-      callerSignal?.removeEventListener('abort', onCallerAbort);
-      return { response, filename, body: null };
-    }
-
-    const reader = upstreamBody.getReader();
-    let idleTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const cleanup = () => {
-      if (idleTimer !== undefined) {
-        clearTimeout(idleTimer);
-        idleTimer = undefined;
-      }
-      callerSignal?.removeEventListener('abort', onCallerAbort);
-    };
-
-    const body = new ReadableStream<Uint8Array>({
-      async pull(streamController) {
-        if (idleTimer !== undefined) {
-          clearTimeout(idleTimer);
-        }
-        idleTimer = setTimeout(() => {
-          const stallErr = new Error('Audiobookshelf download stalled');
-          cleanup();
-          controller.abort(stallErr);
-          streamController.error(stallErr);
-          void reader.cancel(stallErr).catch(() => undefined);
-        }, DOWNLOAD_IDLE_TIMEOUT_MS);
-
-        try {
-          const { done, value } = await reader.read();
-          if (idleTimer !== undefined) {
-            clearTimeout(idleTimer);
-            idleTimer = undefined;
-          }
-          if (done) {
-            cleanup();
-            streamController.close();
-            return;
-          }
-          streamController.enqueue(value);
-        } catch (err) {
-          cleanup();
-          streamController.error(err);
-        }
-      },
-      async cancel(reason) {
-        cleanup();
-        controller.abort(reason);
-        await reader.cancel(reason).catch(() => undefined);
-      },
+    return openUpstreamDownload({
+      fetchImpl,
+      url,
+      headers: { Authorization: `Bearer ${apiKey}` },
+      label: 'Audiobookshelf',
+      fallbackFilename,
+      signal,
     });
-
-    return { response, filename, body };
   }
 
   async function getPodcastLibraries(baseUrl: string, apiKey: string): Promise<AudiobookshelfLibrary[]> {

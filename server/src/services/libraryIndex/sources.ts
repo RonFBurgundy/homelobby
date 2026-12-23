@@ -1,4 +1,5 @@
 import type { AudiobookshelfClient, BookLibraryProvider } from '../../providers/index.js';
+import type { ComicSource } from '../comics/types.js';
 import type { LibraryTitle, LibraryTitleSource } from './types.js';
 
 /** Safety caps so a misbehaving upstream (endless pages) cannot loop forever. */
@@ -7,6 +8,8 @@ export const CALIBRE_MAX_SERIES = 500;
 export const CALIBRE_MAX_SERIES_PAGES = 50;
 export const AUDIOBOOKSHELF_MAX_PAGES = 500;
 export const AUDIOBOOKSHELF_PAGE_SIZE = 100;
+export const COMICS_MAX_PAGES = 500;
+export const COMICS_PAGE_SIZE = 100;
 
 export interface PagingLogger {
   warn(obj: Record<string, unknown>, msg: string): void;
@@ -170,6 +173,36 @@ export function createAudiobookshelfTitleSource(
         if (!res.hasMore) return;
       }
       logger?.warn({ source: 'audiobookshelf', maxPages }, 'Library index hit the page cap; index may be partial');
+    },
+  };
+}
+
+/** Any comics source as a library title source: one indexed title per series, in the `comic` format. */
+export function createComicTitleSource(
+  source: ComicSource,
+  logger?: PagingLogger,
+  maxPages: number = COMICS_MAX_PAGES,
+): LibraryTitleSource {
+  return {
+    id: source.sourceId,
+    format: 'comic',
+    isConfigured: () => source.isAvailable(),
+    async *listAllTitles(): AsyncGenerator<LibraryTitle> {
+      for (let page = 0; page < maxPages; page += 1) {
+        const res = await source.list({ q: '', libraryId: null, page, limit: COMICS_PAGE_SIZE });
+        for (const series of res.items) {
+          yield {
+            externalId: series.id,
+            title: series.title,
+            authors: series.authors,
+            genres: series.genres,
+            coverUrl: series.coverUrl,
+            seriesName: series.title,
+          };
+        }
+        if (!res.hasMore) return;
+      }
+      logger?.warn({ source: source.sourceId, maxPages }, 'Library index hit the page cap; index may be partial');
     },
   };
 }

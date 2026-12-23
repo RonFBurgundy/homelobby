@@ -4,6 +4,7 @@ import { ServiceIconSchema } from './serviceIcon.js';
 import { ServiceAppLinkSchema, MAX_APP_LINKS } from './serviceAppLinks.js';
 import { RequestStatusSchema, type RequestStatus } from './requestStatus.js';
 import { LibraryFormatMatchSchema } from './libraryIndex.js';
+import { ComicItemSchema } from './comics.js';
 
 export * from './requestStatus.js';
 export * from './libraryIndex.js';
@@ -11,6 +12,7 @@ export * from './userStats.js';
 export * from './theme.js';
 export * from './features.js';
 export * from './podcasts.js';
+export * from './comics.js';
 export * from './quotaSettings.js';
 export * from './generalSettings.js';
 export * from './mfa.js';
@@ -2346,6 +2348,7 @@ export type AudiobookItem = z.infer<typeof AudiobookItemSchema>;
 export const LibraryItemResponseSchema = z.discriminatedUnion('format', [
   z.object({ format: z.literal('ebook'), sourceId: z.string().min(1), item: BookItemSchema }),
   z.object({ format: z.literal('audiobook'), sourceId: z.string().min(1), item: AudiobookItemSchema }),
+  z.object({ format: z.literal('comic'), sourceId: z.string().min(1), item: ComicItemSchema }),
 ]);
 export type LibraryItemResponse = z.infer<typeof LibraryItemResponseSchema>;
 

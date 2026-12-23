@@ -7,6 +7,7 @@ export const FEATURE_IDS = {
   books: 'books',
   audiobooks: 'audiobooks',
   podcasts: 'podcasts',
+  comics: 'comics',
   stats: 'stats',
   ereaderDelivery: 'ereader_delivery',
   status: 'status',

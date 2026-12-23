@@ -2,6 +2,7 @@ import type { PageDef } from '../types';
 import { accountPage } from './account';
 import { audiobooksPage } from './audiobooks';
 import { booksPage } from './books';
+import { comicsPage } from './comics';
 import { discoverPage } from './discover';
 import { guidesPage } from './guides';
 import { issuesPage } from './issues';
@@ -23,6 +24,7 @@ export const BUILTIN_PAGES: ReadonlyArray<PageDef> = [
   booksPage,
   audiobooksPage,
   podcastsPage,
+  comicsPage,
   requestsPage,
   issuesPage,
   servicesPage,

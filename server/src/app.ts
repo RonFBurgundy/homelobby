@@ -36,6 +36,8 @@ import type { AvailabilityCheckerRegistry } from './services/availability/index.
 import {
   createAudiobookshelfItemResolver,
   createCalibreItemResolver,
+  createComicItemResolver,
+  createComicTitleSource,
   createLibraryIndexService,
   createLibraryItemResolverRegistry,
   type LibraryItemResolver,
@@ -44,6 +46,7 @@ import {
 import { registerAccountRoutes } from './routes/account.js';
 import { registerAudiobooksRoutes } from './routes/audiobooks.js';
 import { registerPodcastsRoutes } from './routes/podcasts.js';
+import { registerComicsRoutes } from './routes/comics.js';
 import {
   createAudiobookshelfPodcastSource,
   createPodcastSourceRegistry,
@@ -598,6 +601,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     features,
   };
   capabilities.populate(descriptors, { clients: instances.clients, core });
+  // Every comics source is also an indexed library format; registered here so a new source needs no core edit.
+  for (const source of registries.comicSources.list()) {
+    registries.libraryTitleSources.register(createComicTitleSource(source, app.log));
+  }
   for (const source of options.extraNativeQuotaSources ?? []) {
     registries.nativeQuotas.register(source);
   }
@@ -783,6 +790,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     itemResolvers.register(createCalibreItemResolver(providers.bookLibrary, libraryIndex.recordFor));
   }
   itemResolvers.register(createAudiobookshelfItemResolver(providers.audiobookshelf));
+  for (const source of registries.comicSources.list()) {
+    itemResolvers.register(createComicItemResolver(source));
+  }
   for (const resolver of options.libraryItemResolvers ?? []) itemResolvers.register(resolver);
   await registerLibraryIndexRoutes(app, {
     db,
@@ -790,6 +800,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     itemResolvers,
     sessionSecret: config.sessionSecret,
   });
+  await registerComicsRoutes(app, { db, sources: registries.comicSources, sessionSecret: config.sessionSecret });
   podcastSources.register(createAudiobookshelfPodcastSource(providers.audiobookshelf));
   for (const source of options.extraPodcastSources ?? []) podcastSources.register(source);
   await registerPodcastsRoutes(app, { db, sources: podcastSources, sessionSecret: config.sessionSecret });

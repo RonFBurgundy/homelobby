@@ -6,7 +6,7 @@ import type { AuthUser } from '@homelobby/shared';
  * client is plain HTTP through an injected `fetch`, so a test never reaches a real host.
  */
 
-export const PANELARR_FEATURE = 'comics';
+export const PANELARR_FEATURE = 'panelarr';
 
 const RequestRowSchema = z.object({
   id: z.union([z.string(), z.number()]).transform(String),

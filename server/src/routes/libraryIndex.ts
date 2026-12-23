@@ -124,6 +124,9 @@ function enrichLibraryItem(
   const { item } = resolved;
   const formats = libraryIndex.lookup([{ title: item.title, authors: item.authors }]);
   const libraryMatches = (formats.itemMatches[0] ?? []).filter((m) => m.format !== resolved.format);
+  if (resolved.format === 'comic') {
+    return { ...resolved, item: { ...resolved.item, libraryMatches } };
+  }
   const present = (formats.itemResults[0] ?? []).includes(resolved.format === 'ebook' ? 'audiobook' : 'ebook');
   if (resolved.format === 'ebook') {
     return { ...resolved, item: { ...resolved.item, hasAudiobook: present, libraryMatches } };

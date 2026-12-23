@@ -13,6 +13,8 @@ import {
   type AudiobookRequestClient,
 } from '../providers/audiobookrequest.js';
 import { createCalibreWebClient } from '../providers/calibreWeb.js';
+import { createKomgaClient, type KomgaClient } from '../providers/komga.js';
+import { createKomgaComicSource } from '../services/comics/komga.js';
 import { createJellyfinClient, type JellyfinClient } from '../providers/jellyfin.js';
 import { APP_VERSION } from '../version.js';
 import { createSeerrClient } from '../providers/seerr.js';
@@ -444,6 +446,62 @@ export function createAudiobookRequestDescriptor(
 
 export const audiobookRequestDescriptor = createAudiobookRequestDescriptor();
 
+export interface KomgaDescriptorOptions {
+  /** The only way Komga reaches the network; tests pass a fake. Defaults to global fetch. */
+  readonly fetchImpl?: typeof fetch;
+}
+
+/**
+ * Komga serves comics and manga: series browsing and per-book downloads through one user-scoped API
+ * key. Give that Komga user only the FILE_DOWNLOAD role (and shared libraries) for a read-only setup.
+ * Booklore exposes the same API under `/komga`; see docs/INTEGRATIONS_SETUP.md.
+ */
+export function createKomgaDescriptor(
+  options: KomgaDescriptorOptions = {},
+): IntegrationDescriptor<KomgaClient> {
+  return {
+    slug: 'komga',
+    name: 'Komga',
+    description: 'Browse and download comics and manga',
+    categories: ['books'],
+    icon: 'book',
+    blueprint: {
+      healthProbePath: '/api/v1/claim',
+      visibility: 'admin_only',
+      sortOrder: 47,
+      actionLabel: 'Open',
+      getUrl: (_config, env) => parseUrlEnv(env, 'KOMGA_URL'),
+    },
+    envKeys: ['KOMGA_URL', 'KOMGA_API_KEY'],
+    capabilities: [],
+    register: {
+      comicSources: (registry, { client }) => {
+        if (client) registry.register(createKomgaComicSource(client));
+      },
+    },
+    features: [
+      {
+        id: 'comics',
+        label: 'Comics',
+        description: 'Browse and download comics and manga.',
+        routePrefixes: ['/api/comics', '/api/library/items/komga'],
+        isConfigured: ({ client }) => client?.isConfigured === true,
+      },
+    ],
+    create({ env, logger }) {
+      const baseUrl = parseUrlEnv(env, 'KOMGA_URL', logger);
+      const provider = createKomgaClient({
+        baseUrl,
+        apiKey: env.get('KOMGA_API_KEY'),
+        ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+      });
+      return { provider };
+    },
+  };
+}
+
+export const komgaDescriptor = createKomgaDescriptor();
+
 export const tautulliDescriptor: IntegrationDescriptor<StatsProvider> = {
   slug: 'tautulli',
   name: 'Tautulli',
@@ -587,6 +645,7 @@ export function createDefaultIntegrationRegistry(): IntegrationRegistry {
     audiobookshelfDescriptor,
     shelfmarkDescriptor,
     audiobookRequestDescriptor,
+    komgaDescriptor,
     tautulliDescriptor,
     uptimeKumaDescriptor,
     homelobbyDescriptor,

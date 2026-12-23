@@ -1,6 +1,7 @@
 import { BookItemSchema, type LibraryItemResponse } from '@homelobby/shared';
 import type { AudiobookshelfClient } from '../../providers/audiobookshelf.js';
 import type { CalibreWebClient } from '../../providers/calibreWeb.js';
+import type { ComicSource } from '../comics/types.js';
 
 const SOURCE_ID = /^[a-z][a-z0-9-]*$/;
 const NUMERIC_ID = /^\d+$/;
@@ -88,6 +89,27 @@ export function createAudiobookshelfItemResolver(
       if (!audiobookshelf.fetchItem) return null;
       const item = await audiobookshelf.fetchItem(externalId);
       return item ? { format: 'audiobook', sourceId: 'audiobookshelf', item } : null;
+    },
+  };
+}
+
+/** Books of the series included with a comic library item (the Formats panel lists them with downloads). */
+export const COMIC_ITEM_BOOK_LIMIT = 50;
+
+/** Any comics source as a by-id library item resolver (`format: 'comic'`). */
+export function createComicItemResolver(source: ComicSource): LibraryItemResolver {
+  return {
+    sourceId: source.sourceId,
+    format: 'comic',
+    isConfigured: () => source.isAvailable(),
+    async fetchById(externalId) {
+      const detail = await source.get(externalId, { offset: 0, limit: COMIC_ITEM_BOOK_LIMIT });
+      if (!detail) return null;
+      return {
+        format: 'comic',
+        sourceId: source.sourceId,
+        item: { ...detail.series, books: detail.books, totalBooks: detail.totalBooks },
+      };
     },
   };
 }

@@ -51,23 +51,23 @@ import { settingsPage } from '../pages/builtin/settings';
 import { registerPanelarr, type PanelarrApi, type PanelarrRegistries } from './fixtures/panelarr';
 
 /**
- * Panelarr, an invented comics service, registers one module per side and shows up everywhere the
+ * Panelarr, an invented panelarr service, registers one module per side and shows up everywhere the
  * shell reads a registry. These are static renders: effects never run, so what an effect would
  * fetch is stood in for by calling the registry functions the shell calls (see the notes inline).
  */
 
 const BUILTIN = new Set<string>(Object.values(FEATURE_IDS));
-const WITH_COMICS: ReadonlySet<string> = new Set([...BUILTIN, 'comics']);
-const WITHOUT_COMICS: ReadonlySet<string> = BUILTIN;
+const WITH_PANELARR: ReadonlySet<string> = new Set([...BUILTIN, 'panelarr']);
+const WITHOUT_PANELARR: ReadonlySet<string> = BUILTIN;
 
 const NOOP = (): void => undefined;
 
 function inboxItem(): UnifiedInboxItem {
   return {
-    key: 'comics:7',
-    adapterId: 'comics',
+    key: 'panelarr:7',
+    adapterId: 'panelarr',
     itemId: '7',
-    sourceLabel: 'Comics',
+    sourceLabel: 'Panelarr',
     title: 'Saga #13 is out',
     body: 'New issue',
     link: null,
@@ -131,7 +131,7 @@ function pageContext(): PageContext {
     user: { id: 1, username: 'alice', role: 'user' },
     isAdmin: false,
     csrfToken: 'csrf',
-    availableFeatures: WITH_COMICS,
+    availableFeatures: WITH_PANELARR,
     featureKey: '',
     navigate: vi.fn(),
     refreshFeatures: vi.fn(),
@@ -267,51 +267,51 @@ async function readBell(r: Rig, available: ReadonlySet<string>): Promise<Unified
   return mergeInbox(lists);
 }
 
-describe('with the comics feature available', () => {
-  it('shows a page in Header, NavHub and the mobile bar and resolves #/comics', () => {
+describe('with the panelarr feature available', () => {
+  it('shows a page in Header, NavHub and the mobile bar and resolves #/panelarr', () => {
     const r = rig();
-    const items = visibleNavItems(r.registries.pages.list(), WITH_COMICS, discoverFeatureIds(r.registries.discover), 'user');
-    expect(items.map((p) => p.id)).toContain('comics');
+    const items = visibleNavItems(r.registries.pages.list(), WITH_PANELARR, discoverFeatureIds(r.registries.discover), 'user');
+    expect(items.map((p) => p.id)).toContain('panelarr');
     // The desktop bar and the mobile bar each render one key.
-    expect(header(items).split('aria-label="Comics"').length - 1).toBe(2);
-    expect(hub(items)).toContain('>Comics</span>');
+    expect(header(items).split('aria-label="Panelarr"').length - 1).toBe(2);
+    expect(hub(items)).toContain('>Panelarr</span>');
     expect(hub(items)).toContain('Comic library');
 
-    expect(parseRoute('#/comics')).toEqual({ tab: 'comics', filter: 'all' });
-    const html = renderToStaticMarkup(<>{r.registries.pages.get('comics')?.render(pageContext())}</>);
-    expect(html).toContain('Comic shelf');
+    expect(parseRoute('#/panelarr')).toEqual({ tab: 'panelarr', filter: 'all' });
+    const html = renderToStaticMarkup(<>{r.registries.pages.get('panelarr')?.render(pageContext())}</>);
+    expect(html).toContain('Panelarr shelf');
   });
 
   it('shows a Discover row and a filter chip, and the filter body and route', () => {
     const r = rig();
-    const all = discoverHtml(r, WITH_COMICS, 'all');
+    const all = discoverHtml(r, WITH_PANELARR, 'all');
     expect(all).toContain('ROW:Pull list');
-    expect(all).toContain('>Comics<');
+    expect(all).toContain('>Panelarr<');
     expect(r.api.onHook).toHaveBeenCalledWith('discover');
 
-    expect(discoverHtml(r, WITH_COMICS, 'comics')).toContain('BODY:comics');
-    expect(parseRoute('#/discover/comics')).toEqual({ tab: 'discover', filter: 'comics' });
-    expect(r.registries.discover.getFilter('comics')?.searchPlaceholder).toBe('Search comics...');
+    expect(discoverHtml(r, WITH_PANELARR, 'panelarr')).toContain('BODY:panelarr');
+    expect(parseRoute('#/discover/panelarr')).toEqual({ tab: 'discover', filter: 'panelarr' });
+    expect(r.registries.discover.getFilter('panelarr')?.searchPlaceholder).toBe('Search panelarr...');
   });
 
-  it('finds comics in search, under their own domain chip', async () => {
+  it('finds panelarr in search, under their own domain chip', async () => {
     const r = rig();
-    const outcome = await searchOutcome(r.registries.search, WITH_COMICS);
+    const outcome = await searchOutcome(r.registries.search, WITH_PANELARR);
     expect(r.api.search).toHaveBeenCalledTimes(1);
-    expect(outcome.groups.map((g) => g.id)).toContain('comics-results');
-    const chips = listSearchDomains(r.registries.search.list(WITH_COMICS));
-    expect(chips).toContainEqual({ id: 'comics', label: 'Comics' });
+    expect(outcome.groups.map((g) => g.id)).toContain('panelarr-results');
+    const chips = listSearchDomains(r.registries.search.list(WITH_PANELARR));
+    expect(chips).toContainEqual({ id: 'panelarr', label: 'Panelarr' });
 
-    const html = searchHtml(r.registries.search, WITH_COMICS, outcome.groups, 'all');
-    expect(html).toContain('rendered-comics:Saga,Saga Deluxe');
-    expect(searchHtml(r.registries.search, WITH_COMICS, outcome.groups, 'comics')).toContain('rendered-comics:Saga');
-    expect(searchHtml(r.registries.search, WITH_COMICS, outcome.groups, 'music')).not.toContain('rendered-comics');
+    const html = searchHtml(r.registries.search, WITH_PANELARR, outcome.groups, 'all');
+    expect(html).toContain('rendered-panelarr:Saga,Saga Deluxe');
+    expect(searchHtml(r.registries.search, WITH_PANELARR, outcome.groups, 'panelarr')).toContain('rendered-panelarr:Saga');
+    expect(searchHtml(r.registries.search, WITH_PANELARR, outcome.groups, 'music')).not.toContain('rendered-panelarr');
   });
 
   it('lists its requests under My Requests with a chip and a cancel action', () => {
     const r = rig();
-    const html = requestsHtml(r, WITH_COMICS);
-    expect(html).toContain('Comics</button>');
+    const html = requestsHtml(r, WITH_PANELARR);
+    expect(html).toContain('Panelarr</button>');
     expect(html).toContain('Saga');
     expect(html).toContain('Cancel');
     expect(r.api.onHook).toHaveBeenCalledWith('requests');
@@ -319,11 +319,11 @@ describe('with the comics feature available', () => {
 
   it('adds an inbox adapter the bell registry lists, fetches and merges', async () => {
     const r = rig();
-    const items = await readBell(r, WITH_COMICS);
+    const items = await readBell(r, WITH_PANELARR);
     expect(r.api.fetchInbox).toHaveBeenCalledTimes(1);
     expect(r.api.fetchUnread).toHaveBeenCalledTimes(1);
-    expect(items.map((i) => i.key)).toContain('comics:7');
-    expect(filterInboxRegistry(r.registries.inbox, WITH_COMICS).get('comics')?.label).toBe('Comics');
+    expect(items.map((i) => i.key)).toContain('panelarr:7');
+    expect(filterInboxRegistry(r.registries.inbox, WITH_PANELARR).get('panelarr')?.label).toBe('Panelarr');
   });
 
   it('adds an Account section, an Account panel and a Settings section', () => {
@@ -333,20 +333,20 @@ describe('with the comics feature available', () => {
         active={false}
         csrfToken="t"
         userId={1}
-        availableFeatures={WITH_COMICS}
-        initialSection="comics"
+        availableFeatures={WITH_PANELARR}
+        initialSection="panelarr"
         sections={r.registries.accountSections}
         panels={r.registries.accountPanels}
       />,
     );
-    expect(account).toContain('>Comics<');
-    expect(account).toContain('Comics reading list');
+    expect(account).toContain('>Panelarr<');
+    expect(account).toContain('Panelarr reading list');
 
     const panel = renderToStaticMarkup(
       <AccountPanels
         registry={r.registries.accountPanels}
         placement="profile"
-        available={WITH_COMICS}
+        available={WITH_PANELARR}
         integrations={{ panelarr: { unread: 4 } }}
         csrfToken={null}
         userId={1}
@@ -355,14 +355,14 @@ describe('with the comics feature available', () => {
         updateIntegrationData={NOOP}
       />,
     );
-    expect(panel).toContain('Unread comics: 4');
+    expect(panel).toContain('Unread panelarr: 4');
     // The server sent nothing for this integration: no panel.
     expect(
       renderToStaticMarkup(
         <AccountPanels
           registry={r.registries.accountPanels}
           placement="profile"
-          available={WITH_COMICS}
+          available={WITH_PANELARR}
           integrations={{}}
           csrfToken={null}
           userId={1}
@@ -371,58 +371,58 @@ describe('with the comics feature available', () => {
           updateIntegrationData={NOOP}
         />,
       ),
-    ).not.toContain('Unread comics');
+    ).not.toContain('Unread panelarr');
 
     const settings = renderToStaticMarkup(
       <SettingsView
         csrfToken="t"
         userId={1}
-        availableFeatures={WITH_COMICS}
-        initialSection="comics"
+        availableFeatures={WITH_PANELARR}
+        initialSection="panelarr"
         sections={r.registries.settingsSections}
       />,
     );
-    expect(settings).toContain('title="Comics library options."');
-    expect(settings).toContain('Comics settings body');
+    expect(settings).toContain('title="Panelarr library options."');
+    expect(settings).toContain('Panelarr settings body');
   });
 });
 
-describe('without the comics feature', () => {
+describe('without the panelarr feature', () => {
   it('shows none of it and calls none of its functions', async () => {
     const r = rig();
 
-    const items = visibleNavItems(r.registries.pages.list(), WITHOUT_COMICS, discoverFeatureIds(r.registries.discover), 'user');
-    expect(items.map((p) => p.id)).not.toContain('comics');
-    expect(header(items)).not.toContain('Comics');
-    expect(hub(items)).not.toContain('Comics');
+    const items = visibleNavItems(r.registries.pages.list(), WITHOUT_PANELARR, discoverFeatureIds(r.registries.discover), 'user');
+    expect(items.map((p) => p.id)).not.toContain('panelarr');
+    expect(header(items)).not.toContain('Panelarr');
+    expect(hub(items)).not.toContain('Panelarr');
 
-    expect(filterDiscoverRegistry(r.registries.discover, WITHOUT_COMICS).providers().map((p) => p.id)).not.toContain('comics');
-    const all = discoverHtml(r, WITHOUT_COMICS, 'all');
+    expect(filterDiscoverRegistry(r.registries.discover, WITHOUT_PANELARR).providers().map((p) => p.id)).not.toContain('panelarr');
+    const all = discoverHtml(r, WITHOUT_PANELARR, 'all');
     expect(all).not.toContain('ROW:Pull list');
-    expect(all).not.toContain('>Comics<');
+    expect(all).not.toContain('>Panelarr<');
     // An unavailable filter falls back to the unified feed.
-    expect(discoverHtml(r, WITHOUT_COMICS, 'comics')).not.toContain('BODY:comics');
+    expect(discoverHtml(r, WITHOUT_PANELARR, 'panelarr')).not.toContain('BODY:panelarr');
 
-    const outcome = await searchOutcome(r.registries.search, WITHOUT_COMICS);
-    expect(outcome.groups.map((g) => g.id)).not.toContain('comics-results');
-    expect(listSearchDomains(r.registries.search.list(WITHOUT_COMICS)).map((c) => c.id)).not.toContain('comics');
+    const outcome = await searchOutcome(r.registries.search, WITHOUT_PANELARR);
+    expect(outcome.groups.map((g) => g.id)).not.toContain('panelarr-results');
+    expect(listSearchDomains(r.registries.search.list(WITHOUT_PANELARR)).map((c) => c.id)).not.toContain('panelarr');
 
-    const requests = requestsHtml(r, WITHOUT_COMICS);
+    const requests = requestsHtml(r, WITHOUT_PANELARR);
     expect(requests).not.toContain('Saga');
-    expect(requests).not.toContain('Comics</button>');
+    expect(requests).not.toContain('Panelarr</button>');
 
-    expect(await readBell(r, WITHOUT_COMICS)).toEqual([]);
+    expect(await readBell(r, WITHOUT_PANELARR)).toEqual([]);
 
-    expect(r.registries.accountSections.list(null, WITHOUT_COMICS).map((s) => s.id)).not.toContain('comics');
+    expect(r.registries.accountSections.list(null, WITHOUT_PANELARR).map((s) => s.id)).not.toContain('panelarr');
     const settings = renderToStaticMarkup(
-      <SettingsView csrfToken="t" userId={1} availableFeatures={WITHOUT_COMICS} sections={r.registries.settingsSections} />,
+      <SettingsView csrfToken="t" userId={1} availableFeatures={WITHOUT_PANELARR} sections={r.registries.settingsSections} />,
     );
-    expect(settings).not.toContain('Comics');
+    expect(settings).not.toContain('Panelarr');
     const panel = renderToStaticMarkup(
       <AccountPanels
         registry={r.registries.accountPanels}
         placement="profile"
-        available={WITHOUT_COMICS}
+        available={WITHOUT_PANELARR}
         integrations={{ panelarr: { unread: 4 } }}
         csrfToken={null}
         userId={1}
@@ -431,55 +431,55 @@ describe('without the comics feature', () => {
         updateIntegrationData={NOOP}
       />,
     );
-    expect(panel).not.toContain('Unread comics');
+    expect(panel).not.toContain('Unread panelarr');
 
     for (const fn of Object.values(r.api)) expect(fn).not.toHaveBeenCalled();
   });
 
-  it('redirects away from #/comics: the page is not visible', () => {
+  it('redirects away from #/panelarr: the page is not visible', () => {
     const r = rig();
-    const items = visibleNavItems(r.registries.pages.list(), WITHOUT_COMICS, discoverFeatureIds(r.registries.discover), 'user');
-    expect(items.some((p) => p.id === 'comics')).toBe(false);
+    const items = visibleNavItems(r.registries.pages.list(), WITHOUT_PANELARR, discoverFeatureIds(r.registries.discover), 'user');
+    expect(items.some((p) => p.id === 'panelarr')).toBe(false);
     // The route still parses (the page is registered); the shell's isTabVisible check does the redirect.
-    expect(parseRoute('#/comics').tab).toBe('comics');
+    expect(parseRoute('#/panelarr').tab).toBe('panelarr');
   });
 });
 
 describe('unregistering', () => {
   it('removes the page and the Discover provider with their routes', () => {
     const r = rig();
-    expect(parseRoute('#/comics').tab).toBe('comics');
-    expect(parseRoute('#/discover/comics').filter).toBe('comics');
+    expect(parseRoute('#/panelarr').tab).toBe('panelarr');
+    expect(parseRoute('#/discover/panelarr').filter).toBe('panelarr');
     r.cleanup();
     r.cleanup();
-    expect(r.registries.pages.get('comics')).toBeUndefined();
-    expect(r.registries.discover.providers().map((p) => p.id)).not.toContain('comics');
-    expect(r.registries.discover.getFilter('comics')).toBeUndefined();
-    expect(parseRoute('#/comics').tab).toBe('discover');
-    expect(parseRoute('#/discover/comics').filter).toBe('all');
-    const items = visibleNavItems(r.registries.pages.list(), WITH_COMICS, discoverFeatureIds(r.registries.discover), 'user');
-    expect(header(items)).not.toContain('Comics');
-    expect(discoverHtml(r, WITH_COMICS, 'all')).not.toContain('ROW:Pull list');
+    expect(r.registries.pages.get('panelarr')).toBeUndefined();
+    expect(r.registries.discover.providers().map((p) => p.id)).not.toContain('panelarr');
+    expect(r.registries.discover.getFilter('panelarr')).toBeUndefined();
+    expect(parseRoute('#/panelarr').tab).toBe('discover');
+    expect(parseRoute('#/discover/panelarr').filter).toBe('all');
+    const items = visibleNavItems(r.registries.pages.list(), WITH_PANELARR, discoverFeatureIds(r.registries.discover), 'user');
+    expect(header(items)).not.toContain('Panelarr');
+    expect(discoverHtml(r, WITH_PANELARR, 'all')).not.toContain('ROW:Pull list');
   });
 
   it('leaves nothing behind for the next test', () => {
     // The previous test's cleanup ran; a new rig registers the same ids without a duplicate error.
     const r = rig();
-    expect(r.registries.pages.get('comics')?.id).toBe('comics');
+    expect(r.registries.pages.get('panelarr')?.id).toBe('panelarr');
     r.cleanup();
     // Every registry released its part, so registering again is not a duplicate.
     const again = registerPanelarr(r.registries, r.api);
-    expect(r.registries.pages.get('comics')?.id).toBe('comics');
+    expect(r.registries.pages.get('panelarr')?.id).toBe('panelarr');
     again();
   });
 
   it('a registry built fresh has none of the parts', () => {
-    expect(createDefaultPageRegistry().get('comics')).toBeUndefined();
-    expect(createDefaultDiscoverRegistry().getFilter('comics')).toBeUndefined();
-    expect(createDefaultSearchRegistry().list(WITH_COMICS).map((p) => p.id)).not.toContain('comics');
-    expect(createDefaultRequestUiRegistry().get('comics')).toBeUndefined();
-    expect(createDefaultInboxRegistry(() => null).get('comics')).toBeUndefined();
-    expect(createAccountPanelRegistry().list('profile', WITH_COMICS)).toEqual([]);
+    expect(createDefaultPageRegistry().get('panelarr')).toBeUndefined();
+    expect(createDefaultDiscoverRegistry().getFilter('panelarr')).toBeUndefined();
+    expect(createDefaultSearchRegistry().list(WITH_PANELARR).map((p) => p.id)).not.toContain('panelarr');
+    expect(createDefaultRequestUiRegistry().get('panelarr')).toBeUndefined();
+    expect(createDefaultInboxRegistry(() => null).get('panelarr')).toBeUndefined();
+    expect(createAccountPanelRegistry().list('profile', WITH_PANELARR)).toEqual([]);
   });
 });
 
@@ -510,7 +510,7 @@ describe('the shell registries a new service reaches without a core edit', () =>
   it('My Requests: MyRequestsView lists adapters from the default registry', () => {
     const r = sharedRig();
     const html = renderToStaticMarkup(
-      <MyRequestsView active={false} csrfToken="t" userId={1} availableFeatures={WITH_COMICS} />,
+      <MyRequestsView active={false} csrfToken="t" userId={1} availableFeatures={WITH_PANELARR} />,
     );
     expect(html).toContain('Saga');
     expect(r.api.onHook).toHaveBeenCalledWith('requests');
@@ -519,38 +519,38 @@ describe('the shell registries a new service reaches without a core edit', () =>
   it('Account: AccountView renders sections and panels from the default registries', () => {
     sharedRig();
     const html = renderToStaticMarkup(
-      <AccountView active={false} csrfToken="t" userId={1} availableFeatures={WITH_COMICS} initialSection="comics" />,
+      <AccountView active={false} csrfToken="t" userId={1} availableFeatures={WITH_PANELARR} initialSection="panelarr" />,
     );
-    expect(html).toContain('Comics reading list');
+    expect(html).toContain('Panelarr reading list');
   });
 
   it('Settings: SettingsView renders sections from the default registry', () => {
     sharedRig();
     const html = renderToStaticMarkup(
-      <SettingsView csrfToken="t" userId={1} availableFeatures={WITH_COMICS} initialSection="comics" />,
+      <SettingsView csrfToken="t" userId={1} availableFeatures={WITH_PANELARR} initialSection="panelarr" />,
     );
-    expect(html).toContain('Comics settings body');
+    expect(html).toContain('Panelarr settings body');
   });
 
   it('Account and Settings deep links resolve a new section', () => {
     const r = sharedRig();
     const pages = createDefaultPageRegistry();
-    expect(accountPage.resolveSection?.('comics')).toBe('comics');
-    expect(settingsPage.resolveSection?.('comics')).toBe('comics');
+    expect(accountPage.resolveSection?.('panelarr')).toBe('panelarr');
+    expect(settingsPage.resolveSection?.('panelarr')).toBe('panelarr');
     expect(pages.get('account')).toBeDefined();
     r.cleanup();
-    expect(accountPage.resolveSection?.('comics')).toBe('profile');
+    expect(accountPage.resolveSection?.('panelarr')).toBe('profile');
   });
 
   it('Search: the unified search registry is the default registry', async () => {
     const r = sharedRig();
-    const outcome = await searchOutcome(getDefaultSearchRegistry(), WITH_COMICS);
-    expect(outcome.groups.map((g) => g.id)).toContain('comics-results');
+    const outcome = await searchOutcome(getDefaultSearchRegistry(), WITH_PANELARR);
+    expect(outcome.groups.map((g) => g.id)).toContain('panelarr-results');
     expect(r.api.search).toHaveBeenCalled();
   });
 
   it('Notification bell: the default inbox registry includes contributed adapters', () => {
     sharedRig();
-    expect(createDefaultInboxRegistry(() => 'csrf').get('comics')).toBeDefined();
+    expect(createDefaultInboxRegistry(() => 'csrf').get('panelarr')).toBeDefined();
   });
 });

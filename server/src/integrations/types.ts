@@ -19,6 +19,7 @@ import type {
   AvailabilityCheckerRegistry,
   AvailabilityListenerRegistry,
 } from '../services/availability/types.js';
+import type { ComicSourceRegistry } from '../services/comics/types.js';
 import type { IssueProviderRegistry } from '../services/issues/types.js';
 import type { LibraryIndexService } from '../services/libraryIndex/service.js';
 import type { LibraryTitleSourceRegistry } from '../services/libraryIndex/types.js';
@@ -101,6 +102,7 @@ export interface CapabilityRegistries {
   readonly availabilityListeners: AvailabilityListenerRegistry;
   readonly accountData: AccountDataRegistry;
   readonly bookFulfilment: BookFulfilmentRegistry;
+  readonly comicSources: ComicSourceRegistry;
 }
 
 /** Minimal logger the capability hooks may use; every service logger in the app satisfies it. */

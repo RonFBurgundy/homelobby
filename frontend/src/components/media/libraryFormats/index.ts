@@ -21,3 +21,4 @@ export {
 } from './LibraryFormatsPanel';
 export { EbookFormatSection } from './EbookFormatSection';
 export { AudiobookFormatSection } from './AudiobookFormatSection';
+export { ComicFormatSection } from './ComicFormatSection';

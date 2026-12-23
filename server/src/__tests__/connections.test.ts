@@ -117,6 +117,7 @@ describe('GET /api/admin/connections', () => {
       'audiobookshelf',
       'shelfmark',
       'audiobookrequest',
+      'komga',
       'tautulli',
       'uptime-kuma',
     ]);

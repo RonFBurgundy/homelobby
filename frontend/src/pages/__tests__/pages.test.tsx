@@ -18,17 +18,17 @@ import {
 
 const MEDIA_IDS = ['movies_tv', 'music', 'books', 'audiobooks'];
 
-function comicsPage(overrides: Partial<PageDef> = {}): PageDef {
+function shelfPage(overrides: Partial<PageDef> = {}): PageDef {
   return {
-    id: 'comics',
-    label: 'Comics',
+    id: 'shelfarr',
+    label: 'Shelfarr',
     description: 'Comic library',
     group: 'media',
     icon: Newspaper,
     order: 35,
     mobile: true,
-    requiresAnyFeature: ['comics'],
-    render: () => <section data-testid="comics-view">Comic shelf</section>,
+    requiresAnyFeature: ['shelfarr'],
+    render: () => <section data-testid="shelf-view">Shelf contents</section>,
     ...overrides,
   };
 }
@@ -111,12 +111,12 @@ afterEach(() => {
 describe('page registry rules', () => {
   it('rejects a bad id and a duplicate id, and orders by order then registration', () => {
     const registry = createPageRegistry();
-    expect(() => registry.register(comicsPage({ id: 'Bad Id' }))).toThrow(/Invalid page id/);
-    expect(() => registry.register(comicsPage({ id: '' }))).toThrow(/Invalid page id/);
-    unregister.push(registry.register(comicsPage({ id: 'b', order: 2 })));
-    unregister.push(registry.register(comicsPage({ id: 'a', order: 2 })));
-    unregister.push(registry.register(comicsPage({ id: 'c', order: 1 })));
-    expect(() => registry.register(comicsPage({ id: 'a' }))).toThrow(/Duplicate page id/);
+    expect(() => registry.register(shelfPage({ id: 'Bad Id' }))).toThrow(/Invalid page id/);
+    expect(() => registry.register(shelfPage({ id: '' }))).toThrow(/Invalid page id/);
+    unregister.push(registry.register(shelfPage({ id: 'b', order: 2 })));
+    unregister.push(registry.register(shelfPage({ id: 'a', order: 2 })));
+    unregister.push(registry.register(shelfPage({ id: 'c', order: 1 })));
+    expect(() => registry.register(shelfPage({ id: 'a' }))).toThrow(/Duplicate page id/);
     expect(registry.list().map((page) => page.id)).toEqual(['c', 'b', 'a']);
     expect(registry.list()).toBe(registry.list());
     expect(registry.get('a')?.id).toBe('a');
@@ -125,13 +125,13 @@ describe('page registry rules', () => {
 
   it('unregisters, frees the id and the route', () => {
     const registry = createPageRegistry();
-    const release = registry.register(comicsPage());
-    expect(parseRoute('#/comics').tab).toBe('comics');
+    const release = registry.register(shelfPage());
+    expect(parseRoute('#/shelfarr').tab).toBe('shelfarr');
     release();
     release();
-    expect(registry.get('comics')).toBeUndefined();
-    expect(parseRoute('#/comics').tab).toBe('discover');
-    unregister.push(registry.register(comicsPage()));
+    expect(registry.get('shelfarr')).toBeUndefined();
+    expect(parseRoute('#/shelfarr').tab).toBe('discover');
+    unregister.push(registry.register(shelfPage()));
   });
 });
 
@@ -156,6 +156,7 @@ describe('default pages', () => {
       ['books', 'Books', 'media', 30, ['books'], true, false, false, false],
       ['audiobooks', 'Audiobooks', 'media', 31, ['audiobooks'], true, false, false, false],
       ['podcasts', 'Podcasts', 'media', 32, ['podcasts'], false, false, false, false],
+      ['comics', 'Comics', 'media', 33, ['comics'], false, false, false, false],
       ['requests', 'My Requests', 'media', 40, null, true, false, true, false],
       ['issues', 'Issues', 'media', 50, ['issues'], false, false, true, false],
       ['services', 'Services', 'homelab', 60, null, false, false, false, false],
@@ -239,63 +240,63 @@ describe('renderableTab', () => {
 describe('a page registered from outside the core', () => {
   function setup(): { registry: ReturnType<typeof createPageRegistry>; release: () => void } {
     const registry = createDefaultPageRegistry();
-    const release = registry.register(comicsPage());
+    const release = registry.register(shelfPage());
     unregister.push(release);
     return { registry, release };
   }
 
   it('shows in Header, NavHub and the mobile bar only when its feature is available', () => {
     const { registry } = setup();
-    const withFeature = visibleNavItems(registry.list(), new Set(['comics']), MEDIA_IDS, 'user');
+    const withFeature = visibleNavItems(registry.list(), new Set(['shelfarr']), MEDIA_IDS, 'user');
     const without = visibleNavItems(registry.list(), new Set<string>(), MEDIA_IDS, 'user');
 
-    expect(without.map((page) => page.id)).not.toContain('comics');
-    expect(header(without)).not.toContain('aria-label="Comics"');
-    expect(hub(without)).not.toContain('Comics');
+    expect(without.map((page) => page.id)).not.toContain('shelfarr');
+    expect(header(without)).not.toContain('aria-label="Shelfarr"');
+    expect(hub(without)).not.toContain('Shelfarr');
 
-    expect(withFeature.map((page) => page.id)).toContain('comics');
+    expect(withFeature.map((page) => page.id)).toContain('shelfarr');
     // Desktop bar and mobile bar each render one key.
-    expect(header(withFeature).split('aria-label="Comics"').length - 1).toBe(2);
-    expect(hub(withFeature)).toContain('>Comics</span>');
+    expect(header(withFeature).split('aria-label="Shelfarr"').length - 1).toBe(2);
+    expect(hub(withFeature)).toContain('>Shelfarr</span>');
     expect(hub(withFeature)).toContain('Comic library');
   });
 
   it('stays out of the mobile bar without the mobile flag', () => {
     const registry = createPageRegistry();
-    unregister.push(registry.register(comicsPage({ mobile: false })));
-    const items = visibleNavItems(registry.list(), new Set(['comics']), MEDIA_IDS, 'user');
-    expect(header(items).split('aria-label="Comics"').length - 1).toBe(1);
+    unregister.push(registry.register(shelfPage({ mobile: false })));
+    const items = visibleNavItems(registry.list(), new Set(['shelfarr']), MEDIA_IDS, 'user');
+    expect(header(items).split('aria-label="Shelfarr"').length - 1).toBe(1);
   });
 
-  it('resolves from #/comics and renders its view', () => {
+  it('resolves from #/shelfarr and renders its view', () => {
     const { registry } = setup();
-    expect(parseRoute('#/comics')).toEqual({ tab: 'comics', filter: 'all' });
-    expect(parseRoute('#/COMICS/extra')).toEqual({ tab: 'comics', filter: 'all' });
-    const html = renderToStaticMarkup(<>{registry.get('comics')?.render(context())}</>);
-    expect(html).toContain('Comic shelf');
+    expect(parseRoute('#/shelfarr')).toEqual({ tab: 'shelfarr', filter: 'all' });
+    expect(parseRoute('#/SHELFARR/extra')).toEqual({ tab: 'shelfarr', filter: 'all' });
+    const html = renderToStaticMarkup(<>{registry.get('shelfarr')?.render(context())}</>);
+    expect(html).toContain('Shelf contents');
   });
 
   it('is not visible, so the shell redirects, while its feature is missing', () => {
     const { registry } = setup();
     const items = visibleNavItems(registry.list(), new Set<string>(), MEDIA_IDS, 'user');
-    expect(isTabVisible('comics', items, registry)).toBe(false);
-    const available = visibleNavItems(registry.list(), new Set(['comics']), MEDIA_IDS, 'user');
-    expect(isTabVisible('comics', available, registry)).toBe(true);
+    expect(isTabVisible('shelfarr', items, registry)).toBe(false);
+    const available = visibleNavItems(registry.list(), new Set(['shelfarr']), MEDIA_IDS, 'user');
+    expect(isTabVisible('shelfarr', available, registry)).toBe(true);
   });
 
   it('disappears from menus, routes and visibility after unregistering', () => {
     const { registry, release } = setup();
     release();
-    const items = visibleNavItems(registry.list(), new Set(['comics']), MEDIA_IDS, 'user');
-    expect(items.map((page) => page.id)).not.toContain('comics');
-    expect(header(items)).not.toContain('Comics');
-    expect(isTabVisible('comics', items, registry)).toBe(false);
-    expect(parseRoute('#/comics').tab).toBe('discover');
+    const items = visibleNavItems(registry.list(), new Set(['shelfarr']), MEDIA_IDS, 'user');
+    expect(items.map((page) => page.id)).not.toContain('shelfarr');
+    expect(header(items)).not.toContain('Shelfarr');
+    expect(isTabVisible('shelfarr', items, registry)).toBe(false);
+    expect(parseRoute('#/shelfarr').tab).toBe('discover');
   });
 
   it('can be admin-only and hidden from the menu', () => {
     const registry = createPageRegistry();
-    unregister.push(registry.register(comicsPage({ requiresAnyFeature: undefined, adminOnly: true })));
+    unregister.push(registry.register(shelfPage({ requiresAnyFeature: undefined, adminOnly: true })));
     expect(visibleNavItems(registry.list(), new Set<string>(), MEDIA_IDS, 'user')).toEqual([]);
     expect(visibleNavItems(registry.list(), new Set<string>(), MEDIA_IDS, 'admin')).toHaveLength(1);
   });
@@ -304,7 +305,7 @@ describe('a page registered from outside the core', () => {
 describe('the shell names no integration', () => {
   // `signInWithPlex` is the auth hook's own name; sign-in is core, so only that identifier is exempt.
   const NAMES =
-    /plex|seerr|tautulli|shelfmark|jellyfin|sonarr|radarr|lidarr|audiobookshelf|hardcover|calibre|comics|kindle|kobo/i;
+    /plex|seerr|tautulli|shelfmark|jellyfin|sonarr|radarr|lidarr|audiobookshelf|hardcover|calibre|kindle|kobo/i;
   const FILES = [
     '../../App.tsx',
     '../../components/layout/Header.tsx',
