@@ -5,6 +5,7 @@ export {
   toComicBook,
   toComicSeries,
 } from './komga.js';
+export { KAVITA_COMIC_SOURCE_ID, createKavitaComicSource } from './kavita.js';
 export type {
   ComicBookDownload,
   ComicCover,

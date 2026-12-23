@@ -75,6 +75,14 @@ describe('comic components', () => {
     expect(html).not.toContain('<b>Series</b>');
   });
 
+  it('omits the book count when the source does not report one', () => {
+    const html = renderToStaticMarkup(
+      <ComicSeriesGrid series={[{ ...series, bookCount: 0 }]} gridClass="grid" onOpen={vi.fn()} />,
+    );
+    expect(html).toContain('Ann Author');
+    expect(html).not.toContain('0 books');
+  });
+
   it('renders books in order with download links', () => {
     const html = renderToStaticMarkup(<ComicBookList books={books} />);
     expect(html.indexOf('Vol 1')).toBeLessThan(html.indexOf('Special'));

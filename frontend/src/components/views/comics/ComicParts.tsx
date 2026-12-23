@@ -21,9 +21,11 @@ export function ComicSeriesCard({ series, onOpen }: ComicSeriesCardProps): JSX.E
       subtitle={series.authors[0] ?? series.publisher ?? 'Unknown creator'}
       tag={<StatusChip tone="neutral" label="COMIC" />}
       meta={
-        <p className="font-mono text-amber">
-          {series.bookCount} {series.bookCount === 1 ? 'book' : 'books'}
-        </p>
+        series.bookCount > 0 ? (
+          <p className="font-mono text-amber">
+            {series.bookCount} {series.bookCount === 1 ? 'book' : 'books'}
+          </p>
+        ) : undefined
       }
       onOpen={() => onOpen(series)}
     />

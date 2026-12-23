@@ -134,8 +134,8 @@ describe('library index service', () => {
     ]);
     // A third integration plugs in with nothing but a registration.
     const comicDescriptor: IntegrationDescriptor = {
-      slug: 'kavita',
-      name: 'Kavita',
+      slug: 'fakecomicshelf',
+      name: 'Fake comic shelf',
       description: 'Comics',
       categories: ['books'],
       icon: 'book',
@@ -143,7 +143,7 @@ describe('library index service', () => {
       capabilities: [],
       register: {
         libraryTitleSources: (registry) =>
-          registry.register(fakeSource('kavita', 'comic', () => [t('c1', 'Dungeon Crawler Carl')])),
+          registry.register(fakeSource('fakecomicshelf', 'comic', () => [t('c1', 'Dungeon Crawler Carl')])),
       },
       create: () => ({}),
     };
@@ -716,7 +716,7 @@ describe('POST /api/library/formats', () => {
       [
         fakeSource('calibre-web', 'ebook', () => [t('1', 'Dungeon Crawler Carl: Book 1')]),
         fakeSource('audiobookshelf', 'audiobook', () => [t('a', 'Dungeon Crawler Carl')]),
-        fakeSource('kavita', 'comic', () => [t('c', 'Saga')]),
+        fakeSource('fakecomicshelf', 'comic', () => [t('c', 'Saga')]),
       ],
       true,
     );

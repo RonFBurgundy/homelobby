@@ -270,6 +270,27 @@ KOMGA_API_KEY=
 
 **Booklore.** Booklore (now in maintenance mode) exposes a Komga-compatible API under `/komga`, so `KOMGA_URL=http://192.168.1.10:6060/komga` points this same adapter at it. Two caveats, neither verified against a running Booklore: its Komga API is documented to use HTTP Basic auth rather than API keys, while this adapter only sends `X-API-Key`, so it will not authenticate until Booklore accepts a key there; and Booklore's own OPDS feed keeps working through the Calibre-Web provider in the meantime.
 
+### Kavita (comics, manga and ebooks)
+
+[Kavita](https://www.kavitareader.com) is a second source for the same Comics page as Komga: series grid, library filter, search, per-book downloads, a `comic` library-format entry per series, and the `comics` feature (admins can switch it off globally or per user). Both can be configured at once; each series keeps its source, and the library filter lists both.
+
+Supported version: **Kavita 0.9.x** (verified against 0.9.2.0). Kavita 0.9 introduced the `x-api-key` Auth Key header this adapter uses; older releases used a different key and JWT exchange and are not supported.
+
+1. In Kavita, create a user for Home Lobby with only the `Login` and `Download` roles (no `Admin`) and give it only the libraries it should expose. That user's key cannot change anything.
+2. Sign in as that user and create an Auth Key: User Settings > Manage Auth Keys (or `POST /api/Account/create-auth-key`). Do not use the OPDS URL: its key sits in the URL path and is not used here.
+3. Set the variables and restart Home Lobby:
+
+```env
+KAVITA_URL=http://192.168.1.10:5000
+KAVITA_API_KEY=
+```
+
+- Every Kavita series is indexed in the `comic` format, whatever its files are (CBZ, CBR, EPUB, PDF). A book is one volume or chapter; volumes come first, then loose chapters and specials.
+- Kavita's list endpoint carries no authors, genres or book counts, so those appear on a series' detail view (and the list shows no book count) rather than on the grid cards or in the title index.
+- Kavita's `folderPath`, `lowestFolderPath` and file paths never reach the browser: Home Lobby keeps only whitelisted fields, sends the key only in the `x-api-key` header, and serves covers and files through its own routes. Only the Home Lobby server needs to reach Kavita.
+- The launchpad card (admin only) and the Settings > Connections card probe `GET /api/health`, which Kavita answers without authentication, so a wrong key still shows as online until a request is made.
+- Kavita collections, reading lists and per-chapter multi-file downloads (served as one zip) are not browsed separately yet.
+
 ### Navidrome (music library)
 
 [Navidrome](https://www.navidrome.org) (or any OpenSubsonic server) holds your own music. Home Lobby adds a Music Library page (recently added albums, albums A-Z, artists A-Z, search, album track lists), shows "In Library" on music discovery cards for albums the library already has, and exposes it through the `music_library` feature (admins can switch it off globally or per user). It never streams or downloads audio: album details say to open the album in your music app.

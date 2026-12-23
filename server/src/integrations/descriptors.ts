@@ -17,7 +17,9 @@ import {
   type AudiobookRequestClient,
 } from '../providers/audiobookrequest.js';
 import { createCalibreWebClient } from '../providers/calibreWeb.js';
+import { createKavitaClient, type KavitaClient } from '../providers/kavita.js';
 import { createKomgaClient, type KomgaClient } from '../providers/komga.js';
+import { createKavitaComicSource } from '../services/comics/kavita.js';
 import { createKomgaComicSource } from '../services/comics/komga.js';
 import { createNavidromeClient, type NavidromeClient } from '../providers/navidrome.js';
 import { createNavidromeMusicSource } from '../services/musicLibrary/navidrome.js';
@@ -545,6 +547,62 @@ export function createKomgaDescriptor(
 
 export const komgaDescriptor = createKomgaDescriptor();
 
+export interface KavitaDescriptorOptions {
+  /** The only way Kavita reaches the network; tests pass a fake. Defaults to global fetch. */
+  readonly fetchImpl?: typeof fetch;
+}
+
+/**
+ * Kavita serves comics, manga and ebooks next to Komga as one more comics source: series browsing
+ * and per-book downloads through one user-scoped Auth Key (`x-api-key`, Kavita 0.9.x). Give that
+ * Kavita user only the Login and Download roles (and the libraries to expose) for a read-only setup.
+ */
+export function createKavitaDescriptor(
+  options: KavitaDescriptorOptions = {},
+): IntegrationDescriptor<KavitaClient> {
+  return {
+    slug: 'kavita',
+    name: 'Kavita',
+    description: 'Browse and download comics, manga and ebooks',
+    categories: ['books'],
+    icon: 'book',
+    blueprint: {
+      healthProbePath: '/api/health',
+      visibility: 'admin_only',
+      sortOrder: 49,
+      actionLabel: 'Open',
+      getUrl: (_config, env) => parseUrlEnv(env, 'KAVITA_URL'),
+    },
+    envKeys: ['KAVITA_URL', 'KAVITA_API_KEY'],
+    capabilities: [],
+    register: {
+      comicSources: (registry, { client }) => {
+        if (client) registry.register(createKavitaComicSource(client));
+      },
+    },
+    features: [
+      {
+        id: 'comics',
+        label: 'Comics',
+        description: 'Browse and download comics and manga.',
+        routePrefixes: ['/api/comics', '/api/library/items/kavita'],
+        isConfigured: ({ client }) => client?.isConfigured === true,
+      },
+    ],
+    create({ env, logger }) {
+      const baseUrl = parseUrlEnv(env, 'KAVITA_URL', logger);
+      const provider = createKavitaClient({
+        baseUrl,
+        apiKey: env.get('KAVITA_API_KEY'),
+        ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+      });
+      return { provider };
+    },
+  };
+}
+
+export const kavitaDescriptor = createKavitaDescriptor();
+
 export interface OmbiDescriptorOptions {
   /** The only way Ombi reaches the network; tests pass a fake. Defaults to global fetch. */
   readonly fetchImpl?: typeof fetch;
@@ -856,6 +914,7 @@ export function createDefaultIntegrationRegistry(): IntegrationRegistry {
     shelfmarkDescriptor,
     audiobookRequestDescriptor,
     komgaDescriptor,
+    kavitaDescriptor,
     navidromeDescriptor,
     tautulliDescriptor,
     uptimeKumaDescriptor,

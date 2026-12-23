@@ -67,6 +67,7 @@ Each integration is optional. Leave its variables empty to turn it off. URLs sho
 | `SHELFMARK_URL`, `SHELFMARK_API_KEY` | empty | Shelfmark for ebook and audiobook search and requests. |
 | `SHELFMARK_AUTO_FULFILL` | `false` | `true` or `false`. When `true`, a request with a high-confidence release is queued in Shelfmark automatically; otherwise it waits for approval. |
 | `KOMGA_URL`, `KOMGA_API_KEY` | empty | Komga, read-only: browse comics and manga series and download volumes. See [Integrations setup](INTEGRATIONS_SETUP.md). |
+| `KAVITA_URL`, `KAVITA_API_KEY` | empty | Kavita 0.9.x, read-only: browse comics, manga and ebook series and download volumes next to Komga. See [Integrations setup](INTEGRATIONS_SETUP.md). |
 | `NAVIDROME_URL`, `NAVIDROME_API_KEY` or `NAVIDROME_USERNAME` + `NAVIDROME_PASSWORD` | empty | Navidrome (or another OpenSubsonic server), read-only: Music Library page and "In Library" badges on music discovery. Prefer the API key. See [Integrations setup](INTEGRATIONS_SETUP.md). |
 | `AUDIOBOOKREQUEST_URL`, `AUDIOBOOKREQUEST_API_KEY` | empty | AudioBookRequest for audiobook requests. Set both to route audiobook requests there instead of Shelfmark. See [Integrations setup](INTEGRATIONS_SETUP.md). |
 | `HARDCOVER_API_TOKEN` | empty | Hardcover token for book discovery rows. When unset, Home Lobby falls back to Open Library. |

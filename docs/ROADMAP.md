@@ -50,7 +50,7 @@ Home Lobby routes user requests through dedicated, multi-user request managers â
 Read-only, non-admin adapters so off-site users can browse libraries and grab files for e-readers and offline players without exposing backend UIs.
 
 - **Kavita & Komga â€” First-Class REST Adapters (Medium Priority):**
-  - Komga is done: the `comics` feature, a Comics page, per-book downloads and a `comic` library format, behind a generic comics source registry (`comicSources`). Kavita is the next adapter to write against it.
+  - Komga is done: the `comics` feature, a Comics page, per-book downloads and a `comic` library format, behind a generic comics source registry (`comicSources`). Kavita is done as the second source on that registry (0.9.x Auth Key, series browsing, per-book downloads); collections and reading lists are not browsed yet.
   - Basic OPDS already works via the Calibre-Web provider.
 - **Booklore (Medium Priority):**
   - The Komga adapter can point at Booklore's `/komga` API once Booklore accepts an API key there (it documents Basic auth only).
