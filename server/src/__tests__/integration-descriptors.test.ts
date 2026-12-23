@@ -164,6 +164,7 @@ describe('IntegrationRegistry rules', () => {
   it('lists the built-in integrations in launchpad order', () => {
     expect(createDefaultIntegrationRegistry().list().map((d) => d.slug)).toEqual([
       'plex',
+      'jellyfin',
       'seerr',
       'trackseerr',
       'calibre-web',

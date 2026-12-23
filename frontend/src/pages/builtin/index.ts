@@ -6,6 +6,7 @@ import { discoverPage } from './discover';
 import { guidesPage } from './guides';
 import { issuesPage } from './issues';
 import { musicPage } from './music';
+import { podcastsPage } from './podcasts';
 import { requestsPage } from './requests';
 import { servicesPage } from './services';
 import { settingsPage } from './settings';
@@ -21,6 +22,7 @@ export const BUILTIN_PAGES: ReadonlyArray<PageDef> = [
   musicPage,
   booksPage,
   audiobooksPage,
+  podcastsPage,
   requestsPage,
   issuesPage,
   servicesPage,

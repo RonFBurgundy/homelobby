@@ -85,6 +85,7 @@ describe('db and sessions', () => {
       { version: 35, name: '035_services_app_links' },
       { version: 36, name: '036_announcements' },
       { version: 37, name: '037_book_request_fulfilment' },
+      { version: 38, name: '038_auth_provider_settings' },
     ]);
 
     const seriesCols = db

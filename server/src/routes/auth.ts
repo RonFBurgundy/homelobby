@@ -42,6 +42,7 @@ import { ipOnlyRateLimit } from '../security/rateLimit.js';
 export const PLEX_PIN_COOKIE_NAME = 'homelobby_plex_pin';
 /** Pending-sign-in nonce cookie for every non-Plex provider (scoped by path to `/api/auth/<provider>`). */
 export const AUTH_PENDING_COOKIE_NAME = 'homelobby_auth_pending';
+const NOT_REGISTERED_MESSAGE = 'No account for this sign-in. Ask an admin for access.';
 
 export interface AuthRoutesOptions {
   readonly db: Database.Database;
@@ -262,7 +263,7 @@ export async function registerAuthRoutes(
 
   /**
    * Resolve the local user for a verified identity, create the session and run the sign-in hook.
-   * Returns null after sending a 403 when the provider's policy refuses to create an account.
+   * Returns null when the provider's policy refuses to create an account (the caller answers).
    */
   function completeSignIn(
     identity: AuthIdentity,
@@ -282,7 +283,6 @@ export async function registerAuthRoutes(
     } else {
       const resolved = resolveIdentityUser(opts.db, identity, adapter.signInPolicy());
       if (resolved.status === 'not_registered') {
-        reply.code(403).send({ error: 'No account for this sign-in. Ask an admin for access.' });
         return null;
       }
       user = getUserById(opts.db, resolved.userId);
@@ -411,10 +411,84 @@ export async function registerAuthRoutes(
 
     const response = completeSignIn(outcome.identity, adapter, request, reply);
     if (!response) {
-      return reply;
+      return reply.code(403).send({ error: NOT_REGISTERED_MESSAGE });
     }
     clearPendingCookie(reply, adapter.id);
     return AuthCompleteResponseSchema.parse(response);
+  }
+
+  /**
+   * Browser return from an external identity provider (`GET /api/auth/<id>/callback`).
+   * The nonce cookie (path `/api/auth/<id>`, SameSite=Lax so it rides the top-level redirect back)
+   * proves this browser started the sign-in; the state is consumed before any session exists.
+   * Always ends in a redirect to the app, with a short `auth_error` code on failure.
+   */
+  async function performCallback(
+    adapter: AuthProviderAdapter,
+    query: Readonly<Record<string, unknown>>,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<unknown> {
+    const fail = (code: string, clearCookie = true): FastifyReply => {
+      if (clearCookie) {
+        clearPendingCookie(reply, adapter.id);
+      }
+      return reply
+        .header('Cache-Control', 'no-store')
+        .code(302)
+        .header('Location', `/?auth_error=${encodeURIComponent(code)}`)
+        .send();
+    };
+    const asString = (value: unknown): string =>
+      typeof value === 'string' && value.length <= 4096 ? value : '';
+    const state = asString(query.state);
+    const code = asString(query.code);
+    const rawCookie = request.cookies[pendingCookieName(adapter.id)];
+    const claim =
+      state.length > 0
+        ? pendingStore.claim(adapter.id, state, typeof rawCookie === 'string' ? rawCookie : undefined)
+        : ({ status: 'invalid' } as const);
+    if (claim.status !== 'ok') {
+      // Leave the cookie alone: a stray or forged callback must not cancel a sign-in in progress.
+      return fail('invalid_session', false);
+    }
+
+    const providerError = asString(query.error);
+    if (providerError.length > 0 || code.length === 0) {
+      pendingStore.consume(adapter.id, state);
+      return fail(providerError === 'access_denied' ? 'access_denied' : 'provider_error');
+    }
+
+    let outcome: Awaited<ReturnType<NonNullable<AuthProviderAdapter['complete']>>> | undefined;
+    try {
+      outcome = await adapter.complete?.({ clientRef: state, secret: claim.secret, input: { code } });
+    } catch (error) {
+      pendingStore.consume(adapter.id, state);
+      request.log.error(
+        { provider: adapter.id, err: error instanceof Error ? error.message : 'Unknown error' },
+        'Failed to complete sign-in callback',
+      );
+      return fail('provider_error');
+    }
+
+    // Consume before any session exists so a replayed state cannot sign in twice.
+    if (!pendingStore.consume(adapter.id, state)) {
+      return fail('invalid_session');
+    }
+    if (!outcome || outcome.status === 'pending') {
+      return fail('provider_error');
+    }
+    if (outcome.status === 'denied') {
+      request.log.warn({ provider: adapter.id, reason: outcome.reason }, 'Sign-in callback denied');
+      const safeCode = outcome.code && /^[a-z_]{1,40}$/.test(outcome.code) ? outcome.code : 'denied';
+      return fail(safeCode);
+    }
+    const response = completeSignIn(outcome.identity, adapter, request, reply);
+    if (!response) {
+      return fail('no_account');
+    }
+    clearPendingCookie(reply, adapter.id);
+    return reply.header('Cache-Control', 'no-store').code(302).header('Location', '/').send();
   }
 
   function resolveProvider(
@@ -465,6 +539,22 @@ export async function registerAuthRoutes(
         clientRef: started.clientRef,
         authUrl: started.authUrl,
       });
+    },
+  );
+
+  app.get<{ Params: { provider: string }; Querystring: Record<string, unknown> }>(
+    '/api/auth/:provider/callback',
+    {
+      config: {
+        rateLimit: ipOnlyRateLimit(60, '15 minutes'),
+      },
+    },
+    async (request, reply) => {
+      const adapter = registry.get(request.params.provider);
+      if (!adapter || !adapter.isConfigured() || adapter.kind !== 'redirect' || !adapter.handlesCallback) {
+        return reply.code(404).send({ error: 'Unknown sign-in provider' });
+      }
+      return performCallback(adapter, request.query, request, reply);
     },
   );
 
@@ -535,7 +625,7 @@ export async function registerAuthRoutes(
 
       const response = completeSignIn(outcome.identity, adapter, request, reply);
       if (!response) {
-        return reply;
+        return reply.code(403).send({ error: NOT_REGISTERED_MESSAGE });
       }
       return AuthCompleteResponseSchema.parse(response);
     },

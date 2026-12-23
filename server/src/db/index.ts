@@ -773,6 +773,21 @@ const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 38,
+    name: '038_auth_provider_settings',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE auth_provider_settings (
+          provider_id TEXT PRIMARY KEY,
+          enabled INTEGER NOT NULL DEFAULT 0,
+          config TEXT NOT NULL DEFAULT '{}',
+          secret TEXT,
+          updated_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 function mapUserRow(row: UserRow): AuthUser {
@@ -960,10 +975,19 @@ export function resolveIdentityUser(
       )
       .get(identity.provider, identity.externalId);
     if (existing) {
-      db.prepare<[string, string | null, string | null, UserRole, string, string, number]>(
-        `UPDATE users SET username = ?, email = ?, thumb = ?, role = ?, updated_at = ?, last_login_at = ?
-         WHERE id = ?`,
-      ).run(identity.username, identity.email, identity.thumb, identity.role, ts, ts, existing.user_id);
+      const owner = db
+        .prepare<[number], { readonly auth_provider: string }>('SELECT auth_provider FROM users WHERE id = ?')
+        .get(existing.user_id);
+      if (owner?.auth_provider === identity.provider) {
+        // The account's primary provider owns role and profile.
+        db.prepare<[string, string | null, string | null, UserRole, string, string, number]>(
+          `UPDATE users SET username = ?, email = ?, thumb = ?, role = ?, updated_at = ?, last_login_at = ?
+           WHERE id = ?`,
+        ).run(identity.username, identity.email, identity.thumb, identity.role, ts, ts, existing.user_id);
+      } else {
+        // A secondary identity (linked by email) must not change role or profile.
+        db.prepare<[string, number]>('UPDATE users SET last_login_at = ? WHERE id = ?').run(ts, existing.user_id);
+      }
       db.prepare<[string | null, string, string, string]>(
         'UPDATE user_auth_identities SET email = ?, updated_at = ? WHERE provider = ? AND external_id = ?',
       ).run(identity.email, ts, identity.provider, identity.externalId);

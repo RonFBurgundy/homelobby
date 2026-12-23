@@ -10,6 +10,7 @@ import {
   signInWithCredentials as postCredentials,
   startAuth,
 } from '../services';
+import { describeAuthError, takeAuthErrorParam } from './authError';
 
 export type AuthStatus = 'loading' | 'unauthenticated' | 'signing_in' | 'authenticated';
 
@@ -209,6 +210,7 @@ export function useAuth(): AuthState {
   useEffect(() => {
     mountedRef.current = true;
     let cancelled = false;
+    const callbackErrorCode = takeAuthErrorParam();
 
     stripLegacyPopupParam();
 
@@ -227,7 +229,12 @@ export function useAuth(): AuthState {
           setUser(null);
           setCsrfToken(null);
           const pending = readPendingAuth();
-          if (pending !== null) {
+          if (callbackErrorCode !== null) {
+            // The identity provider sent the browser back with a refusal; show it instead of polling.
+            clearPendingAuth();
+            setStatus('unauthenticated');
+            setError(describeAuthError(callbackErrorCode));
+          } else if (pending !== null) {
             pollGenerationRef.current += 1;
             const currentGeneration = pollGenerationRef.current;
             setStatus('signing_in');

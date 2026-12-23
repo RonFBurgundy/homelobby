@@ -8,6 +8,18 @@ import type {
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import { validateServiceUrl } from '../security/ssrf.js';
+import {
+  extractPodcastList,
+  normalizePodcastDetail,
+  type AbsPodcastDetail,
+  type AbsPodcastSummary,
+} from './audiobookshelfPodcasts.js';
+
+export type {
+  AbsPodcastDetail,
+  AbsPodcastEpisode,
+  AbsPodcastSummary,
+} from './audiobookshelfPodcasts.js';
 
 const API_TIMEOUT_MS = 10_000;
 const DOWNLOAD_HEADERS_TIMEOUT_MS = 30_000;
@@ -51,8 +63,37 @@ export interface AudiobookDownloadStreamPayload {
   readonly body: ReadableStream<Uint8Array> | null;
 }
 
+export interface ListPodcastsParams {
+  readonly q?: string;
+  /** Zero-based page index. */
+  readonly page?: number;
+  readonly limit?: number;
+}
+
+export interface PodcastsPage {
+  readonly items: AbsPodcastSummary[];
+  readonly hasMore: boolean;
+}
+
 export interface AudiobookshelfClient {
   isConfigured(): boolean;
+  /**
+   * Synchronous answer from a cached probe: true once a podcast library was seen. The app
+   * re-probes on an interval (`refreshPodcastLibraries`), so a library added later appears.
+   */
+  hasPodcastLibrary?(): boolean;
+  /** Re-probes the podcast libraries now and resolves to whether one exists; never rejects. */
+  refreshPodcastLibraries?(): Promise<boolean>;
+  listPodcasts?(params?: ListPodcastsParams): Promise<PodcastsPage>;
+  /** Expanded podcast with its episodes (newest first); null when missing or not a podcast. */
+  fetchPodcast?(podcastId: string): Promise<AbsPodcastDetail | null>;
+  /** Streams one episode's audio file; null when the podcast or episode is missing. */
+  fetchPodcastEpisodeDownload?(
+    podcastId: string,
+    episodeId: string,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<AudiobookDownloadStreamPayload | null>;
+
   listAudiobooks(params?: ListAudiobooksParams): Promise<AudiobooksResponse>;
   /** Unsorted, unsliced page of every book library, for full-library indexing. */
   listItemsPage?(params: AudiobookItemsPageParams): Promise<AudiobookItemsPage>;
@@ -225,7 +266,7 @@ function normalizeLibraryItem(raw: unknown, fallbackLibraryId: string): Audioboo
   };
 }
 
-function extractLibraries(payload: unknown): AudiobookshelfLibrary[] {
+function extractLibraries(payload: unknown, wantedType = 'book'): AudiobookshelfLibrary[] {
   const list = isRecord(payload) && Array.isArray(payload['libraries'])
     ? payload['libraries']
     : Array.isArray(payload)
@@ -239,7 +280,7 @@ function extractLibraries(payload: unknown): AudiobookshelfLibrary[] {
     }
     const id = asNonEmptyString(entry['id']);
     const mediaType = asNonEmptyString(entry['mediaType']);
-    if (id && mediaType === 'book') {
+    if (id && mediaType === wantedType) {
       libraries.push({ id, mediaType });
     }
   }
@@ -437,8 +478,250 @@ export function createAudiobookshelfClient(
     return extractLibraries(librariesPayload);
   }
 
+  /** Streams one ABS file with a headers timeout, an idle timeout and caller-abort propagation. */
+  async function openDownloadStream(
+    url: string,
+    apiKey: string,
+    fallbackFilename: string,
+    signal: AbortSignal | undefined,
+  ): Promise<AudiobookDownloadStreamPayload | null> {
+    const controller = new AbortController();
+    const callerSignal = signal;
+    const onCallerAbort = () => {
+      controller.abort(callerSignal?.reason);
+    };
+
+    if (callerSignal) {
+      if (callerSignal.aborted) {
+        controller.abort(callerSignal.reason);
+      } else {
+        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+      }
+    }
+
+    const headersTimer = setTimeout(() => {
+      controller.abort(new Error('Audiobookshelf download headers timeout'));
+    }, DOWNLOAD_HEADERS_TIMEOUT_MS);
+
+    let response: Response;
+    try {
+      response = await fetchImpl(
+        url,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+          },
+          redirect: 'manual',
+          signal: controller.signal,
+        },
+      );
+    } catch (err) {
+      clearTimeout(headersTimer);
+      callerSignal?.removeEventListener('abort', onCallerAbort);
+      throw err;
+    }
+    clearTimeout(headersTimer);
+
+    if (response.status === 404) {
+      callerSignal?.removeEventListener('abort', onCallerAbort);
+      await response.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    if (!response.ok) {
+      callerSignal?.removeEventListener('abort', onCallerAbort);
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error(`Audiobookshelf download responded with status ${response.status}`);
+    }
+
+          const filename = parseFilenameFromDisposition(
+      response.headers.get('content-disposition'),
+      sanitizeFilename(fallbackFilename, 'download'),
+    );
+
+    const upstreamBody = response.body;
+    if (!upstreamBody) {
+      callerSignal?.removeEventListener('abort', onCallerAbort);
+      return { response, filename, body: null };
+    }
+
+    const reader = upstreamBody.getReader();
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const cleanup = () => {
+      if (idleTimer !== undefined) {
+        clearTimeout(idleTimer);
+        idleTimer = undefined;
+      }
+      callerSignal?.removeEventListener('abort', onCallerAbort);
+    };
+
+    const body = new ReadableStream<Uint8Array>({
+      async pull(streamController) {
+        if (idleTimer !== undefined) {
+          clearTimeout(idleTimer);
+        }
+        idleTimer = setTimeout(() => {
+          const stallErr = new Error('Audiobookshelf download stalled');
+          cleanup();
+          controller.abort(stallErr);
+          streamController.error(stallErr);
+          void reader.cancel(stallErr).catch(() => undefined);
+        }, DOWNLOAD_IDLE_TIMEOUT_MS);
+
+        try {
+          const { done, value } = await reader.read();
+          if (idleTimer !== undefined) {
+            clearTimeout(idleTimer);
+            idleTimer = undefined;
+          }
+          if (done) {
+            cleanup();
+            streamController.close();
+            return;
+          }
+          streamController.enqueue(value);
+        } catch (err) {
+          cleanup();
+          streamController.error(err);
+        }
+      },
+      async cancel(reason) {
+        cleanup();
+        controller.abort(reason);
+        await reader.cancel(reason).catch(() => undefined);
+      },
+    });
+
+    return { response, filename, body };
+  }
+
+  async function getPodcastLibraries(baseUrl: string, apiKey: string): Promise<AudiobookshelfLibrary[]> {
+    const librariesPayload = await fetchJson(`${baseUrl}/api/libraries`, apiKey);
+    return extractLibraries(librariesPayload, 'podcast');
+  }
+
+  let podcastLibraryKnown = false;
+  let podcastLibraryProbe: Promise<boolean> | null = null;
+
+  function refreshPodcastLibraries(): Promise<boolean> {
+    if (!isConfigured()) {
+      podcastLibraryKnown = false;
+      return Promise.resolve(false);
+    }
+    if (podcastLibraryProbe) {
+      return podcastLibraryProbe;
+    }
+    const probe = (async (): Promise<boolean> => {
+      try {
+        const { baseUrl, apiKey } = getValidatedCredentials();
+        podcastLibraryKnown = (await getPodcastLibraries(baseUrl, apiKey)).length > 0;
+      } catch (err) {
+        // Keep the previous answer: a transient ABS outage must not hide the page.
+        logger?.warn(
+          { err: err instanceof Error ? err.message : 'Unknown error' },
+          'Failed to probe Audiobookshelf podcast libraries',
+        );
+      } finally {
+        podcastLibraryProbe = null;
+      }
+      return podcastLibraryKnown;
+    })();
+    podcastLibraryProbe = probe;
+    return probe;
+  }
+
+  function hasPodcastLibrary(): boolean {
+    if (!isConfigured()) {
+      return false;
+    }
+    return podcastLibraryKnown;
+  }
+
+  async function fetchPodcast(podcastId: string): Promise<AbsPodcastDetail | null> {
+    if (!isConfigured()) {
+      return null;
+    }
+    const { baseUrl, apiKey } = getValidatedCredentials();
+    const response = await fetchImpl(
+      `${baseUrl}/api/items/${encodeURIComponent(podcastId)}?expanded=1`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(API_TIMEOUT_MS),
+      },
+    );
+    if (response.status === 404) {
+      return null;
+    }
+    if (!response.ok) {
+      throw new Error(`Audiobookshelf podcast responded with status ${response.status}`);
+    }
+    return normalizePodcastDetail(await response.json());
+  }
+
   return {
     isConfigured,
+    hasPodcastLibrary,
+    refreshPodcastLibraries,
+
+    async listPodcasts(params: ListPodcastsParams = {}): Promise<PodcastsPage> {
+      if (!isConfigured()) {
+        return { items: [], hasMore: false };
+      }
+      const { baseUrl, apiKey } = getValidatedCredentials();
+      const q = (params.q ?? '').trim();
+      const limit = clampLimit(params.limit);
+      const page = Math.max(0, Math.trunc(params.page ?? 0));
+      const libraries = await getPodcastLibraries(baseUrl, apiKey);
+      podcastLibraryKnown = libraries.length > 0;
+      const deduped = new Map<string, AbsPodcastSummary>();
+      let hasMore = false;
+      for (const lib of libraries) {
+        const encodedLibId = encodeURIComponent(lib.id);
+        const url =
+          q.length > 0
+            ? `${baseUrl}/api/libraries/${encodedLibId}/search?q=${encodeURIComponent(q)}&limit=${limit}`
+            : `${baseUrl}/api/libraries/${encodedLibId}/items?sort=${encodeURIComponent('media.metadata.title')}&limit=${limit}&page=${page}&minified=1`;
+        const found = extractPodcastList(await fetchJson(url, apiKey));
+        // Search has no paging: a single capped page.
+        if (q.length === 0 && found.length >= limit) {
+          hasMore = true;
+        }
+        for (const podcast of found) {
+          if (!deduped.has(podcast.id)) {
+            deduped.set(podcast.id, podcast);
+          }
+        }
+      }
+      const items = Array.from(deduped.values()).sort((a, b) => a.title.localeCompare(b.title));
+      return { items, hasMore };
+    },
+
+    fetchPodcast,
+
+    async fetchPodcastEpisodeDownload(
+      podcastId: string,
+      episodeId: string,
+      options?: { readonly signal?: AbortSignal },
+    ): Promise<AudiobookDownloadStreamPayload | null> {
+      if (!isConfigured()) {
+        return null;
+      }
+      const detail = await fetchPodcast(podcastId);
+      const episode = detail?.episodes.find((candidate) => candidate.id === episodeId);
+      if (!episode || episode.fileId === null) {
+        return null;
+      }
+      const { baseUrl, apiKey } = getValidatedCredentials();
+      return openDownloadStream(
+        `${baseUrl}/api/items/${encodeURIComponent(podcastId)}/file/${encodeURIComponent(episode.fileId)}/download`,
+        apiKey,
+        episode.fileName ?? `${episode.title}.mp3`,
+        options?.signal,
+      );
+    },
 
     async listAudiobooks(params: ListAudiobooksParams = {}): Promise<AudiobooksResponse> {
       if (!isConfigured()) {
@@ -686,118 +969,13 @@ export function createAudiobookshelfClient(
       if (!isConfigured()) {
         return null;
       }
-
       const { baseUrl, apiKey } = getValidatedCredentials();
-      const controller = new AbortController();
-      const callerSignal = options?.signal;
-      const onCallerAbort = () => {
-        controller.abort(callerSignal?.reason);
-      };
-
-      if (callerSignal) {
-        if (callerSignal.aborted) {
-          controller.abort(callerSignal.reason);
-        } else {
-          callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-        }
-      }
-
-      const headersTimer = setTimeout(() => {
-        controller.abort(new Error('Audiobookshelf download headers timeout'));
-      }, DOWNLOAD_HEADERS_TIMEOUT_MS);
-
-      let response: Response;
-      try {
-        response = await fetchImpl(
-          `${baseUrl}/api/items/${encodeURIComponent(itemId)}/download`,
-          {
-            method: 'GET',
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-            },
-            redirect: 'manual',
-            signal: controller.signal,
-          },
-        );
-      } catch (err) {
-        clearTimeout(headersTimer);
-        callerSignal?.removeEventListener('abort', onCallerAbort);
-        throw err;
-      }
-      clearTimeout(headersTimer);
-
-      if (response.status === 404) {
-        callerSignal?.removeEventListener('abort', onCallerAbort);
-        await response.body?.cancel().catch(() => undefined);
-        return null;
-      }
-      if (!response.ok) {
-        callerSignal?.removeEventListener('abort', onCallerAbort);
-        await response.body?.cancel().catch(() => undefined);
-        throw new Error(`Audiobookshelf download responded with status ${response.status}`);
-      }
-
-      const fallbackFilename = sanitizeFilename(`audiobook-${itemId}.zip`, 'audiobook.zip');
-      const filename = parseFilenameFromDisposition(
-        response.headers.get('content-disposition'),
-        fallbackFilename,
+      return openDownloadStream(
+        `${baseUrl}/api/items/${encodeURIComponent(itemId)}/download`,
+        apiKey,
+        `audiobook-${itemId}.zip`,
+        options?.signal,
       );
-
-      const upstreamBody = response.body;
-      if (!upstreamBody) {
-        callerSignal?.removeEventListener('abort', onCallerAbort);
-        return { response, filename, body: null };
-      }
-
-      const reader = upstreamBody.getReader();
-      let idleTimer: ReturnType<typeof setTimeout> | undefined;
-
-      const cleanup = () => {
-        if (idleTimer !== undefined) {
-          clearTimeout(idleTimer);
-          idleTimer = undefined;
-        }
-        callerSignal?.removeEventListener('abort', onCallerAbort);
-      };
-
-      const body = new ReadableStream<Uint8Array>({
-        async pull(streamController) {
-          if (idleTimer !== undefined) {
-            clearTimeout(idleTimer);
-          }
-          idleTimer = setTimeout(() => {
-            const stallErr = new Error('Audiobookshelf download stalled');
-            cleanup();
-            controller.abort(stallErr);
-            streamController.error(stallErr);
-            void reader.cancel(stallErr).catch(() => undefined);
-          }, DOWNLOAD_IDLE_TIMEOUT_MS);
-
-          try {
-            const { done, value } = await reader.read();
-            if (idleTimer !== undefined) {
-              clearTimeout(idleTimer);
-              idleTimer = undefined;
-            }
-            if (done) {
-              cleanup();
-              streamController.close();
-              return;
-            }
-            streamController.enqueue(value);
-          } catch (err) {
-            cleanup();
-            streamController.error(err);
-          }
-        },
-        async cancel(reason) {
-          cleanup();
-          controller.abort(reason);
-          await reader.cancel(reason).catch(() => undefined);
-        },
-      });
-
-      return { response, filename, body };
     },
   };
 }

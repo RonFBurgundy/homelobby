@@ -29,6 +29,7 @@ export const BUILTIN_PAGE_IDS: ReadonlyArray<string> = [
   'music',
   'books',
   'audiobooks',
+  'podcasts',
   'requests',
   'issues',
   'account',

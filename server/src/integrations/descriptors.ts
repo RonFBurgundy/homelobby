@@ -13,6 +13,8 @@ import {
   type AudiobookRequestClient,
 } from '../providers/audiobookrequest.js';
 import { createCalibreWebClient } from '../providers/calibreWeb.js';
+import { createJellyfinClient, type JellyfinClient } from '../providers/jellyfin.js';
+import { APP_VERSION } from '../version.js';
 import { createSeerrClient } from '../providers/seerr.js';
 import { createTautulliClient } from '../providers/tautulli.js';
 import { createTrackseerrClient } from '../providers/trackseerr.js';
@@ -89,6 +91,30 @@ export const plexDescriptor: IntegrationDescriptor = {
     onboarding: (registry) => registry.register(plexPlexampTemplate),
   },
   create: () => ({}),
+};
+
+export const jellyfinDescriptor: IntegrationDescriptor<JellyfinClient> = {
+  slug: 'jellyfin',
+  name: 'Jellyfin',
+  description: 'Movies, TV shows, and music library; sign in with Jellyfin',
+  categories: ['media'],
+  icon: 'tv',
+  blueprint: {
+    healthProbePath: '/System/Info/Public',
+    visibility: 'all_users',
+    sortOrder: 12,
+    actionLabel: 'Watch',
+    getUrl: (_config, env) => env.get('JELLYFIN_URL'),
+  },
+  envKeys: ['JELLYFIN_URL'],
+  optionalEnvKeys: ['JELLYFIN_API_KEY'],
+  capabilities: [],
+  create({ env, logger, overrides }) {
+    return {
+      provider:
+        overrides.jellyfin ?? createJellyfinClient({ env, version: APP_VERSION, ...(logger ? { logger } : {}) }),
+    };
+  },
 };
 
 export const seerrDescriptor: IntegrationDescriptor<MediaRequestProvider> = {
@@ -554,6 +580,7 @@ export const homelobbyDescriptor: IntegrationDescriptor = {
 export function createDefaultIntegrationRegistry(): IntegrationRegistry {
   return createIntegrationRegistry([
     plexDescriptor,
+    jellyfinDescriptor,
     seerrDescriptor,
     trackseerrDescriptor,
     calibreWebDescriptor,

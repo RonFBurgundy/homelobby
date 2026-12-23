@@ -54,7 +54,8 @@ Read-only, non-admin adapters so off-site users can browse libraries and grab fi
 - **Booklore (Medium Priority):**
   - Modern Calibre-Web alternative with a clean REST API, OPDS, and e-reader delivery support.
 - **Audiobookshelf Enhancements (Low/Medium Priority):**
-  - Optional podcast browsing and user-scoped RSS feed links alongside existing `.m4b` downloads.
+  - Podcast browsing and per-episode downloads through Home Lobby are supported (`podcasts` feature, generic podcast source registry with Audiobookshelf as the first source).
+  - RSS feeds are intentionally not exposed: Audiobookshelf serves feeds unauthenticated from its own origin, which would require making Audiobookshelf internet-facing. Home Lobby stays the only public service, so episodes are downloaded through Home Lobby instead.
 - **Navidrome / OpenSubsonic (Low/Medium Priority):**
   - Read-only library availability badges and music library browsing for self-hosters using Navidrome/Symfonium instead of Plexamp.
 

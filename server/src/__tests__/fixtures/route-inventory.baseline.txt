@@ -39,6 +39,7 @@ GET /api/account/trackseerr/notifications/prefs
 GET /api/account/trackseerr/notifications/unread-count
 GET /api/account/trackseerr/scrobbles
 GET /api/admin/announcements
+GET /api/admin/auth-providers/oidc
 GET /api/admin/connections
 GET /api/admin/feature-access
 GET /api/admin/features
@@ -53,6 +54,7 @@ GET /api/audiobooks
 GET /api/audiobooks/:id/cover
 GET /api/audiobooks/:id/download
 GET /api/audiobooks/collections
+GET /api/auth/:provider/callback
 GET /api/auth/me
 GET /api/auth/providers
 GET /api/auth/verify
@@ -76,6 +78,10 @@ GET /api/library/genres/:genre
 GET /api/library/items/audiobookshelf/:externalId
 GET /api/library/items/calibre-web/:externalId
 GET /api/onboarding/cards
+GET /api/podcasts
+GET /api/podcasts/:sourceId/:podcastId
+GET /api/podcasts/:sourceId/:podcastId/cover
+GET /api/podcasts/:sourceId/:podcastId/episodes/:episodeId/download
 GET /api/requests/books
 GET /api/requests/books/cover
 GET /api/requests/books/discover
@@ -142,6 +148,7 @@ POST /api/account/trackseerr/notifications/channels/test
 POST /api/account/trackseerr/notifications/inbox/:id/read
 POST /api/account/trackseerr/notifications/inbox/read-all
 POST /api/admin/announcements
+POST /api/admin/auth-providers/oidc/test
 POST /api/admin/branding/login-art
 POST /api/admin/branding/logo
 POST /api/admin/onboarding
@@ -193,6 +200,7 @@ PUT /api/account/trackseerr/location
 PUT /api/account/trackseerr/notifications/prefs
 PUT /api/account/trackseerr/scrobbles
 PUT /api/admin/announcements/:id
+PUT /api/admin/auth-providers/oidc
 PUT /api/admin/branding/logo-scale
 PUT /api/admin/feature-access/:subject
 PUT /api/admin/features/:id

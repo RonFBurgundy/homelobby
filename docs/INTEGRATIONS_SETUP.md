@@ -73,6 +73,8 @@ AUDIOBOOKSHELF_URL=http://192.168.1.10:13378
 AUDIOBOOKSHELF_API_KEY=your-audiobookshelf-api-key
 ```
 
+**Podcasts (optional).** If the Home Lobby user can access an Audiobookshelf library of type **Podcast**, Home Lobby shows a **Podcasts** page where users browse shows and download episodes through Home Lobby. Nothing extra to configure: grant that user the podcast library (with **Can Download** ON) and the page appears within a few minutes (immediately after a restart). Users without a podcast library never see the page, and an admin can switch the `podcasts` feature off globally or per user like any other feature. Episode audio streams through Home Lobby; Audiobookshelf URLs, file paths and the API key never reach the browser.
+
 ---
 
 ## SMTP e-Reader Delivery (Send to Kindle / Kobo)

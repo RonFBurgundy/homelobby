@@ -43,14 +43,22 @@ import {
 } from './services/libraryIndex/index.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { registerAudiobooksRoutes } from './routes/audiobooks.js';
+import { registerPodcastsRoutes } from './routes/podcasts.js';
+import {
+  createAudiobookshelfPodcastSource,
+  createPodcastSourceRegistry,
+  type PodcastSource,
+} from './services/podcasts/index.js';
 import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerAuthProviderAdminRoutes } from './routes/authProviders.js';
 import { registerBooksRoutes } from './routes/books.js';
 import { registerSavedRoutes } from './routes/saved.js';
 import { createCollectService } from './services/collect/index.js';
 import { registerFeaturesRoutes } from './routes/features.js';
 import { registerUserDirectoryRoutes } from './routes/userDirectory.js';
 import {
+  createJellyfinUserDirectoryAdapter,
   createPlexUserDirectoryAdapter,
   createUserDirectory,
   type UserDirectoryAdapter,
@@ -112,7 +120,18 @@ import {
   type ProviderRegistry,
   type StatsProvider,
 } from './providers/index.js';
-import { createAuthProviderRegistry, createPlexAuthProvider, type AuthProviderAdapter } from './services/auth/index.js';
+import {
+  createAuthProviderRegistry,
+  createJellyfinAuthProvider,
+  createOidcAuthProvider,
+  createOidcSettingsStore,
+  createPlexAuthProvider,
+  oidcRedirectUri,
+  type AuthProviderAdapter,
+} from './services/auth/index.js';
+import { APP_VERSION } from './version.js';
+import { jellyfinDescriptor } from './integrations/descriptors.js';
+import type { JellyfinClient } from './providers/jellyfin.js';
 import { createPlexAuthClient, type PlexAuthClient } from './services/plexAuth.js';
 import { createAccountLinking } from './services/accountLinking.js';
 import { PLEX_INTEGRATION, resolveUser, upsertIdentity } from './services/identity/index.js';
@@ -128,8 +147,8 @@ import {
 import { syncServicesFromEnv } from './services/envServiceSync.js';
 import { createStatusEngine, type StatusEngine } from './services/statusEngine.js';
 
-const APP_VERSION = '0.1.0';
 const SESSION_PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const PODCAST_PROBE_INTERVAL_MS = 5 * 60 * 1000;
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export interface BuildAppOptions {
@@ -139,6 +158,8 @@ export interface BuildAppOptions {
   readonly plexAuth?: PlexAuthClient;
   /** Extra sign-in provider adapters (tests register fakes); Plex is always registered first. */
   readonly authProviders?: readonly AuthProviderAdapter[];
+  /** Fetch used for OIDC discovery, JWKS, token and userinfo calls (tests inject a stub). */
+  readonly oidcFetch?: typeof fetch;
   readonly statusEngine?: StatusEngine;
   readonly providers?: ProviderRegistry;
   /** Override the integration descriptor registry (tests register extra integrations). */
@@ -146,12 +167,15 @@ export interface BuildAppOptions {
   readonly tautulli?: StatsProvider;
   readonly calibreWeb?: BookLibraryProvider;
   readonly audiobookshelf?: AudiobookshelfClient;
+  readonly jellyfin?: JellyfinClient;
   /** Override the library availability checker registry (tests register extra libraries). */
   readonly availabilityCheckers?: AvailabilityCheckerRegistry;
   /** Library catalogues the cross-format index covers; defaults to every descriptor's adapters. */
   readonly libraryTitleSources?: LibraryTitleSourceRegistry;
   /** Extra by-id library item resolvers registered after the built-in ones (tests, embedding). */
   readonly libraryItemResolvers?: readonly LibraryItemResolver[];
+  /** Extra podcast sources registered after Audiobookshelf (tests register fake sources). */
+  readonly extraPodcastSources?: readonly PodcastSource[];
   /** Overrides the sweep cadence (tests). */
   readonly libraryIndexTiming?: { readonly startupDelayMs?: number; readonly intervalMs?: number };
   readonly seerr?: MediaRequestProvider;
@@ -318,8 +342,17 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const descriptors = integrations.list();
   validateDeclaredEnv(descriptors);
 
+  // Filled once the provider clients exist; the `podcasts` feature reads it lazily.
+  const podcastSources = createPodcastSourceRegistry();
   // App-owned features no integration provides; the three always-configured ones are core pages.
   const extraFeatures: readonly ExtraFeature[] = [
+    {
+      id: FEATURE_IDS.podcasts,
+      label: 'Podcasts',
+      description: 'Browse and download podcast episodes.',
+      routePrefixes: ['/api/podcasts'],
+      isConfigured: () => podcastSources.anyAvailable(),
+    },
     {
       id: FEATURE_IDS.ereaderDelivery,
       label: 'E-reader delivery',
@@ -375,6 +408,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     ? {
         bookLibrary: options.providers.bookLibrary,
         audiobookshelf: options.providers.audiobookshelf,
+        jellyfin: options.jellyfin,
         mediaRequests: options.providers.mediaRequests,
         musicRequests: options.providers.musicRequests,
         bookMetadata: options.providers.bookMetadata,
@@ -384,6 +418,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     : {
         bookLibrary: options.calibreWeb,
         audiobookshelf: options.audiobookshelf,
+        jellyfin: options.jellyfin,
         mediaRequests: options.seerr,
         musicRequests: options.trackseerr,
         bookMetadata: options.bookMetadata,
@@ -398,11 +433,26 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     logger: app.log,
     db,
   });
+  const jellyfin = instances.clients.get(jellyfinDescriptor);
+  const oidcSettings = createOidcSettingsStore({
+    db,
+    sessionSecret: config.sessionSecret,
+    readEnv: config.readEnv,
+    logger: app.log,
+  });
+  const oidcProvider = createOidcAuthProvider({
+    settings: oidcSettings,
+    redirectUri: () => oidcRedirectUri(config.appOrigin),
+    logger: app.log,
+    ...(options.oidcFetch ? { fetchImpl: options.oidcFetch } : {}),
+  });
   const authProviders = createAuthProviderRegistry([
     createPlexAuthProvider(
       plexAuth,
       () => config.plexServerUrl.length > 0 && config.plexServerToken.length > 0,
     ),
+    ...(jellyfin ? [createJellyfinAuthProvider(jellyfin, app.log)] : []),
+    oidcProvider,
     ...(options.authProviders ?? []),
   ]);
   await registerAuthRoutes(app, {
@@ -427,6 +477,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       }
       void accountLinking.ensureAll(user);
     },
+  });
+  await registerAuthProviderAdminRoutes(app, {
+    db,
+    config,
+    registry: authProviders,
+    oidcSettings,
+    oidcClient: oidcProvider.client,
   });
   await registerServiceRoutes(app, { db, config, sessionSecret: config.sessionSecret, integrations });
 
@@ -576,7 +633,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const statusEngine = options.statusEngine ?? createStatusEngine({ db, config, logger: app.log });
   const shouldStartWorkers = options.startBackgroundWorkers ?? config.nodeEnv !== 'test';
   let pruneTimer: NodeJS.Timeout | null = null;
+  let podcastProbeTimer: NodeJS.Timeout | null = null;
   if (shouldStartWorkers) {
+    // The `podcasts` feature reads a cached probe: warm it now and refresh it so a library added
+    // later appears without a restart. The probe never rejects and logs its own failures.
+    void providers.audiobookshelf.refreshPodcastLibraries?.();
+    podcastProbeTimer = setInterval(() => {
+      void providers.audiobookshelf.refreshPodcastLibraries?.();
+    }, PODCAST_PROBE_INTERVAL_MS);
+    podcastProbeTimer.unref();
     pruneExpiredSessions(db);
     pruneTimer = setInterval(() => {
       try {
@@ -599,6 +664,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // stop every writer, drain in-flight work, and only then close the database.
   app.addHook('onClose', async () => {
     if (pruneTimer) clearInterval(pruneTimer);
+    if (podcastProbeTimer) clearInterval(podcastProbeTimer);
     if (shouldStartWorkers) {
       await watcherScheduler.stop();
       await statusEngine.stop();
@@ -652,7 +718,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
   const userDirectory =
     options.userDirectory ??
-    createUserDirectory([createPlexUserDirectoryAdapter(plexAuth)], app.log);
+    createUserDirectory(
+      [
+        createPlexUserDirectoryAdapter(plexAuth),
+        ...(jellyfin ? [createJellyfinUserDirectoryAdapter(jellyfin)] : []),
+      ],
+      app.log,
+    );
   for (const adapter of options.extraUserDirectoryAdapters ?? []) {
     userDirectory.register(adapter);
   }
@@ -709,6 +781,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     itemResolvers,
     sessionSecret: config.sessionSecret,
   });
+  podcastSources.register(createAudiobookshelfPodcastSource(providers.audiobookshelf));
+  for (const source of options.extraPodcastSources ?? []) podcastSources.register(source);
+  await registerPodcastsRoutes(app, { db, sources: podcastSources, sessionSecret: config.sessionSecret });
   await registerAudiobooksRoutes(app, {
     db,
     audiobookshelf: providers.audiobookshelf,

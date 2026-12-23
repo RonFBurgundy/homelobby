@@ -3,6 +3,7 @@ export { AdminThemeSection, ThemeEditorPanel, type AdminThemeSectionProps } from
 export { AdminServicesPanel, type AdminServicesPanelProps } from './AdminServicesPanel';
 export { AdminUpgradesPanel, type AdminUpgradesPanelProps } from './AdminUpgradesPanel';
 export { AudiobooksView, type AudiobooksViewProps } from './AudiobooksView';
+export { PodcastsView } from './PodcastsView';
 export { BooksView, type BooksViewProps } from './BooksView';
 export { GenreRows, type GenreRowItem, type GenreRowsProps } from './GenreRows';
 export {

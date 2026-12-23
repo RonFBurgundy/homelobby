@@ -168,6 +168,7 @@ describe('AudioBookRequest as an audiobook fulfilment backend', () => {
       db,
       logger: false,
       integrations,
+      connectionFetch: abr.fetchImpl,
       ...(options.shelfmark
         ? { bookMetadata: createBookMetadataClient({ config, fetchImpl: shelfmarkFetch }) }
         : {}),

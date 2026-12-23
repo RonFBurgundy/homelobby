@@ -37,7 +37,12 @@ export interface AuthCompleteContext {
 
 export type AuthCompleteResult =
   | { readonly status: 'pending' }
-  | { readonly status: 'denied'; readonly reason: string }
+  | {
+      readonly status: 'denied';
+      readonly reason: string;
+      /** Short machine code (/^[a-z_]{1,40}$/) the callback redirect hands to the login page. */
+      readonly code?: string;
+    }
   | { readonly status: 'ok'; readonly identity: AuthIdentity };
 
 export interface AuthCredentialsContext {
@@ -54,6 +59,8 @@ export interface AuthProviderAdapter {
   readonly id: string;
   readonly label: string;
   readonly kind: AuthProviderKind;
+  /** True when the identity provider returns the browser to `GET /api/auth/<id>/callback`. */
+  readonly handlesCallback?: boolean;
   isConfigured(): boolean;
   signInPolicy(): IdentitySignInPolicy;
   start?(ctx: AuthStartContext): Promise<AuthStartResult>;

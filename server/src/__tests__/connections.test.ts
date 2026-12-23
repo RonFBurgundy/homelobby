@@ -110,6 +110,7 @@ describe('GET /api/admin/connections', () => {
     const items = await fetchList(server, admin);
     expect(items.map((i) => i.slug)).toEqual([
       'plex',
+      'jellyfin',
       'seerr',
       'trackseerr',
       'calibre-web',

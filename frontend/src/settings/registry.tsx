@@ -1,4 +1,4 @@
-import { Mail, Megaphone, Palette, Plug, SlidersHorizontal, ToggleRight, Users } from 'lucide-react';
+import { KeyRound, Mail, Megaphone, Palette, Plug, SlidersHorizontal, ToggleRight, Users } from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
 import { AdminThemeSection } from '../components/views/AdminThemeSection';
@@ -10,6 +10,7 @@ import { FeaturesSection } from './FeaturesSection';
 import { LaunchpadSection } from './LaunchpadSection';
 import { NotificationDefaultsSection } from './NotificationDefaultsSection';
 import { QuotasSection } from './QuotasSection';
+import { SignInSection } from './SignInSection';
 import { SiteIdentitySection } from './SiteIdentitySection';
 import type { SettingsSectionDef, SettingsSectionRegistry } from './types';
 
@@ -17,6 +18,7 @@ export const SETTINGS_SECTION_GENERAL = 'general';
 export const SETTINGS_SECTION_CONNECTIONS = 'connections';
 export const SETTINGS_SECTION_FEATURES = 'features';
 export const SETTINGS_SECTION_USERS = 'users';
+export const SETTINGS_SECTION_SIGNIN = 'signin';
 export const SETTINGS_SECTION_NOTIFICATIONS = 'notifications';
 export const SETTINGS_SECTION_BRANDING = 'branding';
 export const SETTINGS_SECTION_ANNOUNCEMENTS = 'announcements';
@@ -99,6 +101,14 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
         <QuotasSection csrfToken={csrfToken} />
       </>
     ),
+  });
+  registry.register({
+    id: SETTINGS_SECTION_SIGNIN,
+    label: 'Sign-in',
+    description: 'How people sign in: OpenID Connect.',
+    icon: KeyRound,
+    order: 17,
+    render: ({ csrfToken }) => <SignInSection csrfToken={csrfToken} />,
   });
   registry.register({
     id: SETTINGS_SECTION_NOTIFICATIONS,

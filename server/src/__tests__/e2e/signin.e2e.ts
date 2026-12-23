@@ -5,12 +5,14 @@
  *   LD_LIBRARY_PATH=$HOME/.cache/ms-playwright/extra-libs/usr/lib/x86_64-linux-gnu \
  *     pnpm --filter @homelobby/server exec tsx src/__tests__/e2e/signin.e2e.ts
  */
-import { createServer, type Server } from 'node:http';
+import { createHash, randomBytes } from 'node:crypto';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { buildApp } from '../../app.js';
 import { loadConfig } from '../../config.js';
 import { openDatabase } from '../../db/index.js';
@@ -68,6 +70,76 @@ function listen(server: Server): Promise<number> {
   });
 }
 
+/** Minimal in-process OpenID provider: discovery, JWKS, authorize (auto-approves), token. */
+async function startMockIdp(port: number, behaviour: { deny: boolean }): Promise<Server> {
+  const issuer = `http://127.0.0.1:${port}`;
+  const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'e2e-key', alg: 'RS256', use: 'sig' };
+  const codes = new Map<string, { challenge: string; nonce: string }>();
+  const readBody = (req: IncomingMessage): Promise<string> =>
+    new Promise((resolve) => {
+      let data = '';
+      req.on('data', (c: Buffer) => (data += c.toString('utf8')));
+      req.on('end', () => resolve(data));
+    });
+  const server = createServer((req, res) => {
+    void (async () => {
+      const url = new URL(req.url ?? '/', issuer);
+      const json = (body: unknown, status = 200): void => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(body));
+      };
+      if (url.pathname === '/.well-known/openid-configuration') {
+        return json({
+          issuer,
+          authorization_endpoint: `${issuer}/authorize`,
+          token_endpoint: `${issuer}/token`,
+          jwks_uri: `${issuer}/jwks`,
+          code_challenge_methods_supported: ['S256'],
+          token_endpoint_auth_methods_supported: ['client_secret_basic'],
+        });
+      }
+      if (url.pathname === '/jwks') return json({ keys: [jwk] });
+      if (url.pathname === '/authorize') {
+        const redirect = new URL(url.searchParams.get('redirect_uri') ?? '');
+        const state = url.searchParams.get('state') ?? '';
+        if (behaviour.deny) {
+          redirect.searchParams.set('error', 'access_denied');
+        } else {
+          const code = randomBytes(10).toString('hex');
+          codes.set(code, {
+            challenge: url.searchParams.get('code_challenge') ?? '',
+            nonce: url.searchParams.get('nonce') ?? '',
+          });
+          redirect.searchParams.set('code', code);
+        }
+        redirect.searchParams.set('state', state);
+        res.writeHead(302, { location: redirect.toString() });
+        return res.end();
+      }
+      if (url.pathname === '/token' && req.method === 'POST') {
+        const body = new URLSearchParams(await readBody(req));
+        const rec = codes.get(body.get('code') ?? '');
+        const digest = createHash('sha256').update(body.get('code_verifier') ?? '', 'ascii').digest('base64url');
+        if (!rec || rec.challenge !== digest) return json({ error: 'invalid_grant' }, 400);
+        codes.delete(body.get('code') ?? '');
+        const idToken = await new SignJWT({ nonce: rec.nonce, preferred_username: 'oidcdana', email: 'dana@example.com' })
+          .setProtectedHeader({ alg: 'RS256', kid: 'e2e-key' })
+          .setSubject('dana-1')
+          .setIssuer(issuer)
+          .setAudience('e2e-client')
+          .setIssuedAt()
+          .setExpirationTime('10m')
+          .sign(privateKey);
+        return json({ id_token: idToken, token_type: 'Bearer' });
+      }
+      return json({}, 404);
+    })();
+  });
+  await new Promise<void>((r) => server.listen(port, '127.0.0.1', () => r()));
+  return server;
+}
+
 const results: Array<{ name: string; ok: boolean; detail?: string }> = [];
 async function step(name: string, fn: () => Promise<void>): Promise<void> {
   try {
@@ -77,6 +149,9 @@ async function step(name: string, fn: () => Promise<void>): Promise<void> {
     results.push({ name, ok: false, detail: err instanceof Error ? err.message.split('\n')[0] : String(err) });
   }
 }
+
+/** Set E2E_JELLYFIN_URL (plus E2E_JELLYFIN_USER / E2E_JELLYFIN_PASSWORD) to sign in against a real Jellyfin. */
+const jellyfinUrl = process.env.E2E_JELLYFIN_URL ?? '';
 
 async function main(): Promise<void> {
   // Fake external Plex auth page: bounces straight back to the app's forward URL.
@@ -98,6 +173,12 @@ async function main(): Promise<void> {
   const appPort = await listen(probe);
   await new Promise<void>((r) => probe.close(() => r()));
   const origin = `http://127.0.0.1:${appPort}`;
+
+  const idpProbe = createServer();
+  const idpPort = await listen(idpProbe);
+  await new Promise<void>((r) => idpProbe.close(() => r()));
+  const idpBehaviour = { deny: false };
+  const idp = await startMockIdp(idpPort, idpBehaviour);
 
   let polls = 0;
   const plexAuth: PlexAuthClient = {
@@ -152,9 +233,14 @@ async function main(): Promise<void> {
     PLEX_SERVER_URL: 'http://plex.invalid:32400',
     PLEX_SERVER_TOKEN: 'server-token',
     FRONTEND_DIST_DIR: path.join(root, 'frontend/dist'),
+    ...(jellyfinUrl ? { JELLYFIN_URL: jellyfinUrl } : {}),
+    OIDC_ISSUER: `http://127.0.0.1:${idpPort}`,
+    OIDC_CLIENT_ID: 'e2e-client',
+    OIDC_CLIENT_SECRET: 'e2e-secret',
+    OIDC_LABEL: 'Mock SSO',
   });
   const db = openDatabase(':memory:');
-  const app = await buildApp({ config, db, logger: false, plexAuth, authProviders: [credentials] });
+  const app = await buildApp({ config, db, logger: false, plexAuth, authProviders: jellyfinUrl ? [] : [credentials] });
   await app.listen({ port: appPort, host: '127.0.0.1' });
 
   const { chromium } = loadPlaywright();
@@ -164,6 +250,36 @@ async function main(): Promise<void> {
   const T = { timeout: 15000 };
 
   try {
+    if (jellyfinUrl) {
+      const user = process.env.E2E_JELLYFIN_USER ?? '';
+      const pass = process.env.E2E_JELLYFIN_PASSWORD ?? '';
+      await step('login page lists Jellyfin', async () => {
+        await page.goto(origin);
+        await page.getByLabel('Username').waitFor(T);
+        await shot('j01-login');
+      });
+      await step('wrong Jellyfin password shows an error', async () => {
+        await page.getByLabel('Username').fill(user);
+        await page.getByLabel('Password').fill('definitely-wrong');
+        await page.getByRole('button', { name: 'Sign in with Jellyfin' }).click();
+        await page.getByRole('alert').first().waitFor(T);
+        await shot('j02-bad-password');
+      });
+      await step('correct Jellyfin password signs in', async () => {
+        await page.getByLabel('Password').fill(pass);
+        await page.getByRole('button', { name: 'Sign in with Jellyfin' }).click();
+        await page.getByRole('button', { name: 'Sign out' }).waitFor(T);
+        await page.getByText(user).first().waitFor(T);
+        await shot('j03-signed-in');
+      });
+      await step('reload keeps the session', async () => {
+        await page.reload();
+        await page.getByRole('button', { name: 'Sign out' }).waitFor(T);
+        await shot('j04-after-reload');
+      });
+      return;
+    }
+
     await step('login page lists Plex and the credentials form', async () => {
       await page.goto(origin);
       await page.getByRole('button', { name: /Sign in with Plex/ }).waitFor(T);
@@ -206,7 +322,26 @@ async function main(): Promise<void> {
       await page.getByText('alice').first().waitFor(T);
       await shot('06-after-reload');
     });
+
+    await step('OpenID Connect sign-in round-trips through the mock provider', async () => {
+      await page.getByRole('button', { name: 'Sign out' }).click();
+      await page.getByRole('button', { name: /Sign in with Mock SSO/ }).waitFor(T);
+      await shot('07-login-with-oidc');
+      await page.getByRole('button', { name: /Sign in with Mock SSO/ }).click();
+      await page.getByRole('button', { name: 'Sign out' }).waitFor({ timeout: 30000 });
+      await page.getByText('oidcdana').first().waitFor(T);
+      await shot('08-oidc-signed-in');
+    });
+
+    await step('a refused OpenID Connect sign-in shows a friendly error', async () => {
+      await page.getByRole('button', { name: 'Sign out' }).click();
+      idpBehaviour.deny = true;
+      await page.getByRole('button', { name: /Sign in with Mock SSO/ }).click();
+      await page.getByText(/cancelled at the identity provider/).waitFor({ timeout: 30000 });
+      await shot('09-oidc-denied');
+    });
   } finally {
+    await new Promise<void>((r) => idp.close(() => r()));
     await browser.close();
     await app.close();
     await new Promise<void>((r) => fakePlex.close(() => r()));

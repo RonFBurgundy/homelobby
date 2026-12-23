@@ -7,6 +7,31 @@ export {
   type PendingClaim,
   type PendingStore,
 } from './pendingStore.js';
+export {
+  createJellyfinAuthProvider,
+  JELLYFIN_PROVIDER_ID,
+  JELLYFIN_DENIED_REASON,
+  JELLYFIN_INVALID_REASON,
+} from './jellyfinProvider.js';
+export {
+  createOidcAuthProvider,
+  createOidcClient,
+  extractGroups,
+  oidcExternalId,
+  OidcUpstreamError,
+  OIDC_DENIED_GROUP_REASON,
+  type OidcClient,
+  type OidcDiscovery,
+} from './oidcProvider.js';
+export {
+  createOidcSettingsStore,
+  OIDC_PROVIDER_ID,
+  OidcSettingsError,
+  oidcRedirectUri,
+  validateOidcIssuer,
+  type OidcEffectiveConfig,
+  type OidcSettingsStore,
+} from './oidcSettings.js';
 export { createPlexAuthProvider, PLEX_PROVIDER_ID, PLEX_DENIED_REASON } from './plexProvider.js';
 export type {
   AuthCompleteContext,

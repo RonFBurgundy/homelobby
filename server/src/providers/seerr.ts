@@ -213,6 +213,7 @@ interface RawSeerrUser {
   readonly id?: number;
   readonly plexId?: number | string | null;
   readonly plexUsername?: string | null;
+  readonly jellyfinUserId?: string | null;
   readonly username?: string | null;
   readonly displayName?: string | null;
   readonly email?: string | null;
@@ -587,6 +588,15 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
     return (await response.json()) as T;
   }
 
+  /** The Jellyfin user GUID from a `jellyfin:<ServerId>:<UserId>` subject, normalised; else null. */
+  function jellyfinUserIdOf(user: AuthUser): string | null {
+    if (user.authProvider !== 'jellyfin' || !user.subject) {
+      return null;
+    }
+    const id = user.subject.split(':')[2];
+    return id ? id.replace(/-/g, '').toLowerCase() : null;
+  }
+
   function findMatchingSeerrUserId(
     users: ReadonlyArray<RawSeerrUser>,
     user: AuthUser,
@@ -601,6 +611,18 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
       return matchByPlexId.id;
     }
 
+    const jellyfinUserId = jellyfinUserIdOf(user);
+    if (jellyfinUserId !== null) {
+      const matchByJellyfinId = users.find(
+        (entry) =>
+          typeof entry.jellyfinUserId === 'string' &&
+          entry.jellyfinUserId.replace(/-/g, '').toLowerCase() === jellyfinUserId,
+      );
+      if (matchByJellyfinId?.id) {
+        return matchByJellyfinId.id;
+      }
+    }
+
     if (user.email) {
       const lowerEmail = user.email.toLowerCase();
       const matchByEmail = users.find(
@@ -611,6 +633,10 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
       }
     }
 
+    // A Plex username must never claim a Seerr account for someone who signed in elsewhere.
+    if (user.plexUserId === null) {
+      return undefined;
+    }
     const lowerName = user.username.toLowerCase();
     const matchByUsername = users.find(
       (entry) =>
