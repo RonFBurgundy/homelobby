@@ -938,6 +938,14 @@ const MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    // Version 50 is reserved for the first-admin bootstrap; 47-49 belong to parallel feature branches.
+    version: 50,
+    name: '050_admin_bootstrap',
+    up: (db) => {
+      db.exec('ALTER TABLE users ADD COLUMN admin_bootstrap INTEGER NOT NULL DEFAULT 0;');
+    },
+  },
 ];
 
 function mapUserRow(row: UserRow): AuthUser {
@@ -1136,8 +1144,12 @@ export function resolveIdentityUser(
             username = identity.username;
           }
         }
+        // A bootstrap admin (first sign-in on an install no provider can grant admin on) is sticky: the
+        // provider's role never demotes it. No in-app action demotes users today; if one is added it
+        // must also clear admin_bootstrap.
         db.prepare<[string, string | null, number, string | null, UserRole, string, string, number]>(
-          `UPDATE users SET username = ?, email = ?, email_verified = ?, thumb = ?, role = ?, updated_at = ?, last_login_at = ?
+          `UPDATE users SET username = ?, email = ?, email_verified = ?, thumb = ?,
+             role = CASE WHEN admin_bootstrap = 1 THEN 'admin' ELSE ? END, updated_at = ?, last_login_at = ?
            WHERE id = ?`,
         ).run(username, identity.email, emailVerified, identity.thumb, identity.role, ts, ts, existing.user_id);
       } else {
@@ -1200,6 +1212,25 @@ export function resolveIdentityUser(
   });
 
   return run();
+}
+
+/** True when at least one local user has the admin role. */
+export function hasAdminUser(db: Database.Database): boolean {
+  return db.prepare<[], { readonly found: number }>("SELECT 1 AS found FROM users WHERE role = 'admin' LIMIT 1").get() !== undefined;
+}
+
+/**
+ * Promote a user to a sticky admin only while no admin exists. A single conditional UPDATE, so two
+ * concurrent first sign-ins cannot both win. Returns true when this call made the user an admin.
+ */
+export function promoteFirstAdmin(db: Database.Database, userId: number, now: Date = new Date()): boolean {
+  const result = db
+    .prepare<[string, number]>(
+      `UPDATE users SET role = 'admin', admin_bootstrap = 1, updated_at = ?
+       WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')`,
+    )
+    .run(now.toISOString(), userId);
+  return result.changes === 1;
 }
 
 export function listUserIdentities(

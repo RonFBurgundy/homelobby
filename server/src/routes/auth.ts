@@ -43,6 +43,7 @@ import {
 import type { PlexAuthClient } from '../services/plexAuth.js';
 import { createFailureLimiter } from '../security/failureLimiter.js';
 import { ipOnlyRateLimit } from '../security/rateLimit.js';
+import { createAdminBootstrap } from '../services/auth/adminBootstrap.js';
 import { adminMfaSetupRequired, readMfaPolicy } from '../security/mfaPolicy.js';
 import { createTotpService, type TotpService } from '../services/totp/index.js';
 
@@ -190,6 +191,8 @@ export async function registerAuthRoutes(
     );
   }
   const plexProvider = registry.get(PLEX_PROVIDER_ID);
+  const adminBootstrap = createAdminBootstrap({ db: opts.db, registry, logger: app.log });
+  adminBootstrap.logStatus({ force: true });
 
   app.get('/api/auth/me', async (request) => {
     const rawToken = request.cookies[SESSION_COOKIE_NAME];
@@ -350,15 +353,18 @@ export async function registerAuthRoutes(
       return { status: 'mfa_required' };
     }
 
-    return finishSession(user, request, reply);
+    return finishSession(user, adapter.id, request, reply);
   }
 
   /** Create the session, run the sign-in hook and set the cookie. Shared by direct and second-factor sign-in. */
   function finishSession(
-    user: AuthUser,
+    signedInUser: AuthUser,
+    providerId: string,
     request: FastifyRequest,
     reply: FastifyReply,
   ): AuthCompleteResponse {
+    // Bootstrap happens here, at session creation, so a pending second factor never promotes anyone.
+    const user = adminBootstrap.promoteIfFirst(signedInUser, providerId);
     const session = createSession(opts.db, {
       userId: user.id,
       ttlDays: opts.config.sessionTtlDays,
@@ -593,6 +599,7 @@ export async function registerAuthRoutes(
   }
 
   app.get('/api/auth/providers', async (request) => {
+    adminBootstrap.logStatus();
     await refreshProviders(registry.list(), request);
     return AuthProvidersResponseSchema.parse({
       providers: registry
@@ -798,7 +805,7 @@ export async function registerAuthRoutes(
         { userId: user.id, provider: ticket.provider, method: result.method },
         'Second-factor verification succeeded',
       );
-      return AuthCompleteResponseSchema.parse(finishSession(user, request, reply));
+      return AuthCompleteResponseSchema.parse(finishSession(user, ticket.provider, request, reply));
     },
   );
 

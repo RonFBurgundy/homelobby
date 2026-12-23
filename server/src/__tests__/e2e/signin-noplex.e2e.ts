@@ -209,7 +209,7 @@ async function main(): Promise<void> {
     OIDC_CLIENT_ID: 'e2e-client',
     OIDC_CLIENT_SECRET: 'e2e-secret',
     OIDC_LABEL: 'Mock SSO',
-    OIDC_ADMIN_GROUPS: 'homelobby-admins',
+    // No OIDC_ADMIN_GROUPS and no Plex/Jellyfin: the first sign-in becomes the admin.
   });
   const db = openDatabase(':memory:');
   const app = await buildApp({ config, db, logger: false, authProviders: [credentials] });
@@ -265,9 +265,22 @@ async function main(): Promise<void> {
       await page.getByRole('button', { name: 'Sign out' }).waitFor(T);
       await page.getByText('alice').first().waitFor(T);
       await shot('02-credentials-signed-in');
+      const row = db.prepare('SELECT role, admin_bootstrap AS sticky FROM users WHERE username = ?').get('alice') as
+        | { role: string; sticky: number }
+        | undefined;
+      if (row?.role !== 'admin' || row.sticky !== 1) {
+        throw new Error(`alice should be the bootstrap admin, got ${JSON.stringify(row)}`);
+      }
     });
 
-    await step('Discover and Account load for a regular user', async () => {
+    await step('the first sign-in can open Settings', async () => {
+      await page.goto(`${origin}/#/settings`);
+      await page.getByRole('navigation', { name: 'Settings sections' }).first().waitFor(T);
+      await page.waitForTimeout(1000);
+      await shot('02b-settings-first-admin');
+    });
+
+    await step('Discover and Account load for the first admin', async () => {
       await page.goto(`${origin}/#/discover`);
       await page.waitForTimeout(1500);
       await shot('03-discover-user');
@@ -276,28 +289,14 @@ async function main(): Promise<void> {
       await shot('04-account-user');
     });
 
-    await step('OIDC sign-in works and the admin group makes an admin', async () => {
+    await step('OIDC sign-in works and the second person is a regular user', async () => {
       await page.getByRole('button', { name: 'Sign out' }).click();
       await page.getByRole('button', { name: /Sign in with Mock SSO/ }).click();
       await page.getByRole('button', { name: 'Sign out' }).waitFor({ timeout: 30000 });
       await page.getByText('oidcdana').first().waitFor(T);
       const row = db.prepare('SELECT role FROM users WHERE username = ?').get('oidcdana') as { role: string } | undefined;
-      if (row?.role !== 'admin') throw new Error(`oidcdana role is ${row?.role ?? 'missing'}`);
+      if (row?.role !== 'user') throw new Error(`oidcdana role is ${row?.role ?? 'missing'}`);
       await shot('05-oidc-signed-in');
-    });
-
-    await step('Discover, Settings and Account load as admin', async () => {
-      await page.goto(`${origin}/#/discover`);
-      await page.waitForTimeout(1500);
-      await shot('06-discover-admin');
-      await page.goto(`${origin}/#/settings`);
-      await page.getByRole('navigation', { name: 'Settings sections' }).first().waitFor(T);
-      await page.waitForTimeout(1500);
-      await shot('07-settings-admin');
-      await page.goto(`${origin}/#/account`);
-      await page.getByRole('tablist', { name: 'Account sections' }).waitFor(T);
-      await page.waitForTimeout(1000);
-      await shot('08-account-admin');
     });
 
     await step('no failing /api/ request and no console errors', async () => {

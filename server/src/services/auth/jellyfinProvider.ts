@@ -55,6 +55,7 @@ export function createJellyfinAuthProvider(
     label: 'Jellyfin',
     kind: 'credentials',
     isConfigured: () => client.isConfigured(),
+    canGrantAdmin: () => client.isConfigured(),
     signInPolicy: () => JELLYFIN_POLICY,
     async verifyCredentials({ username, password }) {
       const result = await client.authenticateByName(username, password);

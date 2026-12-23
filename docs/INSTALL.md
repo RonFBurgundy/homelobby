@@ -115,6 +115,8 @@ A new sign-in joins an existing account only when the provider reports a verifie
 
 Open Home Lobby and sign in. With Plex, the **Plex server owner** gets the `admin` role and everyone else who has access to your Plex server is a regular user. People without access are turned away. With Jellyfin, Jellyfin administrators are admins. With OpenID Connect, members of the configured admin groups are admins.
 
+If nothing can grant admin on its own (for example OpenID Connect with no admin groups and no Plex or Jellyfin), the first person to finish signing in becomes the admin and stays admin. Home Lobby logs "No admin yet: the next person to sign in becomes the admin" while that window is open. As soon as an admin exists, or when Plex, Jellyfin or OIDC admin groups are set up, later sign-ins are regular users.
+
 As admin, open **Services** to add launchpad cards and check the status of what you connected.
 
 ## Reverse proxies and the public URL

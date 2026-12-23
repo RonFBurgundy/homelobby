@@ -425,6 +425,7 @@ export function createOidcAuthProvider(
     secondFactorReported: (identity) => reportsSecondFactor(identity.assurance, settings.effective().mfaAcrValues),
     client,
     isConfigured: () => settings.isConfigured(),
+    canGrantAdmin: () => settings.isConfigured() && settings.effective().adminGroups.length > 0,
     signInPolicy(): IdentitySignInPolicy {
       const cfg = settings.effective();
       return { matchByVerifiedEmail: cfg.matchByVerifiedEmail, autoRegister: cfg.autoRegister };

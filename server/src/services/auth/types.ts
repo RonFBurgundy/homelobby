@@ -81,6 +81,12 @@ export interface AuthProviderAdapter {
   secondFactorReported?(identity: AuthIdentity): boolean;
   isConfigured(): boolean;
   /**
+   * True when this provider, as configured, can hand out the admin role on its own (Plex server owner,
+   * Jellyfin administrators, OIDC admin groups). Absent means false. While no admin exists and no
+   * provider can, the first sign-in becomes the admin.
+   */
+  canGrantAdmin?(): boolean;
+  /**
    * Optional async refresh of whatever `isConfigured` reads from a cache (e.g. an upstream capability probe).
    * Implementations cache the answer themselves; the routes call this before checking `isConfigured`.
    */

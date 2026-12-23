@@ -53,6 +53,8 @@ export function createJellyfinQuickConnectProvider(
     kind: 'code',
     // Only offered while Jellyfin itself has Quick Connect switched on (refreshed by `refresh`, cached).
     isConfigured: () => client.isConfigured() && enabled,
+    // Jellyfin administrators grant admin whenever Jellyfin is wired, regardless of the Quick Connect toggle.
+    canGrantAdmin: () => client.isConfigured(),
     async refresh() {
       if (!client.isConfigured() || now() < checkedUntilMs) {
         return;

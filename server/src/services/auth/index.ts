@@ -1,3 +1,4 @@
+export { createAdminBootstrap, type AdminBootstrap, type AdminBootstrapLogger } from './adminBootstrap.js';
 export { createAuthProviderRegistry } from './registry.js';
 export {
   createPendingStore,

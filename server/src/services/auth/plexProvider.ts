@@ -16,6 +16,7 @@ export function createPlexAuthProvider(
     label: 'Plex',
     kind: 'redirect',
     isConfigured,
+    canGrantAdmin: isConfigured,
     signInPolicy: () => PLEX_POLICY,
     async start({ forwardUrl }) {
       const pin = await plexAuth.createPin(forwardUrl ? { forwardUrl } : undefined);

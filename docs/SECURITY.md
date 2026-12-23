@@ -54,6 +54,7 @@ See the [roadmap](ROADMAP.md) for the full list of out-of-scope services.
 - With an OIDC provider, people who have an authenticator app are skipped at the code step only when the provider's ID token reports a second factor (`amr` such as `mfa`, `otp`, `hwk`, or an admin-listed `acr`). Turn this trust off in **Settings > Sign-in > Security** if you do not rely on your provider's second factor.
 - Register `<APP_ORIGIN>/api/auth/oidc/callback` as the only redirect URI at your provider, and use an `https` issuer.
 - Never add LAN hosts to `USER_WEBHOOK_ALLOWED_HOSTS`.
+- If your install has no Plex, no Jellyfin and no OIDC admin groups, the first sign-in becomes the admin. Finish that first sign-in right after deploying, before sharing the URL, and add an authenticator app to the admin account.
 - Back up `/data` and keep Home Lobby updated.
 
 For network layouts, see [Cloudflare Tunnel and forward-auth](FORWARD_AUTH_GATE.md). For what leaves your network, see [External services](EXTERNAL_SERVICES.md).
