@@ -85,9 +85,9 @@ export function UserFeatureAccessRow({
 export interface FeatureAccessListProps {
   readonly users: readonly FeatureAccessUser[];
   readonly features: readonly AdminFeatureItem[];
-  readonly selectedPlexUserId: string | null;
-  readonly onSelectUser: (plexUserId: string) => void;
-  readonly onToggle: (plexUserId: string, featureId: string, denied: boolean) => void;
+  readonly selectedSubject: string | null;
+  readonly onSelectUser: (subject: string) => void;
+  readonly onToggle: (subject: string, featureId: string, denied: boolean) => void;
   readonly pending: ReadonlySet<string>;
   readonly canSave?: boolean;
   readonly error?: string | null;
@@ -97,14 +97,14 @@ export interface FeatureAccessListProps {
 export function FeatureAccessList({
   users,
   features,
-  selectedPlexUserId,
+  selectedSubject,
   onSelectUser,
   onToggle,
   pending,
   canSave = true,
   error = null,
 }: FeatureAccessListProps): JSX.Element {
-  const selectedUser = users.find((user) => user.plexUserId === selectedPlexUserId) ?? null;
+  const selectedUser = users.find((user) => user.subject === selectedSubject) ?? null;
   const configuredFeatures = features.filter((item) => item.configured);
 
   return (
@@ -139,13 +139,13 @@ export function FeatureAccessList({
           ) : null}
           <ul className="space-y-2" aria-labelledby="feature-access-users-heading">
             {users.map((user) => {
-              const isSelected = user.plexUserId === selectedPlexUserId;
+              const isSelected = user.subject === selectedSubject;
               const isAdmin = user.role === 'admin';
               const email = user.email?.trim() ? user.email.trim() : undefined;
-              const panelId = `feature-access-panel-${user.plexUserId.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+              const panelId = `feature-access-panel-${user.subject.replace(/[^A-Za-z0-9_-]/g, '_')}`;
               return (
                 <ListRow
-                  key={user.plexUserId}
+                  key={user.subject}
                   className={isSelected ? 'border-amber/60 bg-elevated' : undefined}
                   media={<UserAvatar username={user.username} thumb={user.thumb} />}
                   title={
@@ -153,7 +153,7 @@ export function FeatureAccessList({
                       type="button"
                       aria-expanded={isSelected}
                       aria-controls={panelId}
-                      onClick={() => onSelectUser(user.plexUserId)}
+                      onClick={() => onSelectUser(user.subject)}
                       className="flex w-full items-center gap-1.5 truncate text-left text-sm font-semibold text-white focus:outline-none focus-visible:text-amber"
                     >
                       <ChevronDown
@@ -209,7 +209,7 @@ export function FeatureAccessList({
                               canSave={canSave}
                               busy={pending.has(feature.id)}
                               onToggle={(nextDenied) =>
-                                onToggle(user.plexUserId, feature.id, nextDenied)
+                                onToggle(user.subject, feature.id, nextDenied)
                               }
                             />
                           ))}
@@ -235,7 +235,7 @@ export interface FeatureAccessSectionProps {
 export function FeatureAccessSection({ csrfToken }: FeatureAccessSectionProps): JSX.Element {
   const [users, setUsers] = useState<readonly FeatureAccessUser[] | null>(null);
   const [features, setFeatures] = useState<readonly AdminFeatureItem[]>([]);
-  const [selectedPlexUserId, setSelectedPlexUserId] = useState<string | null>(null);
+  const [selectedSubject, setSelectedPlexUserId] = useState<string | null>(null);
   const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -256,11 +256,11 @@ export function FeatureAccessSection({ csrfToken }: FeatureAccessSectionProps): 
         setUsers(loadedUsers);
         setFeatures(loadedFeatures);
         setSelectedPlexUserId((current) => {
-          if (current !== null && loadedUsers.some((user) => user.plexUserId === current)) {
+          if (current !== null && loadedUsers.some((user) => user.subject === current)) {
             return current;
           }
           const firstNonAdmin = loadedUsers.find((user) => user.role !== 'admin');
-          return firstNonAdmin?.plexUserId ?? loadedUsers[0]?.plexUserId ?? null;
+          return firstNonAdmin?.subject ?? loadedUsers[0]?.subject ?? null;
         });
       })
       .catch((err: unknown) => {
@@ -275,9 +275,9 @@ export function FeatureAccessSection({ csrfToken }: FeatureAccessSectionProps): 
   }, [load]);
 
   const handleToggle = useCallback(
-    (plexUserId: string, featureId: string, denied: boolean): void => {
+    (subject: string, featureId: string, denied: boolean): void => {
       if (!csrfToken || !users) return;
-      const targetUser = users.find((user) => user.plexUserId === plexUserId);
+      const targetUser = users.find((user) => user.subject === subject);
       if (!targetUser || targetUser.role === 'admin') return;
 
       const nextDeniedFeatureIds = denied
@@ -293,7 +293,7 @@ export function FeatureAccessSection({ csrfToken }: FeatureAccessSectionProps): 
         return next;
       });
 
-      setFeatureAccess(plexUserId, nextDeniedFeatureIds, csrfToken)
+      setFeatureAccess(subject, nextDeniedFeatureIds, csrfToken)
         .then((updatedUsers) => {
           if (!mountedRef.current) return;
           setUsers(updatedUsers);
@@ -304,7 +304,7 @@ export function FeatureAccessSection({ csrfToken }: FeatureAccessSectionProps): 
           });
         })
         .catch((err: unknown) => {
-          console.error('Unable to update feature access', { plexUserId, featureId, err });
+          console.error('Unable to update feature access', { subject, featureId, err });
           if (!mountedRef.current) return;
           setPending((prev) => {
             const next = new Set(prev);
@@ -346,7 +346,7 @@ export function FeatureAccessSection({ csrfToken }: FeatureAccessSectionProps): 
     <FeatureAccessList
       users={users}
       features={features}
-      selectedPlexUserId={selectedPlexUserId}
+      selectedSubject={selectedSubject}
       onSelectUser={setSelectedPlexUserId}
       onToggle={handleToggle}
       pending={pending}

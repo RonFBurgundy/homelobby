@@ -186,6 +186,10 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
       if (!rawUrl || !apiKey) {
         return { configured: false, reason: 'Tautulli integration is not configured' };
       }
+      const plexUserId = user.plexUserId;
+      if (plexUserId === null) {
+        return { configured: false, reason: 'Tautulli stats need a Plex-linked account' };
+      }
       const validation = validateServiceUrl(rawUrl);
       if (!validation.ok || !validation.url) {
         throw new Error('Invalid TAUTULLI_URL configuration');
@@ -194,7 +198,7 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
       const start = Math.max(0, Math.floor(page.start));
       const length = Math.min(MAX_HISTORY_PAGE, Math.max(1, Math.floor(page.length)));
 
-      const raw = await callTautulliCommand(baseUrl, apiKey, 'get_history', user.plexUserId, {
+      const raw = await callTautulliCommand(baseUrl, apiKey, 'get_history', plexUserId, {
         start: String(start),
         length: String(length),
         order_column: 'date',
@@ -235,24 +239,29 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
         throw new Error('Invalid TAUTULLI_URL configuration');
       }
 
+      const plexUserId = user.plexUserId;
+      if (plexUserId === null) {
+        return { configured: false, reason: 'Tautulli stats need a Plex-linked account' };
+      }
+
       if (reqOptions?.bypassCache !== true) {
-        const cached = cache.get(user.plexUserId);
+        const cached = cache.get(plexUserId);
         if (cached) {
           if (Date.now() < cached.expiresAt) {
             return cached.value;
           }
-          cache.delete(user.plexUserId);
+          cache.delete(plexUserId);
         }
       }
 
       const baseUrl = validation.url.toString().replace(/\/+$/, '');
 
       const [watchTimeRaw, playerStatsRaw, historyRaw] = await Promise.all([
-        callTautulliCommand(baseUrl, apiKey, 'get_user_watch_time_stats', user.plexUserId, {
+        callTautulliCommand(baseUrl, apiKey, 'get_user_watch_time_stats', plexUserId, {
           query_days: '1,7,30,0',
         }),
-        callTautulliCommand(baseUrl, apiKey, 'get_user_player_stats', user.plexUserId),
-        callTautulliCommand(baseUrl, apiKey, 'get_history', user.plexUserId, {
+        callTautulliCommand(baseUrl, apiKey, 'get_user_player_stats', plexUserId),
+        callTautulliCommand(baseUrl, apiKey, 'get_history', plexUserId, {
           length: String(HISTORY_LENGTH),
         }),
       ]);
@@ -295,13 +304,13 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
         fetchedAt: new Date().toISOString(),
       });
 
-      if (!cache.has(user.plexUserId) && cache.size >= MAX_CACHE_ENTRIES) {
+      if (!cache.has(plexUserId) && cache.size >= MAX_CACHE_ENTRIES) {
         const oldestKey = cache.keys().next().value;
         if (oldestKey !== undefined) {
           cache.delete(oldestKey);
         }
       }
-      cache.set(user.plexUserId, {
+      cache.set(plexUserId, {
         value: result,
         expiresAt: Date.now() + config.tautulliCacheTtlMs,
       });

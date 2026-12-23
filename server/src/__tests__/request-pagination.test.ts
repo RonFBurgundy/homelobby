@@ -196,6 +196,8 @@ describe('Paginated My Requests routes', () => {
       const user = {
         id: userId,
         plexUserId: userId === 1 ? '55501' : '55502',
+        authProvider: 'plex',
+        subject: null,
         username: userId === 1 ? 'alice' : 'bob',
         email: null,
         thumb: null,

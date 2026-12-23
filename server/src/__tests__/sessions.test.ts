@@ -78,6 +78,9 @@ describe('db and sessions', () => {
       { version: 28, name: '028_library_series_index' },
       { version: 29, name: '029_library_series_position' },
       { version: 30, name: '030_onboarding_custom' },
+      { version: 31, name: '031_auth_identities' },
+      { version: 32, name: '032_library_title_index_title' },
+      { version: 33, name: '033_feature_denials_subject' },
     ]);
 
     const seriesCols = db
@@ -85,6 +88,31 @@ describe('db and sessions', () => {
       .all()
       .map((c) => c.name);
     expect(seriesCols).toContain('series_position');
+
+    const titleCols = db
+      .prepare<[], { name: string }>('PRAGMA table_info(library_title_index)')
+      .all()
+      .map((c) => c.name);
+    expect(titleCols).toContain('title');
+  });
+
+  it('adds library_title_index.title to a database already at migration 31, keeping rows', () => {
+    db = openDatabase(':memory:');
+    db.exec(`
+      ALTER TABLE library_title_index DROP COLUMN title;
+      DELETE FROM schema_migrations WHERE version = 32;
+      INSERT INTO library_title_index (source_id, format, external_id, norm_title, norm_author, updated_at)
+        VALUES ('s', 'ebook', '1', 'dune', 'frank herbert', '2026-01-01T00:00:00.000Z');
+    `);
+
+    runMigrations(db);
+
+    const row = db
+      .prepare<[], { external_id: string; title: string | null }>(
+        'SELECT external_id, title FROM library_title_index',
+      )
+      .get();
+    expect(row).toEqual({ external_id: '1', title: null });
   });
 
   it('upsertUser creates and updates user role/profile without duplicating', () => {

@@ -755,25 +755,42 @@ export function createTrackseerrClient(
     trimmedUrl.length > 0 &&
     (apiKey.length > 0 || internalSecret.length >= MIN_TRACKSEERR_SECRET_LENGTH);
 
+  /** TrackSeerr identifies users by Plex id; users without one are treated as not linked. */
+  function linkedPlexId(user: AuthUser): string | null {
+    return user.plexUserId !== null && user.plexUserId.length > 0 ? user.plexUserId : null;
+  }
+
+  function requireLinkedPlexId(user: AuthUser): string {
+    const plexId = linkedPlexId(user);
+    if (plexId === null) {
+      throw new TrackseerrHttpError(403, 'TrackSeerr requires an account linked to Plex');
+    }
+    return plexId;
+  }
+
   function isKeyModeUser(user: AuthUser): boolean {
     if (apiKey.length === 0) return false;
-    const expiry = keyModeUsers.get(user.plexUserId);
+    const plexId = linkedPlexId(user);
+    if (plexId === null) return false;
+    const expiry = keyModeUsers.get(plexId);
     if (expiry === undefined) return false;
     if (expiry <= Date.now()) {
-      keyModeUsers.delete(user.plexUserId);
+      keyModeUsers.delete(plexId);
       return false;
     }
     return true;
   }
 
   function rememberKeyModeUser(user: AuthUser): void {
-    keyModeUsers.delete(user.plexUserId);
+    const plexId = linkedPlexId(user);
+    if (plexId === null) return;
+    keyModeUsers.delete(plexId);
     while (keyModeUsers.size >= KEY_MODE_MAX_ENTRIES) {
       const oldest = keyModeUsers.keys().next();
       if (oldest.done) break;
       keyModeUsers.delete(oldest.value);
     }
-    keyModeUsers.set(user.plexUserId, Date.now() + KEY_MODE_TTL_MS);
+    keyModeUsers.set(plexId, Date.now() + KEY_MODE_TTL_MS);
   }
 
   function buildAuthHeaders(
@@ -783,6 +800,7 @@ export function createTrackseerrClient(
     body?: string,
     mode?: 'signed' | 'key',
   ): Record<string, string> {
+    const plexId = requireLinkedPlexId(user);
     const secretValid = internalSecret.length >= MIN_TRACKSEERR_SECRET_LENGTH;
     const effectiveMode = mode ?? (isKeyModeUser(user) ? 'key' : 'signed');
     if (effectiveMode !== 'key' && secretValid) {
@@ -790,14 +808,14 @@ export function createTrackseerrClient(
         secret: internalSecret,
         method,
         target: url.pathname + url.search,
-        userId: user.plexUserId,
+        userId: plexId,
         userName: user.username,
         body,
       });
     }
     return {
       'X-Api-Key': apiKey,
-      'X-Api-User': user.plexUserId,
+      'X-Api-User': plexId,
     };
   }
 
@@ -935,11 +953,12 @@ export function createTrackseerrClient(
   }
 
   async function provisionPlexUser(user: AuthUser): Promise<'created' | 'exists'> {
-    if (!PLEX_ID_RE.test(user.plexUserId)) {
+    const plexId = linkedPlexId(user);
+    if (plexId === null || !PLEX_ID_RE.test(plexId)) {
       throw new TrackseerrHttpError(422, 'TrackSeerr provisioning failed: invalid Plex user id');
     }
     const base: Record<string, string> = {
-      plex_id: user.plexUserId,
+      plex_id: plexId,
       username: user.username,
     };
     if (user.thumb && PLEX_THUMB_RE.test(user.thumb)) {
@@ -1099,7 +1118,7 @@ export function createTrackseerrClient(
   }
 
   async function fetchCover(user: AuthUser, coverPath: string): Promise<BookCoverPayload | null> {
-    if (!isConfigured || !isAllowedCoverPath(coverPath)) {
+    if (!isConfigured || !isAllowedCoverPath(coverPath) || linkedPlexId(user) === null) {
       return null;
     }
 
@@ -1380,6 +1399,17 @@ export function createTrackseerrClient(
       };
     }
 
+    if (linkedPlexId(user) === null) {
+      return {
+        configured: true,
+        scope: 'mine',
+        requests: [],
+        total: null,
+        hasMore: false,
+        trackseerrUrl: adminTrackseerrUrl,
+      };
+    }
+
     const paged = params.page !== undefined || params.pageSize !== undefined;
     const page = Math.max(Math.floor(params.page ?? 1), 1);
     const pageSize = Math.min(Math.max(Math.floor(params.pageSize ?? 20), 1), 100);
@@ -1495,7 +1525,7 @@ export function createTrackseerrClient(
       target && target.user_id !== undefined && target.user_id !== null
         ? String(target.user_id).trim()
         : null;
-    if (!target || ownerId !== user.plexUserId) {
+    if (!target || ownerId === null || ownerId !== linkedPlexId(user)) {
       throw new TrackseerrForbiddenError('Not allowed to remove this request');
     }
 
@@ -1904,7 +1934,7 @@ export function createTrackseerrClient(
   }
 
   async function getAccountSummary(user: AuthUser): Promise<MusicAccountResponse> {
-    if (!isConfigured) {
+    if (!isConfigured || linkedPlexId(user) === null) {
       return {
         configured: false,
         trackseerrUrl: null,
@@ -2141,6 +2171,8 @@ export function createTrackseerrClient(
   const ANONYMOUS_USER: AuthUser = {
     id: 0,
     plexUserId: '0',
+    authProvider: 'plex',
+    subject: null,
     username: 'anonymous',
     email: null,
     thumb: null,
@@ -2342,7 +2374,7 @@ export function createTrackseerrClient(
   async function getAccount(
     user: AuthUser,
   ): Promise<{ readonly quota: TrackseerrQuota | null; readonly autoApprove: TrackseerrAutoApprove | null }> {
-    if (!isConfigured) {
+    if (!isConfigured || linkedPlexId(user) === null) {
       return { quota: null, autoApprove: null };
     }
     const payload = asRec(await requestJson<unknown>(user, '/api/account'));
@@ -2352,14 +2384,14 @@ export function createTrackseerrClient(
     };
   }
 
-  async function provisionMissingAccount(user: AuthUser): Promise<AccountLinkResult> {
+  async function provisionMissingAccount(user: AuthUser, plexId: string): Promise<AccountLinkResult> {
     try {
       const outcome = await provisionPlexUser(user);
       await getAccount(user);
       return {
         service: 'trackseerr',
         status: outcome === 'created' ? 'created' : 'linked',
-        identity: trackseerrIdentity(user),
+        identity: trackseerrIdentity(user, plexId),
       };
     } catch (error) {
       if (error instanceof TrackseerrProvisioningUnavailableError) {
@@ -2390,9 +2422,9 @@ export function createTrackseerrClient(
   }
 
   /** TrackSeerr accounts are keyed by the Plex user id; no separate upstream id is exposed. */
-  function trackseerrIdentity(user: AuthUser): NonNullable<AccountLinkResult['identity']> {
+  function trackseerrIdentity(user: AuthUser, plexId: string): NonNullable<AccountLinkResult['identity']> {
     return {
-      externalId: user.plexUserId,
+      externalId: plexId,
       username: user.username,
       ...(user.email ? { email: user.email } : {}),
     };
@@ -2402,12 +2434,16 @@ export function createTrackseerrClient(
     if (!isConfigured) {
       return { service: 'trackseerr', status: 'unavailable' };
     }
+    const plexId = linkedPlexId(user);
+    if (plexId === null) {
+      return { service: 'trackseerr', status: 'unavailable', detail: 'No Plex account linked' };
+    }
     try {
       await getAccount(user);
-      return { service: 'trackseerr', status: 'linked', identity: trackseerrIdentity(user) };
+      return { service: 'trackseerr', status: 'linked', identity: trackseerrIdentity(user, plexId) };
     } catch (error) {
       if (error instanceof TrackseerrAccountMissingError) {
-        return provisionMissingAccount(user);
+        return provisionMissingAccount(user, plexId);
       }
       return {
         service: 'trackseerr',

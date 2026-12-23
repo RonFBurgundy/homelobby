@@ -244,6 +244,8 @@ describe('request source registry', () => {
     const viewer = {
       id: 1,
       plexUserId: '1',
+      authProvider: 'plex',
+      subject: null,
       username: 'alice',
       email: 'a@example.com',
       thumb: null,

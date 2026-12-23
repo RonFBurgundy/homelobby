@@ -84,6 +84,8 @@ export const LibraryFormatMatchSchema = z.object({
   format: z.string().min(1),
   sourceId: z.string().min(1),
   externalId: z.string().min(1),
+  /** The matched item's own title in its library; null/absent for rows indexed before it was stored. */
+  title: z.string().nullable().optional(),
 });
 export type LibraryFormatMatch = z.infer<typeof LibraryFormatMatchSchema>;
 

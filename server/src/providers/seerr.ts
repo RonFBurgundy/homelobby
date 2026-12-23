@@ -670,7 +670,8 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
   }
 
   async function importFromPlex(user: AuthUser): Promise<number | undefined> {
-    if (user.plexUserId.trim().length === 0) {
+    const plexUserId = user.plexUserId;
+    if (!plexUserId || plexUserId.trim().length === 0) {
       return undefined;
     }
     try {
@@ -678,7 +679,7 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
         '/api/v1/user/import-from-plex',
         {
           method: 'POST',
-          body: { plexIds: [user.plexUserId] },
+          body: { plexIds: [plexUserId] },
         },
       );
       cachedUsers = null;
@@ -701,7 +702,7 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
     } catch (error) {
       logWarn(
         {
-          plexUserId: user.plexUserId,
+          plexUserId,
           error: error instanceof Error ? error.message : String(error),
         },
         'Seerr import-from-plex failed',

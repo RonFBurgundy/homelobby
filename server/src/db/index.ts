@@ -17,15 +17,54 @@ interface Migration {
   readonly version: number;
   readonly name: string;
   readonly up: (db: Database.Database) => void;
+  /** Run with `PRAGMA foreign_keys = OFF` (outside the transaction) for table rebuilds. */
+  readonly foreignKeysOff?: boolean;
 }
 
 interface UserRow {
   readonly id: number;
-  readonly plex_user_id: string;
+  readonly plex_user_id: string | null;
+  readonly auth_provider: string;
   readonly username: string;
   readonly email: string | null;
   readonly thumb: string | null;
   readonly role: UserRole;
+  readonly subject: string | null;
+}
+
+/**
+ * SQL scalar expression (for a `users` row aliased `u`) yielding the user's primary-identity subject
+ * `"<provider>:<externalId>"`, or NULL when no identity exists for their auth provider.
+ */
+export const USER_SUBJECT_SQL = `(
+  SELECT u.auth_provider || ':' || MIN(i.external_id)
+  FROM user_auth_identities i
+  WHERE i.user_id = u.id AND i.provider = u.auth_provider
+)`;
+
+const SUBJECT_PROVIDER_PATTERN = /^[a-z][a-z0-9-]*$/;
+const SUBJECT_EXTERNAL_ID_MAX = 200;
+
+/** Builds a provider-qualified subject key; throws on a malformed provider or external id. */
+export function subjectFor(provider: string, externalId: string): string {
+  if (!SUBJECT_PROVIDER_PATTERN.test(provider)) {
+    throw new Error('Invalid subject provider');
+  }
+  if (externalId.length < 1 || externalId.length > SUBJECT_EXTERNAL_ID_MAX) {
+    throw new Error('Invalid subject external id');
+  }
+  return `${provider}:${externalId}`;
+}
+
+/** Splits a subject at the first colon; null when malformed. */
+export function parseSubject(subject: string): { provider: string; externalId: string } | null {
+  const idx = subject.indexOf(':');
+  if (idx < 1) return null;
+  const provider = subject.slice(0, idx);
+  const externalId = subject.slice(idx + 1);
+  if (!SUBJECT_PROVIDER_PATTERN.test(provider)) return null;
+  if (externalId.length < 1 || externalId.length > SUBJECT_EXTERNAL_ID_MAX) return null;
+  return { provider, externalId };
 }
 
 export interface UpsertUserInput {
@@ -605,16 +644,85 @@ const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 31,
+    name: '031_auth_identities',
+    foreignKeysOff: true,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE users_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          plex_user_id TEXT UNIQUE,
+          username TEXT NOT NULL,
+          email TEXT,
+          thumb TEXT,
+          role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          last_login_at TEXT,
+          auth_provider TEXT NOT NULL DEFAULT 'plex'
+        );
+        INSERT INTO users_new (id, plex_user_id, username, email, thumb, role, created_at, updated_at, last_login_at)
+          SELECT id, plex_user_id, username, email, thumb, role, created_at, updated_at, last_login_at FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+
+        CREATE TABLE user_auth_identities (
+          provider TEXT NOT NULL,
+          external_id TEXT NOT NULL,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          email TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (provider, external_id)
+        );
+        CREATE INDEX idx_user_auth_identities_user_id ON user_auth_identities(user_id);
+        INSERT INTO user_auth_identities (provider, external_id, user_id, email, created_at, updated_at)
+          SELECT 'plex', plex_user_id, id, email, created_at, updated_at FROM users WHERE plex_user_id IS NOT NULL;
+      `);
+    },
+  },
+  {
+    version: 32,
+    name: '032_library_title_index_title',
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE library_title_index ADD COLUMN title TEXT;
+      `);
+    },
+  },
+  {
+    version: 33,
+    name: '033_feature_denials_subject',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE user_feature_denials_new (
+          subject TEXT NOT NULL,
+          feature_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (subject, feature_id)
+        );
+        INSERT INTO user_feature_denials_new (subject, feature_id, created_at, updated_at)
+          SELECT 'plex:' || plex_user_id, feature_id, created_at, updated_at FROM user_feature_denials;
+        DROP TABLE user_feature_denials;
+        ALTER TABLE user_feature_denials_new RENAME TO user_feature_denials;
+        CREATE INDEX idx_user_feature_denials_subject ON user_feature_denials(subject);
+      `);
+    },
+  },
 ];
 
 function mapUserRow(row: UserRow): AuthUser {
   return {
     id: row.id,
     plexUserId: row.plex_user_id,
+    authProvider: row.auth_provider,
     username: row.username,
     email: row.email,
     thumb: row.thumb,
     role: row.role,
+    subject: row.subject,
   };
 }
 
@@ -633,6 +741,11 @@ export function openDatabase(dbPath: string): Database.Database {
 }
 
 export function runMigrations(db: Database.Database): void {
+  runMigrationsUpTo(db, Number.POSITIVE_INFINITY);
+}
+
+/** Test seam: apply migrations with `version <= maxVersion`. */
+export function runMigrationsUpTo(db: Database.Database, maxVersion: number): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version INTEGER PRIMARY KEY,
@@ -649,6 +762,9 @@ export function runMigrations(db: Database.Database): void {
   );
 
   for (const migration of MIGRATIONS) {
+    if (migration.version > maxVersion) {
+      continue;
+    }
     const existing = hasMigrationStmt.get(migration.version);
     if (existing) {
       continue;
@@ -657,8 +773,25 @@ export function runMigrations(db: Database.Database): void {
     const applyMigration = db.transaction(() => {
       migration.up(db);
       recordMigrationStmt.run(migration.version, migration.name, new Date().toISOString());
+      if (migration.foreignKeysOff) {
+        const violations = db.pragma('foreign_key_check') as unknown[];
+        if (violations.length > 0) {
+          throw new Error(`Migration ${migration.name} left foreign key violations`);
+        }
+      }
     });
-    applyMigration();
+
+    if (migration.foreignKeysOff) {
+      // PRAGMA foreign_keys is a no-op inside a transaction, so toggle it around the transaction.
+      db.pragma('foreign_keys = OFF');
+      try {
+        applyMigration();
+      } finally {
+        db.pragma('foreign_keys = ON');
+      }
+    } else {
+      applyMigration();
+    }
   }
 }
 
@@ -683,30 +816,155 @@ export function upsertUser(db: Database.Database, input: UpsertUserInput): AuthU
       role = excluded.role,
       updated_at = excluded.updated_at,
       last_login_at = excluded.last_login_at
-    RETURNING id, plex_user_id, username, email, thumb, role
+    RETURNING id, plex_user_id, auth_provider, username, email, thumb, role, NULL AS subject
   `);
 
-  const row = stmt.get(
-    input.plexUserId,
-    input.username,
-    input.email,
-    input.thumb,
-    input.role,
-    now,
-    now,
-    now,
-  );
+  const identityStmt = db.prepare<[string, number, string | null, string, string]>(`
+    INSERT INTO user_auth_identities (provider, external_id, user_id, email, created_at, updated_at)
+    VALUES ('plex', ?, ?, ?, ?, ?)
+    ON CONFLICT(provider, external_id) DO UPDATE SET
+      user_id = excluded.user_id,
+      email = excluded.email,
+      updated_at = excluded.updated_at
+  `);
 
-  if (!row) {
-    throw new Error('Failed to upsert user');
+  const run = db.transaction((): UserRow => {
+    const row = stmt.get(
+      input.plexUserId,
+      input.username,
+      input.email,
+      input.thumb,
+      input.role,
+      now,
+      now,
+      now,
+    );
+    if (!row) {
+      throw new Error('Failed to upsert user');
+    }
+    identityStmt.run(input.plexUserId, row.id, input.email, now, now);
+    return row;
+  });
+
+  const upserted = run();
+  return getUserById(db, upserted.id) ?? mapUserRow(upserted);
+}
+
+export interface ProviderIdentityInput {
+  readonly provider: string;
+  readonly externalId: string;
+  readonly username: string;
+  readonly email: string | null;
+  readonly emailVerified: boolean;
+  readonly thumb: string | null;
+  readonly role: UserRole;
+}
+
+export interface IdentitySignInPolicy {
+  readonly matchByVerifiedEmail: boolean;
+  readonly autoRegister: boolean;
+}
+
+export type IdentitySignInResult =
+  | { readonly status: 'ok'; readonly userId: number; readonly linked: 'existing' | 'email' | 'created' }
+  | { readonly status: 'not_registered' };
+
+const PROVIDER_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
+const MAX_EXTERNAL_ID_LENGTH = 200;
+
+/**
+ * Resolve (and link or create) the local user for a provider identity, in one transaction.
+ * Order: existing identity, then single verified-email match, then auto-register, else not_registered.
+ */
+export function resolveIdentityUser(
+  db: Database.Database,
+  identity: ProviderIdentityInput,
+  policy: IdentitySignInPolicy,
+  now: Date = new Date(),
+): IdentitySignInResult {
+  if (
+    !PROVIDER_ID_PATTERN.test(identity.provider) ||
+    identity.externalId.length === 0 ||
+    identity.externalId.length > MAX_EXTERNAL_ID_LENGTH
+  ) {
+    throw new Error('Invalid provider identity');
   }
 
-  return mapUserRow(row);
+  const ts = now.toISOString();
+  const run = db.transaction((): IdentitySignInResult => {
+    const existing = db
+      .prepare<[string, string], { readonly user_id: number }>(
+        'SELECT user_id FROM user_auth_identities WHERE provider = ? AND external_id = ?',
+      )
+      .get(identity.provider, identity.externalId);
+    if (existing) {
+      db.prepare<[string, string | null, string | null, UserRole, string, string, number]>(
+        `UPDATE users SET username = ?, email = ?, thumb = ?, role = ?, updated_at = ?, last_login_at = ?
+         WHERE id = ?`,
+      ).run(identity.username, identity.email, identity.thumb, identity.role, ts, ts, existing.user_id);
+      db.prepare<[string | null, string, string, string]>(
+        'UPDATE user_auth_identities SET email = ?, updated_at = ? WHERE provider = ? AND external_id = ?',
+      ).run(identity.email, ts, identity.provider, identity.externalId);
+      return { status: 'ok', userId: existing.user_id, linked: 'existing' };
+    }
+
+    const insertIdentity = (userId: number): void => {
+      db.prepare<[string, string, number, string | null, string, string]>(
+        `INSERT INTO user_auth_identities (provider, external_id, user_id, email, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(identity.provider, identity.externalId, userId, identity.email, ts, ts);
+    };
+
+    if (policy.matchByVerifiedEmail && identity.emailVerified && identity.email) {
+      const matches = db
+        .prepare<[string], { readonly id: number }>('SELECT id FROM users WHERE lower(email) = lower(?) LIMIT 2')
+        .all(identity.email);
+      const [match] = matches;
+      if (matches.length === 1 && match) {
+        insertIdentity(match.id);
+        db.prepare<[string, number]>('UPDATE users SET last_login_at = ? WHERE id = ?').run(ts, match.id);
+        return { status: 'ok', userId: match.id, linked: 'email' };
+      }
+    }
+
+    if (policy.autoRegister) {
+      const plexUserId = identity.provider === 'plex' ? identity.externalId : null;
+      const created = db
+        .prepare<[string | null, string, string | null, string | null, UserRole, string, string, string, string], { readonly id: number }>(
+          `INSERT INTO users (plex_user_id, username, email, thumb, role, created_at, updated_at, last_login_at, auth_provider)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           RETURNING id`,
+        )
+        .get(plexUserId, identity.username, identity.email, identity.thumb, identity.role, ts, ts, ts, identity.provider);
+      if (!created) {
+        throw new Error('Failed to create user');
+      }
+      insertIdentity(created.id);
+      return { status: 'ok', userId: created.id, linked: 'created' };
+    }
+
+    return { status: 'not_registered' };
+  });
+
+  return run();
 }
+
+export function listUserIdentities(
+  db: Database.Database,
+  userId: number,
+): { provider: string; externalId: string; email: string | null }[] {
+  return db
+    .prepare<[number], { readonly provider: string; readonly external_id: string; readonly email: string | null }>(
+      'SELECT provider, external_id, email FROM user_auth_identities WHERE user_id = ? ORDER BY provider ASC',
+    )
+    .all(userId)
+    .map((r) => ({ provider: r.provider, externalId: r.external_id, email: r.email }));
+}
+
 
 export function getUserById(db: Database.Database, userId: number): AuthUser | null {
   const stmt = db.prepare<[number], UserRow>(
-    'SELECT id, plex_user_id, username, email, thumb, role FROM users WHERE id = ?',
+    `SELECT u.id, u.plex_user_id, u.auth_provider, u.username, u.email, u.thumb, u.role, ${USER_SUBJECT_SQL} AS subject FROM users u WHERE u.id = ?`,
   );
   const row = stmt.get(userId);
   return row ? mapUserRow(row) : null;
@@ -715,7 +973,7 @@ export function getUserById(db: Database.Database, userId: number): AuthUser | n
 export function listUsers(db: Database.Database): AuthUser[] {
   const rows = db
     .prepare<[], UserRow>(
-      'SELECT id, plex_user_id, username, email, thumb, role FROM users ORDER BY id ASC',
+      `SELECT u.id, u.plex_user_id, u.auth_provider, u.username, u.email, u.thumb, u.role, ${USER_SUBJECT_SQL} AS subject FROM users u ORDER BY u.id ASC`,
     )
     .all();
   return rows.map(mapUserRow);
@@ -724,7 +982,7 @@ export function listUsers(db: Database.Database): AuthUser[] {
 export function listPlexUsernamesMap(db: Database.Database): Map<string, string> {
   const rows = db
     .prepare<[], { readonly plex_user_id: string; readonly username: string }>(
-      'SELECT plex_user_id, username FROM users',
+      'SELECT plex_user_id, username FROM users WHERE plex_user_id IS NOT NULL',
     )
     .all();
   const map = new Map<string, string>();

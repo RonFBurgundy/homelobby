@@ -67,6 +67,8 @@ describe('seerr issue list scoping and cache (finding 13)', () => {
   const mk = (id: string, name: string, role: 'admin' | 'user', n: number): AuthUser => ({
     id: n,
     plexUserId: id,
+    authProvider: 'plex',
+    subject: null,
     username: name,
     email: null,
     thumb: null,
@@ -208,7 +210,7 @@ describe('plex sign-in identity source (finding 16)', () => {
     const plexAuth: PlexAuthClient = {
       createPin: async () => ({ pinId: 777, code: 'WXYZ', authUrl: 'https://app.plex.tv/x' }),
       checkPin: async () => ({ authToken: 'tok' }),
-      getPlexUser: async () => ({ plexUserId: '1001', username: 'alice', email: 'alice@example.com', thumb: null }),
+      getPlexUser: async () => ({ plexUserId: '1001', authProvider: 'plex', username: 'alice', email: 'alice@example.com', thumb: null }),
       verifyServerAccess: async () => ({ allowed: true, role: 'admin' }),
       listDirectoryUsers: async () => [],
     };
@@ -245,6 +247,8 @@ describe('admins can open and comment on any Seerr issue thread', () => {
   const mk = (plex: string, name: string, role: 'admin' | 'user', id: number): AuthUser => ({
     id,
     plexUserId: plex,
+    authProvider: 'plex',
+    subject: null,
     username: name,
     email: null,
     thumb: null,

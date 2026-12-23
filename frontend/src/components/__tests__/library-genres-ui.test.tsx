@@ -291,7 +291,7 @@ describe('BookDetailModal and AudiobookDetailModal surfaced pairing flags', () =
       />,
     );
 
-    expect(html).toContain('In Audiobook Library');
+    expect(html).not.toContain('In Audiobook Library');
     expect(html).not.toContain('Request Audiobook');
   });
 
@@ -319,7 +319,7 @@ describe('BookDetailModal and AudiobookDetailModal surfaced pairing flags', () =
       />,
     );
 
-    expect(html).toContain('In Ebook Library');
+    expect(html).not.toContain('In Ebook Library');
     expect(html).not.toContain('Request Ebook');
   });
 

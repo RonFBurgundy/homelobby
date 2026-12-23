@@ -61,13 +61,14 @@ export interface FeatureService {
    */
   anyAvailable(ids: readonly string[], user?: AuthUser): boolean;
   /** Sorted feature ids currently denied for the given Plex user id. */
-  getUserDeniedIds(plexUserId: string): string[];
+  getUserDeniedIds(subject: string): string[];
   /** Replace the full set of denied feature ids for the given Plex user id. */
-  setUserDeniedFeatures(plexUserId: string, featureIds: readonly string[]): void;
+  setUserDeniedFeatures(subject: string, featureIds: readonly string[]): void;
 }
 
 export interface FeatureLogger {
   warn(obj: Record<string, unknown>, msg: string): void;
+  debug?(obj: Record<string, unknown>, msg: string): void;
 }
 
 export interface CreateFeatureServiceOptions {
@@ -136,9 +137,22 @@ export function createFeatureService(options: CreateFeatureServiceOptions): Feat
   );
 
   const userDenials = listUserFeatureDenials(db);
+  let warnedNoSubject = false;
   const isDeniedFor = (id: string, user?: AuthUser): boolean => {
     if (disabled.has(id)) return true;
-    if (user && user.role !== 'admin') return userDenials.get(user.plexUserId)?.has(id) ?? false;
+    if (user && user.role !== 'admin') {
+      if (user.subject === null) {
+        if (!warnedNoSubject) {
+          warnedNoSubject = true;
+          logger?.debug?.(
+            { userId: user.id, authProvider: user.authProvider },
+            'User has no identity subject; per-user feature denials do not apply',
+          );
+        }
+        return false;
+      }
+      return userDenials.get(user.subject)?.has(id) ?? false;
+    }
     return false;
   };
 
@@ -179,14 +193,14 @@ export function createFeatureService(options: CreateFeatureServiceOptions): Feat
     anyAvailable(ids, user) {
       return ids.length === 0 || ids.some((id) => isAvailable(id, user));
     },
-    getUserDeniedIds(plexUserId) {
-      return [...(userDenials.get(plexUserId) ?? [])].sort();
+    getUserDeniedIds(subject) {
+      return [...(userDenials.get(subject) ?? [])].sort();
     },
-    setUserDeniedFeatures(plexUserId, featureIds) {
-      replaceUserDeniedFeatures(db, plexUserId, featureIds);
+    setUserDeniedFeatures(subject, featureIds) {
+      replaceUserDeniedFeatures(db, subject, featureIds);
       const next = new Set(featureIds);
-      if (next.size === 0) userDenials.delete(plexUserId);
-      else userDenials.set(plexUserId, next);
+      if (next.size === 0) userDenials.delete(subject);
+      else userDenials.set(subject, next);
     },
   };
 }

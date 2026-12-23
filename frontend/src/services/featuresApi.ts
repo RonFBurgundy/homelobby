@@ -46,14 +46,14 @@ export async function fetchFeatureAccess(
 
 /** Replaces the denied feature IDs for one user. Resolves to the server's full, updated user list. */
 export async function setFeatureAccess(
-  plexUserId: string,
+  subject: string,
   deniedFeatureIds: readonly string[],
   csrfToken: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<FeatureAccessUser[]> {
   const body: SetFeatureAccessRequest = { deniedFeatureIds: [...deniedFeatureIds] };
   const data = await requestJson(
-    `/api/admin/feature-access/${encodeURIComponent(plexUserId)}`,
+    `/api/admin/feature-access/${encodeURIComponent(subject)}`,
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },

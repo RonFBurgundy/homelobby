@@ -355,8 +355,13 @@ describe('library index service', () => {
     expect(res.itemResults).toEqual([['audiobook', 'ebook'], []]);
     expect(res.itemMatches).toEqual([
       [
-        { format: 'audiobook', sourceId: 'audiobookshelf', externalId: 'abs-99' },
-        { format: 'ebook', sourceId: 'calibre-web', externalId: 'cw-42' },
+        {
+          format: 'audiobook',
+          sourceId: 'audiobookshelf',
+          externalId: 'abs-99',
+          title: 'Project Hail Mary',
+        },
+        { format: 'ebook', sourceId: 'calibre-web', externalId: 'cw-42', title: 'Project Hail Mary' },
       ],
       [],
     ]);
@@ -379,10 +384,26 @@ describe('library index service', () => {
     const res = service.lookup([{ title: 'Shared Title', authors: ['Exact Author'] }]);
     expect(res.itemMatches).toEqual([
       [
-        { format: 'audiobook', sourceId: 'abs-1', externalId: 'exact-1' },
-        { format: 'audiobook', sourceId: 'abs-1', externalId: 'anon-1' },
+        { format: 'audiobook', sourceId: 'abs-1', externalId: 'exact-1', title: 'Shared Title' },
+        { format: 'audiobook', sourceId: 'abs-1', externalId: 'anon-1', title: 'Shared Title' },
       ],
     ]);
+    db.close();
+  });
+
+  it("carries each matched item's own raw title, which can differ from the looked-up one", async () => {
+    const db = openDatabase(':memory:');
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('audiobookshelf', 'audiobook', () => [t('abs-1', 'Artemis', ['Andy Weir'])]),
+      ]),
+      logger: silent,
+    });
+    await service.refresh();
+    const res = service.lookup([{ title: 'Artemis: A Novel', authors: ['Andy Weir'] }]);
+    expect(res.itemMatches[0]?.[0]?.title).toBe('Artemis');
+    expect(res.itemMatches[0]?.[0]?.externalId).toBe('abs-1');
     db.close();
   });
 

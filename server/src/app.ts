@@ -33,7 +33,14 @@ import {
 } from './services/notifications/index.js';
 import { createBookReconciler } from './services/bookReconcile.js';
 import type { AvailabilityCheckerRegistry } from './services/availability/index.js';
-import { createLibraryIndexService, type LibraryTitleSourceRegistry } from './services/libraryIndex/index.js';
+import {
+  createAudiobookshelfItemResolver,
+  createCalibreItemResolver,
+  createLibraryIndexService,
+  createLibraryItemResolverRegistry,
+  type LibraryItemResolver,
+  type LibraryTitleSourceRegistry,
+} from './services/libraryIndex/index.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { registerAudiobooksRoutes } from './routes/audiobooks.js';
 import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
@@ -127,6 +134,8 @@ export interface BuildAppOptions {
   readonly availabilityCheckers?: AvailabilityCheckerRegistry;
   /** Library catalogues the cross-format index covers; defaults to every descriptor's adapters. */
   readonly libraryTitleSources?: LibraryTitleSourceRegistry;
+  /** Extra by-id library item resolvers registered after the built-in ones (tests, embedding). */
+  readonly libraryItemResolvers?: readonly LibraryItemResolver[];
   /** Overrides the sweep cadence (tests). */
   readonly libraryIndexTiming?: { readonly startupDelayMs?: number; readonly intervalMs?: number };
   readonly seerr?: MediaRequestProvider;
@@ -371,18 +380,20 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     config,
     plexAuth,
     onSignIn: (user) => {
-      upsertIdentity(
-        db,
-        {
-          userId: user.id,
-          integration: PLEX_INTEGRATION,
-          externalId: user.plexUserId,
-          username: user.username,
-          email: user.email,
-          source: 'signin',
-        },
-        app.log,
-      );
+      if (user.plexUserId !== null) {
+        upsertIdentity(
+          db,
+          {
+            userId: user.id,
+            integration: PLEX_INTEGRATION,
+            externalId: user.plexUserId,
+            username: user.username,
+            email: user.email,
+            source: 'signin',
+          },
+          app.log,
+        );
+      }
       void accountLinking.ensureAll(user);
     },
   });
@@ -627,9 +638,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     smtpFrom: config.smtpFrom,
     sessionSecret: config.sessionSecret,
   });
+  const itemResolvers = createLibraryItemResolverRegistry();
+  if (providers.bookLibrary) {
+    itemResolvers.register(createCalibreItemResolver(providers.bookLibrary));
+  }
+  itemResolvers.register(createAudiobookshelfItemResolver(providers.audiobookshelf));
+  for (const resolver of options.libraryItemResolvers ?? []) itemResolvers.register(resolver);
   await registerLibraryIndexRoutes(app, {
     db,
     libraryIndex,
+    itemResolvers,
     sessionSecret: config.sessionSecret,
   });
   await registerAudiobooksRoutes(app, {

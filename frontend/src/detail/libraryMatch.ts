@@ -15,8 +15,11 @@ export interface UsePendingLibraryOpenOptions<T> {
   readonly open: (item: T) => void;
 }
 
+/** A request nobody consumed within this window is stale (the user went elsewhere). */
+const PENDING_TTL_MS = 60_000;
+
 const targets = new Map<string, string>();
-let pendingRequest: LibraryOpenRequest | null = null;
+let pendingRequest: { readonly req: LibraryOpenRequest; readonly queuedAt: number } | null = null;
 const listeners = new Set<() => void>();
 
 export function registerLibraryMatchTarget(format: string, pageId: string): () => void {
@@ -53,19 +56,46 @@ export function requestLibraryOpen(req: LibraryOpenRequest): boolean {
   if (pageId === undefined) {
     return false;
   }
-  pendingRequest = req;
+  pendingRequest = { req, queuedAt: Date.now() };
   notifyLibraryOpen();
   navigate({ tab: pageId, filter: 'all' });
   return true;
 }
 
 export function takeLibraryOpen(format: string): LibraryOpenRequest | null {
-  if (pendingRequest === null || pendingRequest.match.format !== format) {
+  if (pendingRequest === null || pendingRequest.req.match.format !== format) {
     return null;
   }
   const taken = pendingRequest;
   pendingRequest = null;
-  return taken;
+  return Date.now() - taken.queuedAt > PENDING_TTL_MS ? null : taken.req;
+}
+
+/**
+ * Puts a taken request back when its consumer went away before finishing, so a remounted
+ * consumer completes it. A newer request wins; live consumers are notified.
+ */
+function requeueLibraryOpen(req: LibraryOpenRequest): void {
+  if (pendingRequest !== null) {
+    return;
+  }
+  pendingRequest = { req, queuedAt: Date.now() };
+  notifyLibraryOpen();
+}
+
+/**
+ * Title forms to search the target library with, most specific first: the matched item's own
+ * title (falling back to the source title for rows indexed before titles were stored), then the
+ * same title without subtitle or bracketed text, mirroring how the index normalises titles.
+ */
+export function libraryOpenSearchTitles(req: LibraryOpenRequest): string[] {
+  const first = (req.match.title ?? req.title).trim();
+  const simplified = (first.split(/[:(\[]/)[0] ?? first).trim();
+  const titles = [first];
+  if (simplified.length > 0 && simplified !== first) {
+    titles.push(simplified);
+  }
+  return titles.filter((t) => t.length > 0);
 }
 
 export function usePendingLibraryOpen<T>(
@@ -100,30 +130,34 @@ export function usePendingLibraryOpen<T>(
         return;
       }
       void (async () => {
-        try {
-          const results = await currentOpts.search(req);
-          if (!isStillActive()) {
-            return;
-          }
-          const latestOpts = optsRef.current;
-          const found = results.find((item) => latestOpts.idOf(item) === externalId);
-          if (found !== undefined) {
-            latestOpts.open(found);
-          } else {
-            console.warn('[library-match] matched item not found', {
-              format: req.match.format,
-              externalId,
-            });
-          }
-        } catch (err: unknown) {
-          if (!isStillActive()) {
-            return;
-          }
+        const notFound = (error?: string): void => {
           console.warn('[library-match] matched item not found', {
             format: req.match.format,
             externalId,
-            error: err instanceof Error ? err.message : String(err),
+            ...(error === undefined ? {} : { error }),
           });
+        };
+        try {
+          for (const title of libraryOpenSearchTitles(req)) {
+            const results = await currentOpts.search({ ...req, title: title });
+            if (!isStillActive()) {
+              requeueLibraryOpen(req);
+              return;
+            }
+            const latestOpts = optsRef.current;
+            const found = results.find((item) => latestOpts.idOf(item) === externalId);
+            if (found !== undefined) {
+              latestOpts.open(found);
+              return;
+            }
+          }
+          notFound();
+        } catch (err: unknown) {
+          if (!isStillActive()) {
+            requeueLibraryOpen(req);
+            return;
+          }
+          notFound(err instanceof Error ? err.message : String(err));
         }
       })();
     };

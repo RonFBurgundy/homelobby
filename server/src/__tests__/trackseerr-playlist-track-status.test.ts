@@ -150,7 +150,7 @@ describe('TrackSeerr per-track playlist availability', () => {
     });
     const client = createTrackseerrClient({ config, fetchImpl: trackseerrFetch, logger: { warn } });
     const result = await client.getPlaylistTracks(
-      { id: 1, plexUserId: '55501', username: 'alice', email: null, thumb: null, role: 'user' },
+      { id: 1, plexUserId: '55501', authProvider: 'plex', subject: null, username: 'alice', email: null, thumb: null, role: 'user' },
       'pl-1',
     );
     expect(result.tracks).toHaveLength(1);
@@ -233,7 +233,7 @@ describe('TrackSeerr per-track playlist availability', () => {
     });
     const client = createTrackseerrClient({ config, fetchImpl: trackseerrFetch, logger: { warn } });
     const playlists = await client.listPlaylists({
-      id: 1, plexUserId: '55501', username: 'alice', email: null, thumb: null, role: 'user',
+      id: 1, plexUserId: '55501', authProvider: 'plex', subject: null, username: 'alice', email: null, thumb: null, role: 'user',
     });
     expect(playlists.playlists[0]?.trackCount).toBe(0);
     expect(warn).toHaveBeenCalledTimes(1);

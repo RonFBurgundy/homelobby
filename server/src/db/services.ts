@@ -219,7 +219,7 @@ export function listVisibleServicesForUser(db: Database.Database, user: AuthUser
       }
       if (row.visibility === 'allowlist') {
         const allowedIds = parseAllowedPlexUserIds(row.allowed_plex_user_ids, row.id);
-        return allowedIds.includes(user.plexUserId);
+        return user.plexUserId !== null && allowedIds.includes(user.plexUserId);
       }
       return false;
     })

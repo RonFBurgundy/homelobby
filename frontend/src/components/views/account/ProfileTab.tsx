@@ -174,7 +174,9 @@ export function ProfileTab({ summary, panels }: ProfileTabProps): JSX.Element {
             <p className="mt-1 truncate text-xs text-ink-secondary">
               {user.email ?? 'No Plex email on file'}
             </p>
-            <p className="mt-0.5 text-[11px] text-ink-muted">Plex ID: {user.plexId}</p>
+            {user.plexId !== null ? (
+              <p className="mt-0.5 text-[11px] text-ink-muted">Plex ID: {user.plexId}</p>
+            ) : null}
           </div>
         </div>
       </section>

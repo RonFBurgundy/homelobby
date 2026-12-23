@@ -15,10 +15,11 @@ function feature(id: string, over: Partial<AdminFeatureItem> = {}): AdminFeature
   };
 }
 
-function user(plexUserId: string, over: Partial<FeatureAccessUser> = {}): FeatureAccessUser {
+function user(subject: string, over: Partial<FeatureAccessUser> = {}): FeatureAccessUser {
   return {
-    plexUserId,
-    username: `user-${plexUserId}`,
+    subject,
+    provider: subject.split(':')[0] ?? 'plex',
+    username: `user-${subject}`,
     email: null,
     thumb: null,
     role: 'user',
@@ -62,14 +63,14 @@ const USERS: readonly FeatureAccessUser[] = [
 
 function renderAccessList(
   users: readonly FeatureAccessUser[],
-  selectedPlexUserId: string | null,
+  selectedSubject: string | null,
   features: readonly AdminFeatureItem[] = FEATURES,
 ): string {
   return renderToStaticMarkup(
     <FeatureAccessList
       users={users}
       features={features}
-      selectedPlexUserId={selectedPlexUserId}
+      selectedSubject={selectedSubject}
       onSelectUser={() => undefined}
       onToggle={() => undefined}
       pending={new Set()}
@@ -157,7 +158,7 @@ describe('FeatureAccessList', () => {
 });
 
 describe('featuresApi.setFeatureAccess', () => {
-  it('URL-encodes plexUserId and parses the updated FeatureAccessUser list', async () => {
+  it('URL-encodes the subject and parses the updated FeatureAccessUser list', async () => {
     const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       expect(String(input)).toBe('/api/admin/feature-access/plex%3Acarol');
       expect(init?.method).toBe('PUT');
@@ -166,7 +167,8 @@ describe('featuresApi.setFeatureAccess', () => {
         JSON.stringify({
           users: [
             {
-              plexUserId: 'plex:carol',
+              subject: 'plex:carol',
+              provider: 'plex',
               username: 'carol',
               email: 'carol@example.com',
               thumb: 'https://plex.tv/users/carol/avatar',
@@ -184,7 +186,8 @@ describe('featuresApi.setFeatureAccess', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(result).toEqual([
       {
-        plexUserId: 'plex:carol',
+        subject: 'plex:carol',
+              provider: 'plex',
         username: 'carol',
         email: 'carol@example.com',
         thumb: 'https://plex.tv/users/carol/avatar',

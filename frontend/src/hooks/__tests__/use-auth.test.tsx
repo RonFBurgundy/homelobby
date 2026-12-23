@@ -71,6 +71,8 @@ const pollPlexPinMock = vi.mocked(pollPlexPin);
 const USER: AuthUser = {
   id: 1,
   plexUserId: 'plex-1',
+  authProvider: 'plex',
+  subject: null,
   username: 'alice',
   email: 'alice@example.com',
   thumb: null,

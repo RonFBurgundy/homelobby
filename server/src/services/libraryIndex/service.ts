@@ -34,6 +34,7 @@ export interface LibraryIndexService {
   listGenres(): LibraryGenre[];
   itemsForGenre(genre: string): LibraryGenreItem[];
   seriesByExternalId(sourceId: string): Map<string, IndexedSeriesEntry>;
+  titleFor(sourceId: string, externalId: string): string | null;
   start(): void;
   stop(): Promise<void>;
 }
@@ -310,6 +311,7 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
     listGenres: () => store.listGenres(),
     itemsForGenre: (genre) => store.itemsForGenre(genre),
     seriesByExternalId: (sourceId) => store.seriesByExternalId(sourceId),
+    titleFor: (sourceId, externalId) => store.titleFor(sourceId, externalId),
     start() {
       if (startTimer || intervalTimer) return;
       stopped = false;

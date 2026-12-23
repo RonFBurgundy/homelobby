@@ -16,6 +16,8 @@ function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
   return {
     id: 1,
     plexUserId: '55501',
+    authProvider: 'plex',
+    subject: null,
     username: 'alice',
     email: 'alice@example.com',
     thumb: null,

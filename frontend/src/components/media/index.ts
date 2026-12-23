@@ -11,6 +11,7 @@ export {
   type BookCoverProps,
   type BookCoverCardProps,
 } from './BookCoverCard';
+export * from './libraryFormats';
 export { BookDetailModal, type BookDetailModalProps } from './BookDetailModal';
 export { BookRequestModal, type BookExistingRequest, type BookRequestModalProps } from './BookRequestModal';
 export { AudiobookIcon } from './AudiobookIcon';

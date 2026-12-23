@@ -399,6 +399,8 @@ describe('TrackSeerr Gateway Assertions, unified search, layout, and playlist CR
     const mkUser = (id: number, plexUserId: string, name: string) => ({
       id,
       plexUserId,
+      authProvider: 'plex',
+      subject: null,
       username: name,
       email: null,
       thumb: null,
@@ -522,6 +524,8 @@ describe('TrackSeerr Gateway Assertions, unified search, layout, and playlist CR
     const mkUser = (id: number, plexUserId: string, name: string) => ({
       id,
       plexUserId,
+      authProvider: 'plex',
+      subject: null,
       username: name,
       email: null,
       thumb: null,

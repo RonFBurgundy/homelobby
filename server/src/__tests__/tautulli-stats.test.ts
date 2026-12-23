@@ -14,6 +14,8 @@ function makeAuthUser(overrides: Partial<AuthUser> = {}): AuthUser {
   return {
     id: 1,
     plexUserId: 'plex-user-42',
+    authProvider: 'plex',
+    subject: null,
     username: 'alice',
     email: 'alice@example.com',
     thumb: null,
@@ -188,7 +190,7 @@ describe('Tautulli stats service and /api/stats/me route', () => {
       fetchImpl: fetchMock,
     });
 
-    const user = makeAuthUser({ plexUserId: 'plex-user-777', username: 'alice' });
+    const user = makeAuthUser({ plexUserId: 'plex-user-777', authProvider: 'plex', username: 'alice' });
     const first = await client.getStatsForUser(user);
 
     expect(fetchMock).toHaveBeenCalledTimes(3);

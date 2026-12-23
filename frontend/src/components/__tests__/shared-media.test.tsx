@@ -342,7 +342,7 @@ describe('Shared media primitives', () => {
     expect(modalHtml).toContain('Science Fiction');
     expect(modalHtml).toContain('Stranded on Mars.');
     expect(modalHtml).toContain('href="/api/audiobooks/ab-101/download"');
-    expect(modalHtml).toContain('Download Audiobook');
+    expect(modalHtml).toContain('<span>Download</span>');
 
     const onClose = vi.fn();
     const handler = createEscapeKeyHandler(onClose);
@@ -599,7 +599,8 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
         hasAudiobook={true}
       />,
     );
-    expect(ownedHtml).toContain('In Audiobook Library');
+    expect(ownedHtml).not.toContain('In Audiobook Library');
+    expect(ownedHtml).toContain('aria-label="Formats"');
     expect(ownedHtml).not.toContain('Request Audiobook');
   });
 
@@ -623,7 +624,8 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
         hasEbook={true}
       />,
     );
-    expect(ownedHtml).toContain('In Ebook Library');
+    expect(ownedHtml).not.toContain('In Ebook Library');
+    expect(ownedHtml).toContain('aria-label="Formats"');
     expect(ownedHtml).not.toContain('Request Ebook');
   });
 

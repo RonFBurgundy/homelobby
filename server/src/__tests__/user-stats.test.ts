@@ -34,7 +34,7 @@ const warn = vi.fn();
 const logger = { warn };
 
 function user(id: number, plexUserId = `plex-${id}`): AuthUser {
-  return { id, plexUserId, username: `user${id}`, email: null, thumb: null, role: 'user' };
+  return { id, plexUserId, authProvider: 'plex', subject: null, username: `user${id}`, email: null, thumb: null, role: 'user' };
 }
 
 function stat(id: string, value = '1'): UserStat {
@@ -213,7 +213,7 @@ describe('user stats service', () => {
   it('never serves one user the cached stats of another', async () => {
     const service = createUserStatsService({
       registry: createUserStatProviderRegistry([
-        fakeProvider('p', async (u) => [stat('who', u.plexUserId)]),
+        fakeProvider('p', async (u) => [stat('who', u.plexUserId ?? undefined)]),
       ]),
       logger,
     });

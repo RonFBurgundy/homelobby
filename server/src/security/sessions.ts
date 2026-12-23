@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import type { FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
 import type { AuthUser, UserRole } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
+import { USER_SUBJECT_SQL } from '../db/index.js';
 
 export const SESSION_COOKIE_NAME = 'homelobby_session';
 export const CSRF_HEADER_NAME = 'x-csrf-token';
@@ -45,11 +46,13 @@ interface SessionJoinRow {
   readonly csrf_token: string;
   readonly expires_at: string;
   readonly user_id: number;
-  readonly plex_user_id: string;
+  readonly plex_user_id: string | null;
+  readonly auth_provider: string;
   readonly username: string;
   readonly email: string | null;
   readonly thumb: string | null;
   readonly role: UserRole;
+  readonly subject: string | null;
 }
 
 function hashSessionToken(rawToken: string, sessionSecret = ''): string {
@@ -122,10 +125,12 @@ export function getSessionByToken(
         s.expires_at,
         u.id AS user_id,
         u.plex_user_id,
+        u.auth_provider,
         u.username,
         u.email,
         u.thumb,
-        u.role
+        u.role,
+        ${USER_SUBJECT_SQL} AS subject
       FROM sessions s
       JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ?
@@ -152,10 +157,12 @@ export function getSessionByToken(
     user: {
       id: row.user_id,
       plexUserId: row.plex_user_id,
+      authProvider: row.auth_provider,
       username: row.username,
       email: row.email,
       thumb: row.thumb,
       role: row.role,
+      subject: row.subject,
     },
     csrfToken: row.csrf_token,
     expiresAt: row.expires_at,

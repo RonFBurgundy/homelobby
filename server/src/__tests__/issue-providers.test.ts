@@ -394,6 +394,8 @@ describe('issue providers', () => {
     const viewer: AuthUser = {
       id: 1,
       plexUserId: '1',
+      authProvider: 'plex',
+      subject: null,
       username: 'alice',
       email: null,
       thumb: null,

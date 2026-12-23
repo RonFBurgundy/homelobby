@@ -27,7 +27,7 @@ These integrations are implemented in Home Lobby today:
 
 Sign-in is Plex-only today. These land before the first tagged release, in this order:
 
-1. **Sign-in providers.** One shared provider interface, with Plex as the first provider and a Plex ID no longer required on every account. A user can link a second provider while signed in. Accounts are never merged on a matching email address alone.
+1. **Sign-in providers.** One shared provider interface, with Plex as the first provider and a Plex ID no longer required on every account. The admin chooses which sign-in methods are enabled, and each person keeps one account. A new sign-in joins an existing account only when the provider reports the email as verified and exactly one account has that address (the same behavior as Audiobookshelf and Immich, with an admin toggle to turn it off). An unverified email never links accounts, and the admin decides per provider whether unknown users get a new account.
 2. **Generic OIDC (Authentik, Authelia, Keycloak, Pocket ID).** One standards-compliant OpenID Connect adapter instead of vendor-specific code, with an admin group claim.
 3. **Jellyfin.** Sign-in through the Jellyfin API with admin detection, and request matching for Jellyfin users in Seerr. Emby is a candidate to follow.
 4. **Authenticator app codes (TOTP).** Recovery codes, and an option to require a code for admins. OIDC providers can already enforce their own second factor.

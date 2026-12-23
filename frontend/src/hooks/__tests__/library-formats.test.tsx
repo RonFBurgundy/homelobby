@@ -192,7 +192,7 @@ describe('cross-format status without the other library loading', () => {
 
     await vi.advanceTimersByTimeAsync(150);
     const resolved = render();
-    expect(resolved).toContain('In Audiobook Library');
+    expect(resolved).not.toContain('In Audiobook Library');
     expect(resolved).not.toContain('Request Audiobook');
     vi.useRealTimers();
   });

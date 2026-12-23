@@ -57,6 +57,8 @@ export interface AudiobookshelfClient {
   /** Unsorted, unsliced page of every book library, for full-library indexing. */
   listItemsPage?(params: AudiobookItemsPageParams): Promise<AudiobookItemsPage>;
   listCollections?(): Promise<AudiobookCollectionsResponse>;
+  /** Single expanded book item by id; null when missing or not a book. */
+  fetchItem?(itemId: string): Promise<AudiobookItem | null>;
   fetchCover(itemId: string): Promise<AudiobookCoverPayload | null>;
   fetchDownloadStream(
     itemId: string,
@@ -603,6 +605,36 @@ export function createAudiobookshelfClient(
         collections,
         series,
       };
+    },
+
+    async fetchItem(itemId: string): Promise<AudiobookItem | null> {
+      if (!isConfigured()) {
+        return null;
+      }
+      const { baseUrl, apiKey } = getValidatedCredentials();
+      const response = await fetchImpl(
+        `${baseUrl}/api/items/${encodeURIComponent(itemId)}?expanded=1`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            Accept: 'application/json',
+          },
+          redirect: 'manual',
+          signal: AbortSignal.timeout(API_TIMEOUT_MS),
+        },
+      );
+      if (response.status === 404) {
+        return null;
+      }
+      if (!response.ok) {
+        throw new Error(`Audiobookshelf item responded with status ${response.status}`);
+      }
+      const raw: unknown = await response.json();
+      if (!isRecord(raw) || raw['mediaType'] !== 'book') {
+        return null;
+      }
+      return normalizeLibraryItem(raw, asNonEmptyString(raw['libraryId']) ?? 'unknown');
     },
 
     async fetchCover(itemId: string): Promise<AudiobookCoverPayload | null> {

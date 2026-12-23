@@ -78,6 +78,7 @@ export interface LibraryIndexStore {
   listGenres(): LibraryGenre[];
   itemsForGenre(genre: string): LibraryGenreItem[];
   seriesByExternalId(sourceId: string): Map<string, IndexedSeriesEntry>;
+  titleFor(sourceId: string, externalId: string): string | null;
   states(): IndexedFormatState[];
 }
 
@@ -86,10 +87,13 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
   const deleteGenreRows = db.prepare('DELETE FROM library_genre_index WHERE source_id = ?');
   const deleteSeriesRows = db.prepare('DELETE FROM library_series_index WHERE source_id = ?');
   const deleteState = db.prepare('DELETE FROM library_index_state WHERE source_id = ?');
+  const selectTitle = db.prepare<[string, string], { title: string | null }>(
+    'SELECT title FROM library_title_index WHERE source_id = ? AND external_id = ? LIMIT 1',
+  );
   const insertRow = db.prepare(
     `INSERT OR REPLACE INTO library_title_index
-       (source_id, format, external_id, norm_title, norm_author, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+       (source_id, format, external_id, norm_title, norm_author, title, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   const insertGenreRow = db.prepare(
     `INSERT OR REPLACE INTO library_genre_index
@@ -109,9 +113,9 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
   );
   const selectMatches = db.prepare<
     [string, string, string, string],
-    { format: string; source_id: string; external_id: string }
+    { format: string; source_id: string; external_id: string; title: string | null }
   >(
-    `SELECT format, source_id, external_id FROM library_title_index
+    `SELECT format, source_id, external_id, title FROM library_title_index
      WHERE norm_title = ? AND (norm_author = ? OR norm_author = '' OR ? = '')
      ORDER BY (norm_author = ?) DESC, format, source_id, external_id`,
   );
@@ -152,6 +156,7 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
           t.externalId,
           normTitle,
           normalizeCrossFormatAuthor(t.authors),
+          t.title.trim().slice(0, 500),
           now,
         );
         count += 1;
@@ -207,6 +212,7 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
       format: r.format,
       sourceId: r.source_id,
       externalId: r.external_id,
+      title: r.title,
     }));
   }
 
@@ -236,6 +242,8 @@ export function createLibraryIndexStore(db: Database.Database): LibraryIndexStor
         format: r.format,
       }));
     },
+    titleFor: (sourceId, externalId) =>
+      selectTitle.get(sourceId, externalId)?.title ?? null,
     seriesByExternalId: (sourceId) => {
       const map = new Map<string, IndexedSeriesEntry>();
       for (const row of selectSeries.all(sourceId)) {

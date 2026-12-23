@@ -112,23 +112,27 @@ async function setup(
     thumb: null,
     role: 'admin',
   });
+  const plexIdOf = (user: AuthUser): string => {
+    if (user.plexUserId === null) throw new Error('fixture user has no Plex id');
+    return user.plexUserId;
+  };
   const directoryUsers: readonly DirectoryUser[] = extra.directoryUsers ?? [
     {
-      externalId: alice.plexUserId,
+      externalId: plexIdOf(alice),
       username: alice.username,
       email: alice.email,
       thumb: alice.thumb,
       source: 'plex',
     },
     {
-      externalId: bob.plexUserId,
+      externalId: plexIdOf(bob),
       username: bob.username,
       email: bob.email,
       thumb: bob.thumb,
       source: 'plex',
     },
     {
-      externalId: root.plexUserId,
+      externalId: plexIdOf(root),
       username: root.username,
       email: root.email,
       thumb: root.thumb,
@@ -190,10 +194,11 @@ async function call(
 
 async function setDenied(
   h: Harness,
-  plexUserId: string,
+  subject: string | null,
   deniedFeatureIds: readonly string[],
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  return call(h, 'admin', 'PUT', `/api/admin/feature-access/${encodeURIComponent(plexUserId)}`, {
+  if (subject === null) throw new Error('fixture user has no subject');
+  return call(h, 'admin', 'PUT', `/api/admin/feature-access/${encodeURIComponent(subject)}`, {
     deniedFeatureIds,
   });
 }
@@ -214,43 +219,43 @@ function firstMusicGetRoute(app: FastifyInstance): string {
 }
 
 describe('migration 027_user_feature_denials_identity', () => {
-  it('creates user_feature_denials keyed by plex_user_id with its index on a fresh database', () => {
+  it('creates user_feature_denials keyed by subject with its index on a fresh database', () => {
     const db = openDatabase(':memory:');
     const cols = db
       .prepare<[], { name: string }>("SELECT name FROM pragma_table_info('user_feature_denials')")
       .all();
     expect(cols.map((c) => c.name)).toEqual([
-      'plex_user_id',
+      'subject',
       'feature_id',
       'created_at',
       'updated_at',
     ]);
     const idx = db
       .prepare<[], { name: string }>(
-        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_user_feature_denials_plex_user_id'",
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_user_feature_denials_subject'",
       )
       .get();
-    expect(idx?.name).toBe('idx_user_feature_denials_plex_user_id');
+    expect(idx?.name).toBe('idx_user_feature_denials_subject');
 
     // Allows inserting a denial for a Plex user who has no row in users yet (no FK).
     db.prepare(
-      "INSERT INTO user_feature_denials (plex_user_id, feature_id, created_at, updated_at) VALUES ('plex-unseen', 'music', 'now', 'now')",
+      "INSERT INTO user_feature_denials (subject, feature_id, created_at, updated_at) VALUES ('plex:unseen', 'music', 'now', 'now')",
     ).run();
     const inserted = db
       .prepare<[string], { feature_id: string }>(
-        'SELECT feature_id FROM user_feature_denials WHERE plex_user_id = ?',
+        'SELECT feature_id FROM user_feature_denials WHERE subject = ?',
       )
-      .all('plex-unseen');
+      .all('plex:unseen');
     expect(inserted).toEqual([{ feature_id: 'music' }]);
     db.close();
   });
 
-  it('migrates existing user_id deny rows from version 26 to plex_user_id without data loss', () => {
+  it('migrates existing user_id deny rows from version 26 to subject without data loss', () => {
     const db = openDatabase(':memory:');
     // Simulate a database at version 26 (before migration 027).
     db.exec(`
       DROP TABLE user_feature_denials;
-      DELETE FROM schema_migrations WHERE version = 27;
+      DELETE FROM schema_migrations WHERE version IN (27, 33);
       CREATE TABLE user_feature_denials (
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         feature_id TEXT NOT NULL,
@@ -294,26 +299,26 @@ describe('migration 027_user_feature_denials_identity', () => {
     const migrated = db
       .prepare<
         [],
-        { plex_user_id: string; feature_id: string; created_at: string; updated_at: string }
+        { subject: string; feature_id: string; created_at: string; updated_at: string }
       >(
-        'SELECT plex_user_id, feature_id, created_at, updated_at FROM user_feature_denials ORDER BY plex_user_id, feature_id',
+        'SELECT subject, feature_id, created_at, updated_at FROM user_feature_denials ORDER BY subject, feature_id',
       )
       .all();
     expect(migrated).toEqual([
       {
-        plex_user_id: 'plex-alice-legacy',
+        subject: 'plex:plex-alice-legacy',
         feature_id: 'books',
         created_at: '2026-01-03T00:00:00.000Z',
         updated_at: '2026-01-04T00:00:00.000Z',
       },
       {
-        plex_user_id: 'plex-alice-legacy',
+        subject: 'plex:plex-alice-legacy',
         feature_id: 'music',
         created_at: '2026-01-01T00:00:00.000Z',
         updated_at: '2026-01-02T00:00:00.000Z',
       },
       {
-        plex_user_id: 'plex-bob-legacy',
+        subject: 'plex:plex-bob-legacy',
         feature_id: 'movies_tv',
         created_at: '2026-01-05T00:00:00.000Z',
         updated_at: '2026-01-06T00:00:00.000Z',
@@ -322,10 +327,10 @@ describe('migration 027_user_feature_denials_identity', () => {
 
     const newIdx = db
       .prepare<[], { name: string }>(
-        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_user_feature_denials_plex_user_id'",
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_user_feature_denials_subject'",
       )
       .get();
-    expect(newIdx?.name).toBe('idx_user_feature_denials_plex_user_id');
+    expect(newIdx?.name).toBe('idx_user_feature_denials_subject');
     const oldIdx = db
       .prepare<[], { name: string }>(
         "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_user_feature_denials_user_id'",
@@ -349,7 +354,8 @@ describe('admin feature-access routes', () => {
     const parsed = FeatureAccessListResponseSchema.parse(ok.body);
     expect(parsed.users).toEqual([
       {
-        plexUserId: h.alice.user.plexUserId,
+        subject: h.alice.user.subject,
+        provider: 'plex',
         username: 'alice',
         email: 'alice@example.com',
         thumb: 'https://plex.tv/users/alice/avatar',
@@ -358,7 +364,8 @@ describe('admin feature-access routes', () => {
         deniedFeatureIds: [],
       },
       {
-        plexUserId: h.bob.user.plexUserId,
+        subject: h.bob.user.subject,
+        provider: 'plex',
         username: 'bob',
         email: 'bob@example.com',
         thumb: null,
@@ -367,7 +374,8 @@ describe('admin feature-access routes', () => {
         deniedFeatureIds: [],
       },
       {
-        plexUserId: h.admin.user.plexUserId,
+        subject: h.admin.user.subject,
+        provider: 'plex',
         username: 'root',
         email: 'root@example.com',
         thumb: null,
@@ -378,25 +386,25 @@ describe('admin feature-access routes', () => {
     ]);
   });
 
-  it('PUT /api/admin/feature-access/:plexUserId enforces auth, admin role, CSRF, validation, and persists changes', async () => {
+  it('PUT /api/admin/feature-access/:subject enforces auth, admin role, CSRF, validation, and persists changes', async () => {
     const h = await setup();
 
     const anon = await h.app.inject({
       method: 'PUT',
-      url: `/api/admin/feature-access/${h.alice.user.plexUserId}`,
+      url: `/api/admin/feature-access/${h.alice.user.subject}`,
       payload: { deniedFeatureIds: ['music'] },
     });
     expect(anon.statusCode).toBe(401);
 
     expect(
-      (await call(h, 'alice', 'PUT', `/api/admin/feature-access/${h.alice.user.plexUserId}`, {
+      (await call(h, 'alice', 'PUT', `/api/admin/feature-access/${h.alice.user.subject}`, {
         deniedFeatureIds: ['music'],
       })).status,
     ).toBe(403);
 
     const noCsrf = await h.app.inject({
       method: 'PUT',
-      url: `/api/admin/feature-access/${h.alice.user.plexUserId}`,
+      url: `/api/admin/feature-access/${h.alice.user.subject}`,
       headers: { cookie: h.admin.cookie },
       payload: { deniedFeatureIds: ['music'] },
     });
@@ -404,7 +412,7 @@ describe('admin feature-access routes', () => {
 
     const badCsrf = await h.app.inject({
       method: 'PUT',
-      url: `/api/admin/feature-access/${h.alice.user.plexUserId}`,
+      url: `/api/admin/feature-access/${h.alice.user.subject}`,
       headers: { cookie: h.admin.cookie, [CSRF_HEADER_NAME]: 'wrong-token' },
       payload: { deniedFeatureIds: ['music'] },
     });
@@ -414,8 +422,8 @@ describe('admin feature-access routes', () => {
       const res = await call(h, 'admin', 'PUT', `/api/admin/feature-access/${badId}`, {
         deniedFeatureIds: ['music'],
       });
-      expect(res.status, `plexUserId=${badId}`).toBe(400);
-      expect(res.body).toEqual({ error: 'Invalid user id' });
+      expect(res.status, `subject=${badId}`).toBe(400);
+      expect(res.body).toEqual({ error: 'Invalid user subject' });
     }
 
     for (const badPayload of [
@@ -429,29 +437,29 @@ describe('admin feature-access routes', () => {
         h,
         'admin',
         'PUT',
-        `/api/admin/feature-access/${h.alice.user.plexUserId}`,
+        `/api/admin/feature-access/${h.alice.user.subject}`,
         badPayload,
       );
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error: 'Invalid feature access' });
     }
 
-    const updated = await setDenied(h, h.alice.user.plexUserId, ['music', 'books', 'music']);
+    const updated = await setDenied(h, h.alice.user.subject, ['music', 'books', 'music']);
     expect(updated.status).toBe(200);
     const parsedPut = FeatureAccessListResponseSchema.parse(updated.body);
     expect(
-      parsedPut.users.find((u) => u.plexUserId === h.alice.user.plexUserId)?.deniedFeatureIds,
+      parsedPut.users.find((u) => u.subject === h.alice.user.subject)?.deniedFeatureIds,
     ).toEqual(['books', 'music']);
 
     const secondGet = await call(h, 'admin', 'GET', '/api/admin/feature-access');
     expect(secondGet.status).toBe(200);
     expect(FeatureAccessListResponseSchema.parse(secondGet.body)).toEqual(parsedPut);
 
-    const cleared = await setDenied(h, h.alice.user.plexUserId, []);
+    const cleared = await setDenied(h, h.alice.user.subject, []);
     expect(cleared.status).toBe(200);
     expect(
       FeatureAccessListResponseSchema.parse(cleared.body).users.find(
-        (u) => u.plexUserId === h.alice.user.plexUserId,
+        (u) => u.subject === h.alice.user.subject,
       )?.deniedFeatureIds,
     ).toEqual([]);
   });
@@ -487,8 +495,9 @@ describe('admin feature-access routes', () => {
     const initial = FeatureAccessListResponseSchema.parse(
       (await call(h, 'admin', 'GET', '/api/admin/feature-access')).body,
     );
-    expect(initial.users.find((u) => u.plexUserId === 'plex-carol:42')).toEqual({
-      plexUserId: 'plex-carol:42',
+    expect(initial.users.find((u) => u.subject === 'plex:plex-carol:42')).toEqual({
+      subject: 'plex:plex-carol:42',
+      provider: 'plex',
       username: 'carol',
       email: 'carol@example.com',
       thumb: 'https://plex.tv/users/carol/avatar',
@@ -497,14 +506,15 @@ describe('admin feature-access routes', () => {
       deniedFeatureIds: [],
     });
 
-    const putRes = await setDenied(h, 'plex-carol:42', ['music']);
+    const putRes = await setDenied(h, 'plex:plex-carol:42', ['music']);
     expect(putRes.status).toBe(200);
     expect(
       FeatureAccessListResponseSchema.parse(putRes.body).users.find(
-        (u) => u.plexUserId === 'plex-carol:42',
+        (u) => u.subject === 'plex:plex-carol:42',
       ),
     ).toEqual({
-      plexUserId: 'plex-carol:42',
+      subject: 'plex:plex-carol:42',
+      provider: 'plex',
       username: 'carol',
       email: 'carol@example.com',
       thumb: 'https://plex.tv/users/carol/avatar',
@@ -551,8 +561,9 @@ describe('admin feature-access routes', () => {
     const afterSignIn = FeatureAccessListResponseSchema.parse(
       (await call(h, 'admin', 'GET', '/api/admin/feature-access')).body,
     );
-    expect(afterSignIn.users.find((u) => u.plexUserId === 'plex-carol:42')).toEqual({
-      plexUserId: 'plex-carol:42',
+    expect(afterSignIn.users.find((u) => u.subject === 'plex:plex-carol:42')).toEqual({
+      subject: 'plex:plex-carol:42',
+      provider: 'plex',
       username: 'carol',
       email: 'carol@example.com',
       thumb: 'https://plex.tv/users/carol/avatar',
@@ -569,20 +580,20 @@ describe('admin feature-access routes', () => {
     const parsed = FeatureAccessListResponseSchema.parse(ok.body);
     expect(
       parsed.users.map((u) => ({
-        plexUserId: u.plexUserId,
+        subject: u.subject,
         email: u.email,
         thumb: u.thumb,
         signedIn: u.signedIn,
       })),
     ).toEqual([
       {
-        plexUserId: 'plex-alice',
+        subject: 'plex:plex-alice',
         email: 'alice@example.com',
         thumb: 'https://plex.tv/users/alice/avatar',
         signedIn: true,
       },
-      { plexUserId: 'plex-bob', email: 'bob@example.com', thumb: null, signedIn: true },
-      { plexUserId: 'plex-root', email: 'root@example.com', thumb: null, signedIn: true },
+      { subject: 'plex:plex-bob', email: 'bob@example.com', thumb: null, signedIn: true },
+      { subject: 'plex:plex-root', email: 'root@example.com', thumb: null, signedIn: true },
     ]);
   });
 });
@@ -592,7 +603,7 @@ describe('per-user feature deny enforcement', () => {
     const h = await setup();
     const musicRoute = firstMusicGetRoute(h.app);
 
-    expect((await setDenied(h, h.alice.user.plexUserId, ['music'])).status).toBe(200);
+    expect((await setDenied(h, h.alice.user.subject, ['music'])).status).toBe(200);
 
     const aliceRoute = await call(h, 'alice', 'GET', musicRoute);
     expect(isOff(aliceRoute)).toBe(true);
@@ -627,11 +638,11 @@ describe('per-user feature deny enforcement', () => {
     const h = await setup();
     const musicRoute = firstMusicGetRoute(h.app);
 
-    const putRes = await setDenied(h, h.admin.user.plexUserId, ['music']);
+    const putRes = await setDenied(h, h.admin.user.subject, ['music']);
     expect(putRes.status).toBe(200);
     expect(
       FeatureAccessListResponseSchema.parse(putRes.body).users.find(
-        (u) => u.plexUserId === h.admin.user.plexUserId,
+        (u) => u.subject === h.admin.user.subject,
       )?.deniedFeatureIds,
     ).toEqual(['music']);
 
@@ -646,7 +657,7 @@ describe('per-user feature deny enforcement', () => {
     const h = await setup();
     const musicRoute = firstMusicGetRoute(h.app);
 
-    await setDenied(h, h.alice.user.plexUserId, ['music']);
+    await setDenied(h, h.alice.user.subject, ['music']);
     expect(await setGlobalEnabled(h, 'music', false)).toBe(200);
 
     for (const who of ['alice', 'bob', 'admin'] as const) {
@@ -669,11 +680,11 @@ describe('per-user feature deny enforcement', () => {
     const h = await setup();
     const musicRoute = firstMusicGetRoute(h.app);
 
-    const putRes = await setDenied(h, h.alice.user.plexUserId, ['fakeflix']);
+    const putRes = await setDenied(h, h.alice.user.subject, ['fakeflix']);
     expect(putRes.status).toBe(200);
     expect(
       FeatureAccessListResponseSchema.parse(putRes.body).users.find(
-        (u) => u.plexUserId === h.alice.user.plexUserId,
+        (u) => u.subject === h.alice.user.subject,
       )?.deniedFeatureIds,
     ).toEqual(['fakeflix']);
 
@@ -687,7 +698,7 @@ describe('per-user feature deny enforcement', () => {
   it('reloads per-user denials from the database after an app restart', async () => {
     const first = await setup();
     const musicRoute = firstMusicGetRoute(first.app);
-    expect((await setDenied(first, first.alice.user.plexUserId, ['music'])).status).toBe(200);
+    expect((await setDenied(first, first.alice.user.subject, ['music'])).status).toBe(200);
     await first.app.close();
     apps = apps.filter((a) => a !== first.app);
 
@@ -696,7 +707,7 @@ describe('per-user feature deny enforcement', () => {
       (await call(second, 'admin', 'GET', '/api/admin/feature-access')).body,
     );
     expect(
-      access.users.find((u) => u.plexUserId === second.alice.user.plexUserId)?.deniedFeatureIds,
+      access.users.find((u) => u.subject === second.alice.user.subject)?.deniedFeatureIds,
     ).toEqual(['music']);
     expect(isOff(await call(second, 'alice', 'GET', musicRoute))).toBe(true);
     expect(isOff(await call(second, 'bob', 'GET', musicRoute))).toBe(false);
@@ -788,7 +799,7 @@ describe('per-user visibility in filterVisible, notification sources, and quotas
       config,
       db,
     });
-    features.setUserDeniedFeatures(alice.plexUserId, ['music']);
+    features.setUserDeniedFeatures(alice.subject ?? '', ['music']);
 
     const adapters = [
       { id: 'music-adapter', featureIds: ['music'] },
@@ -804,7 +815,7 @@ describe('per-user visibility in filterVisible, notification sources, and quotas
 
   it('excludes music notification sources and music quotas for a denied user while keeping them for un-denied users', async () => {
     const h = await setup({}, { descriptors: [fakeMusicAdapterDescriptor()] });
-    expect((await setDenied(h, h.alice.user.plexUserId, ['music'])).status).toBe(200);
+    expect((await setDenied(h, h.alice.user.subject, ['music'])).status).toBe(200);
 
     const aliceSources = LocalNotificationSourcesResponseSchema.parse(
       (await call(h, 'alice', 'GET', '/api/account/notifications/sources')).body,

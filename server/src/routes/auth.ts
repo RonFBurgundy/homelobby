@@ -156,7 +156,8 @@ export async function registerAuthRoutes(
           }
           if (
             service.visibility === 'allowlist' &&
-            !service.allowedPlexUserIds.includes(session.user.plexUserId)
+            (session.user.plexUserId === null ||
+              !service.allowedPlexUserIds.includes(session.user.plexUserId))
           ) {
             return reply.code(403).send({ error: 'Service access denied' });
           }
@@ -165,13 +166,14 @@ export async function registerAuthRoutes(
 
       const safeUsername = sanitizeHeaderValue(session.user.username);
       const safeRole = sanitizeHeaderValue(session.user.role);
-      const safePlexUserId = sanitizeHeaderValue(session.user.plexUserId);
 
       reply.header('Remote-User', safeUsername);
       reply.header('Remote-Role', safeRole);
       reply.header('X-Auth-User', safeUsername);
       reply.header('X-Auth-Role', safeRole);
-      reply.header('X-Plex-User-Id', safePlexUserId);
+      if (session.user.plexUserId !== null) {
+        reply.header('X-Plex-User-Id', sanitizeHeaderValue(session.user.plexUserId));
+      }
       if (session.user.email) {
         reply.header('Remote-Email', sanitizeHeaderValue(session.user.email));
       }

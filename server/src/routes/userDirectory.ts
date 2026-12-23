@@ -20,7 +20,9 @@ export async function registerUserDirectoryRoutes(
   app.get('/api/admin/users/directory', { preHandler: [requireAuth, requireAdmin] }, async () => {
     const directoryUsers = await opts.userDirectory.listUsers();
     const dbUsers = listUsers(opts.db);
-    const dbUsersByExternalId = new Map(dbUsers.map((user) => [user.plexUserId, user]));
+    const dbUsersByExternalId = new Map(
+      dbUsers.flatMap((user) => (user.plexUserId === null ? [] : [[user.plexUserId, user] as const])),
+    );
 
     return AdminUserDirectoryResponseSchema.parse({
       users: directoryUsers.map((entry) => {

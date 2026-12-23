@@ -7,7 +7,7 @@ import {
   SetFeatureAccessRequestSchema,
   UpdateFeatureRequestSchema,
 } from '@homelobby/shared';
-import { listUsers } from '../db/index.js';
+import { listUsers, parseSubject } from '../db/index.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { UnknownFeatureError, type FeatureService } from '../services/features/index.js';
 import type { UserDirectoryRegistry } from '../services/userDirectory/index.js';
@@ -31,36 +31,49 @@ export async function registerFeaturesRoutes(
   const listFeatureAccess = async () => {
     const directoryUsers = await opts.userDirectory.listUsers();
     const dbUsers = listUsers(opts.db);
-    const dbUsersByPlexId = new Map(dbUsers.map((user) => [user.plexUserId, user]));
+    const dbUsersBySubject = new Map(
+      dbUsers.flatMap((user) => (user.subject === null ? [] : [[user.subject, user] as const])),
+    );
     const seen = new Set<string>();
     const users = [];
 
     for (const entry of directoryUsers) {
-      if (seen.has(entry.externalId)) continue;
-      seen.add(entry.externalId);
-      const dbUser = dbUsersByPlexId.get(entry.externalId);
+      const subject = `${entry.source}:${entry.externalId}`;
+      const parsedSubject = parseSubject(subject);
+      if (parsedSubject === null) {
+        continue;
+      }
+      if (seen.has(subject)) continue;
+      seen.add(subject);
+      const dbUser = dbUsersBySubject.get(subject);
       users.push({
-        plexUserId: entry.externalId,
+        subject,
+        provider: parsedSubject.provider,
         username: entry.username,
         email: entry.email ?? dbUser?.email ?? null,
         thumb: entry.thumb ?? dbUser?.thumb ?? null,
         role: dbUser?.role ?? null,
         signedIn: dbUser !== undefined,
-        deniedFeatureIds: opts.features.getUserDeniedIds(entry.externalId),
+        deniedFeatureIds: opts.features.getUserDeniedIds(subject),
       });
     }
 
     for (const dbUser of dbUsers) {
-      if (seen.has(dbUser.plexUserId)) continue;
-      seen.add(dbUser.plexUserId);
+      // Users without an identity subject cannot carry per-user denials, so they are not listed.
+      if (dbUser.subject === null) continue;
+      if (seen.has(dbUser.subject)) continue;
+      const parsedSubject = parseSubject(dbUser.subject);
+      if (parsedSubject === null) continue;
+      seen.add(dbUser.subject);
       users.push({
-        plexUserId: dbUser.plexUserId,
+        subject: dbUser.subject,
+        provider: parsedSubject.provider,
         username: dbUser.username,
         email: dbUser.email,
         thumb: dbUser.thumb,
         role: dbUser.role,
         signedIn: true,
-        deniedFeatureIds: opts.features.getUserDeniedIds(dbUser.plexUserId),
+        deniedFeatureIds: opts.features.getUserDeniedIds(dbUser.subject),
       });
     }
 
@@ -107,23 +120,23 @@ export async function registerFeaturesRoutes(
     listFeatureAccess(),
   );
 
-  app.put<{ Params: { plexUserId: string } }>(
-    '/api/admin/feature-access/:plexUserId',
+  app.put<{ Params: { subject: string } }>(
+    '/api/admin/feature-access/:subject',
     { preHandler: [requireAuth, requireAdmin, requireCsrf] },
     async (request, reply) => {
       const parsed = SetFeatureAccessRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid feature access' });
       }
-      const plexUserId = request.params.plexUserId.trim();
-      if (plexUserId.length === 0) {
-        return reply.code(400).send({ error: 'Invalid user id' });
+      const subject = request.params.subject.trim();
+      if (parseSubject(subject) === null) {
+        return reply.code(400).send({ error: 'Invalid user subject' });
       }
-      opts.features.setUserDeniedFeatures(plexUserId, parsed.data.deniedFeatureIds);
+      opts.features.setUserDeniedFeatures(subject, parsed.data.deniedFeatureIds);
       request.log.info(
         {
-          plexUserId,
-          deniedFeatureIds: opts.features.getUserDeniedIds(plexUserId),
+          subject,
+          deniedFeatureIds: opts.features.getUserDeniedIds(subject),
           adminUserId: request.authSession?.user.id,
         },
         'Feature access changed',

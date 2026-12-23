@@ -450,7 +450,12 @@ describe('library pairing surfaced on /api/books and /api/audiobooks', () => {
     expect(booksRes.statusCode).toBe(200);
     const booksBody = BooksListResponseSchema.parse(booksRes.json());
     expect(booksBody.books[0]?.libraryMatches).toEqual([
-      { format: 'audiobook', sourceId: 'audiobookshelf', externalId: 'ab-77' },
+      {
+        format: 'audiobook',
+        sourceId: 'audiobookshelf',
+        externalId: 'ab-77',
+        title: 'Cross Format Book',
+      },
     ]);
 
     const abRes = await a.inject({
@@ -461,7 +466,7 @@ describe('library pairing surfaced on /api/books and /api/audiobooks', () => {
     expect(abRes.statusCode).toBe(200);
     const abBody = AudiobooksResponseSchema.parse(abRes.json());
     expect(abBody.items[0]?.libraryMatches).toEqual([
-      { format: 'ebook', sourceId: 'calibre-web', externalId: '1' },
+      { format: 'ebook', sourceId: 'calibre-web', externalId: '1', title: 'Cross Format Book' },
     ]);
   });
 
@@ -487,8 +492,8 @@ describe('library pairing surfaced on /api/books and /api/audiobooks', () => {
     const formatsBody = formatsRes.json() as { itemMatches: unknown[][] };
     expect(formatsBody.itemMatches).toEqual([
       [
-        { format: 'comic', sourceId: 'fake-comics', externalId: 'comic-55' },
-        { format: 'ebook', sourceId: 'calibre-web', externalId: '1' },
+        { format: 'comic', sourceId: 'fake-comics', externalId: 'comic-55', title: 'Saga' },
+        { format: 'ebook', sourceId: 'calibre-web', externalId: '1', title: 'Saga' },
       ],
     ]);
 
@@ -500,7 +505,7 @@ describe('library pairing surfaced on /api/books and /api/audiobooks', () => {
     expect(booksRes.statusCode).toBe(200);
     const booksBody = BooksListResponseSchema.parse(booksRes.json());
     expect(booksBody.books[0]?.libraryMatches).toEqual([
-      { format: 'comic', sourceId: 'fake-comics', externalId: 'comic-55' },
+      { format: 'comic', sourceId: 'fake-comics', externalId: 'comic-55', title: 'Saga' },
     ]);
   });
 });

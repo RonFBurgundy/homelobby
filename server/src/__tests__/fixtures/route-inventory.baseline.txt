@@ -68,6 +68,8 @@ GET /api/issues
 GET /api/issues/:provider/:id/thread
 GET /api/library/genres
 GET /api/library/genres/:genre
+GET /api/library/items/audiobookshelf/:externalId
+GET /api/library/items/calibre-web/:externalId
 GET /api/onboarding/cards
 GET /api/requests/books
 GET /api/requests/books/cover
@@ -181,7 +183,7 @@ PUT /api/account/trackseerr/location
 PUT /api/account/trackseerr/notifications/prefs
 PUT /api/account/trackseerr/scrobbles
 PUT /api/admin/branding/logo-scale
-PUT /api/admin/feature-access/:plexUserId
+PUT /api/admin/feature-access/:subject
 PUT /api/admin/features/:id
 PUT /api/admin/general
 PUT /api/admin/notifications/defaults/:source

@@ -20,6 +20,8 @@ function createJsonResponse(body: unknown, status = 200, statusText = 'OK'): Res
 const sampleUser = {
   id: 1,
   plexUserId: 'plex-123',
+  authProvider: 'plex',
+  subject: null,
   username: 'alice',
   email: 'alice@example.com',
   thumb: 'https://plex.tv/users/123/avatar',

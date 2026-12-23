@@ -68,3 +68,4 @@ export * from './featureGate';
 export * from './generalSettingsApi';
 export * from './notificationDefaultsApi';
 export * from './savedItemsApi';
+export * from './libraryItemsApi';

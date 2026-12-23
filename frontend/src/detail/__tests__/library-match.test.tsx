@@ -326,3 +326,110 @@ describe('usePendingLibraryOpen', () => {
     expect(libraryMatchPageFor('comic')).toBeUndefined();
   });
 });
+
+describe('usePendingLibraryOpen search titles and re-queue', () => {
+  beforeEach(() => {
+    navigateMock.mockReset();
+    takeLibraryOpen('ebook');
+    takeLibraryOpen('audiobook');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("searches with the matched item's own title instead of the source title", async () => {
+    const target: FakeItem = { id: 'ab-42', title: 'Artemis' };
+    const search = vi.fn(async (req: LibraryOpenRequest) =>
+      req.title === 'Artemis' ? [target] : ([] as readonly FakeItem[]),
+    );
+    const open = vi.fn();
+
+    requestLibraryOpen({
+      match: { ...AUDIOBOOK_MATCH, title: 'Artemis' },
+      title: 'Artemis: A Novel',
+      authors: ['Andy Weir'],
+    });
+
+    const consumer = new MountedConsumer<FakeItem>();
+    consumer.render('audiobook', { loadedItems: [], idOf: (i) => i.id, search, open });
+    await flush();
+
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(search.mock.calls[0]?.[0].title).toBe('Artemis');
+    expect(open).toHaveBeenCalledWith(target);
+    consumer.unmount();
+  });
+
+  it('retries once with the subtitle-stripped title when the first search misses', async () => {
+    const target: FakeItem = { id: 'ab-42', title: 'Artemis' };
+    const search = vi.fn(async (req: LibraryOpenRequest) =>
+      req.title === 'Artemis' ? [target] : ([] as readonly FakeItem[]),
+    );
+    const open = vi.fn();
+
+    // Index row predates the title column: only the source title is known.
+    requestLibraryOpen({
+      match: AUDIOBOOK_MATCH,
+      title: 'Artemis: A Novel',
+      authors: ['Andy Weir'],
+    });
+
+    const consumer = new MountedConsumer<FakeItem>();
+    consumer.render('audiobook', { loadedItems: [], idOf: (i) => i.id, search, open });
+    await flush();
+
+    expect(search.mock.calls.map((c) => c[0].title)).toEqual(['Artemis: A Novel', 'Artemis']);
+    expect(open).toHaveBeenCalledWith(target);
+    consumer.unmount();
+  });
+
+  it('re-queues a request whose consumer unmounted mid-search so a remount opens it', async () => {
+    let resolveSearch: ((items: readonly FakeItem[]) => void) | undefined;
+    const slowSearch = vi.fn(
+      () =>
+        new Promise<readonly FakeItem[]>((resolve) => {
+          resolveSearch = resolve;
+        }),
+    );
+    const firstOpen = vi.fn();
+    const target: FakeItem = { id: 'ab-42', title: 'Project Hail Mary' };
+
+    requestLibraryOpen({
+      match: AUDIOBOOK_MATCH,
+      title: 'Project Hail Mary',
+      authors: ['Andy Weir'],
+    });
+
+    const first = new MountedConsumer<FakeItem>();
+    first.render('audiobook', { loadedItems: [], idOf: (i) => i.id, search: slowSearch, open: firstOpen });
+    first.unmount();
+    resolveSearch?.([target]);
+    await flush();
+
+    expect(firstOpen).not.toHaveBeenCalled();
+
+    const secondOpen = vi.fn();
+    const second = new MountedConsumer<FakeItem>();
+    second.render('audiobook', {
+      loadedItems: [target],
+      idOf: (i) => i.id,
+      search: vi.fn(async () => [] as readonly FakeItem[]),
+      open: secondOpen,
+    });
+
+    expect(secondOpen).toHaveBeenCalledWith(target);
+    second.unmount();
+  });
+
+  it('drops a pending request nobody consumed within the TTL', () => {
+    vi.useFakeTimers();
+    try {
+      requestLibraryOpen({ match: AUDIOBOOK_MATCH, title: 'Old', authors: [] });
+      vi.advanceTimersByTime(61_000);
+      expect(takeLibraryOpen('audiobook')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

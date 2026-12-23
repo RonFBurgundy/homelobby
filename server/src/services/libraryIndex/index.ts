@@ -29,3 +29,10 @@ export {
   createAudiobookshelfTitleSource,
   createCalibreWebTitleSource,
 } from './sources.js';
+export {
+  createAudiobookshelfItemResolver,
+  createCalibreItemResolver,
+  createLibraryItemResolverRegistry,
+  type LibraryItemResolver,
+  type LibraryItemResolverRegistry,
+} from './itemResolvers.js';

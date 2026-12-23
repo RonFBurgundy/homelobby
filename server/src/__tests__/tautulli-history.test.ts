@@ -45,6 +45,8 @@ function config() {
 const user: AuthUser = {
   id: 1,
   plexUserId: 'plex-777',
+  authProvider: 'plex',
+  subject: null,
   username: 'alice',
   email: 'alice@example.com',
   thumb: null,

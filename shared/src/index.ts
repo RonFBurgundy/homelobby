@@ -913,7 +913,7 @@ export const MusicAccountResponseSchema = z.object({
   configured: z.boolean(),
   trackseerrUrl: z.string().nullable(),
   username: z.string(),
-  plexUserId: z.string(),
+  plexUserId: z.string().nullable(),
   accountApiAvailable: z.boolean(),
   totalRequests: z.number().int().nonnegative(),
   availableRequests: z.number().int().nonnegative(),
@@ -1137,7 +1137,10 @@ export type BrandingResponse = z.infer<typeof BrandingResponseSchema>;
 
 export const AuthUserSchema = z.object({
   id: z.number().int().positive(),
-  plexUserId: z.string().min(1),
+  plexUserId: z.string().min(1).nullable(),
+  authProvider: z.string().min(1),
+  /** Primary identity key `"<provider>:<externalId>"`; null when the user has no identity row. */
+  subject: z.string().min(1).nullable(),
   username: z.string().min(1),
   email: z.string().nullable(),
   thumb: z.string().nullable(),
@@ -2030,7 +2033,7 @@ export type TrackseerrAccountData = z.infer<typeof TrackseerrAccountDataSchema>;
 export const AccountSummaryResponseSchema = z.object({
   user: z.object({
     id: z.number().int().positive(),
-    plexId: z.string().min(1),
+    plexId: z.string().min(1).nullable(),
     username: z.string().min(1),
     email: z.string().nullable(),
     thumb: z.string().nullable(),
@@ -2267,6 +2270,13 @@ export const AudiobookItemSchema = z.object({
   libraryMatches: z.array(LibraryFormatMatchSchema).optional(),
 });
 export type AudiobookItem = z.infer<typeof AudiobookItemSchema>;
+
+// A future library format adds one union member here plus one registered item resolver.
+export const LibraryItemResponseSchema = z.discriminatedUnion('format', [
+  z.object({ format: z.literal('ebook'), sourceId: z.string().min(1), item: BookItemSchema }),
+  z.object({ format: z.literal('audiobook'), sourceId: z.string().min(1), item: AudiobookItemSchema }),
+]);
+export type LibraryItemResponse = z.infer<typeof LibraryItemResponseSchema>;
 
 export const AudiobooksResponseSchema = z.object({
   configured: z.boolean(),

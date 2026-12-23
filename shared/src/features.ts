@@ -49,7 +49,9 @@ export const UpdateFeatureRequestSchema = z.object({ enabled: z.boolean() }).str
 export type UpdateFeatureRequest = z.infer<typeof UpdateFeatureRequestSchema>;
 
 export const FeatureAccessUserSchema = z.object({
-  plexUserId: z.string().min(1),
+  /** Provider-qualified identity key `"<provider>:<externalId>"`. */
+  subject: z.string().min(1),
+  provider: z.string().min(1),
   username: z.string().min(1),
   email: z.string().nullable(),
   thumb: z.string().nullable(),

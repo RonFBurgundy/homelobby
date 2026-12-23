@@ -1,9 +1,10 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, ArrowUpRight, Bookmark, BookOpen, Check, Clock, Download, Flag, Layers, Loader2, User, X } from 'lucide-react';
-import type { AudiobookItem, LibraryFormatMatch } from '@homelobby/shared';
+import { AlertCircle, BookOpen, Check, Clock, Flag, Layers, Loader2, User, X } from 'lucide-react';
+import type { AudiobookItem } from '@homelobby/shared';
 import { postBookRequest } from '../../services';
 import { AudiobookCover, AudiobookCoverCard, formatAudiobookDuration } from './AudiobookCoverCard';
 import { AudiobookIcon } from './AudiobookIcon';
+import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
 import { ReportIssueModal } from './ReportIssueModal';
 import { buildBookReport } from '../views/issues/issuesRegistry';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
@@ -17,7 +18,6 @@ export interface AudiobookDetailModalProps {
   /** True while the cross-format lookup is unresolved; hides the request button. */
   readonly ebookLookupPending?: boolean;
   readonly onEbookRequested?: () => void;
-  readonly onOpenLibraryMatch?: (match: LibraryFormatMatch) => void;
   readonly saved?: boolean;
   readonly onToggleSaved?: () => void;
   readonly saveDisabled?: boolean;
@@ -92,7 +92,6 @@ export function AudiobookDetailModal({
   hasEbook = false,
   ebookLookupPending = false,
   onEbookRequested,
-  onOpenLibraryMatch,
   saved = false,
   onToggleSaved,
   saveDisabled = false,
@@ -132,8 +131,32 @@ export function AudiobookDetailModal({
 
   const durationLabel = formatAudiobookDuration(item.durationSeconds);
   const resolvedHasEbook = item.hasEbook ?? hasEbook;
-  const ebookMatch = item.libraryMatches?.find((m) => m.format === 'ebook');
   const resolvedEbookLookupPending = item.hasEbook === undefined ? ebookLookupPending : false;
+  const formatsCtx: LibraryFormatContext = {
+    csrfToken,
+    save: onToggleSaved
+      ? { saved, disabled: saveDisabled, onToggle: onToggleSaved }
+      : undefined,
+  };
+  const requestEbookButton =
+    !resolvedHasEbook && csrfToken && !resolvedEbookLookupPending ? (
+      <button
+        type="button"
+        disabled={requestingEbook || ebookRequested}
+        onClick={() => void handleRequestEbook()}
+        className="tape-deck-btn h-9 px-3.5 text-xs text-amber disabled:opacity-50"
+      >
+        {requestingEbook ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        ) : ebookRequested ? (
+          <Check className="h-3.5 w-3.5 text-status-success" aria-hidden="true" />
+        ) : (
+          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
+        <span>{ebookRequested ? 'Ebook Requested' : 'Request Ebook'}</span>
+      </button>
+    ) : null;
+
   const relatedSeriesItems = sortAudiobooksBySeriesPosition(
     (seriesItems ?? []).filter((sibling) => sibling.id !== item.id),
   );
@@ -295,6 +318,12 @@ export function AudiobookDetailModal({
             </div>
           </div>
 
+          <LibraryFormatsPanel
+            primary={{ format: 'audiobook', sourceId: 'audiobookshelf', item }}
+            ctx={formatsCtx}
+            requestSlot={requestEbookButton}
+          />
+
           {relatedSeriesItems.length > 0 && (
             <section
               aria-label={seriesTitle ? `More in ${seriesTitle}` : 'More in this series'}
@@ -353,78 +382,16 @@ export function AudiobookDetailModal({
           <p className="text-micro text-[var(--text-muted)]">
             Open the downloaded file in your preferred audiobook player app.
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {onToggleSaved && (
-              <button
-                type="button"
-                disabled={saveDisabled}
-                aria-pressed={saved}
-                data-active={saved}
-                onClick={onToggleSaved}
-                className="tape-deck-btn h-9 px-3 text-xs disabled:opacity-50"
-              >
-                {saved && <span className="tape-deck-indicator" aria-hidden="true" />}
-                <Bookmark
-                  className={`h-3.5 w-3.5 ${saved ? 'fill-amber text-amber' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>{saved ? 'Saved' : 'Save'}</span>
-              </button>
-            )}
-            {csrfToken && issuesAvailable && (
-              <button
-                type="button"
-                onClick={() => setReportIssueOpen((prev) => !prev)}
-                className="tape-deck-btn h-9 px-3 text-xs text-[var(--text-secondary)] hover:text-amber"
-              >
-                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Report Issue</span>
-              </button>
-            )}
-            {resolvedHasEbook ? (
-              ebookMatch && onOpenLibraryMatch ? (
-                <button
-                  type="button"
-                  aria-label="Open in Ebook Library"
-                  onClick={() => onOpenLibraryMatch(ebookMatch)}
-                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success hover:bg-status-success/20"
-                >
-                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>In Ebook Library</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              ) : (
-                <span className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success">
-                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>In Ebook Library</span>
-                </span>
-              )
-            ) : csrfToken && !resolvedEbookLookupPending ? (
-              <button
-                type="button"
-                disabled={requestingEbook || ebookRequested}
-                onClick={() => void handleRequestEbook()}
-                className="tape-deck-btn h-9 px-3.5 text-xs text-amber disabled:opacity-50"
-              >
-                {requestingEbook ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : ebookRequested ? (
-                  <Check className="h-3.5 w-3.5 text-status-success" aria-hidden="true" />
-                ) : (
-                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>{ebookRequested ? 'Ebook Requested' : 'Request Ebook'}</span>
-              </button>
-            ) : null}
-            <a
-              href={item.downloadUrl}
-              download
-              className="tape-deck-btn h-9 px-3.5 text-xs text-amber"
+          {csrfToken && issuesAvailable && (
+            <button
+              type="button"
+              onClick={() => setReportIssueOpen((prev) => !prev)}
+              className="tape-deck-btn h-9 px-3 text-xs text-[var(--text-secondary)] hover:text-amber"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Download Audiobook</span>
-            </a>
-          </div>
+              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Report Issue</span>
+            </button>
+          )}
         </div>
       </div>
       <ReportIssueModal

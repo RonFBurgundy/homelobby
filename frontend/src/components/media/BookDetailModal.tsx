@@ -1,9 +1,10 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, ArrowUpRight, Bookmark, Check, Download, Flag, Layers, Loader2, Mail, Send, User, X } from 'lucide-react';
-import type { BookItem, LibraryFormatMatch } from '@homelobby/shared';
-import { getBookDownloadUrl, postBookRequest } from '../../services';
+import { AlertCircle, Check, Flag, Layers, Loader2, User, X } from 'lucide-react';
+import type { BookItem } from '@homelobby/shared';
+import { postBookRequest } from '../../services';
 import { AudiobookIcon } from './AudiobookIcon';
 import { BookCover, BookCoverCard } from './BookCoverCard';
+import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
 import { ReportIssueModal } from './ReportIssueModal';
 import { buildBookReport } from '../views/issues/issuesRegistry';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
@@ -26,7 +27,6 @@ export interface BookDetailModalProps {
   /** True while the cross-format lookup is unresolved; hides the request button. */
   readonly audiobookLookupPending?: boolean;
   readonly onAudiobookRequested?: () => void;
-  readonly onOpenLibraryMatch?: (match: LibraryFormatMatch) => void;
   readonly seriesTitle?: string;
   readonly seriesBooks?: readonly BookItem[];
   readonly onOpenSeriesBook?: (book: BookItem) => void;
@@ -79,7 +79,7 @@ function formatDateLabel(iso: string): string {
 }
 
 /**
- * Shared Calibre-Web Book Detail Modal (Download, Save, Send to Kindle/Kobo e-Reader with Manage e-Readers shortcut).
+ * Shared Calibre-Web Book Detail Modal (one Formats panel with Download, Save, Send to Kindle/Kobo e-Reader and the Manage e-Readers shortcut).
  */
 export function BookDetailModal({
   book,
@@ -97,7 +97,6 @@ export function BookDetailModal({
   hasAudiobook = false,
   audiobookLookupPending = false,
   onAudiobookRequested,
-  onOpenLibraryMatch,
   seriesTitle,
   seriesBooks,
   onOpenSeriesBook,
@@ -136,14 +135,45 @@ export function BookDetailModal({
     return null;
   }
 
-  const hasSendableFormats = book.formats.length > 0;
   const resolvedHasAudiobook = book.hasAudiobook ?? hasAudiobook;
-  const audiobookMatch = book.libraryMatches?.find((m) => m.format === 'audiobook');
   const resolvedAudiobookLookupPending =
     book.hasAudiobook === undefined ? audiobookLookupPending : false;
-  const canSend = smtpConfigured && hasSendableFormats && ereaderCount > 0 && onSendToEreader;
-  const showManageEreaders =
-    smtpConfigured && hasSendableFormats && ereaderCount === 0 && onOpenAccount;
+  const formatsCtx: LibraryFormatContext = {
+    csrfToken,
+    onSendToEreader,
+    sending,
+    smtpConfigured,
+    ereaderCount,
+    onOpenAccount: onOpenAccount
+      ? () => {
+          onClose();
+          onOpenAccount();
+        }
+      : undefined,
+    onDownloadClick,
+    save: onToggleBookmark
+      ? { saved, disabled: togglingBookmark, onToggle: () => onToggleBookmark(book) }
+      : undefined,
+  };
+  const requestAudiobookButton =
+    !resolvedHasAudiobook && csrfToken && !resolvedAudiobookLookupPending ? (
+      <button
+        type="button"
+        disabled={requestingAudiobook || audiobookRequested}
+        onClick={() => void handleRequestAudiobook()}
+        className="tape-deck-btn h-9 px-3.5 text-xs text-amber disabled:opacity-50"
+      >
+        {requestingAudiobook ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        ) : audiobookRequested ? (
+          <Check className="h-3.5 w-3.5 text-status-success" aria-hidden="true" />
+        ) : (
+          <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
+        <span>{audiobookRequested ? 'Audiobook Requested' : 'Request Audiobook'}</span>
+      </button>
+    ) : null;
+
   const relatedSeriesBooks = sortBooksBySeriesPosition(
     (seriesBooks ?? []).filter((sibling) => sibling.id !== book.id),
   );
@@ -273,6 +303,12 @@ export function BookDetailModal({
             </div>
           </div>
 
+          <LibraryFormatsPanel
+            primary={{ format: 'ebook', sourceId: 'calibre-web', item: book }}
+            ctx={formatsCtx}
+            requestSlot={requestAudiobookButton}
+          />
+
           {relatedSeriesBooks.length > 0 && (
             <section
               aria-label={seriesTitle ? `More in ${seriesTitle}` : 'More in this series'}
@@ -329,119 +365,18 @@ export function BookDetailModal({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] px-5 py-3.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {onToggleBookmark && (
-              <button
-                type="button"
-                disabled={togglingBookmark}
-                data-active={saved}
-                onClick={() => onToggleBookmark(book)}
-                className="tape-deck-btn h-9 px-3 text-xs"
-              >
-                {saved && <span className="tape-deck-indicator" aria-hidden="true" />}
-                <Bookmark
-                  className={`h-3.5 w-3.5 ${saved ? 'fill-amber text-amber' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>{saved ? 'Saved' : 'Save Book'}</span>
-              </button>
-            )}
-            {csrfToken && issuesAvailable && (
-              <button
-                type="button"
-                onClick={() => setReportIssueOpen((prev) => !prev)}
-                className="tape-deck-btn h-9 px-3 text-xs text-[var(--text-secondary)] hover:text-amber"
-              >
-                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Report Issue</span>
-              </button>
-            )}
+        {csrfToken && issuesAvailable && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] px-5 py-3.5">
+            <button
+              type="button"
+              onClick={() => setReportIssueOpen((prev) => !prev)}
+              className="tape-deck-btn h-9 px-3 text-xs text-[var(--text-secondary)] hover:text-amber"
+            >
+              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Report Issue</span>
+            </button>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {resolvedHasAudiobook ? (
-              audiobookMatch && onOpenLibraryMatch ? (
-                <button
-                  type="button"
-                  aria-label="Open in Audiobook Library"
-                  onClick={() => onOpenLibraryMatch(audiobookMatch)}
-                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success hover:bg-status-success/20"
-                >
-                  <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>In Audiobook Library</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              ) : (
-                <span className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 text-xs font-semibold uppercase tracking-wider text-status-success">
-                  <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>In Audiobook Library</span>
-                </span>
-              )
-            ) : csrfToken && !resolvedAudiobookLookupPending ? (
-              <button
-                type="button"
-                disabled={requestingAudiobook || audiobookRequested}
-                onClick={() => void handleRequestAudiobook()}
-                className="tape-deck-btn h-9 px-3.5 text-xs text-amber disabled:opacity-50"
-              >
-                {requestingAudiobook ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : audiobookRequested ? (
-                  <Check className="h-3.5 w-3.5 text-status-success" aria-hidden="true" />
-                ) : (
-                  <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>{audiobookRequested ? 'Audiobook Requested' : 'Request Audiobook'}</span>
-              </button>
-            ) : null}
-            {canSend && (
-              <button
-                type="button"
-                disabled={sending}
-                onClick={() => onSendToEreader(book)}
-                className="tape-deck-btn h-9 px-3.5 text-xs text-amber"
-              >
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{sending ? 'Sending...' : 'Send to e-Reader'}</span>
-              </button>
-            )}
-            {showManageEreaders && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenAccount();
-                }}
-                className="tape-deck-btn h-9 px-3.5 text-xs text-amber"
-              >
-                <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Manage e-Readers</span>
-              </button>
-            )}
-            {book.formats.length > 0 ? (
-              book.formats.map((fmt) => (
-                <a
-                  key={fmt.format}
-                  href={getBookDownloadUrl(book.id, fmt.format, {
-                    title: book.title,
-                    authors: book.authors,
-                  })}
-                  download
-                  onClick={onDownloadClick}
-                  className="tape-deck-btn h-9 px-3.5 text-xs text-amber"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{fmt.format.toUpperCase()}</span>
-                </a>
-              ))
-            ) : (
-              <span className="text-micro uppercase tracking-wider text-[var(--text-muted)]">
-                No downloadable formats
-              </span>
-            )}
-          </div>
-        </div>
+        )}
       </div>
       <ReportIssueModal
         open={reportIssueOpen && issuesAvailable}
