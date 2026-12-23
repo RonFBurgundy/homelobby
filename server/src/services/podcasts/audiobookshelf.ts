@@ -1,4 +1,4 @@
-import type { PodcastEpisode, PodcastSummary } from '@homelobby/shared';
+import type { PodcastEpisode, PodcastSummary, RecentPodcastEpisode } from '@homelobby/shared';
 import type {
   AbsPodcastEpisode,
   AbsPodcastSummary,
@@ -20,6 +20,7 @@ function toSummary(sourceId: string, podcast: AbsPodcastSummary): PodcastSummary
     author: podcast.author,
     description: podcast.description,
     episodeCount: podcast.episodeCount,
+    ...(podcast.genres && podcast.genres.length > 0 ? { genres: podcast.genres } : {}),
     coverUrl: `${routeBase(sourceId, podcast.id)}/cover`,
   };
 }
@@ -48,6 +49,17 @@ export function createAudiobookshelfPodcastSource(client: AudiobookshelfClient):
       if (!client.listPodcasts) return { items: [], hasMore: false };
       const result = await client.listPodcasts({ q, page, limit });
       return { items: result.items.map((p) => toSummary(sourceId, p)), hasMore: result.hasMore };
+    },
+    async recentEpisodes(limit): Promise<RecentPodcastEpisode[]> {
+      if (!client.listRecentPodcastEpisodes) return [];
+      const rows = await client.listRecentPodcastEpisodes(limit);
+      return rows.map((row) => ({
+        ...toEpisode(sourceId, row.podcastId, row.episode),
+        sourceId,
+        podcastId: row.podcastId,
+        podcastTitle: row.podcastTitle,
+        coverUrl: `${routeBase(sourceId, row.podcastId)}/cover`,
+      }));
     },
     async get(podcastId, window): Promise<PodcastDetailPage | null> {
       if (!client.fetchPodcast) return null;

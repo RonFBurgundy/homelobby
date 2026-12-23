@@ -348,6 +348,9 @@ export function App(): JSX.Element {
           <ConnectedSecurityTab
             csrfToken={auth.csrfToken}
             required
+            onSignOut={() => {
+              void auth.signOut();
+            }}
             onCodesSaved={() => {
               void auth.refreshSession();
             }}
@@ -371,6 +374,10 @@ export function App(): JSX.Element {
   const shownTab = renderableTab(activeTab, hashless, navItems, pageRegistry);
   const shownPage = shownTab !== null ? pageRegistry.get(shownTab) : undefined;
   const navActiveTab = hashless ? homeTab : activeTab;
+  const handleSignOut = (): void => {
+    void auth.signOut();
+  };
+
   const pageContext: PageContext = {
     user: { id: auth.user.id, username: auth.user.username, role: auth.user.role },
     isAdmin: auth.user.role === 'admin',
@@ -380,16 +387,13 @@ export function App(): JSX.Element {
     navigate: navigateFromView,
     refreshFeatures: featuresState.refresh,
     refreshAppInfo,
+    onSignOut: handleSignOut,
     section: pageSections[activeTab] ?? activePage?.defaultSection,
     filter: discoverFilter,
     browse: browseRef,
     status: { available: statusAvailable, state: statusState },
     initialSearch,
     pageState,
-  };
-
-  const handleSignOut = (): void => {
-    void auth.signOut();
   };
 
   return (

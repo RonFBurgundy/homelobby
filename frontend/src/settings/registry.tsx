@@ -1,10 +1,23 @@
-import { KeyRound, Mail, Megaphone, Palette, Plug, SlidersHorizontal, ToggleRight, Users } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  KeyRound,
+  Mail,
+  Megaphone,
+  Palette,
+  Plug,
+  SlidersHorizontal,
+  ToggleRight,
+  Users,
+} from 'lucide-react';
 import { isFeatureMet } from '../features/availability';
 import { AdminOnboardingSection } from '../components/views/AdminOnboardingSection';
 import { AdminThemeSection } from '../components/views/AdminThemeSection';
+import { fetchAdminBookRouting } from '../services/bookRoutingApi';
 import { AuthenticatorResetSection } from './AuthenticatorResetSection';
 import { SignInSecuritySection } from './SignInSecuritySection';
 import { AnnouncementsSection } from './AnnouncementsSection';
+import { BookRoutingSection } from './BookRoutingSection';
+import { hasBookRoutingChoice } from './bookRoutingFormState';
 import { BrandingSection } from './BrandingSection';
 import { ConnectionsSection } from './ConnectionsSection';
 import { FeatureAccessSection } from './FeatureAccessSection';
@@ -20,6 +33,7 @@ export const SETTINGS_SECTION_GENERAL = 'general';
 export const SETTINGS_SECTION_CONNECTIONS = 'connections';
 export const SETTINGS_SECTION_FEATURES = 'features';
 export const SETTINGS_SECTION_USERS = 'users';
+export const SETTINGS_SECTION_BOOK_ROUTING = 'book-routing';
 export const SETTINGS_SECTION_SIGNIN = 'signin';
 export const SETTINGS_SECTION_NOTIFICATIONS = 'notifications';
 export const SETTINGS_SECTION_BRANDING = 'branding';
@@ -105,6 +119,16 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
         <AuthenticatorResetSection csrfToken={csrfToken} />
       </>
     ),
+  });
+  registry.register({
+    id: SETTINGS_SECTION_BOOK_ROUTING,
+    label: 'Request routing',
+    description: 'Choose which service handles ebook and audiobook requests.',
+    icon: ArrowLeftRight,
+    order: 16.5,
+    requiresAnyFeature: ['books', 'audiobooks'],
+    checkVisible: async () => hasBookRoutingChoice(await fetchAdminBookRouting()),
+    render: ({ csrfToken }) => <BookRoutingSection csrfToken={csrfToken} />,
   });
   registry.register({
     id: SETTINGS_SECTION_SIGNIN,

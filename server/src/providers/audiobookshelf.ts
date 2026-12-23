@@ -11,15 +11,18 @@ import { validateServiceUrl } from '../security/ssrf.js';
 import { openUpstreamDownload } from './downloadStream.js';
 import {
   extractPodcastList,
+  extractRecentPodcastEpisodes,
   normalizePodcastDetail,
   type AbsPodcastDetail,
   type AbsPodcastSummary,
+  type AbsRecentPodcastEpisode,
 } from './audiobookshelfPodcasts.js';
 
 export type {
   AbsPodcastDetail,
   AbsPodcastEpisode,
   AbsPodcastSummary,
+  AbsRecentPodcastEpisode,
 } from './audiobookshelfPodcasts.js';
 
 const API_TIMEOUT_MS = 10_000;
@@ -84,6 +87,8 @@ export interface AudiobookshelfClient {
   /** Re-probes the podcast libraries now and resolves to whether one exists; never rejects. */
   refreshPodcastLibraries?(): Promise<boolean>;
   listPodcasts?(params?: ListPodcastsParams): Promise<PodcastsPage>;
+  /** Recent episodes across podcast libraries, newest first. */
+  listRecentPodcastEpisodes?(limit?: number): Promise<AbsRecentPodcastEpisode[]>;
   /** Expanded podcast with its episodes (newest first); null when missing or not a podcast. */
   fetchPodcast?(podcastId: string): Promise<AbsPodcastDetail | null>;
   /** Streams one episode's audio file; null when the podcast or episode is missing. */
@@ -564,6 +569,36 @@ export function createAudiobookshelfClient(
       }
       const items = Array.from(deduped.values()).sort((a, b) => a.title.localeCompare(b.title));
       return { items, hasMore };
+    },
+
+    async listRecentPodcastEpisodes(limit?: number): Promise<AbsRecentPodcastEpisode[]> {
+      if (!isConfigured()) {
+        return [];
+      }
+      const { baseUrl, apiKey } = getValidatedCredentials();
+      const clamped = clampLimit(limit);
+      const libraries = await getPodcastLibraries(baseUrl, apiKey);
+      podcastLibraryKnown = libraries.length > 0;
+      const deduped = new Map<string, AbsRecentPodcastEpisode>();
+      for (const lib of libraries) {
+        const url = `${baseUrl}/api/libraries/${encodeURIComponent(lib.id)}/recent-episodes?limit=${clamped}&page=0`;
+        const found = extractRecentPodcastEpisodes(await fetchJson(url, apiKey));
+        for (const item of found) {
+          const key = `${item.podcastId}\0${item.episode.id}`;
+          if (!deduped.has(key)) {
+            deduped.set(key, item);
+          }
+        }
+      }
+      const sorted = Array.from(deduped.values()).sort((a, b) => {
+        const ta = a.episode.publishedAt ? Date.parse(a.episode.publishedAt) : Number.NEGATIVE_INFINITY;
+        const tb = b.episode.publishedAt ? Date.parse(b.episode.publishedAt) : Number.NEGATIVE_INFINITY;
+        const va = Number.isFinite(ta) ? ta : Number.NEGATIVE_INFINITY;
+        const vb = Number.isFinite(tb) ? tb : Number.NEGATIVE_INFINITY;
+        if (vb !== va) return vb - va;
+        return a.episode.title.localeCompare(b.episode.title);
+      });
+      return sorted.slice(0, clamped);
     },
 
     fetchPodcast,

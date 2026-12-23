@@ -35,7 +35,12 @@ import {
 } from '../../services/quotas/index.js';
 import { parseDigits, parseRequestIdParam } from '../../routes/shared.js';
 import type { BookDiscoverProvider, BookMetadataProvider } from '../../providers/index.js';
-import type { BookFulfilmentSubmitResult } from '../../services/bookFulfilment/types.js';
+import {
+  extractFulfilmentErrorStatus,
+  isFallbackEligibleError,
+  type BookFulfilmentBackend,
+  type BookFulfilmentSubmitResult,
+} from '../../services/bookFulfilment/types.js';
 import type { RouteDeps } from '../types.js';
 import { sendFeatureDisabled } from '../../services/features/visibility.js';
 
@@ -62,16 +67,16 @@ export async function registerHomelobbyRoutes(
   const { bookMetadata, bookDiscover } = deps.books;
   const { requireAuth, requireAdmin, requireCsrf } = guards;
 
-  const pendingAutoFulfills = new Set<Promise<void>>();
-  const autoFulfillControllers = new Map<number, AbortController>();
+  const pendingBackgroundFulfills = new Set<Promise<void>>();
+  const backgroundFulfillControllers = new Map<number, AbortController>();
 
   app.addHook('onClose', async () => {
-    for (const controller of autoFulfillControllers.values()) {
+    for (const controller of backgroundFulfillControllers.values()) {
       controller.abort();
     }
-    autoFulfillControllers.clear();
-    if (pendingAutoFulfills.size > 0) {
-      await Promise.allSettled([...pendingAutoFulfills]);
+    backgroundFulfillControllers.clear();
+    if (pendingBackgroundFulfills.size > 0) {
+      await Promise.allSettled([...pendingBackgroundFulfills]);
     }
   });
   const booksAvailable = (): boolean =>
@@ -264,148 +269,15 @@ export async function registerHomelobbyRoutes(
       }
       bookPostsInFlight.add(authSession.user.id);
       try {
-        const rawExternalId = parsed.data.externalId?.trim() ?? '';
-        const strippedExternalId = rawExternalId.startsWith('shelfmark:')
-          ? rawExternalId.slice('shelfmark:'.length).trim()
-          : rawExternalId;
-        const effectiveProvider =
-          parsed.data.provider ?? (rawExternalId.startsWith('ol:') ? 'metadata' : 'hardcover');
-        // A registered fulfilment backend (AudioBookRequest, ...) takes the request ahead of the
-        // built-in Shelfmark path; with none configured for this kind, Shelfmark handles it.
-        const backend = core.bookFulfilment.select(parsed.data.kind);
-        const useAsyncAutoFulfill =
-          backend === undefined &&
-          bookMetadata.autoFulfillEnabled === true &&
-          bookMetadata.shelfmarkUrl !== null &&
-          strippedExternalId.length > 0 &&
-          effectiveProvider !== 'metadata';
         const hasCustomNote = parsed.data.note.trim().length > 0;
+        const candidates = core.bookFulfilment.candidates(parsed.data.kind);
 
-        if (useAsyncAutoFulfill) {
-          const initialNote = hasCustomNote ? parsed.data.note : 'Searching Shelfmark...';
-          const { record: created, isNew } = db.transaction(() => {
-            const maxIdBefore =
-              db.prepare<[], { m: number | null }>('SELECT MAX(id) AS m FROM book_requests').get()
-                ?.m ?? 0;
-            const record = createBookRequest(db, authSession.user, {
-              ...parsed.data,
-              note: initialNote,
-            });
-            const inserted = record.id > maxIdBefore;
-            if (inserted) {
-              recordLocalRequest(db, {
-                integration: BOOKS_INTEGRATION,
-                kind: parsed.data.kind,
-                userId: authSession.user.id,
-              });
-            }
-            return { record, isNew: inserted };
-          })();
-
-          if (isNew) {
-            const controller = new AbortController();
-            autoFulfillControllers.set(created.id, controller);
-            const task = (async () => {
-              try {
-                const result = await bookMetadata.submitShelfmarkRequest(
-                  authSession.user,
-                  parsed.data,
-                  { signal: controller.signal },
-                );
-                if (controller.signal.aborted || !db.open) {
-                  return;
-                }
-                if (result.autoFulfilled === true) {
-                  updateBookRequestFulfillment(db, created.id, {
-                    status: 'approved',
-                    ...(hasCustomNote ? {} : { note: 'Auto-queued in Shelfmark' }),
-                  });
-                } else if (result.forwarded && result.shelfmarkRequestId !== null) {
-                  if (!hasCustomNote) {
-                    updateBookRequestFulfillment(db, created.id, {
-                      note: `Sent to Shelfmark (#${result.shelfmarkRequestId})`,
-                    });
-                  }
-                } else if (result.forwarded) {
-                  if (!hasCustomNote) {
-                    updateBookRequestFulfillment(db, created.id, {
-                      note: 'Sent to Shelfmark',
-                    });
-                  }
-                } else if (!hasCustomNote) {
-                  updateBookRequestFulfillment(db, created.id, { note: '' });
-                }
-              } catch (err) {
-                if (controller.signal.aborted || !db.open) {
-                  return;
-                }
-                app.log.warn(
-                  {
-                    err: err instanceof Error ? err.message : 'Unknown error',
-                    requestId: created.id,
-                  },
-                  'Background Shelfmark fulfillment failed',
-                );
-                try {
-                  if (db.open) {
-                    const failureSuffix = 'Shelfmark request failed — review manually';
-                    updateBookRequestFulfillment(db, created.id, {
-                      note: hasCustomNote
-                        ? `${parsed.data.note.trim()} [${failureSuffix}]`
-                        : failureSuffix,
-                    });
-                  }
-                } catch (dbErr) {
-                  app.log.warn(
-                    {
-                      err: dbErr instanceof Error ? dbErr.message : 'Unknown error',
-                      requestId: created.id,
-                    },
-                    'Failed to record background Shelfmark failure note',
-                  );
-                }
-              } finally {
-                autoFulfillControllers.delete(created.id);
-              }
-            })();
-            pendingAutoFulfills.add(task);
-            void task
-              .finally(() => {
-                pendingAutoFulfills.delete(task);
-              })
-              .catch(() => undefined);
-          }
-
-          return reply.code(201).send({
-            request: BookRequestRecordSchema.parse(created),
-          });
-        }
-
-        if (backend) {
-          let submitted: BookFulfilmentSubmitResult;
-          try {
-            submitted = await backend.submit(authSession.user, parsed.data, { log: request.log });
-          } catch (err) {
-            request.log.warn(
-              { backend: backend.id, err: err instanceof Error ? err.message : 'Unknown error' },
-              'Failed to submit book request to fulfilment backend',
-            );
-            return reply.code(502).send({ error: `Unable to submit book request to ${backend.label}` });
-          }
-          const backendRecheck = quotas?.check(authSession.user, 'books', parsed.data.kind);
-          if (backendRecheck && !backendRecheck.ok) {
-            return reply.code(429).send({ error: backendRecheck.message });
-          }
+        if (candidates.length === 0) {
           const created = db.transaction(() => {
             const maxIdBefore =
               db.prepare<[], { m: number | null }>('SELECT MAX(id) AS m FROM book_requests').get()
                 ?.m ?? 0;
-            const record = createBookRequest(
-              db,
-              authSession.user,
-              { ...parsed.data, note: hasCustomNote ? parsed.data.note : submitted.note },
-              { fulfilment: { backend: backend.id, ref: submitted.ref } },
-            );
+            const record = createBookRequest(db, authSession.user, parsed.data);
             if (record.id > maxIdBefore) {
               recordLocalRequest(db, {
                 integration: BOOKS_INTEGRATION,
@@ -415,65 +287,156 @@ export async function registerHomelobbyRoutes(
             }
             return record;
           })();
-          return reply.code(201).send({ request: BookRequestRecordSchema.parse(created) });
+          return reply.code(201).send({
+            request: BookRequestRecordSchema.parse(created),
+          });
         }
 
-        let forwarded = false;
-        let autoFulfilled = false;
-        let shelfmarkRequestId: number | null = null;
-        try {
-          const result = await bookMetadata.submitShelfmarkRequest(
-            authSession.user,
-            parsed.data,
-          );
-          forwarded = result.forwarded;
-          autoFulfilled = result.autoFulfilled === true;
-          shelfmarkRequestId = result.shelfmarkRequestId;
-        } catch (err) {
-          request.log.warn(
-            { err: err instanceof Error ? err.message : 'Unknown error' },
-            'Failed to submit book request to Shelfmark',
-          );
-          return reply.code(502).send({ error: 'Unable to submit book request to Shelfmark' });
+        let acceptedBackend: BookFulfilmentBackend | null = null;
+        let submitted: BookFulfilmentSubmitResult | null = null;
+
+        for (let i = 0; i < candidates.length; i += 1) {
+          const backend = candidates[i];
+          if (!backend) continue;
+          try {
+            submitted = await backend.submit(authSession.user, parsed.data, { log: request.log });
+            acceptedBackend = backend;
+            break;
+          } catch (err) {
+            const nextBackend = candidates[i + 1];
+            const status = extractFulfilmentErrorStatus(err);
+            if (nextBackend && isFallbackEligibleError(err)) {
+              request.log.warn(
+                {
+                  backend: backend.id,
+                  nextBackend: nextBackend.id,
+                  kind: parsed.data.kind,
+                  status,
+                  err: err instanceof Error ? err.message : 'Unknown error',
+                },
+                'Book fulfilment backend failed; falling back to next configured backend',
+              );
+              continue;
+            }
+            request.log.warn(
+              {
+                backend: backend.id,
+                kind: parsed.data.kind,
+                status,
+                err: err instanceof Error ? err.message : 'Unknown error',
+              },
+              'Failed to submit book request to fulfilment backend',
+            );
+            return reply
+              .code(502)
+              .send({ error: `Unable to submit book request to ${backend.label}` });
+          }
         }
+
+        if (!acceptedBackend || !submitted) {
+          return reply.code(502).send({ error: 'Unable to submit book request' });
+        }
+
         // Re-check synchronously right before the insert: the ledger may have
-        // moved while the Shelfmark call was in flight.
+        // moved while the upstream call was in flight.
         const recheck = quotas?.check(authSession.user, 'books', parsed.data.kind);
         if (recheck && !recheck.ok) {
           return reply.code(429).send({ error: recheck.message });
         }
-        const note =
-          hasCustomNote
-            ? parsed.data.note
-            : autoFulfilled
-              ? 'Auto-queued in Shelfmark'
-              : forwarded && shelfmarkRequestId !== null
-                ? `Sent to Shelfmark (#${shelfmarkRequestId})`
-                : parsed.data.note;
-        const created = db.transaction(() => {
+
+        const chosenBackend = acceptedBackend;
+        const submitResult = submitted;
+        const { record: created, isNew } = db.transaction(() => {
           const maxIdBefore =
             db.prepare<[], { m: number | null }>('SELECT MAX(id) AS m FROM book_requests').get()
               ?.m ?? 0;
           const record = createBookRequest(
             db,
             authSession.user,
+            { ...parsed.data, note: hasCustomNote ? parsed.data.note : submitResult.note },
             {
-              ...parsed.data,
-              note,
+              ...(submitResult.status !== undefined ? { status: submitResult.status } : {}),
+              fulfilment: { backend: chosenBackend.id, ref: submitResult.ref },
             },
-            autoFulfilled ? { status: 'approved' } : undefined,
           );
+          const inserted = record.id > maxIdBefore;
           // createBookRequest returns an existing open request for a duplicate
           // title; only a genuinely new row counts against the quota.
-          if (record.id > maxIdBefore) {
+          if (inserted) {
             recordLocalRequest(db, {
               integration: BOOKS_INTEGRATION,
               kind: parsed.data.kind,
               userId: authSession.user.id,
             });
           }
-          return record;
+          return { record, isNew: inserted };
         })();
+
+        if (isNew && submitResult.finish) {
+          const finish = submitResult.finish;
+          const controller = new AbortController();
+          backgroundFulfillControllers.set(created.id, controller);
+          const recordFailureNote = (failureSuffix: string): void => {
+            try {
+              if (db.open) {
+                updateBookRequestFulfillment(db, created.id, {
+                  note: hasCustomNote
+                    ? `${parsed.data.note.trim()} [${failureSuffix}]`
+                    : failureSuffix,
+                });
+              }
+            } catch (dbErr) {
+              app.log.warn(
+                {
+                  err: dbErr instanceof Error ? dbErr.message : 'Unknown error',
+                  requestId: created.id,
+                  backend: chosenBackend.id,
+                },
+                'Failed to record background fulfilment failure note',
+              );
+            }
+          };
+
+          const task = (async () => {
+            try {
+              const outcome = await finish(controller.signal);
+              if (controller.signal.aborted || !db.open) {
+                return;
+              }
+              if (outcome.failureNote !== undefined) {
+                recordFailureNote(outcome.failureNote);
+                return;
+              }
+              const update: { status?: 'approved'; note?: string; ref?: string | null } = {};
+              if (outcome.status !== undefined) update.status = outcome.status;
+              if (!hasCustomNote && outcome.note !== undefined) update.note = outcome.note;
+              if (outcome.ref !== undefined) update.ref = outcome.ref;
+              updateBookRequestFulfillment(db, created.id, update);
+            } catch (err) {
+              if (controller.signal.aborted || !db.open) {
+                return;
+              }
+              app.log.warn(
+                {
+                  err: err instanceof Error ? err.message : 'Unknown error',
+                  requestId: created.id,
+                  backend: chosenBackend.id,
+                },
+                'Background book fulfilment failed',
+              );
+              recordFailureNote(`${chosenBackend.label} request failed — review manually`);
+            } finally {
+              backgroundFulfillControllers.delete(created.id);
+            }
+          })();
+          pendingBackgroundFulfills.add(task);
+          void task
+            .finally(() => {
+              pendingBackgroundFulfills.delete(task);
+            })
+            .catch(() => undefined);
+        }
+
         return reply.code(201).send({
           request: BookRequestRecordSchema.parse(created),
         });
@@ -505,7 +468,7 @@ export async function registerHomelobbyRoutes(
       if (!isOwnPending) {
         return reply.code(403).send({ error: 'Not allowed to remove this request' });
       }
-      autoFulfillControllers.get(id)?.abort();
+      backgroundFulfillControllers.get(id)?.abort();
       deleteBookRequest(db, id);
       return reply.code(200).send({ ok: true });
     },

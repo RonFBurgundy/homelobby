@@ -55,6 +55,7 @@ export interface AuthState {
 }
 
 const POLL_INTERVAL_MS = 2000;
+const CODE_POLL_INTERVAL_MS = 3000;
 const REDIRECT_RESUME_POLL_ATTEMPTS = 30;
 const PENDING_AUTH_STORAGE_KEY = 'homelobby:authPending';
 const LEGACY_PLEX_PIN_STORAGE_KEY = 'homelobby:plexPin';
@@ -174,7 +175,13 @@ export function useAuth(): AuthState {
   }, [status]);
 
   const startPollingAuth = useCallback(
-    (pending: PendingAuth, currentGeneration: number, maxAttempts: number, checkImmediately: boolean) => {
+    (
+      pending: PendingAuth,
+      currentGeneration: number,
+      maxAttempts: number,
+      checkImmediately: boolean,
+      intervalMs: number = POLL_INTERVAL_MS,
+    ) => {
       let attempts = 0;
       let inFlight = false;
 
@@ -237,7 +244,7 @@ export function useAuth(): AuthState {
       if (checkImmediately) {
         tick();
       }
-      pollTimerRef.current = setInterval(tick, POLL_INTERVAL_MS);
+      pollTimerRef.current = setInterval(tick, intervalMs);
     },
     [clearPollTimer],
   );
@@ -442,8 +449,9 @@ export function useAuth(): AuthState {
         startPollingAuth(
           { provider: providerId, clientRef: started.clientRef },
           currentGeneration,
-          Math.ceil((expiresInSeconds * 1000) / POLL_INTERVAL_MS) + 2,
+          Math.ceil((expiresInSeconds * 1000) / CODE_POLL_INTERVAL_MS) + 2,
           false,
+          CODE_POLL_INTERVAL_MS,
         );
         return;
       }

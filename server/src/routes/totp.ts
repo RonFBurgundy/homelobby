@@ -13,6 +13,15 @@ import { ipOnlyRateLimit } from '../security/rateLimit.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { TotpCheckResult, TotpService } from '../services/totp/index.js';
 
+export const REAUTH_REQUIRED_CODE = 'reauth_required';
+const REAUTH_REQUIRED_ERROR = 'Sign in again to change security settings.';
+const RECENT_SIGNIN_WINDOW_MS = 15 * 60 * 1000;
+
+function isRecentSignIn(createdAt: string, nowMs: number = Date.now()): boolean {
+  const createdMs = Date.parse(createdAt);
+  return Number.isFinite(createdMs) && nowMs - createdMs <= RECENT_SIGNIN_WINDOW_MS;
+}
+
 export interface TotpRoutesOptions {
   readonly db: Database.Database;
   readonly totp: TotpService;
@@ -50,8 +59,12 @@ export async function registerTotpRoutes(app: FastifyInstance, opts: TotpRoutesO
     '/api/account/totp/setup',
     { preHandler: [requireAuth, requireCsrf], config: mutateLimit },
     async (request, reply) => {
-      const user = request.authSession?.user;
-      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const session = request.authSession;
+      if (!session) return reply.code(401).send({ error: 'Authentication required' });
+      if (!isRecentSignIn(session.createdAt)) {
+        return reply.code(403).send({ code: REAUTH_REQUIRED_CODE, error: REAUTH_REQUIRED_ERROR });
+      }
+      const { user } = session;
       const result = opts.totp.beginSetup(user.id, user.email ?? user.username);
       if (!result.ok) {
         return reply.code(409).send({ error: 'Authenticator app is already enabled. Disable it first.' });
@@ -68,8 +81,12 @@ export async function registerTotpRoutes(app: FastifyInstance, opts: TotpRoutesO
     '/api/account/totp/confirm',
     { preHandler: [requireAuth, requireCsrf], config: mutateLimit },
     async (request, reply) => {
-      const user = request.authSession?.user;
-      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const session = request.authSession;
+      if (!session) return reply.code(401).send({ error: 'Authentication required' });
+      if (!isRecentSignIn(session.createdAt)) {
+        return reply.code(403).send({ code: REAUTH_REQUIRED_CODE, error: REAUTH_REQUIRED_ERROR });
+      }
+      const { user } = session;
       const parsed = TotpConfirmRequestSchema.safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: 'Enter the 6-digit code' });
       const result = opts.totp.confirmSetup(user.id, parsed.data.code);

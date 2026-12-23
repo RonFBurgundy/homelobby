@@ -307,10 +307,10 @@ export function markBookRequestAvailable(db: Database.Database, id: number): boo
 export function updateBookRequestFulfillment(
   db: Database.Database,
   id: number,
-  update: { readonly status?: 'approved'; readonly note?: string },
+  update: { readonly status?: 'approved'; readonly note?: string; readonly ref?: string | null },
 ): boolean {
   const sets: string[] = [];
-  const params: Array<string | number> = [];
+  const params: Array<string | number | null> = [];
   if (update.status !== undefined) {
     sets.push('status = ?');
     params.push(update.status);
@@ -319,13 +319,17 @@ export function updateBookRequestFulfillment(
     sets.push('note = ?');
     params.push(update.note);
   }
+  if (update.ref !== undefined) {
+    sets.push('fulfilment_ref = ?');
+    params.push(update.ref);
+  }
   if (sets.length === 0) {
     return false;
   }
   sets.push('updated_at = ?');
   params.push(new Date().toISOString(), id);
   const result = db
-    .prepare<Array<string | number>>(
+    .prepare<Array<string | number | null>>(
       `
       UPDATE book_requests
       SET ${sets.join(', ')}

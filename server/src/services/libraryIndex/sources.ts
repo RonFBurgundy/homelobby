@@ -2,6 +2,7 @@ import type { AudiobookshelfClient, BookLibraryProvider } from '../../providers/
 import type { JellyfinClient, JellyfinLibraryItemType } from '../../providers/jellyfin.js';
 import type { ComicSource } from '../comics/types.js';
 import type { MusicLibrarySource } from '../musicLibrary/types.js';
+import type { PodcastSourceRegistry } from '../podcasts/types.js';
 import type { LibraryTitle, LibraryTitleSource } from './types.js';
 
 /** Safety caps so a misbehaving upstream (endless pages) cannot loop forever. */
@@ -12,6 +13,8 @@ export const AUDIOBOOKSHELF_MAX_PAGES = 500;
 export const AUDIOBOOKSHELF_PAGE_SIZE = 100;
 export const COMICS_MAX_PAGES = 500;
 export const COMICS_PAGE_SIZE = 100;
+export const PODCASTS_MAX_PAGES = 500;
+export const PODCASTS_PAGE_SIZE = 100;
 export const MUSIC_MAX_PAGES = 1000;
 export const MUSIC_PAGE_SIZE = 100;
 
@@ -209,6 +212,41 @@ export function createComicTitleSource(
       logger?.warn({ source: source.sourceId, maxPages }, 'Library index hit the page cap; index may be partial');
     },
   };
+}
+
+/**
+ * Every registered podcast source as a library title source (`id: 'podcast-<sourceId>'`,
+ * `format: 'podcast'`), enumerating podcasts across pages up to `maxPages`.
+ */
+export function createPodcastTitleSources(
+  registry: Pick<PodcastSourceRegistry, 'list'>,
+  logger?: PagingLogger,
+  maxPages: number = PODCASTS_MAX_PAGES,
+): LibraryTitleSource[] {
+  return registry.list().map((source): LibraryTitleSource => {
+    const id = `podcast-${source.sourceId}`;
+    return {
+      id,
+      format: 'podcast',
+      isConfigured: () => source.isAvailable(),
+      async *listAllTitles(): AsyncGenerator<LibraryTitle> {
+        for (let page = 0; page < maxPages; page += 1) {
+          const res = await source.list({ q: '', page, limit: PODCASTS_PAGE_SIZE });
+          for (const podcast of res.items) {
+            yield {
+              externalId: podcast.id,
+              title: podcast.title,
+              authors: podcast.author ? [podcast.author] : [],
+              ...(podcast.genres && podcast.genres.length > 0 ? { genres: podcast.genres } : {}),
+              coverUrl: podcast.coverUrl,
+            };
+          }
+          if (!res.hasMore) return;
+        }
+        logger?.warn({ source: id, maxPages }, 'Library index hit the page cap; index may be partial');
+      },
+    };
+  });
 }
 
 /**

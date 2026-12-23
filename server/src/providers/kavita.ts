@@ -40,6 +40,7 @@ const SeriesSchema = z.object({
   name: z.string().optional(),
   originalName: z.string().optional(),
   libraryId: IdNumberSchema.optional(),
+  created: z.string().optional(),
 });
 
 const SeriesMetadataSchema = z.object({
@@ -106,6 +107,7 @@ export interface KavitaSeries {
   readonly authors: string[];
   /** Zero in list results (Kavita does not report it there); filled from the series detail. */
   readonly bookCount: number;
+  readonly createdAt?: string;
 }
 
 export interface KavitaBook {
@@ -141,6 +143,7 @@ export interface KavitaClient {
   readonly isConfigured: boolean;
   listLibraries(): Promise<KavitaLibrary[]>;
   listSeries(params: KavitaListSeriesParams): Promise<KavitaPage<KavitaSeries>>;
+  listRecentlyAddedSeries(limit: number): Promise<KavitaSeries[]>;
   /** Null when the series does not exist (or the key's user cannot see its library). */
   getSeries(seriesId: string): Promise<KavitaSeries | null>;
   /** Every book (volume or chapter file group) of a series in reading order; null when it is gone. */
@@ -213,6 +216,13 @@ function fileTypeOf(extension: string | null | undefined): string | null {
   return EXTENSION_TYPES[ext] ?? (/^[a-z0-9]{1,5}$/.test(ext) ? ext.toUpperCase() : null);
 }
 
+function parseIsoDate(value: string | undefined): string | null {
+  const text = trimmed(value);
+  if (!text) return null;
+  const ms = Date.parse(text);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
 export function toKavitaSeries(
   raw: z.infer<typeof SeriesSchema>,
   metadata?: z.infer<typeof SeriesMetadataSchema>,
@@ -221,6 +231,7 @@ export function toKavitaSeries(
   const title = trimmed(raw.name) ?? trimmed(raw.originalName);
   if (!title) return null;
   const status = metadata?.publicationStatus;
+  const createdAt = parseIsoDate(raw.created);
   return {
     id: String(raw.id),
     libraryId: raw.libraryId !== undefined ? String(raw.libraryId) : null,
@@ -231,6 +242,7 @@ export function toKavitaSeries(
     genres: uniqueNames((metadata?.genres ?? []).map((g) => g.title)),
     authors: uniqueNames((metadata?.writers ?? []).map((w) => w.name)),
     bookCount,
+    ...(createdAt !== null ? { createdAt } : {}),
   };
 }
 
@@ -447,6 +459,29 @@ export function createKavitaClient(options: CreateKavitaClientOptions): KavitaCl
         hasMore: pagination ? pagination.currentPage < pagination.totalPages : (rows ?? []).length >= size,
         total: pagination?.totalItems ?? null,
       };
+    },
+
+    async listRecentlyAddedSeries(limit) {
+      const size = clamp(limit, 1, MAX_PAGE_SIZE);
+      const response = await call('POST', '/api/Series/recently-added-v2', {
+        query: {
+          PageNumber: '1',
+          PageSize: String(size),
+        },
+        body: {
+          statements: [],
+          combination: COMBINATION_AND,
+          sortOptions: { sortField: SORT_FIELD_SORT_NAME, isAscending: true },
+          limitTo: 0,
+        },
+      });
+      const rows = await readJson(response, z.array(SeriesSchema));
+      const items: KavitaSeries[] = [];
+      for (const row of rows ?? []) {
+        const mapped = toKavitaSeries(row);
+        if (mapped) items.push(mapped);
+      }
+      return items;
     },
 
     async getSeries(seriesId) {

@@ -4,6 +4,7 @@ export {
   createPendingStore,
   hashPinNonce,
   verifyPinNonce,
+  MAX_PENDING_ENTRIES_PER_CLIENT,
   PENDING_COOKIE_MAX_AGE_SECONDS,
   type PendingClaim,
   type PendingStore,
@@ -43,7 +44,10 @@ export {
 export {
   createMfaTicketStore,
   MFA_TICKET_COOKIE_MAX_AGE_SECONDS,
+  MFA_TICKET_MAX_ENTRIES_PER_CLIENT,
+  type MfaTicketIssueOptions,
   type MfaTicketStore,
+  type PendingIdentityLink,
 } from './mfaTickets.js';
 export { createPlexAuthProvider, PLEX_PROVIDER_ID, PLEX_DENIED_REASON } from './plexProvider.js';
 export type {

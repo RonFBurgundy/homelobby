@@ -23,6 +23,8 @@ export interface SettingsSectionDef extends FeatureRequirement {
   readonly icon: LucideIcon;
   /** Ascending sort key for the tab strip. */
   readonly order: number;
+  /** Optional async visibility check; resolving to `false` hides the section from the Settings navigation. */
+  readonly checkVisible?: () => Promise<boolean>;
   readonly render: (props: SettingsSectionRenderProps) => ReactNode;
 }
 

@@ -7,7 +7,9 @@ import {
   PodcastExternalIdSchema,
   PodcastSourceIdSchema,
   PodcastsResponseSchema,
+  RecentPodcastEpisodesResponseSchema,
   type PodcastSummary,
+  type RecentPodcastEpisode,
 } from '@homelobby/shared';
 import type { PodcastSource, PodcastSourceRegistry } from '../services/podcasts/index.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
@@ -95,6 +97,49 @@ export async function registerPodcastsRoutes(
       }
       items.sort((a, b) => a.title.localeCompare(b.title));
       return PodcastsResponseSchema.parse({ configured: true, items, hasMore });
+    },
+  );
+
+  app.get<{ Querystring: { limit?: string } }>(
+    '/api/podcasts/recent-episodes',
+    {
+      preHandler: [requireAuth],
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    },
+    async (request, reply) => {
+      const limit = parseBoundedInt(request.query.limit, DEFAULT_LIMIT, 1, MAX_LIMIT);
+      const available = opts.sources.list().filter((source) => source.isAvailable());
+      if (available.length === 0) {
+        return RecentPodcastEpisodesResponseSchema.parse({ configured: false, items: [] });
+      }
+      const items: RecentPodcastEpisode[] = [];
+      let failures = 0;
+      for (const source of available) {
+        try {
+          items.push(...(await source.recentEpisodes(limit)));
+        } catch (err) {
+          failures += 1;
+          request.log.warn(
+            { sourceId: source.sourceId, err: errorMessage(err) },
+            'Failed to list recent podcast episodes from source',
+          );
+        }
+      }
+      if (failures === available.length) {
+        return reply.code(502).send({ error: 'Unable to reach the podcast library' });
+      }
+      items.sort((a, b) => {
+        const ta = a.publishedAt ? Date.parse(a.publishedAt) : Number.NEGATIVE_INFINITY;
+        const tb = b.publishedAt ? Date.parse(b.publishedAt) : Number.NEGATIVE_INFINITY;
+        const va = Number.isFinite(ta) ? ta : Number.NEGATIVE_INFINITY;
+        const vb = Number.isFinite(tb) ? tb : Number.NEGATIVE_INFINITY;
+        if (vb !== va) return vb - va;
+        return a.title.localeCompare(b.title);
+      });
+      return RecentPodcastEpisodesResponseSchema.parse({
+        configured: true,
+        items: items.slice(0, limit),
+      });
     },
   );
 

@@ -15,6 +15,7 @@ export interface AccountSectionRenderProps {
   /** Per-integration panels the Profile and Notifications sections render. */
   readonly panels: AccountPanelRegistry;
   readonly onOpenGuides?: () => void;
+  readonly onSignOut?: () => void;
 }
 
 export interface AccountSectionDef extends FeatureRequirement {

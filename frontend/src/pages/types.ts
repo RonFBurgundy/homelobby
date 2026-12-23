@@ -38,6 +38,8 @@ export interface PageContext {
   refreshFeatures(): void;
   /** Reloads the public app info (name, logo, landing page) after a settings change. */
   refreshAppInfo(): void;
+  /** Signs the current user out (e.g. when a security action requires a fresh sign-in). */
+  readonly onSignOut?: () => void;
   /** The part after `:` in a target such as `account:music`, resolved by the page. */
   readonly section?: string;
   /** Discover route state: the active filter and the generic browse collection, if any. */

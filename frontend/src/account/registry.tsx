@@ -166,7 +166,12 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
     icon: ShieldCheck,
     order: 55,
     standalone: true,
-    render: ({ csrfToken }) => <ConnectedSecurityTab csrfToken={csrfToken} />,
+    render: ({ csrfToken, onSignOut }) => (
+      <ConnectedSecurityTab
+        csrfToken={csrfToken}
+        {...(onSignOut !== undefined ? { onSignOut } : {})}
+      />
+    ),
   });
   return registry;
 }

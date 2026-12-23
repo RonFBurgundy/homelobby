@@ -12,6 +12,7 @@ export const PodcastSummarySchema = z.object({
   author: z.string().nullable(),
   description: z.string().nullable(),
   episodeCount: z.number().int().nonnegative(),
+  genres: z.array(z.string()).optional(),
   /** HomeLobby cover route; never an upstream URL. */
   coverUrl: z.string().nullable(),
 });
@@ -48,3 +49,19 @@ export const PodcastDetailResponseSchema = z.object({
   hasMore: z.boolean(),
 });
 export type PodcastDetailResponse = z.infer<typeof PodcastDetailResponseSchema>;
+
+export const RecentPodcastEpisodeSchema = PodcastEpisodeSchema.extend({
+  sourceId: PodcastSourceIdSchema,
+  podcastId: PodcastExternalIdSchema,
+  podcastTitle: z.string().nullable(),
+  /** HomeLobby podcast cover route; never an upstream URL. */
+  coverUrl: z.string().nullable(),
+});
+export type RecentPodcastEpisode = z.infer<typeof RecentPodcastEpisodeSchema>;
+
+export const RecentPodcastEpisodesResponseSchema = z.object({
+  /** True when at least one podcast source is registered and available. */
+  configured: z.boolean(),
+  items: z.array(RecentPodcastEpisodeSchema),
+});
+export type RecentPodcastEpisodesResponse = z.infer<typeof RecentPodcastEpisodesResponseSchema>;

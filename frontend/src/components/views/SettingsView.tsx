@@ -56,13 +56,45 @@ export function SettingsView({
   // No initial section opens the first visible one.
   const [section, setSection] = useState<SettingsSection | undefined>(initialSection);
   const [query, setQuery] = useState<string>(initialQuery);
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(() => new Set());
   const searchId = useId();
 
   useEffect(() => {
     setSection(initialSection);
   }, [initialSection]);
 
-  const visibleSections = sections.list(availableFeatures);
+  const candidateSections = sections.list(availableFeatures);
+
+  useEffect(() => {
+    const checkable = candidateSections.filter((def) => def.checkVisible !== undefined);
+    if (checkable.length === 0) {
+      setHiddenIds((prev) => (prev.size === 0 ? prev : new Set()));
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(
+      checkable.map(async (def) => {
+        try {
+          const visible = await def.checkVisible?.();
+          return { id: def.id, visible: visible !== false };
+        } catch {
+          return { id: def.id, visible: true };
+        }
+      }),
+    ).then((results) => {
+      if (cancelled) return;
+      const nextHidden = new Set<string>();
+      for (const item of results) {
+        if (!item.visible) nextHidden.add(item.id);
+      }
+      setHiddenIds(nextHidden);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sections, availableFeatures]);
+
+  const visibleSections = candidateSections.filter((def) => !hiddenIds.has(def.id));
   const filteredSections = filterSettingsSections(visibleSections, query);
   // An unknown or hidden section opens the first matching visible one.
   const activeDef = filteredSections.find((def) => def.id === section) ?? filteredSections[0];

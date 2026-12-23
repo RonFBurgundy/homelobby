@@ -16,7 +16,7 @@ import {
   PlexPinStartResponseSchema,
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
-import { getUserById, resolveIdentityUser } from '../db/index.js';
+import { getUserById, previewIdentityUser, resolveIdentityUser } from '../db/index.js';
 import { getAdminServiceBySlug, userIsAllowlisted } from '../db/services.js';
 import {
   clearSessionCookie,
@@ -328,7 +328,43 @@ export async function registerAuthRoutes(
     request: FastifyRequest,
     reply: FastifyReply,
   ): AuthCompleteResponse | null {
-    const resolved = resolveIdentityUser(opts.db, identity, adapter.signInPolicy());
+    const policy = adapter.signInPolicy();
+    const preview = previewIdentityUser(opts.db, identity, policy);
+    if (preview.status === 'not_registered') {
+      return null;
+    }
+
+    const skipsOwnMfa =
+      adapter.providesSecondFactor === true &&
+      readMfaPolicy(opts.db).trustProviderMfa &&
+      (adapter.secondFactorReported ? adapter.secondFactorReported(identity) : true);
+
+    if (
+      preview.status === 'ok' &&
+      preview.linked === 'email' &&
+      !skipsOwnMfa &&
+      totp.isEnabled(preview.userId)
+    ) {
+      // Defer persisting a new email link until the second factor succeeds so a blocked attacker
+      // never leaves their identity attached to the target account.
+      reply.setCookie(
+        MFA_TICKET_COOKIE_NAME,
+        mfaTickets.issue(preview.userId, adapter.id, {
+          clientKey: request.ip,
+          pendingLink: { identity, policy },
+        }),
+        {
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: opts.config.cookieSecure,
+          path: MFA_TICKET_COOKIE_PATH,
+          maxAge: MFA_TICKET_COOKIE_MAX_AGE_SECONDS,
+        },
+      );
+      return { status: 'mfa_required' };
+    }
+
+    const resolved = resolveIdentityUser(opts.db, identity, policy);
     if (resolved.status === 'not_registered') {
       return null;
     }
@@ -337,19 +373,19 @@ export async function registerAuthRoutes(
       throw new Error('Signed-in user could not be loaded');
     }
 
-    const skipsOwnMfa =
-      adapter.providesSecondFactor === true &&
-      readMfaPolicy(opts.db).trustProviderMfa &&
-      (adapter.secondFactorReported ? adapter.secondFactorReported(identity) : true);
     if (!skipsOwnMfa && totp.isEnabled(user.id)) {
       // First factor passed but no session yet: hand out a short-lived single-use ticket instead.
-      reply.setCookie(MFA_TICKET_COOKIE_NAME, mfaTickets.issue(user.id, adapter.id), {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: opts.config.cookieSecure,
-        path: MFA_TICKET_COOKIE_PATH,
-        maxAge: MFA_TICKET_COOKIE_MAX_AGE_SECONDS,
-      });
+      reply.setCookie(
+        MFA_TICKET_COOKIE_NAME,
+        mfaTickets.issue(user.id, adapter.id, { clientKey: request.ip }),
+        {
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: opts.config.cookieSecure,
+          path: MFA_TICKET_COOKIE_PATH,
+          maxAge: MFA_TICKET_COOKIE_MAX_AGE_SECONDS,
+        },
+      );
       return { status: 'mfa_required' };
     }
 
@@ -420,7 +456,7 @@ export async function registerAuthRoutes(
         reply.code(400).send({ error: 'This sign-in method does not use a redirect' });
         return null;
       }
-      const nonce = pendingStore.put(adapter.id, started.clientRef, started.secret);
+      const nonce = pendingStore.put(adapter.id, started.clientRef, started.secret, request.ip);
       setPendingCookie(reply, adapter.id, nonce);
       return {
         clientRef: started.clientRef,
@@ -658,7 +694,7 @@ export async function registerAuthRoutes(
     '/api/auth/:provider/complete',
     {
       config: {
-        rateLimit: ipOnlyRateLimit(180, '15 minutes'),
+        rateLimit: ipOnlyRateLimit(600, '15 minutes'),
       },
     },
     async (request, reply) => {
@@ -793,6 +829,18 @@ export async function registerAuthRoutes(
           .code(401)
           .send({ error: 'Sign-in expired. Please sign in again.', code: 'mfa_ticket_invalid' });
       }
+      if (ticket.pendingLink) {
+        const linked = resolveIdentityUser(opts.db, ticket.pendingLink.identity, {
+          matchByVerifiedEmail: ticket.pendingLink.policy.matchByVerifiedEmail,
+          autoRegister: false,
+        });
+        if (linked.status !== 'ok' || linked.userId !== ticket.userId) {
+          clearTicketCookie();
+          return reply
+            .code(401)
+            .send({ error: 'Sign-in expired. Please sign in again.', code: 'mfa_ticket_invalid' });
+        }
+      }
       const user = getUserById(opts.db, ticket.userId);
       if (!user) {
         clearTicketCookie();
@@ -842,7 +890,7 @@ export async function registerAuthRoutes(
     '/api/auth/plex/poll',
     {
       config: {
-        rateLimit: ipOnlyRateLimit(180, '15 minutes'),
+        rateLimit: ipOnlyRateLimit(600, '15 minutes'),
       },
     },
     async (request, reply) => {

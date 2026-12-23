@@ -1,4 +1,4 @@
-import type { PodcastEpisode, PodcastSummary } from '@homelobby/shared';
+import type { PodcastEpisode, PodcastSummary, RecentPodcastEpisode } from '@homelobby/shared';
 
 export interface PodcastCover {
   readonly buffer: Buffer;
@@ -34,6 +34,7 @@ export interface PodcastSource {
   /** True when the integration is set up and has something to browse (e.g. a podcast library exists). */
   isAvailable(): boolean;
   list(params: { readonly q: string; readonly page: number; readonly limit: number }): Promise<PodcastListPage>;
+  recentEpisodes(limit: number): Promise<RecentPodcastEpisode[]>;
   get(
     podcastId: string,
     window: { readonly offset: number; readonly limit: number },

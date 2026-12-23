@@ -15,6 +15,7 @@ export * from './podcasts.js';
 export * from './comics.js';
 export * from './musicLibrary.js';
 export * from './quotaSettings.js';
+export * from './bookRouting.js';
 export * from './generalSettings.js';
 export * from './mfa.js';
 export * from './notificationDefaults.js';

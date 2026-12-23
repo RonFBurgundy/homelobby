@@ -3,11 +3,13 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 export const PENDING_TTL_MS = 10 * 60 * 1000;
 export const PENDING_COOKIE_MAX_AGE_SECONDS = 600;
 export const MAX_PENDING_ENTRIES = 512;
+export const MAX_PENDING_ENTRIES_PER_CLIENT = 20;
 
 interface PendingEntry {
   readonly secret: string;
   readonly nonceHash: string;
   readonly expiresAtMs: number;
+  readonly clientKey: string | undefined;
   /** True while a complete() call is in flight, so concurrent polls cannot double-complete. */
   claimed: boolean;
 }
@@ -19,7 +21,7 @@ export type PendingClaim =
 
 export interface PendingStore {
   /** Store a pending sign-in and return the raw nonce to set as the browser cookie. */
-  put(provider: string, clientRef: string, secret: string): string;
+  put(provider: string, clientRef: string, secret: string, clientKey?: string): string;
   /** Validate the nonce and take an exclusive claim; does not consume the entry. */
   claim(provider: string, clientRef: string, nonce: string | undefined): PendingClaim;
   /** Give the claim back (sign-in still pending, or the upstream call failed). */
@@ -46,10 +48,16 @@ export function verifyPinNonce(expectedHash: string, providedNonce: string | und
 }
 
 export function createPendingStore(
-  options: { readonly ttlMs?: number; readonly maxEntries?: number; readonly now?: () => number } = {},
+  options: {
+    readonly ttlMs?: number;
+    readonly maxEntries?: number;
+    readonly maxEntriesPerClient?: number;
+    readonly now?: () => number;
+  } = {},
 ): PendingStore {
   const ttlMs = options.ttlMs ?? PENDING_TTL_MS;
   const maxEntries = options.maxEntries ?? MAX_PENDING_ENTRIES;
+  const maxEntriesPerClient = options.maxEntriesPerClient ?? MAX_PENDING_ENTRIES_PER_CLIENT;
   const now = options.now ?? ((): number => Date.now());
   const entries = new Map<string, PendingEntry>();
   const keyOf = (provider: string, clientRef: string): string => `${provider}:${clientRef}`;
@@ -62,12 +70,35 @@ export function createPendingStore(
     }
   }
 
+  function evictClientOverflow(clientKey: string): void {
+    const clientKeys: string[] = [];
+    for (const [entryKey, entry] of entries.entries()) {
+      if (entry.clientKey === clientKey) {
+        clientKeys.push(entryKey);
+      }
+    }
+    let idx = 0;
+    while (clientKeys.length - idx >= maxEntriesPerClient) {
+      const oldest = clientKeys[idx];
+      idx += 1;
+      if (oldest !== undefined) {
+        entries.delete(oldest);
+      }
+    }
+  }
+
   return {
-    put(provider, clientRef, secret) {
+    put(provider, clientRef, secret, clientKey) {
       const nowMs = now();
       prune(nowMs);
       const key = keyOf(provider, clientRef);
-      if (!entries.has(key) && entries.size >= maxEntries) {
+      if (entries.has(key)) {
+        entries.delete(key);
+      }
+      if (clientKey !== undefined) {
+        evictClientOverflow(clientKey);
+      }
+      if (entries.size >= maxEntries) {
         const oldestKey = entries.keys().next().value;
         if (oldestKey !== undefined) {
           entries.delete(oldestKey);
@@ -78,6 +109,7 @@ export function createPendingStore(
         secret,
         nonceHash: hashPinNonce(nonce),
         expiresAtMs: nowMs + ttlMs,
+        clientKey,
         claimed: false,
       });
       return nonce;

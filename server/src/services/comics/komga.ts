@@ -24,6 +24,7 @@ export function toComicSeries(sourceId: string, series: KomgaSeries): ComicSerie
     authors: series.authors,
     bookCount: series.bookCount,
     coverUrl: `${seriesBase(sourceId, series.id)}/cover`,
+    ...(series.createdAt !== undefined ? { createdAt: series.createdAt } : {}),
   };
 }
 
@@ -59,6 +60,10 @@ export function createKomgaComicSource(client: KomgaClient): ComicSource {
         size: limit,
       });
       return { items: result.items.map((s) => toComicSeries(sourceId, s)), hasMore: result.hasMore };
+    },
+    async recent(limit) {
+      const result = await client.listSeries({ page: 0, size: limit, sort: 'recent' });
+      return result.items.map((s) => toComicSeries(sourceId, s));
     },
     async get(seriesId, window): Promise<ComicDetailPage | null> {
       const series = await client.getSeries(seriesId);

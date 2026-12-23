@@ -31,6 +31,7 @@ export {
   createComicTitleSource,
   createJellyfinTitleSources,
   createMusicLibraryTitleSource,
+  createPodcastTitleSources,
 } from './sources.js';
 export {
   createAudiobookshelfItemResolver,

@@ -260,9 +260,14 @@ describe('useAuth', () => {
       expect(win.location.assign).not.toHaveBeenCalled();
       expect(storage.has('homelobby:authPending')).toBe(false);
 
+      // Code providers poll every 3 seconds (not 2 seconds).
       await vi.advanceTimersByTimeAsync(2000);
+      expect(completeAuthMock).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(completeAuthMock).toHaveBeenCalledTimes(1);
       expect(completeAuthMock).toHaveBeenCalledWith('jellyfin-quickconnect', 'qc-ref');
-      await vi.advanceTimersByTimeAsync(2000);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(completeAuthMock).toHaveBeenCalledTimes(2);
       rerender();
       rerender();
       expect(result.current.status).toBe('authenticated');

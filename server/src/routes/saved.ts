@@ -2,7 +2,11 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { SaveItemRequestSchema, SavedItemsResponseSchema } from '@homelobby/shared';
 import { createAuthPreHandlers } from '../security/sessions.js';
-import { UnknownCollectKindError, type CollectService } from '../services/collect/index.js';
+import {
+  InvalidCollectItemIdError,
+  UnknownCollectKindError,
+  type CollectService,
+} from '../services/collect/index.js';
 
 export interface SavedRoutesOptions {
   readonly db: Database.Database;
@@ -51,6 +55,9 @@ export async function registerSavedRoutes(
       } catch (err) {
         if (err instanceof UnknownCollectKindError) {
           return reply.code(400).send({ error: 'Unknown collect kind' });
+        }
+        if (err instanceof InvalidCollectItemIdError) {
+          return reply.code(400).send({ error: 'Invalid saved item id format' });
         }
         throw err;
       }

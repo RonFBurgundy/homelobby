@@ -42,6 +42,7 @@ GET /api/account/trackseerr/notifications/unread-count
 GET /api/account/trackseerr/scrobbles
 GET /api/admin/announcements
 GET /api/admin/auth-providers/oidc
+GET /api/admin/book-routing
 GET /api/admin/connections
 GET /api/admin/feature-access
 GET /api/admin/features
@@ -75,6 +76,7 @@ GET /api/comics/:sourceId/:seriesId
 GET /api/comics/:sourceId/:seriesId/books/:bookId/cover
 GET /api/comics/:sourceId/:seriesId/books/:bookId/download
 GET /api/comics/:sourceId/:seriesId/cover
+GET /api/comics/recent
 GET /api/discover/recommendations
 GET /api/features
 GET /api/guides/config
@@ -98,6 +100,7 @@ GET /api/podcasts
 GET /api/podcasts/:sourceId/:podcastId
 GET /api/podcasts/:sourceId/:podcastId/cover
 GET /api/podcasts/:sourceId/:podcastId/episodes/:episodeId/download
+GET /api/podcasts/recent-episodes
 GET /api/requests/books
 GET /api/requests/books/cover
 GET /api/requests/books/discover
@@ -225,6 +228,7 @@ PUT /api/account/trackseerr/notifications/prefs
 PUT /api/account/trackseerr/scrobbles
 PUT /api/admin/announcements/:id
 PUT /api/admin/auth-providers/oidc
+PUT /api/admin/book-routing
 PUT /api/admin/branding/logo-scale
 PUT /api/admin/feature-access/:subject
 PUT /api/admin/features/:id

@@ -246,7 +246,7 @@ SHELFMARK_API_KEY=
 SHELFMARK_AUTO_FULFILL=false
 ```
 
-- Home Lobby will try Shelfmark's `/api/metadata/search` first (falling back to Open Library if Shelfmark does not answer) and forward book/audiobook requests to Shelfmark.
+- Home Lobby will try Shelfmark's `/api/metadata/search` first (falling back to Open Library if Shelfmark does not answer) and forward book/audiobook requests to Shelfmark (unless another service is chosen under **Settings > Request routing**).
 - When `SHELFMARK_AUTO_FULFILL=false` (default), every request is forwarded to Shelfmark as a pending book request for admin review.
 - When `SHELFMARK_AUTO_FULFILL=true`, Home Lobby checks Shelfmark's Prowlarr releases for a high-confidence match (matching author + title, preferred `epub`/`m4b` formats, healthy seeders, and rejecting comics/graphic novels, box sets, and non-English releases). Confident matches are queued directly via `/api/releases/download` and marked `approved`; ambiguous or missing matches fall back safely to a pending Shelfmark request.
 - Admins get a quick **Shelfmark** button on each pending request to open that title in Shelfmark. Regular users never see `SHELFMARK_URL`.
@@ -272,7 +272,9 @@ AUDIOBOOKREQUEST_URL=http://192.168.1.10:8000
 AUDIOBOOKREQUEST_API_KEY=
 ```
 
-- With both set, audiobook requests go to ABR ahead of Shelfmark; ebook requests keep using Shelfmark. Unset them to go back to the Shelfmark path. Only the Home Lobby server needs to reach ABR.
+- By default (`Automatic`), with both Shelfmark and AudioBookRequest configured, audiobook requests go to ABR and ebook requests go to Shelfmark. To change which service handles each format (for example sending audiobooks to Shelfmark while keeping ABR connected), open **Settings > Request routing**. That section appears whenever two or more services are configured for at least one format.
+- **Fallback on error:** **Settings > Request routing** also has a switch (*Fall back to another service if the chosen one is down*, on by default). When the chosen service cannot be reached or answers with a `5xx` error, Home Lobby tries the next configured service for that format and records whichever one accepted the request. Validation (`4xx`) errors never fall back so a rejected request is not submitted twice.
+- Only the Home Lobby server needs to reach ABR.
 - Home Lobby searches ABR's Audible catalogue for the title and author to find the ASIN. If nothing matches, it files a manual request in ABR instead.
 - Attribution lives in Home Lobby (My Requests, quotas, notifications). If the key belongs to an ABR admin, Home Lobby also writes the requester into the request's note so ABR's own page shows it. A non-admin key still works; the note is skipped and a warning is logged once.
 - When ABR marks a request fulfilled, Home Lobby marks it available and notifies the requester within about five minutes. A fulfilled request that also appears in Audiobookshelf is picked up by the normal library check as well.

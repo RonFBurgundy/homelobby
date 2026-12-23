@@ -44,6 +44,7 @@ export interface ComicSource {
     readonly page: number;
     readonly limit: number;
   }): Promise<ComicListPage>;
+  recent(limit: number): Promise<ComicSeries[]>;
   get(
     seriesId: string,
     window: { readonly offset: number; readonly limit: number },

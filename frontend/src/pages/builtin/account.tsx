@@ -23,6 +23,7 @@ export const accountPage: PageDef = {
       userId={ctx.user.id}
       initialSection={ctx.section ?? DEFAULT_SECTION}
       onOpenGuides={() => ctx.navigate('guides')}
+      {...(ctx.onSignOut !== undefined ? { onSignOut: ctx.onSignOut } : {})}
     />
   ),
 };

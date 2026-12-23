@@ -11,6 +11,7 @@ export interface AbsPodcastSummary {
   readonly author: string | null;
   readonly description: string | null;
   readonly episodeCount: number;
+  readonly genres?: string[];
 }
 
 export interface AbsPodcastEpisode {
@@ -31,6 +32,12 @@ export interface AbsPodcastEpisode {
 export interface AbsPodcastDetail {
   readonly podcast: AbsPodcastSummary;
   readonly episodes: AbsPodcastEpisode[];
+}
+
+export interface AbsRecentPodcastEpisode {
+  readonly podcastId: string;
+  readonly podcastTitle: string | null;
+  readonly episode: AbsPodcastEpisode;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -117,12 +124,22 @@ export function normalizePodcastSummary(entry: unknown): AbsPodcastSummary | nul
   const episodes = media['episodes'];
   const episodeCount =
     num(media['numEpisodes']) ?? (Array.isArray(episodes) ? episodes.length : 0);
+  const genres: string[] = [];
+  if (Array.isArray(metadata['genres'])) {
+    for (const item of metadata['genres']) {
+      const genre = str(item);
+      if (genre && !genres.includes(genre)) {
+        genres.push(genre);
+      }
+    }
+  }
   return {
     id,
     title,
     author: str(metadata['author']),
     description: stripHtml(metadata['description']),
     episodeCount: Math.trunc(episodeCount),
+    ...(genres.length > 0 ? { genres } : {}),
   };
 }
 
@@ -205,4 +222,47 @@ export function normalizePodcastDetail(payload: unknown): AbsPodcastDetail | nul
     return a.publishedAt < b.publishedAt ? 1 : -1;
   });
   return { podcast: { ...podcast, episodeCount: episodes.length }, episodes };
+}
+
+export function normalizeRecentPodcastEpisode(entry: unknown): AbsRecentPodcastEpisode | null {
+  if (!isRecord(entry)) return null;
+  const podcast = isRecord(entry['podcast']) ? entry['podcast'] : null;
+  const libraryItem = isRecord(entry['libraryItem']) ? entry['libraryItem'] : null;
+  const podcastId =
+    str(entry['libraryItemId']) ??
+    (podcast ? str(podcast['libraryItemId']) : null) ??
+    (libraryItem ? str(libraryItem['id']) : null);
+  if (!podcastId) return null;
+
+  const episode = normalizePodcastEpisode(entry);
+  if (!episode) return null;
+
+  const podcastMeta = podcast && isRecord(podcast['metadata']) ? podcast['metadata'] : null;
+  const libraryMedia = libraryItem && isRecord(libraryItem['media']) ? libraryItem['media'] : null;
+  const libraryMeta = libraryMedia && isRecord(libraryMedia['metadata']) ? libraryMedia['metadata'] : null;
+  const podcastTitle =
+    (podcastMeta ? str(podcastMeta['title']) : null) ??
+    (libraryMeta ? str(libraryMeta['title']) : null) ??
+    str(entry['podcastTitle']);
+
+  return {
+    podcastId,
+    podcastTitle,
+    episode,
+  };
+}
+
+export function extractRecentPodcastEpisodes(payload: unknown): AbsRecentPodcastEpisode[] {
+  if (!isRecord(payload)) return [];
+  const rows = Array.isArray(payload['episodes'])
+    ? payload['episodes']
+    : Array.isArray(payload['results'])
+      ? payload['results']
+      : [];
+  const out: AbsRecentPodcastEpisode[] = [];
+  for (const row of rows) {
+    const mapped = normalizeRecentPodcastEpisode(row);
+    if (mapped) out.push(mapped);
+  }
+  return out;
 }

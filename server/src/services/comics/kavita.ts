@@ -21,6 +21,7 @@ function toComicSeries(sourceId: string, series: KavitaSeries): ComicSeries {
     authors: series.authors,
     bookCount: series.bookCount,
     coverUrl: `${seriesBase(sourceId, series.id)}/cover`,
+    ...(series.createdAt !== undefined ? { createdAt: series.createdAt } : {}),
   };
 }
 
@@ -56,6 +57,10 @@ export function createKavitaComicSource(client: KavitaClient): ComicSource {
         size: limit,
       });
       return { items: result.items.map((s) => toComicSeries(sourceId, s)), hasMore: result.hasMore };
+    },
+    async recent(limit) {
+      const items = await client.listRecentlyAddedSeries(limit);
+      return items.map((s) => toComicSeries(sourceId, s));
     },
     async get(seriesId, window): Promise<ComicDetailPage | null> {
       const series = await client.getSeries(seriesId);

@@ -1078,8 +1078,66 @@ export type IdentitySignInResult =
   | { readonly status: 'ok'; readonly userId: number; readonly linked: 'existing' | 'email' | 'created' }
   | { readonly status: 'not_registered' };
 
+export type IdentityPreviewResult =
+  | { readonly status: 'ok'; readonly userId: number; readonly linked: 'existing' | 'email' }
+  | { readonly status: 'will_create'; readonly linked: 'created' }
+  | { readonly status: 'not_registered' };
+
 const PROVIDER_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 const MAX_EXTERNAL_ID_LENGTH = 200;
+
+function assertValidProviderIdentity(identity: ProviderIdentityInput): void {
+  if (
+    !PROVIDER_ID_PATTERN.test(identity.provider) ||
+    identity.externalId.length === 0 ||
+    identity.externalId.length > MAX_EXTERNAL_ID_LENGTH
+  ) {
+    throw new Error('Invalid provider identity');
+  }
+}
+
+/**
+ * Read-only counterpart to {@link resolveIdentityUser}: computes the matching decision without
+ * linking an identity or creating a user, so callers can defer writes until a second factor passes.
+ */
+export function previewIdentityUser(
+  db: Database.Database,
+  identity: ProviderIdentityInput,
+  policy: IdentitySignInPolicy,
+): IdentityPreviewResult {
+  assertValidProviderIdentity(identity);
+
+  const existing = db
+    .prepare<[string, string], { readonly user_id: number }>(
+      'SELECT user_id FROM user_auth_identities WHERE provider = ? AND external_id = ?',
+    )
+    .get(identity.provider, identity.externalId);
+  if (existing) {
+    return { status: 'ok', userId: existing.user_id, linked: 'existing' };
+  }
+
+  const emailVerified = identity.email !== null && identity.emailVerified ? 1 : 0;
+  if (policy.matchByVerifiedEmail && emailVerified === 1 && identity.email) {
+    const matches = db
+      .prepare<[string, string], { readonly id: number }>(
+        `SELECT u.id FROM users u
+         WHERE lower(u.email) = lower(?) AND u.email_verified = 1
+           AND NOT EXISTS (SELECT 1 FROM user_auth_identities i WHERE i.user_id = u.id AND i.provider = ?)
+         LIMIT 2`,
+      )
+      .all(identity.email, identity.provider);
+    const [match] = matches;
+    if (matches.length === 1 && match) {
+      return { status: 'ok', userId: match.id, linked: 'email' };
+    }
+  }
+
+  if (policy.autoRegister) {
+    return { status: 'will_create', linked: 'created' };
+  }
+
+  return { status: 'not_registered' };
+}
 
 /**
  * Resolve (and link or create) the local user for a provider identity, in one transaction.
@@ -1091,13 +1149,7 @@ export function resolveIdentityUser(
   policy: IdentitySignInPolicy,
   now: Date = new Date(),
 ): IdentitySignInResult {
-  if (
-    !PROVIDER_ID_PATTERN.test(identity.provider) ||
-    identity.externalId.length === 0 ||
-    identity.externalId.length > MAX_EXTERNAL_ID_LENGTH
-  ) {
-    throw new Error('Invalid provider identity');
-  }
+  assertValidProviderIdentity(identity);
 
   const ts = now.toISOString();
   const emailVerified = identity.email !== null && identity.emailVerified ? 1 : 0;

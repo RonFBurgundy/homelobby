@@ -24,6 +24,7 @@ const SeriesSchema = z.object({
   id: IdSchema,
   libraryId: IdSchema.optional(),
   name: z.string().optional(),
+  created: z.string().optional(),
   booksCount: z.number().int().nonnegative().optional(),
   metadata: z
     .object({
@@ -86,6 +87,7 @@ export interface KomgaSeries {
   readonly genres: string[];
   readonly authors: string[];
   readonly bookCount: number;
+  readonly createdAt?: string;
 }
 
 export interface KomgaBook {
@@ -110,9 +112,12 @@ export interface KomgaCover {
   readonly contentType: string;
 }
 
+export type KomgaSeriesSort = 'title' | 'recent';
+
 export interface KomgaListSeriesParams {
   readonly q?: string;
   readonly libraryId?: string;
+  readonly sort?: KomgaSeriesSort;
   /** Zero-based page index. */
   readonly page: number;
   readonly size: number;
@@ -165,6 +170,13 @@ function trimmed(value: string | undefined): string | null {
   return text && text.length > 0 ? text : null;
 }
 
+function parseIsoDate(value: string | undefined): string | null {
+  const text = trimmed(value);
+  if (!text) return null;
+  const ms = Date.parse(text);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
 function fileTypeOf(media: z.infer<typeof BookSchema>['media']): string | null {
   const mediaType = media?.mediaType?.toLowerCase() ?? '';
   const profile = media?.mediaProfile?.toUpperCase() ?? '';
@@ -187,6 +199,7 @@ export function toKomgaSeries(raw: z.infer<typeof SeriesSchema>): KomgaSeries | 
   const genres = (raw.metadata?.genres ?? [])
     .map((genre) => genre.trim())
     .filter((genre) => genre.length > 0);
+  const createdAt = parseIsoDate(raw.created);
   return {
     id: raw.id,
     libraryId: raw.libraryId ?? null,
@@ -197,6 +210,7 @@ export function toKomgaSeries(raw: z.infer<typeof SeriesSchema>): KomgaSeries | 
     genres,
     authors,
     bookCount: raw.booksCount ?? 0,
+    ...(createdAt !== null ? { createdAt } : {}),
   };
 }
 
@@ -334,7 +348,7 @@ export function createKomgaClient(options: CreateKomgaClientOptions): KomgaClien
         query: {
           page: String(clamp(params.page, 0, 10_000)),
           size: String(clamp(params.size, 1, MAX_PAGE_SIZE)),
-          sort: 'metadata.titleSort,asc',
+          sort: params.sort === 'recent' ? 'createdDate,desc' : 'metadata.titleSort,asc',
         },
         body,
       });

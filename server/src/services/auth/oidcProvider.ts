@@ -1,8 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import dns from 'node:dns';
+import { isIP } from 'node:net';
 import { createLocalJWKSet, errors as joseErrors, jwtVerify, type JSONWebKeySet } from 'jose';
 import { z } from 'zod';
 import type { IdentitySignInPolicy } from '../../db/index.js';
-import { validateServiceUrl } from '../../security/ssrf.js';
+import { isPublicIp } from '../../security/publicUrl.js';
+import { parseIpv6Groups, validateServiceUrl } from '../../security/ssrf.js';
 import { OIDC_PROVIDER_ID, type OidcEffectiveConfig, type OidcSettingsStore } from './oidcSettings.js';
 import type { AuthAssurance, AuthIdentity, AuthProviderAdapter } from './types.js';
 
@@ -72,7 +75,30 @@ export class OidcUpstreamError extends Error {
 export interface OidcClientOptions {
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => number;
+  /** Permit literal loopback issuers (`127.0.0.1`, `[::1]`, `localhost`) for tests. Defaults to NODE_ENV === 'test'. */
+  readonly allowLoopback?: boolean;
   readonly logger: { warn: (obj: Record<string, unknown>, msg: string) => void };
+}
+
+function isLoopbackIp(address: string): boolean {
+  const bare = address.startsWith('[') && address.endsWith(']') ? address.slice(1, -1) : address;
+  const version = isIP(bare);
+  if (version === 4) {
+    return bare.split('.')[0] === '127';
+  }
+  if (version === 6) {
+    const groups = parseIpv6Groups(bare);
+    if (!groups) return false;
+    const [g0, g1, g2, g3, g4, g5, g6, g7] = groups;
+    if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0 && g6 === 0 && g7 === 1) {
+      return true;
+    }
+    // IPv4-mapped ::ffff:127.0.0.0/104
+    if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) {
+      return ((g6 >> 8) & 0xff) === 127;
+    }
+  }
+  return false;
 }
 
 function b64url(buffer: Buffer): string {
@@ -92,10 +118,50 @@ function sameOrigin(a: URL, b: URL): boolean {
 export function createOidcClient(options: OidcClientOptions) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? ((): number => Date.now());
+  const allowLoopback = options.allowLoopback ?? process.env.NODE_ENV === 'test';
   const discoveryCache = new Map<string, { readonly value: OidcDiscovery; readonly at: number }>();
   const jwksCache = new Map<string, { readonly jwks: JSONWebKeySet; readonly at: number }>();
 
+  async function assertSafeOutboundUrl(rawUrl: string, what: string): Promise<void> {
+    const checked = validateServiceUrl(rawUrl);
+    if (!checked.ok || !checked.url) {
+      throw new OidcUpstreamError(`${what} URL is not allowed`);
+    }
+    const hostname = checked.url.hostname.toLowerCase().replace(/\.+$/, '');
+    const bare = hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
+
+    if (isIP(bare) !== 0) {
+      if (allowLoopback && (bare === '127.0.0.1' || bare === '::1')) {
+        return;
+      }
+      if (!isPublicIp(bare)) {
+        throw new OidcUpstreamError(`${what} destination address is not allowed`);
+      }
+      return;
+    }
+
+    let resolved: readonly { readonly address: string; readonly family: number }[];
+    try {
+      resolved = await dns.promises.lookup(bare, { all: true });
+    } catch {
+      throw new OidcUpstreamError(`${what} host could not be resolved`);
+    }
+    if (resolved.length === 0) {
+      throw new OidcUpstreamError(`${what} host could not be resolved`);
+    }
+    const isLocalhost = bare === 'localhost';
+    for (const entry of resolved) {
+      if (allowLoopback && isLocalhost && isLoopbackIp(entry.address)) {
+        continue;
+      }
+      if (!isPublicIp(entry.address)) {
+        throw new OidcUpstreamError(`${what} destination address is not allowed`);
+      }
+    }
+  }
+
   async function fetchJson(url: string, init: RequestInit, what: string): Promise<unknown> {
+    await assertSafeOutboundUrl(url, what);
     let response: Response;
     try {
       response = await fetchImpl(url, {

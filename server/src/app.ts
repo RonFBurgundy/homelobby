@@ -49,6 +49,7 @@ import {
   createComicItemResolver,
   createComicTitleSource,
   createMusicLibraryTitleSource,
+  createPodcastTitleSources,
   createLibraryIndexService,
   createLibraryItemResolverRegistry,
   type LibraryItemResolver,
@@ -87,6 +88,8 @@ import {
 } from './services/userDirectory/index.js';
 import { registerNotificationDefaultsRoutes } from './routes/notificationDefaults.js';
 import { registerQuotaSettingsRoutes } from './routes/quotaSettings.js';
+import { registerBookRoutingRoutes } from './routes/bookRouting.js';
+import { createBookRoutingSettings } from './services/bookFulfilment/index.js';
 import { registerGeneralSettingsRoutes } from './routes/generalSettings.js';
 import { createGeneralSettings } from './services/generalSettings.js';
 import { registerConnectionsRoutes } from './routes/connections.js';
@@ -475,6 +478,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     settings: oidcSettings,
     redirectUri: () => oidcRedirectUri(config.appOrigin),
     logger: app.log,
+    allowLoopback: config.nodeEnv === 'test',
     ...(options.oidcFetch ? { fetchImpl: options.oidcFetch } : {}),
   });
   const generalSettings = createGeneralSettings({ db, fallbackAppName: config.appName, logger: app.log });
@@ -551,11 +555,14 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const appriseRoleOf = (userId: number): UserRole | null =>
     db.prepare<[number], { role: UserRole }>('SELECT role FROM users WHERE id = ?').get(userId)?.role ?? null;
 
+  const bookRoutingSettings = createBookRoutingSettings({ db, logger: app.log });
+
   // Capability registries start empty (or are the caller's); descriptors fill them below, once the
   // core services they may use exist. Services hold the registries by reference.
   const onboardingLinkHosts = resolveOnboardingLinkHosts(options.onboardingEnv ?? process.env);
   const capabilities = createCapabilityRegistries({
     onboarding: { linkHosts: onboardingLinkHosts, log: app.log },
+    bookFulfilment: { getRouting: () => bookRoutingSettings.current() },
     provided: {
       quotas: options.quotaRegistry,
       notificationSources: options.notificationSources,
@@ -635,9 +642,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     logger: app.log,
     extra: extraFeatures,
   });
+  // Saved item ids for multi-source kinds are source-qualified (`<sourceId>:<seriesId>` for
+  // comics, `<sourceId>:<podcastId>` for podcasts); ebooks keep their existing bookmark feature.
   const collect = createCollectService({
     db,
-    kinds: options.collectKinds ?? ['audiobook'],
+    kinds: options.collectKinds ?? ['audiobook', 'comic', 'podcast'],
   });
   featureService = features;
   const core: CoreServices = {
@@ -655,9 +664,18 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     features,
   };
   capabilities.populate(descriptors, { clients: instances.clients, core });
+  // Register podcast sources before building library title sources so every registered source
+  // (including test/extra sources) is indexed automatically with no core edit.
+  podcastSources.register(createAudiobookshelfPodcastSource(providers.audiobookshelf));
+  for (const source of options.extraPodcastSources ?? []) podcastSources.register(source);
+
   // Every comics source is also an indexed library format; registered here so a new source needs no core edit.
   for (const source of registries.comicSources.list()) {
     registries.libraryTitleSources.register(createComicTitleSource(source, app.log));
+  }
+  // Every podcast source is indexed in the `podcast` format.
+  for (const titleSource of createPodcastTitleSources(podcastSources, app.log)) {
+    registries.libraryTitleSources.register(titleSource);
   }
   // Likewise every music library source is indexed in the `music` format.
   for (const source of registries.musicLibrarySources.list()) {
@@ -825,6 +843,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     features,
     sessionSecret: config.sessionSecret,
   });
+  await registerBookRoutingRoutes(app, {
+    db,
+    routingSettings: bookRoutingSettings,
+    backends: registries.bookFulfilment,
+    sessionSecret: config.sessionSecret,
+  });
   await registerNotificationDefaultsRoutes(app, {
     db,
     defaults: notificationDefaults,
@@ -880,8 +904,6 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     sources: registries.musicLibrarySources,
     sessionSecret: config.sessionSecret,
   });
-  podcastSources.register(createAudiobookshelfPodcastSource(providers.audiobookshelf));
-  for (const source of options.extraPodcastSources ?? []) podcastSources.register(source);
   await registerPodcastsRoutes(app, { db, sources: podcastSources, sessionSecret: config.sessionSecret });
   await registerAudiobooksRoutes(app, {
     db,

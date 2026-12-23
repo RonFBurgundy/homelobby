@@ -1,6 +1,9 @@
 import { createAccountDataRegistry } from '../services/accountData/registry.js';
 import { createAvailabilityCheckerRegistry, createAvailabilityListenerRegistry } from '../services/availability/registry.js';
-import { createBookFulfilmentRegistry } from '../services/bookFulfilment/registry.js';
+import {
+  createBookFulfilmentRegistry,
+  type CreateBookFulfilmentRegistryOptions,
+} from '../services/bookFulfilment/registry.js';
 import { createCollectionGapSourceRegistry } from '../services/collectionGaps/registry.js';
 import { createComicSourceRegistry } from '../services/comics/registry.js';
 import { createMediaBackendRegistry } from '../services/mediaBackends/registry.js';
@@ -138,6 +141,7 @@ export type ProvidedRegistries = {
 
 export interface CapabilityRegistryOptions {
   readonly onboarding?: DefaultOnboardingRegistryOptions;
+  readonly bookFulfilment?: CreateBookFulfilmentRegistryOptions;
   /** Registries the caller supplies (tests); they are used as-is and no descriptor registers into them. */
   readonly provided?: ProvidedRegistries;
 }
@@ -172,7 +176,8 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     candidateSources: provided.candidateSources ?? createCandidateSourceRegistry(),
     availabilityListeners: provided.availabilityListeners ?? createAvailabilityListenerRegistry(),
     accountData: provided.accountData ?? createAccountDataRegistry(),
-    bookFulfilment: provided.bookFulfilment ?? createBookFulfilmentRegistry(),
+    bookFulfilment:
+      provided.bookFulfilment ?? createBookFulfilmentRegistry([], options.bookFulfilment),
     comicSources: provided.comicSources ?? createComicSourceRegistry(),
     mediaBackends: provided.mediaBackends ?? createMediaBackendRegistry(),
     musicLibrarySources: provided.musicLibrarySources ?? createMusicLibrarySourceRegistry(),

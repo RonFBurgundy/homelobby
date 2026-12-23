@@ -35,6 +35,16 @@ const ALL_STATUS_BUCKETS = [...ACTIVE_BUCKETS, ...TERMINAL_BUCKETS] as const;
 
 export type BookMetadataClient = BookMetadataProvider;
 
+/** Upstream Shelfmark request error carrying the HTTP status when one was received. */
+export class ShelfmarkRequestError extends Error {
+  readonly status: number | null;
+  constructor(message: string, status: number | null = null) {
+    super(message);
+    this.name = 'ShelfmarkRequestError';
+    this.status = status;
+  }
+}
+
 export interface BookMetadataLogger {
   warn: (obj: Record<string, unknown>, msg: string) => void;
 }
@@ -884,7 +894,7 @@ export function createBookMetadataClient(
     if (!validation.ok || !validation.url) {
       const reason = validation.reason ?? 'Invalid Shelfmark URL';
       logger?.warn({ reason }, 'Shelfmark URL failed SSRF validation during request submission');
-      throw new Error(`Shelfmark request failed: ${reason}`);
+      throw new ShelfmarkRequestError(`Shelfmark request failed: ${reason}`, null);
     }
 
     const rawExternalId = input.externalId?.trim() ?? '';
@@ -981,7 +991,7 @@ export function createBookMetadataClient(
         { status: response.status, detail },
         'Shelfmark request submission returned non-OK status',
       );
-      throw new Error(`Shelfmark request failed: ${detail}`);
+      throw new ShelfmarkRequestError(`Shelfmark request failed: ${detail}`, response.status);
     }
 
     let shelfmarkRequestId: number | null = null;

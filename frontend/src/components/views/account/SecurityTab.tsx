@@ -27,6 +27,10 @@ export interface SecurityPanelProps {
   readonly pending: boolean;
   /** Inline error for the current action (wrong code, expired setup, ...). */
   readonly error: string | null;
+  /** True when the server rejected the action because the session is not recent enough. */
+  readonly reauthRequired?: boolean;
+  /** Sign out so the user can sign in again with a fresh session. */
+  readonly onSignOut?: () => void;
   /** Shown above everything when an admin must set this up before using the app. */
   readonly required?: boolean;
   /** Renders the QR code for a setup URI; injected so the panel stays pure for tests. */
@@ -64,6 +68,8 @@ export function SecurityPanel({
   view,
   pending,
   error,
+  reauthRequired = false,
+  onSignOut,
   required = false,
   renderQr,
   onBegin,
@@ -77,7 +83,17 @@ export function SecurityPanel({
   const [copied, setCopied] = useState<boolean>(false);
   const errorBlock = error ? (
     <div role="alert" className={ERROR_CLASS}>
-      {error}
+      <p>{error}</p>
+      {reauthRequired && onSignOut ? (
+        <button
+          type="button"
+          onClick={onSignOut}
+          disabled={pending}
+          className="tape-deck-btn mt-3 inline-flex h-11 w-full items-center justify-center px-4 text-micro text-amber disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+        >
+          Sign out and sign in again
+        </button>
+      ) : null}
     </div>
   ) : null;
 
@@ -296,6 +312,7 @@ export interface ConnectedSecurityTabProps {
   readonly csrfToken: string | null;
   /** Called once the user confirms they saved their recovery codes (the end of enrolment). */
   readonly onCodesSaved?: () => void;
+  readonly onSignOut?: () => void;
   readonly required?: boolean;
 }
 
@@ -303,10 +320,16 @@ function messageOf(err: unknown, fallback: string): string {
   return err instanceof ApiError || err instanceof Error ? err.message : fallback;
 }
 
-export function ConnectedSecurityTab({ csrfToken, onCodesSaved, required }: ConnectedSecurityTabProps): JSX.Element {
+export function ConnectedSecurityTab({
+  csrfToken,
+  onCodesSaved,
+  onSignOut,
+  required,
+}: ConnectedSecurityTabProps): JSX.Element {
   const [view, setView] = useState<SecurityView>({ kind: 'loading' });
   const [pending, setPending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [reauthRequired, setReauthRequired] = useState<boolean>(false);
   const mountedRef = useRef<boolean>(true);
 
   useEffect(() => {
@@ -337,11 +360,15 @@ export function ConnectedSecurityTab({ csrfToken, onCodesSaved, required }: Conn
     async (work: () => Promise<void>, failure: string): Promise<void> => {
       setPending(true);
       setError(null);
+      setReauthRequired(false);
       try {
         await work();
       } catch (err: unknown) {
         console.warn('Authenticator request failed', err instanceof Error ? { message: err.message } : { err });
-        if (mountedRef.current) setError(messageOf(err, failure));
+        if (mountedRef.current) {
+          setError(messageOf(err, failure));
+          setReauthRequired(err instanceof ApiError && err.code === 'reauth_required');
+        }
       } finally {
         if (mountedRef.current) setPending(false);
       }
@@ -357,6 +384,8 @@ export function ConnectedSecurityTab({ csrfToken, onCodesSaved, required }: Conn
       view={view}
       pending={pending}
       error={error}
+      reauthRequired={reauthRequired}
+      {...(onSignOut !== undefined ? { onSignOut } : {})}
       {...(required !== undefined ? { required } : {})}
       renderQr={(uri) => <QrImage uri={uri} />}
       onBegin={() =>
@@ -373,19 +402,23 @@ export function ConnectedSecurityTab({ csrfToken, onCodesSaved, required }: Conn
       }
       onCancelSetup={() => {
         setError(null);
+        setReauthRequired(false);
         setView({ kind: 'off' });
       }}
       onDismissCodes={() => {
         setError(null);
+        setReauthRequired(false);
         load();
         onCodesSaved?.();
       }}
       onAsk={(action) => {
         setError(null);
+        setReauthRequired(false);
         setView({ kind: 'ask', action, recoveryCodesRemaining: remaining });
       }}
       onCancelAsk={() => {
         setError(null);
+        setReauthRequired(false);
         setView({ kind: 'on', recoveryCodesRemaining: remaining });
       }}
       onProof={(proof) =>

@@ -23,6 +23,7 @@ export interface AccountViewProps {
   readonly availableFeatures: ReadonlySet<string>;
   readonly initialSection?: AccountSection;
   readonly onOpenGuides?: () => void;
+  readonly onSignOut?: () => void;
   /** Override the section registry (tests register extra sections). */
   readonly sections?: AccountSectionRegistry;
   /** Override the panel registry (tests register extra panels). */
@@ -37,6 +38,7 @@ export function AccountView({
   availableFeatures,
   initialSection = ACCOUNT_SECTION_PROFILE,
   onOpenGuides,
+  onSignOut,
   sections = getDefaultAccountSections(),
   panels = getDefaultAccountPanels(),
 }: AccountViewProps): JSX.Element {
@@ -126,6 +128,7 @@ export function AccountView({
             availableFeatures,
             panels,
             onOpenGuides,
+            ...(onSignOut !== undefined ? { onSignOut } : {}),
           })
         )}
       </div>

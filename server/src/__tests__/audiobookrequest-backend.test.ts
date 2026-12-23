@@ -290,16 +290,16 @@ describe('AudioBookRequest as an audiobook fulfilment backend', () => {
     expect(res.statusCode).toBe(201);
     expect(abr.state.calls.filter((c) => c.method === 'POST')).toEqual([]);
     expect(shelfmarkFetch).toHaveBeenCalled();
-    expect(database.prepare('SELECT fulfilment_backend FROM book_requests').get()).toEqual({ fulfilment_backend: null });
+    expect(database.prepare('SELECT fulfilment_backend FROM book_requests').get()).toEqual({ fulfilment_backend: 'shelfmark' });
   });
 
-  it('is hidden when unconfigured: audiobooks stay on the built-in path', async () => {
+  it('is hidden when unconfigured: audiobooks stay on the Shelfmark backend', async () => {
     const { app: server, db: database, abr, shelfmarkFetch, headers } = await setup({ abr: false, shelfmark: true });
     const res = await post(server, headers, audiobook({ externalId: 'shelfmark:7' }));
     expect(res.statusCode).toBe(201);
     expect(shelfmarkFetch).toHaveBeenCalled();
     expect(abr.state.calls).toEqual([]);
-    expect(database.prepare('SELECT fulfilment_backend FROM book_requests').get()).toEqual({ fulfilment_backend: null });
+    expect(database.prepare('SELECT fulfilment_backend FROM book_requests').get()).toEqual({ fulfilment_backend: 'shelfmark' });
   });
 
   it('marks a fulfilled request available and notifies the requester once', async () => {

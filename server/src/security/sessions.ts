@@ -14,6 +14,7 @@ export interface AuthSession {
   readonly user: AuthUser;
   readonly csrfToken: string;
   readonly rawToken: string;
+  readonly createdAt: string;
 }
 
 declare module 'fastify' {
@@ -39,6 +40,7 @@ export interface CreatedSession {
 export interface SessionRecord {
   readonly user: AuthUser;
   readonly csrfToken: string;
+  readonly createdAt: string;
   readonly expiresAt: string;
   readonly tokenHash: string;
 }
@@ -46,6 +48,7 @@ export interface SessionRecord {
 interface SessionJoinRow {
   readonly token_hash: string;
   readonly csrf_token: string;
+  readonly created_at: string;
   readonly expires_at: string;
   readonly user_id: number;
   readonly plex_user_id: string | null;
@@ -125,6 +128,7 @@ export function getSessionByToken(
       SELECT
         s.token_hash,
         s.csrf_token,
+        s.created_at,
         s.expires_at,
         u.id AS user_id,
         u.plex_user_id,
@@ -170,6 +174,7 @@ export function getSessionByToken(
       subject: row.subject,
     },
     csrfToken: row.csrf_token,
+    createdAt: row.created_at,
     expiresAt: row.expires_at,
     tokenHash: row.token_hash,
   };
@@ -280,6 +285,7 @@ function authenticateRequest(
     user: session.user,
     csrfToken: session.csrfToken,
     rawToken,
+    createdAt: session.createdAt,
   };
   request.authSession = authSession;
   return authSession;

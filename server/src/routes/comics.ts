@@ -7,6 +7,7 @@ import {
   ComicSeriesDetailResponseSchema,
   ComicSourceIdSchema,
   ComicsResponseSchema,
+  RecentComicsResponseSchema,
   type ComicLibrary,
   type ComicSeries,
 } from '@homelobby/shared';
@@ -129,6 +130,49 @@ export async function registerComicsRoutes(
       }
       items.sort((a, b) => a.title.localeCompare(b.title));
       return ComicsResponseSchema.parse({ configured: true, items, hasMore, libraries });
+    },
+  );
+
+  app.get<{ Querystring: { limit?: string } }>(
+    '/api/comics/recent',
+    {
+      preHandler: [requireAuth],
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    },
+    async (request, reply) => {
+      const limit = parseBoundedInt(request.query.limit, DEFAULT_LIMIT, 1, MAX_LIMIT);
+      const available = opts.sources.list().filter((source) => source.isAvailable());
+      if (available.length === 0) {
+        return RecentComicsResponseSchema.parse({ configured: false, items: [] });
+      }
+      const items: ComicSeries[] = [];
+      let failures = 0;
+      for (const source of available) {
+        try {
+          items.push(...(await source.recent(limit)));
+        } catch (err) {
+          failures += 1;
+          request.log.warn(
+            { sourceId: source.sourceId, err: errorMessage(err) },
+            'Failed to list recent comics from source',
+          );
+        }
+      }
+      if (failures === available.length) {
+        return reply.code(502).send({ error: 'Unable to reach the comics library' });
+      }
+      items.sort((a, b) => {
+        const ta = a.createdAt ? Date.parse(a.createdAt) : Number.NEGATIVE_INFINITY;
+        const tb = b.createdAt ? Date.parse(b.createdAt) : Number.NEGATIVE_INFINITY;
+        const va = Number.isFinite(ta) ? ta : Number.NEGATIVE_INFINITY;
+        const vb = Number.isFinite(tb) ? tb : Number.NEGATIVE_INFINITY;
+        if (vb !== va) return vb - va;
+        return a.title.localeCompare(b.title);
+      });
+      return RecentComicsResponseSchema.parse({
+        configured: true,
+        items: items.slice(0, limit),
+      });
     },
   );
 

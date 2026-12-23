@@ -68,6 +68,7 @@ export * from './connectionsApi';
 export * from './clipboard';
 export * from './featuresApi';
 export * from './quotaSettingsApi';
+export * from './bookRoutingApi';
 export * from './authProvidersApi';
 export * from './featureGate';
 export * from './generalSettingsApi';

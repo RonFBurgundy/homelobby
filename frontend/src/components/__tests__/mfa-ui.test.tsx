@@ -112,6 +112,26 @@ describe('Security tab', () => {
     expect(html).toContain('That code did not work. Try again.');
     expect(html).toContain('must set up an authenticator app');
   });
+
+  it('shows a sign-out button when re-authentication is required', () => {
+    const withReauth = panel({
+      view: { kind: 'off' },
+      error: 'Sign in again to change security settings.',
+      reauthRequired: true,
+      onSignOut: noop,
+    });
+    expect(withReauth).toContain('Sign in again to change security settings.');
+    expect(withReauth).toContain('Sign out and sign in again');
+
+    const regularError = panel({
+      view: { kind: 'off' },
+      error: 'Could not start setup.',
+      reauthRequired: false,
+      onSignOut: noop,
+    });
+    expect(regularError).toContain('Could not start setup.');
+    expect(regularError).not.toContain('Sign out and sign in again');
+  });
 });
 
 describe('admin pieces', () => {

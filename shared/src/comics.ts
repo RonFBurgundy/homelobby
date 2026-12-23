@@ -27,6 +27,8 @@ export const ComicSeriesSchema = z.object({
   bookCount: z.number().int().nonnegative(),
   /** HomeLobby cover route; never an upstream URL. */
   coverUrl: z.string().nullable(),
+  /** ISO-8601 creation/addition timestamp when reported by the upstream source. */
+  createdAt: z.string().nullable().optional(),
 });
 export type ComicSeries = z.infer<typeof ComicSeriesSchema>;
 
@@ -55,6 +57,13 @@ export const ComicsResponseSchema = z.object({
   libraries: z.array(ComicLibrarySchema),
 });
 export type ComicsResponse = z.infer<typeof ComicsResponseSchema>;
+
+export const RecentComicsResponseSchema = z.object({
+  /** True when at least one comics source is registered and available. */
+  configured: z.boolean(),
+  items: z.array(ComicSeriesSchema),
+});
+export type RecentComicsResponse = z.infer<typeof RecentComicsResponseSchema>;
 
 export const ComicSeriesDetailResponseSchema = z.object({
   series: ComicSeriesSchema,

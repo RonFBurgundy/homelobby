@@ -400,6 +400,9 @@ describe('podcast routes', () => {
           ],
         };
       },
+      async recentEpisodes() {
+        return [];
+      },
       async get(podcastId) {
         if (podcastId !== 'fc1') return null;
         return {

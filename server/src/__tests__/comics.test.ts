@@ -305,6 +305,9 @@ function fakeComicSource(): FakeComic {
     async list({ q }) {
       return { hasMore: false, items: [{ ...series, title: q ? `Fake ${q}` : series.title }] };
     },
+    async recent() {
+      return [series];
+    },
     async get(seriesId) {
       if (seriesId !== 'fc1') return null;
       return {
