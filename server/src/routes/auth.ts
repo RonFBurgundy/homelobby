@@ -811,7 +811,7 @@ export async function registerAuthRoutes(
       },
     },
     async (request, reply) => {
-      if (!plexProvider) {
+      if (!plexProvider || !plexProvider.isConfigured()) {
         return reply.code(404).send({ error: 'Unknown sign-in provider' });
       }
       const started = await performStart(
@@ -843,7 +843,7 @@ export async function registerAuthRoutes(
       if (!parsedBody.success) {
         return reply.code(400).send({ error: 'Invalid PIN request' });
       }
-      if (!plexProvider) {
+      if (!plexProvider || !plexProvider.isConfigured()) {
         return reply.code(404).send({ error: 'Unknown sign-in provider' });
       }
       return performComplete(

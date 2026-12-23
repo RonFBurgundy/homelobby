@@ -209,7 +209,7 @@ describe('sign-in', () => {
       listDirectoryUsers: async () => [],
     };
     app = await buildApp({
-      config: loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' }),
+      config: loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false', PLEX_SERVER_URL: 'http://plex.local:32400', PLEX_SERVER_TOKEN: 'server-token' }),
       db,
       plexAuth,
       logger: false,

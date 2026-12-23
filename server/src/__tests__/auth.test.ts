@@ -49,6 +49,7 @@ describe('createPlexAuthClient', () => {
     const config = loadConfig({
       NODE_ENV: 'test',
       PLEX_CLIENT_IDENTIFIER: 'homelobby-test-client',
+      PLEX_SERVER_URL: 'http://plex.local:32400', PLEX_SERVER_TOKEN: 'server-token',
     });
 
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
@@ -73,7 +74,7 @@ describe('createPlexAuthClient', () => {
   });
 
   it('checkPin forwards ?code= when provided and returns null while pending then authToken once claimed', async () => {
-    const config = loadConfig({ NODE_ENV: 'test' });
+    const config = loadConfig({ NODE_ENV: 'test', PLEX_SERVER_URL: 'http://plex.local:32400', PLEX_SERVER_TOKEN: 'server-token' });
     let callCount = 0;
 
     const fetchMock = vi.fn<typeof fetch>(async (input) => {
@@ -271,7 +272,7 @@ describe('/api/auth routes', () => {
   }
 
   async function setupApp(overrides: Partial<PlexAuthClient> = {}): Promise<FastifyInstance> {
-    const config = loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' });
+    const config = loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false', PLEX_SERVER_URL: 'http://plex.local:32400', PLEX_SERVER_TOKEN: 'server-token' });
     db = openDatabase(':memory:');
     app = await buildApp({
       config,
@@ -738,6 +739,8 @@ describe('/api/auth routes', () => {
       COOKIE_DOMAIN: '.example.com',
       COOKIE_SECURE: 'true',
       SESSION_SECRET: 'test-session-secret-0123456789abcdef',
+      PLEX_SERVER_URL: 'http://plex.local:32400',
+      PLEX_SERVER_TOKEN: 'server-token',
     });
     expect(config.cookieDomain).toBe('.example.com');
 
@@ -945,7 +948,7 @@ describe('/api/auth/plex/poll onSignIn hook', () => {
     statusCode: number;
     body: unknown;
   }> {
-    const config = loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' });
+    const config = loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false', PLEX_SERVER_URL: 'http://plex.local:32400', PLEX_SERVER_TOKEN: 'server-token' });
     db = openDatabase(':memory:');
     app = Fastify({ logger: false });
     await app.register(cookie);
