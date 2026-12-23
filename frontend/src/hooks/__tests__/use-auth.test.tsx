@@ -231,6 +231,75 @@ describe('useAuth', () => {
     unmount();
   });
 
+  it('code sign-in shows the code, never redirects, polls complete and authenticates', async () => {
+    const { win, storage } = createMockWindow('https://homelobby.example.com/');
+    (globalThis as { window: unknown }).window = win;
+    fetchAuthMeMock.mockResolvedValue({ authenticated: false, user: null });
+    startAuthMock.mockResolvedValue({
+      clientRef: 'qc-ref',
+      code: '482913',
+      expiresInSeconds: 300,
+      instructions: 'Open Settings, then Quick Connect.',
+    });
+    completeAuthMock
+      .mockResolvedValueOnce({ status: 'pending' })
+      .mockResolvedValueOnce({ status: 'authenticated', user: USER, csrfToken: 'csrf-qc' });
+
+    const { result, rerender, unmount } = renderHook<AuthState>(() => useAuth());
+    await flush();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      await result.current.signInWith('jellyfin-quickconnect');
+      rerender();
+      expect(result.current.status).toBe('signing_in');
+      expect(result.current.codeChallenge).toMatchObject({
+        providerId: 'jellyfin-quickconnect',
+        code: '482913',
+        instructions: 'Open Settings, then Quick Connect.',
+      });
+      expect(win.location.assign).not.toHaveBeenCalled();
+      expect(storage.has('homelobby:authPending')).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(completeAuthMock).toHaveBeenCalledWith('jellyfin-quickconnect', 'qc-ref');
+      await vi.advanceTimersByTimeAsync(2000);
+      rerender();
+      rerender();
+      expect(result.current.status).toBe('authenticated');
+      expect(result.current.codeChallenge).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+    unmount();
+  });
+
+  it('cancelling a code sign-in stops polling and clears the code', async () => {
+    const { win } = createMockWindow('https://homelobby.example.com/');
+    (globalThis as { window: unknown }).window = win;
+    fetchAuthMeMock.mockResolvedValue({ authenticated: false, user: null });
+    startAuthMock.mockResolvedValue({ clientRef: 'qc-ref', code: '111222', expiresInSeconds: 300 });
+    completeAuthMock.mockResolvedValue({ status: 'pending' });
+
+    const { result, rerender, unmount } = renderHook<AuthState>(() => useAuth());
+    await flush();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      await result.current.signInWith('jellyfin-quickconnect');
+      rerender();
+      expect(result.current.codeChallenge?.code).toBe('111222');
+      result.current.cancelSignIn();
+      rerender();
+      rerender();
+      expect(result.current.status).toBe('unauthenticated');
+      expect(result.current.codeChallenge).toBeNull();
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(completeAuthMock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+    unmount();
+  });
+
   it('resumes polling the stored provider on return and authenticates', async () => {
     const { win, storage } = createMockWindow('https://homelobby.example.com/');
     storage.set(

@@ -304,6 +304,7 @@ export function App(): JSX.Element {
         loginArtUrl={loginArtUrl}
         status={auth.status}
         authUrl={auth.authUrl}
+        codeChallenge={auth.codeChallenge}
         error={auth.error}
         providers={auth.providers}
         providersLoading={auth.providersLoading}
@@ -326,6 +327,7 @@ export function App(): JSX.Element {
         loginArtUrl={loginArtUrl}
         status="unauthenticated"
         authUrl={auth.authUrl}
+        codeChallenge={auth.codeChallenge}
         error={auth.error}
         providers={auth.providers}
         providersLoading={auth.providersLoading}

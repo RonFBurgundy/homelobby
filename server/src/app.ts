@@ -141,6 +141,7 @@ import {
 import {
   createAuthProviderRegistry,
   createJellyfinAuthProvider,
+  createJellyfinQuickConnectProvider,
   createOidcAuthProvider,
   createOidcSettingsStore,
   createPlexAuthProvider,
@@ -482,7 +483,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       plexAuth,
       () => config.plexServerUrl.length > 0 && config.plexServerToken.length > 0,
     ),
-    ...(jellyfin ? [createJellyfinAuthProvider(jellyfin, app.log)] : []),
+    ...(jellyfin
+      ? [
+          createJellyfinAuthProvider(jellyfin, app.log),
+          createJellyfinQuickConnectProvider(jellyfin, { logger: app.log }),
+        ]
+      : []),
     oidcProvider,
     ...(options.authProviders ?? []),
   ]);

@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
-import { ExternalLink, KeyRound, LogIn, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { ExternalLink, KeyRound, LogIn, X, Smartphone } from 'lucide-react';
 import type { AuthProviderSummary, MfaVerifyRequest } from '@homelobby/shared';
 import { CodeProofForm } from './CodeProofForm';
+import type { CodeChallenge } from '../../hooks/useAuth';
 
 export interface LoginViewProps {
   readonly appName?: string;
@@ -10,6 +11,8 @@ export interface LoginViewProps {
   readonly loginArtUrl?: string | null;
   readonly status: 'unauthenticated' | 'signing_in' | 'mfa_required';
   readonly authUrl: string | null;
+  /** Set while a code provider waits for the user to enter its code on a signed-in device. */
+  readonly codeChallenge?: CodeChallenge | null;
   readonly error: string | null;
   readonly providers: readonly AuthProviderSummary[];
   readonly providersLoading?: boolean;
@@ -102,6 +105,45 @@ function CredentialsForm({
   );
 }
 
+function secondsLeft(expiresAtMs: number): number {
+  return Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000));
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, '0');
+  return `${minutes}:${seconds}`;
+}
+
+function CodeChallengePanel({ challenge }: { readonly challenge: CodeChallenge }): JSX.Element {
+  const [remaining, setRemaining] = useState<number>(() => secondsLeft(challenge.expiresAtMs));
+  useEffect(() => {
+    setRemaining(secondsLeft(challenge.expiresAtMs));
+    const timer = setInterval(() => setRemaining(secondsLeft(challenge.expiresAtMs)), 1000);
+    return () => clearInterval(timer);
+  }, [challenge.expiresAtMs]);
+
+  return (
+    <div className="space-y-2 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] p-4 text-center">
+      <p className="flex items-center justify-center gap-2 text-xs text-[var(--text-secondary)]">
+        <Smartphone className="h-4 w-4 text-amber" aria-hidden="true" />
+        <span>
+          {challenge.instructions ?? 'Enter this code on a device that is already signed in.'}
+        </span>
+      </p>
+      <p
+        aria-label={`Sign-in code ${challenge.code.split('').join(' ')}`}
+        className="select-all font-mono text-3xl font-semibold tracking-[0.3em] text-amber"
+      >
+        {challenge.code}
+      </p>
+      <p className="text-xs text-[var(--text-secondary)]">
+        {remaining > 0 ? `Code expires in ${formatCountdown(remaining)}` : 'This code has expired.'}
+      </p>
+    </div>
+  );
+}
+
 export function LoginView({
   appName = 'Home Lobby',
   appLogoUrl = null,
@@ -109,6 +151,7 @@ export function LoginView({
   loginArtUrl = null,
   status,
   authUrl,
+  codeChallenge = null,
   error,
   providers,
   providersLoading = false,
@@ -199,6 +242,8 @@ export function LoginView({
                 <span>Waiting for sign-in authorization...</span>
               </div>
 
+              {codeChallenge && <CodeChallengePanel challenge={codeChallenge} />}
+
               {authUrl && (
                 <a
                   href={authUrl}
@@ -238,6 +283,21 @@ export function LoginView({
                     <span className="tape-deck-indicator" aria-hidden="true" />
                     <LogIn className="h-4 w-4 text-amber" aria-hidden="true" />
                     <span>Sign in with {p.label}</span>
+                  </button>
+                ))}
+              {providers
+                .filter((p) => p.kind === 'code')
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onSignIn(p.id)}
+                    aria-label={`Use ${p.label}`}
+                    className="tape-deck-btn h-10 w-full px-4 text-xs text-[var(--text-primary)]"
+                  >
+                    <span className="tape-deck-indicator" aria-hidden="true" />
+                    <Smartphone className="h-4 w-4 text-amber" aria-hidden="true" />
+                    <span>Use {p.label}</span>
                   </button>
                 ))}
               {providers

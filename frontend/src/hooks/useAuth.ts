@@ -20,12 +20,21 @@ export type AuthStatus =
   | 'mfa_required'
   | 'authenticated';
 
+/** A code the user types into a device that is already signed in (Quick Connect style). */
+export interface CodeChallenge {
+  readonly providerId: string;
+  readonly code: string;
+  readonly expiresAtMs: number;
+  readonly instructions: string | null;
+}
+
 export interface AuthState {
   readonly status: AuthStatus;
   readonly user: AuthUser | null;
   readonly csrfToken: string | null;
   readonly error: string | null;
   readonly authUrl: string | null;
+  readonly codeChallenge: CodeChallenge | null;
   readonly providers: readonly AuthProviderSummary[];
   readonly providersLoading: boolean;
   /** True for an admin who must set up an authenticator app before using the rest of the app. */
@@ -141,6 +150,7 @@ export function useAuth(): AuthState {
   const [csrfToken, setCsrfToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [authUrl, setAuthUrl] = useState<string | null>(null);
+  const [codeChallenge, setCodeChallenge] = useState<CodeChallenge | null>(null);
   const [providers, setProviders] = useState<readonly AuthProviderSummary[]>([]);
   const [providersLoading, setProvidersLoading] = useState<boolean>(true);
   const [mfaSetupRequired, setMfaSetupRequired] = useState<boolean>(false);
@@ -155,6 +165,13 @@ export function useAuth(): AuthState {
       pollTimerRef.current = null;
     }
   }, []);
+
+  // A code screen only makes sense while a sign-in is waiting.
+  useEffect(() => {
+    if (status !== 'signing_in') {
+      setCodeChallenge(null);
+    }
+  }, [status]);
 
   const startPollingAuth = useCallback(
     (pending: PendingAuth, currentGeneration: number, maxAttempts: number, checkImmediately: boolean) => {
@@ -404,12 +421,36 @@ export function useAuth(): AuthState {
         return;
       }
 
-      storePendingAuth(providerId, started.clientRef);
-      setAuthUrl(started.authUrl);
-      setStatus('signing_in');
-      window.location.assign(started.authUrl);
+      if (started.authUrl) {
+        storePendingAuth(providerId, started.clientRef);
+        setAuthUrl(started.authUrl);
+        setStatus('signing_in');
+        window.location.assign(started.authUrl);
+        return;
+      }
+      if (started.code) {
+        // Code sign-in has no redirect: show the code and poll until the other device approves it.
+        const expiresInSeconds = started.expiresInSeconds ?? 300;
+        setAuthUrl(null);
+        setCodeChallenge({
+          providerId,
+          code: started.code,
+          expiresAtMs: Date.now() + expiresInSeconds * 1000,
+          instructions: started.instructions ?? null,
+        });
+        setStatus('signing_in');
+        startPollingAuth(
+          { provider: providerId, clientRef: started.clientRef },
+          currentGeneration,
+          Math.ceil((expiresInSeconds * 1000) / POLL_INTERVAL_MS) + 2,
+          false,
+        );
+        return;
+      }
+      setStatus('unauthenticated');
+      setError('This sign-in method returned an unexpected response.');
     },
-    [clearPollTimer],
+    [clearPollTimer, startPollingAuth],
   );
 
   const signInWithPlex = useCallback(() => signInWith('plex'), [signInWith]);
@@ -499,6 +540,7 @@ export function useAuth(): AuthState {
     csrfToken,
     error,
     authUrl,
+    codeChallenge,
     providers,
     providersLoading,
     mfaSetupRequired,

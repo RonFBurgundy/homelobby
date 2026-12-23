@@ -390,7 +390,7 @@ export async function registerAuthRoutes(
     invalidBodyMessage: string,
   ): Promise<{
     readonly clientRef: string;
-    readonly authUrl: string;
+    readonly authUrl: string | undefined;
     readonly publicData: Readonly<Record<string, string | number>>;
   } | null> {
     let rawForwardUrl: string | undefined;
@@ -564,25 +564,42 @@ export async function registerAuthRoutes(
 
   function resolveProvider(
     id: string,
-    kind: AuthProviderAdapter['kind'],
+    kinds: AuthProviderAdapter['kind'] | readonly AuthProviderAdapter['kind'][],
   ): { readonly adapter: AuthProviderAdapter } | { readonly status: 400 | 404; readonly error: string } {
     const adapter = registry.get(id);
     if (!adapter || !adapter.isConfigured()) {
       return { status: 404, error: 'Unknown sign-in provider' };
     }
-    if (adapter.kind !== kind) {
+    if (!(Array.isArray(kinds) ? kinds : [kinds]).includes(adapter.kind)) {
       return { status: 400, error: 'This sign-in method is not supported by that provider' };
     }
     return { adapter };
   }
 
-  app.get('/api/auth/providers', async () =>
-    AuthProvidersResponseSchema.parse({
+  /** Let adapters refresh cached upstream capability checks; a failing refresh never blocks the other providers. */
+  async function refreshProviders(adapters: readonly AuthProviderAdapter[], request: FastifyRequest): Promise<void> {
+    await Promise.all(
+      adapters.map(async (adapter) => {
+        try {
+          await adapter.refresh?.();
+        } catch (error) {
+          request.log.warn(
+            { provider: adapter.id, err: error instanceof Error ? error.message : 'Unknown error' },
+            'Failed to refresh sign-in provider',
+          );
+        }
+      }),
+    );
+  }
+
+  app.get('/api/auth/providers', async (request) => {
+    await refreshProviders(registry.list(), request);
+    return AuthProvidersResponseSchema.parse({
       providers: registry
         .listConfigured()
         .map((adapter) => ({ id: adapter.id, label: adapter.label, kind: adapter.kind })),
-    }),
-  );
+    });
+  });
 
   app.post<{ Params: { provider: string } }>(
     '/api/auth/:provider/start',
@@ -592,7 +609,8 @@ export async function registerAuthRoutes(
       },
     },
     async (request, reply) => {
-      const resolved = resolveProvider(request.params.provider, 'redirect');
+      await refreshProviders(registry.list().filter((a) => a.id === request.params.provider), request);
+      const resolved = resolveProvider(request.params.provider, ['redirect', 'code']);
       if (!('adapter' in resolved)) {
         return reply.code(resolved.status).send({ error: resolved.error });
       }
@@ -608,7 +626,7 @@ export async function registerAuthRoutes(
       return AuthStartResponseSchema.parse({
         ...started.publicData,
         clientRef: started.clientRef,
-        authUrl: started.authUrl,
+        ...(started.authUrl ? { authUrl: started.authUrl } : {}),
       });
     },
   );
@@ -637,7 +655,8 @@ export async function registerAuthRoutes(
       },
     },
     async (request, reply) => {
-      const resolved = resolveProvider(request.params.provider, 'redirect');
+      await refreshProviders(registry.list().filter((a) => a.id === request.params.provider), request);
+      const resolved = resolveProvider(request.params.provider, ['redirect', 'code']);
       if (!('adapter' in resolved)) {
         return reply.code(resolved.status).send({ error: resolved.error });
       }

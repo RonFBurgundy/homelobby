@@ -1223,7 +1223,7 @@ export const PlexPinPollResponseSchema = z.discriminatedUnion('status', [
 ]);
 export type PlexPinPollResponse = z.infer<typeof PlexPinPollResponseSchema>;
 
-export const AuthProviderKindSchema = z.enum(['redirect', 'credentials']);
+export const AuthProviderKindSchema = z.enum(['redirect', 'credentials', 'code']);
 export type AuthProviderKind = z.infer<typeof AuthProviderKindSchema>;
 
 export const AuthProviderSummarySchema = z.object({
@@ -1244,7 +1244,13 @@ export type AuthStartRequest = z.infer<typeof AuthStartRequestSchema>;
 export const AuthStartResponseSchema = z
   .object({
     clientRef: z.string().min(1),
-    authUrl: HttpUrlSchema,
+    /** Present for redirect providers; code providers answer with `code` instead. */
+    authUrl: HttpUrlSchema.optional(),
+    /** Present for code providers: the user enters it on an already signed-in device. */
+    code: z.string().min(1).max(64).optional(),
+    expiresInSeconds: z.number().int().positive().optional(),
+    /** Short provider-written hint shown with the code. */
+    instructions: z.string().min(1).max(300).optional(),
   })
   .catchall(z.union([z.string(), z.number()]));
 export type AuthStartResponse = z.infer<typeof AuthStartResponseSchema>;

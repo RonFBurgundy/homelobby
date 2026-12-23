@@ -1,4 +1,4 @@
-export { useAuth, type AuthState, type AuthStatus } from './useAuth';
+export { useAuth, type AuthState, type AuthStatus, type CodeChallenge } from './useAuth';
 export {
   AUDIOBOOK_FORMAT,
   EBOOK_FORMAT,

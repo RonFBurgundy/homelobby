@@ -228,6 +228,39 @@ async function main(): Promise<void> {
     },
   };
 
+  let codePolls = 0;
+  const codeProvider: AuthProviderAdapter = {
+    id: 'fake-code',
+    label: 'Fake Quick Connect',
+    kind: 'code',
+    isConfigured: () => true,
+    signInPolicy: () => ({ matchByVerifiedEmail: false, autoRegister: true }),
+    async start() {
+      codePolls = 0;
+      return {
+        clientRef: 'code-ref',
+        secret: 'code-secret',
+        publicData: { code: '482913', expiresInSeconds: 300, instructions: 'Enter this code in your other app.' },
+      };
+    },
+    async complete() {
+      codePolls += 1;
+      if (codePolls < 2) return { status: 'pending' };
+      return {
+        status: 'ok',
+        identity: {
+          provider: 'fake-code',
+          externalId: 'code-1',
+          username: 'codey',
+          email: null,
+          emailVerified: false,
+          thumb: null,
+          role: 'user',
+        },
+      };
+    },
+  };
+
   const config = loadConfig({
     NODE_ENV: 'test',
     COOKIE_SECURE: 'false',
@@ -242,7 +275,7 @@ async function main(): Promise<void> {
     OIDC_LABEL: 'Mock SSO',
   });
   const db = openDatabase(':memory:');
-  const app = await buildApp({ config, db, logger: false, plexAuth, authProviders: jellyfinUrl ? [] : [credentials] });
+  const app = await buildApp({ config, db, logger: false, plexAuth, authProviders: jellyfinUrl ? [] : [credentials, codeProvider] });
   await app.listen({ port: appPort, host: '127.0.0.1' });
 
   const { chromium } = loadPlaywright();
@@ -323,6 +356,17 @@ async function main(): Promise<void> {
       await page.getByRole('button', { name: 'Sign out' }).waitFor(T);
       await page.getByText('alice').first().waitFor(T);
       await shot('06-after-reload');
+    });
+
+    await step('a code sign-in shows the code, waits, then signs in', async () => {
+      await page.getByRole('button', { name: 'Sign out' }).click();
+      await page.getByRole('button', { name: 'Use Fake Quick Connect' }).click();
+      await page.getByText('482913').waitFor(T);
+      await page.getByText('Enter this code in your other app.').waitFor(T);
+      await page.getByText(/Code expires in/).waitFor(T);
+      await shot('06b-code-waiting');
+      await page.getByRole('button', { name: 'Sign out' }).waitFor({ timeout: 30000 });
+      await page.getByText('codey').first().waitFor(T);
     });
 
     await step('OpenID Connect sign-in round-trips through the mock provider', async () => {

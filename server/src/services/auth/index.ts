@@ -14,6 +14,13 @@ export {
   JELLYFIN_INVALID_REASON,
 } from './jellyfinProvider.js';
 export {
+  createJellyfinQuickConnectProvider,
+  JELLYFIN_QUICK_CONNECT_PROVIDER_ID,
+  JELLYFIN_QUICK_CONNECT_EXPIRED_REASON,
+  JELLYFIN_QUICK_CONNECT_INVALID_REASON,
+  JELLYFIN_QUICK_CONNECT_TTL_SECONDS,
+} from './jellyfinQuickConnectProvider.js';
+export {
   createOidcAuthProvider,
   createOidcClient,
   extractGroups,

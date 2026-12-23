@@ -20,7 +20,7 @@ export interface AuthAssurance {
   readonly acr: string | null;
 }
 
-export type AuthProviderKind = 'redirect' | 'credentials';
+export type AuthProviderKind = 'redirect' | 'credentials' | 'code';
 
 export interface AuthStartContext {
   readonly forwardUrl: string | undefined;
@@ -29,7 +29,8 @@ export interface AuthStartContext {
 export interface AuthStartResult {
   /** Opaque client-visible reference for the pending sign-in. */
   readonly clientRef: string;
-  readonly authUrl: string;
+  /** Redirect providers only; code providers return `code` in publicData instead. */
+  readonly authUrl?: string;
   /** Kept server-side between start and complete (e.g. the Plex PIN code); never sent to the client. */
   readonly secret: string;
   /** Extra fields returned to the client alongside clientRef/authUrl. */
@@ -79,6 +80,11 @@ export interface AuthProviderAdapter {
    */
   secondFactorReported?(identity: AuthIdentity): boolean;
   isConfigured(): boolean;
+  /**
+   * Optional async refresh of whatever `isConfigured` reads from a cache (e.g. an upstream capability probe).
+   * Implementations cache the answer themselves; the routes call this before checking `isConfigured`.
+   */
+  refresh?(): Promise<void>;
   signInPolicy(): IdentitySignInPolicy;
   start?(ctx: AuthStartContext): Promise<AuthStartResult>;
   complete?(ctx: AuthCompleteContext): Promise<AuthCompleteResult>;
