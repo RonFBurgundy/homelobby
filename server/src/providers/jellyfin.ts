@@ -73,7 +73,7 @@ export interface JellyfinClient {
     readonly types: readonly JellyfinLibraryItemType[];
   }): Promise<JellyfinLibraryPage>;
   /** The named items with their provider ids (unknown ids are simply absent). Needs the API key. */
-  listItemsByIds(ids: readonly string[]): Promise<JellyfinLibraryItem[]>;
+  listItemsByIds(ids: readonly string[]): Promise<readonly JellyfinLibraryItem[]>;
 }
 
 export interface CreateJellyfinClientOptions {
@@ -344,30 +344,7 @@ export function createJellyfinClient(options: CreateJellyfinClientOptions): Jell
       if (!response.ok) {
         throw new Error(`Jellyfin responded with status ${response.status}`);
       }
-      const page = LibraryPageSchema.safeParse(await response.json());
-      if (!page.success) {
-        throw new Error('Jellyfin returned an unexpected item list');
-      }
-      const items: JellyfinLibraryItem[] = [];
-      for (const entry of page.data.Items) {
-        const parsed = LibraryItemSchema.safeParse(entry);
-        if (!parsed.success) continue;
-        const providerIds: Record<string, string> = {};
-        for (const [key, value] of Object.entries(parsed.data.ProviderIds ?? {})) {
-          const trimmed = value?.trim() ?? '';
-          if (trimmed.length > 0) providerIds[key.toLowerCase()] = trimmed;
-        }
-        const albumArtist = parsed.data.AlbumArtist?.trim() ?? '';
-        items.push({
-          id: normalizeJellyfinId(parsed.data.Id),
-          name: parsed.data.Name,
-          type: parsed.data.Type,
-          year: parsed.data.ProductionYear ?? null,
-          albumArtist: albumArtist.length > 0 ? albumArtist : null,
-          providerIds,
-        });
-      }
-      return items;
+      return parseMediaBrowserLibraryPage(await response.json(), 'Jellyfin', logger).items;
     },
 
     async authenticateWithQuickConnect(secret) {
