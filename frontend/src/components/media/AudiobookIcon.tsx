@@ -2,7 +2,7 @@ import { forwardRef } from 'react';
 import type { LucideProps } from 'lucide-react';
 
 /**
- * Two tall book spines with short TMA-1-style ear cups on their upper third and an over-the-top headband.
+ * Headphones (band landing on ear cups) around two touching upright books with subtle half-weight label bars.
  */
 export const AudiobookIcon = forwardRef<SVGSVGElement, LucideProps>(function AudiobookIcon(
   {
@@ -18,6 +18,7 @@ export const AudiobookIcon = forwardRef<SVGSVGElement, LucideProps>(function Aud
   const resolvedStrokeWidth = absoluteStrokeWidth
     ? (Number(strokeWidth) * 24) / Number(size)
     : strokeWidth;
+  const labelStrokeWidth = Number(resolvedStrokeWidth) / 2;
 
   return (
     <svg
@@ -35,14 +36,20 @@ export const AudiobookIcon = forwardRef<SVGSVGElement, LucideProps>(function Aud
       aria-hidden="true"
       {...rest}
     >
-      {/* floating over-the-top headband */}
-      <path d="M3.75 7.5C3.75 3.5 7.75 2 12 2C16.25 2 20.25 3.5 20.25 7.5" />
-      {/* taller rectangular TMA-1 ear cups */}
-      <rect x="2" y="7" width="3.5" height="5" rx="1" />
-      <rect x="18.5" y="7" width="3.5" height="5" rx="1" />
-      {/* two wider tall book spines */}
-      <rect x="6.5" y="5.5" width="5" height="17" rx="1" />
-      <rect x="12.5" y="5.5" width="5" height="17" rx="1" />
+      {/* headband landing on the ear cups */}
+      <path d="M4.5 12v-1a7.5 7.5 0 0 1 15 0v1" />
+      {/* ear cups */}
+      <rect x="3" y="12" width="3" height="6" rx="1.5" />
+      <rect x="18" y="12" width="3" height="6" rx="1.5" />
+      {/* two touching upright books, right one shorter */}
+      <rect x="7.5" y="8" width="4.5" height="13" rx="1" />
+      <rect x="12" y="9.5" width="4.5" height="11.5" rx="1" />
+      {/* subtle spine label bars at half weight */}
+      <path
+        d="M8.75 11h2M8.75 18h2M13.25 12.5h2M13.25 18h2"
+        strokeWidth={labelStrokeWidth}
+        strokeLinecap="butt"
+      />
     </svg>
   );
 });

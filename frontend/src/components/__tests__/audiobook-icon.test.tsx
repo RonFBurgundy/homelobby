@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { AudiobookIcon } from '../media';
 
 describe('AudiobookIcon', () => {
-  it('renders an SVG with 24x24 viewBox, currentColor stroke, over-the-top headband, and two book rects', () => {
+  it('renders an SVG with 24x24 viewBox, currentColor stroke, headband, ear cups, two books, and half-weight label bars', () => {
     const html = renderToStaticMarkup(<AudiobookIcon />);
 
     expect(html).toContain('<svg');
@@ -15,11 +15,15 @@ describe('AudiobookIcon', () => {
     expect(html).toContain('stroke-width="2"');
     expect(html).toContain('aria-hidden="true"');
 
-    // Over-the-top headband path
-    expect(html).toContain('d="M3.75 7.5C3.75 3.5 7.75 2 12 2C16.25 2 20.25 3.5 20.25 7.5"');
+    // Headband path
+    expect(html).toContain('d="M4.5 12v-1a7.5 7.5 0 0 1 15 0v1"');
     expect(html).toContain('<rect');
-    expect(html).toContain('x="6.5"');
-    expect(html).toContain('x="12.5"');
+    expect(html).toContain('d="M8.75 11h2M8.75 18h2M13.25 12.5h2M13.25 18h2"');
+    expect(html).toContain('x="7.5"');
+    expect(html).toContain('x="12"');
+    expect(html).toContain('stroke-width="1"');
+    expect(html.match(/stroke-width=/g)).toHaveLength(2);
+    expect(html).toContain('stroke-linecap="butt"');
   });
 
   it('honours size, className, color, and absoluteStrokeWidth props', () => {
@@ -38,6 +42,7 @@ describe('AudiobookIcon', () => {
     expect(html).toContain('class="h-4 w-4 text-amber"');
     expect(html).toContain('stroke="#e5a00d"');
     expect(html).toContain('stroke-width="3"');
+    expect(html).toContain('stroke-width="1.5"');
   });
 
   it('is assignable to LucideIcon for PageDef and icon maps', () => {
