@@ -3,7 +3,32 @@ export {
   ArtistPickerModal,
   type ArtistPickerBodyProps,
   type ArtistPickerModalProps,
+  type PickStep,
 } from './ArtistPickerModal';
+export {
+  MAX_SEEDS,
+  MIN_SUGGESTED_PICKS,
+  genreOptionsFor,
+  picksChanged,
+  seedsFor,
+  shouldSaveBeforeNext,
+} from './artistPickerFlow';
+export {
+  GenreChoiceGrid,
+  genreChoiceOf,
+  nextGenreChoice,
+  type GenreChoice,
+  type GenreChoiceGridProps,
+} from './GenreChoiceGrid';
+export { ListenBrainzStep, type ListenBrainzStepProps } from './ListenBrainzStep';
+export { PickArtistsBanner, type PickArtistsBannerProps } from './PickArtistsBanner';
+export {
+  LISTENBRAINZ_HISTORY_NUDGE,
+  TasteSetupLine,
+  tasteSetupNeeds,
+  type TasteSetupLineProps,
+  type TasteSetupNeeds,
+} from './TasteSetupLine';
 export { FavoriteArtistsSection, type FavoriteArtistsSectionProps } from './FavoriteArtistsSection';
 export {
   ListeningHistoryBody,
@@ -14,10 +39,19 @@ export {
 export {
   DEFAULT_ARTIST_RATING,
   MAX_FAVORITE_ARTISTS,
+  initialsOf,
   isPicked,
+  mergeSuggestions,
+  pickKey,
   removePick,
   setPickRating,
   toFavoriteInputs,
   togglePick,
   type ArtistPick,
 } from './artistPicks';
+export {
+  MusicTasteMapSection,
+  TasteMapPanel,
+  type MusicTasteMapSectionProps,
+  type TasteMapPanelProps,
+} from './tasteMap';

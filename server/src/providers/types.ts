@@ -73,6 +73,13 @@ import type {
   TrackseerrConcertLocation,
   TrackseerrConcertsResponse,
   TrackseerrStoreLinksResponse,
+  TasteMapWindow,
+  TasteMap,
+  TasteSettings,
+  TasteFeedbackRequest,
+  TasteFeedbackResponse,
+  TasteFeedbackKind,
+  DiscoverItemEventKind,
   TrackseerrIssueItem,
   TrackseerrIssuesResponse,
   TrackseerrNotificationChannelItem,
@@ -391,9 +398,32 @@ export interface MusicRequestProvider {
     user?: AuthUser,
   ): Promise<{ readonly body: string; readonly filename: string }>;
   getStoreLinks(
-    params: { readonly artist: string; readonly album?: string },
+    params: {
+      readonly artist?: string;
+      readonly album?: string;
+      readonly releaseGroupMbid?: string;
+      readonly artistMbid?: string;
+    },
     user?: AuthUser,
   ): Promise<TrackseerrStoreLinksResponse>;
+  isTasteAvailableFor(user: AuthUser): boolean;
+  getTasteMap(user: AuthUser, window: TasteMapWindow): Promise<TasteMap>;
+  getTasteSettings(user: AuthUser): Promise<TasteSettings>;
+  putTasteGenres(
+    user: AuthUser,
+    liked: readonly string[],
+    hidden: readonly string[],
+  ): Promise<TasteSettings>;
+  postTasteFeedback(user: AuthUser, request: TasteFeedbackRequest): Promise<TasteFeedbackResponse>;
+  deleteTasteFeedback(user: AuthUser, kind: TasteFeedbackKind, key: string): Promise<TasteSettings>;
+  postGemEvent(
+    user: AuthUser,
+    event: { readonly artist: string; readonly event: DiscoverItemEventKind },
+  ): Promise<void>;
+  postDiscoverEvent(
+    user: AuthUser,
+    event: { readonly row: string; readonly artist: string; readonly event: DiscoverItemEventKind },
+  ): Promise<void>;
   saveConcert(eventId: string, user?: AuthUser): Promise<{ readonly ok: true }>;
   unsaveConcert(eventId: string, user?: AuthUser): Promise<{ readonly ok: true }>;
   listIssues(user?: AuthUser): Promise<TrackseerrIssuesResponse>;

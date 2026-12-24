@@ -16,6 +16,7 @@ export * from './comics.js';
 export * from './musicLibrary.js';
 export * from './quotaSettings.js';
 export * from './bookRouting.js';
+export * from './musicTaste.js';
 export * from './generalSettings.js';
 export * from './mfa.js';
 export * from './notificationDefaults.js';
@@ -610,6 +611,7 @@ export const MusicDiscoveryItemSchema = z.object({
   requestStatus: z.string().nullable(),
   artistDiscoveryId: z.string().nullable().optional(),
   albumDiscoveryId: z.string().nullable().optional(),
+  genres: z.array(z.string().max(100)).max(10).optional(),
 });
 export type MusicDiscoveryItem = z.infer<typeof MusicDiscoveryItemSchema>;
 
@@ -1877,6 +1879,8 @@ export const TrackseerrStoreLinkSchema = z.object({
       { message: 'URL must use https' },
     ),
   kind: z.enum(['direct', 'search']),
+  /** True when the link plays the music (a streaming service) rather than buying it. */
+  listen: z.boolean().default(false),
 });
 export type TrackseerrStoreLink = z.infer<typeof TrackseerrStoreLinkSchema>;
 

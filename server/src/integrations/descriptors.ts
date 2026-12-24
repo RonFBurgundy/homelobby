@@ -66,6 +66,7 @@ import { createOmbiQuotaSource } from '../services/quotas/ombi.js';
 import { createAudiobookRequestBackend } from '../services/bookFulfilment/sources/audiobookrequest.js';
 import { createShelfmarkBackend } from '../services/bookFulfilment/sources/shelfmark.js';
 import { describeShelfmarkHealth } from '../providers/shelfmarkHealth.js';
+import { createTrackseerrMusicTasteSource } from '../services/musicTaste/sources/trackseerr.js';
 import { createShelfmarkGapSource } from '../services/collectionGaps/sources/shelfmark.js';
 import { createBookFulfilmentWatcher } from '../services/bookFulfilment/watcher.js';
 import { createBooksIssueProvider } from '../services/issues/sources/books.js';
@@ -333,6 +334,9 @@ export const trackseerrDescriptor: IntegrationDescriptor<MusicRequestProvider> =
       registry.register(trackseerrPicksTemplate);
       registry.register(trackseerrListenbrainzTemplate);
     },
+    musicTaste: (registry, { client }) => {
+      if (client) registry.register(createTrackseerrMusicTasteSource(client));
+    },
     userStats: (registry, { client, core }) => {
       if (client) {
         registry.register(
@@ -352,7 +356,12 @@ export const trackseerrDescriptor: IntegrationDescriptor<MusicRequestProvider> =
       id: 'music',
       label: 'Music',
       description: 'Discover, request and track music, playlists and concerts.',
-      routePrefixes: ['/api/requests/music', '/api/account/music', '/api/account/trackseerr'],
+      routePrefixes: [
+        '/api/requests/music',
+        '/api/account/music',
+        '/api/account/trackseerr',
+        '/api/taste',
+      ],
       isConfigured: ({ client }) => client?.isConfigured === true,
     },
   ],

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useDensity } from './density';
 import { ToolTray } from './ToolButton';
 
@@ -23,6 +23,10 @@ export interface ArtCardProps {
   readonly openLabel?: string;
   /** When defined, sets aria-pressed on the open button (toggle cards). */
   readonly pressed?: boolean;
+  /** Top-right action menu (an OverflowMenu); the status LED moves left to make room. */
+  readonly menu?: ReactNode;
+  /** Ref to the card's root element, e.g. for visibility tracking. */
+  readonly cardRef?: Ref<HTMLDivElement>;
   readonly className?: string;
 }
 
@@ -51,6 +55,8 @@ export function ArtCard({
   onOpen,
   openLabel,
   pressed,
+  menu,
+  cardRef,
   className = '',
 }: ArtCardProps): JSX.Element {
   const compact = useDensity() === 'compact';
@@ -59,6 +65,7 @@ export function ArtCard({
 
   return (
     <div
+      ref={cardRef}
       className={`group relative snap-start flex flex-col overflow-hidden rounded-[4px] border border-line-subtle bg-card transition-colors hover:border-amber/45 hover:bg-card-hover ${className}`}
     >
       <div className={`relative w-full overflow-hidden bg-obsidian ${ASPECT_CLASSES[aspect]}`}>
@@ -87,9 +94,14 @@ export function ArtCard({
         {status ? (
           <div
             data-art-zone="status"
-            className="pointer-events-none absolute right-1.5 top-1.5 z-20 flex items-center"
+            className={`pointer-events-none absolute right-1.5 top-1.5 z-20 flex items-center ${menu ? '!right-9' : ''}`}
           >
             {status}
+          </div>
+        ) : null}
+        {menu ? (
+          <div data-art-zone="menu" className="absolute -right-0.5 -top-0.5 z-30">
+            {menu}
           </div>
         ) : null}
         {tools ? (

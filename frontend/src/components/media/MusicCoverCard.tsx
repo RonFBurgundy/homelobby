@@ -1,7 +1,16 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Music, Plus, Search } from 'lucide-react';
 import type { MusicDiscoveryItem } from '@homelobby/shared';
-import { ArtCard, StatusChip, StatusLed, ToolButton, ledForMusicItemStatus, type LedState } from '../ui';
+import {
+  ArtCard,
+  OverflowMenu,
+  StatusChip,
+  StatusLed,
+  ToolButton,
+  ledForMusicItemStatus,
+  type LedState,
+  type OverflowMenuItem,
+} from '../ui';
 
 export interface MusicCoverCardProps {
   readonly item: MusicDiscoveryItem;
@@ -13,6 +22,51 @@ export interface MusicCoverCardProps {
   /** True when a connected music library already holds this item; only shown when the request status says nothing more specific. */
   readonly inLibrary?: boolean;
   readonly className?: string;
+  /** Ref to the card element, for visibility tracking. */
+  readonly cardRef?: Ref<HTMLDivElement>;
+  /** When set the card shows a menu with "More like {artist}" and "Not for me". */
+  readonly onFeedback?: (kind: MusicCardFeedbackKind, genre?: string) => void;
+}
+
+export type MusicCardFeedbackKind = 'more_artist' | 'hide_artist' | 'hide_genre';
+
+/** Genre names for display only: first letter of each word upper-cased. The raw name is what gets sent. */
+export function capitalizeGenre(genre: string): string {
+  return genre.replace(/(^|[\s/-])(\p{L})/gu, (_m, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
+}
+
+/** Up to three trimmed, non-empty genres a card can offer to hide. */
+export function hideableGenres(item: MusicDiscoveryItem): string[] {
+  return (item.genres ?? []).map((g) => g.trim()).filter((g) => g.length > 0).slice(0, 3);
+}
+
+/** The artist a card stands for: an artist card is the artist itself, anything else its credited artist. */
+export function musicFeedbackName(item: MusicDiscoveryItem): string {
+  return (item.itemType === 'artist' ? item.title || item.artist : item.artist).trim();
+}
+
+/** Menu rows for a card's feedback menu; empty when the card has no artist to talk about. */
+export function musicFeedbackMenuItems(
+  item: MusicDiscoveryItem,
+  onFeedback: (kind: MusicCardFeedbackKind, genre?: string) => void,
+): OverflowMenuItem[] {
+  const name = musicFeedbackName(item);
+  if (!name) return [];
+  return [
+    { key: 'more_artist', label: `More like ${name}`, onSelect: () => onFeedback('more_artist') },
+    {
+      key: 'hide_artist',
+      label: 'Not for me',
+      title: `Hide ${name} from Discover and mixes`,
+      onSelect: () => onFeedback('hide_artist'),
+    },
+    ...hideableGenres(item).map((genre) => ({
+      key: `hide_genre:${genre}`,
+      label: `Hide ${capitalizeGenre(genre)}`,
+      title: `Hide ${capitalizeGenre(genre)} from Discover and mixes`,
+      onSelect: () => onFeedback('hide_genre', genre),
+    })),
+  ];
 }
 
 export function resolveMusicDetailTarget(item: MusicDiscoveryItem): {
@@ -73,6 +127,8 @@ export function MusicCoverCard({
   showRequestAction = true,
   inLibrary = false,
   className = '',
+  cardRef,
+  onFeedback,
 }: MusicCoverCardProps): JSX.Element {
   const chip = musicItemState(item, inLibrary);
   const busy = requestingId === item.id;
@@ -136,6 +192,15 @@ export function MusicCoverCard({
         ) : undefined
       }
       tools={tools}
+      menu={
+        onFeedback ? (
+          <OverflowMenu
+            label={`More actions for ${item.title}`}
+            items={musicFeedbackMenuItems(item, onFeedback)}
+          />
+        ) : undefined
+      }
+      cardRef={cardRef}
       onOpen={hasDetailTarget ? openDetail : undefined}
       openLabel={`View ${target.kind} details for ${item.title}`}
       className={className}

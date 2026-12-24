@@ -1,0 +1,160 @@
+import type Database from 'better-sqlite3';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { z } from 'zod';
+import {
+  DiscoverItemEventSchema,
+  MusicTasteSourcesResponseSchema,
+  TasteFeedbackKindSchema,
+  TasteFeedbackRequestSchema,
+  TasteFeedbackResponseSchema,
+  TasteGenresUpdateSchema,
+  TasteMapSchema,
+  TasteMapWindowSchema,
+  TasteSettingsSchema,
+} from '@homelobby/shared';
+import { createAuthPreHandlers } from '../security/sessions.js';
+import {
+  MusicTasteNotFoundError,
+  MusicTasteUnavailableError,
+  NoMusicTasteSourceError,
+  type MusicTasteService,
+} from '../services/musicTaste/index.js';
+
+export interface MusicTasteRoutesOptions {
+  readonly db: Database.Database;
+  readonly service: MusicTasteService;
+  readonly sessionSecret?: string;
+}
+
+const KeySchema = z.string().trim().min(1).max(300);
+const READ_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } };
+const WRITE_LIMIT = { rateLimit: { max: 30, timeWindow: '1 minute' } };
+const EVENT_LIMIT = { rateLimit: { max: 240, timeWindow: '1 minute' } };
+
+function sendError(reply: FastifyReply, err: unknown): FastifyReply {
+  if (err instanceof NoMusicTasteSourceError) {
+    return reply.code(404).send({ error: 'Taste discovery is not set up for this account' });
+  }
+  if (err instanceof MusicTasteNotFoundError) {
+    return reply.code(404).send({ error: 'Not found' });
+  }
+  if (err instanceof MusicTasteUnavailableError) {
+    return reply.code(503).send({ error: err.reason });
+  }
+  throw err;
+}
+
+/**
+ * Taste map, taste feedback and Discover events over whichever taste source the user has. Source
+ * failures are logged by the service and answered with fixed text; upstream bodies are never
+ * forwarded.
+ */
+export async function registerMusicTasteRoutes(
+  app: FastifyInstance,
+  opts: MusicTasteRoutesOptions,
+): Promise<void> {
+  const { requireAuth, requireCsrf } = createAuthPreHandlers(opts.db, opts.sessionSecret);
+  const { service } = opts;
+
+  app.get('/api/taste/sources', { preHandler: [requireAuth], config: READ_LIMIT }, async (request, reply) => {
+    const user = request.authSession?.user;
+    if (!user) return reply.code(401).send({ error: 'Authentication required' });
+    return MusicTasteSourcesResponseSchema.parse({ sources: service.sources(user) });
+  });
+
+  app.get<{ Querystring: { window?: string } }>(
+    '/api/taste/map',
+    { preHandler: [requireAuth], config: READ_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const window = TasteMapWindowSchema.safeParse(request.query.window ?? '365d');
+      if (!window.success) return reply.code(400).send({ error: 'Window must be 30d, 365d or all' });
+      try {
+        return TasteMapSchema.parse(await service.tasteMap(user, window.data));
+      } catch (err) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.get('/api/taste/settings', { preHandler: [requireAuth], config: READ_LIMIT }, async (request, reply) => {
+    const user = request.authSession?.user;
+    if (!user) return reply.code(401).send({ error: 'Authentication required' });
+    try {
+      return TasteSettingsSchema.parse(await service.tasteSettings(user));
+    } catch (err) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.put(
+    '/api/taste/genres',
+    { preHandler: [requireAuth, requireCsrf], config: WRITE_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const body = TasteGenresUpdateSchema.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: 'Invalid genre list' });
+      try {
+        return TasteSettingsSchema.parse(
+          await service.setLikedGenres(user, body.data.liked, body.data.hidden),
+        );
+      } catch (err) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post(
+    '/api/taste/feedback',
+    { preHandler: [requireAuth, requireCsrf], config: WRITE_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const body = TasteFeedbackRequestSchema.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: 'Invalid feedback' });
+      try {
+        return TasteFeedbackResponseSchema.parse(await service.feedback(user, body.data));
+      } catch (err) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.delete<{ Params: { kind: string; key: string } }>(
+    '/api/taste/feedback/:kind/:key',
+    { preHandler: [requireAuth, requireCsrf], config: WRITE_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const kind = TasteFeedbackKindSchema.safeParse(request.params.kind);
+      const key = KeySchema.safeParse(request.params.key);
+      if (!kind.success || !key.success) return reply.code(400).send({ error: 'Invalid feedback' });
+      try {
+        return TasteSettingsSchema.parse(await service.undoFeedback(user, kind.data, key.data));
+      } catch (err) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post(
+    '/api/taste/events',
+    { preHandler: [requireAuth, requireCsrf], config: EVENT_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const body = DiscoverItemEventSchema.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: 'Invalid event' });
+      try {
+        // The service logs and swallows upstream failures; events never block the UI.
+        await service.recordEvent(user, body.data);
+      } catch (err) {
+        if (!(err instanceof NoMusicTasteSourceError)) throw err;
+        return sendError(reply, err);
+      }
+      return reply.code(202).send({ ok: true });
+    },
+  );
+}

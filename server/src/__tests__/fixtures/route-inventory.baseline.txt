@@ -19,6 +19,7 @@ DELETE /api/requests/music/mixes/:id
 DELETE /api/requests/music/playlists/:id
 DELETE /api/requests/music/requests/:id
 DELETE /api/saved/:kind/:itemId
+DELETE /api/taste/feedback/:kind/:key
 GET /api/account/discover-layout
 GET /api/account/music/favorite-artists
 GET /api/account/music/favorite-artists/ratings
@@ -151,6 +152,9 @@ GET /api/stats/footer
 GET /api/stats/me
 GET /api/stats/me/history
 GET /api/status
+GET /api/taste/map
+GET /api/taste/settings
+GET /api/taste/sources
 GET /api/theme
 GET /api/upgrades
 PATCH /api/admin/requests/books/issues/:id
@@ -218,6 +222,8 @@ POST /api/requests/music/mixes/:id/generate
 POST /api/requests/music/mixes/:id/preview
 POST /api/requests/music/playlists
 POST /api/requests/music/requests/batch
+POST /api/taste/events
+POST /api/taste/feedback
 PUT /api/account/discover-layout
 PUT /api/account/music/favorite-artists
 PUT /api/account/notifications/apprise
@@ -244,3 +250,4 @@ PUT /api/requests/music/for-me/layout
 PUT /api/requests/music/mixes/:id
 PUT /api/requests/music/playlists/:id/enabled
 PUT /api/saved
+PUT /api/taste/genres

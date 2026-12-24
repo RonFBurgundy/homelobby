@@ -43,7 +43,12 @@ import type {
 } from '../../discover/registryTypes';
 import { concatRowGroups } from '../../discover/unifiedRows';
 import type { UnifiedRowEntry } from '../../discover/providers/types';
-import { AUDIOBOOK_FORMAT, EBOOK_FORMAT, type LibraryFormatsLookup } from '../../hooks';
+import {
+  AUDIOBOOK_FORMAT,
+  EBOOK_FORMAT,
+  runThenNotifyRequested,
+  type LibraryFormatsLookup,
+} from '../../hooks';
 import {
   CollectionPageView,
   CollectionUnavailableView,
@@ -270,17 +275,22 @@ export function DiscoverView({
       if (!csrfToken) return;
       setMusicRequestingId(item.id);
       try {
-        await postMusicRequest(
-          {
-            itemType: item.itemType,
-            title: item.title,
-            artist: item.artist || item.title,
-            album: item.album,
-            coverUrl: item.coverUrl,
-            releaseDate: item.releaseDate,
-            foreignId: null,
-          },
-          csrfToken,
+        // Discover events hear about it only after the request went through; a failed one throws.
+        await runThenNotifyRequested(
+          () =>
+            postMusicRequest(
+              {
+                itemType: item.itemType,
+                title: item.title,
+                artist: item.artist || item.title,
+                album: item.album,
+                coverUrl: item.coverUrl,
+                releaseDate: item.releaseDate,
+                foreignId: null,
+              },
+              csrfToken,
+            ),
+          item.artist || item.title,
         );
         setReloadTick((t) => t + 1);
       } finally {
@@ -295,7 +305,7 @@ export function DiscoverView({
       if (!csrfToken) return false;
       setMusicRequestingId(key);
       try {
-        await postMusicRequest(input, csrfToken);
+        await runThenNotifyRequested(() => postMusicRequest(input, csrfToken), input.artist);
         setReloadTick((t) => t + 1);
         return true;
       } catch {

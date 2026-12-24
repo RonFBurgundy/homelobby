@@ -32,6 +32,7 @@ import type { FeatureService } from '../services/features/index.js';
 import type { BookReconciler } from '../services/bookReconcile.js';
 import type { BookFulfilmentRegistry } from '../services/bookFulfilment/types.js';
 import type { CollectionGapSourceRegistry } from '../services/collectionGaps/types.js';
+import type { MusicTasteSourceRegistry } from '../services/musicTaste/types.js';
 import type { MediaBackendRegistry } from '../services/mediaBackends/types.js';
 import type {
   AvailabilityWatcher,
@@ -125,6 +126,7 @@ export interface CapabilityRegistries {
   readonly mediaAvailability: MediaAvailabilitySourceRegistry;
   /** Services that can say which volumes of the library's series are missing. */
   readonly collectionGaps: CollectionGapSourceRegistry;
+  readonly musicTaste: MusicTasteSourceRegistry;
 }
 
 /** Minimal logger the capability hooks may use; every service logger in the app satisfies it. */

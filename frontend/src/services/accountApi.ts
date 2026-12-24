@@ -177,6 +177,26 @@ export async function updateSeerrDiscoverPrefs(
   return SeerrDiscoverPrefsSchema.parse(data);
 }
 
+export interface TrackseerrScrobblesResponse {
+  readonly configured: boolean;
+  readonly requiresUserAuth: boolean;
+  readonly config: TrackseerrScrobbleConfig | null;
+}
+
+export async function fetchTrackseerrScrobbles(
+  fetchImpl: typeof fetch = fetch,
+): Promise<TrackseerrScrobblesResponse> {
+  const data = await requestJson('/api/account/trackseerr/scrobbles', { method: 'GET' }, fetchImpl);
+  if (!isRecord(data)) {
+    throw new ApiError('Invalid scrobble config response payload', 502);
+  }
+  return {
+    configured: data.configured === true,
+    requiresUserAuth: data.requiresUserAuth === true,
+    config: data.config === null || data.config === undefined ? null : TrackseerrScrobbleConfigSchema.parse(data.config),
+  };
+}
+
 export async function updateTrackseerrScrobbles(
   patch: TrackseerrScrobbleConfigUpdate,
   csrfToken: string,

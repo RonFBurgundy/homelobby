@@ -253,7 +253,7 @@ const musicProvider: DiscoverRowProvider = {
   order: 50,
   useProvider(ctx) {
     const { openMusicDetail } = useDetailOpeners(ctx.openDetail);
-    const music = useMusicDiscover(ctx.csrfToken);
+    const music = useMusicDiscover(ctx.csrfToken, ctx.userId);
     return {
       load: defineLoad(music.load),
       configured: music.configured,
@@ -267,9 +267,15 @@ const musicProvider: DiscoverRowProvider = {
             loadMoreMusicRow: music.loadMoreMusicRow,
           },
           music.libraryFormats,
+          music.taste ?? undefined,
         ),
       onFilterSelect: () => music.setExpandedMusicRowKey(null),
-      banner: music.picksErrorBanner,
+      banner: (
+        <>
+          {music.picksErrorBanner}
+          {music.feedBanner}
+        </>
+      ),
       overlay: (
         <ArtistPickerModal
           open={music.picker.open}
@@ -277,6 +283,10 @@ const musicProvider: DiscoverRowProvider = {
           initial={music.picker.initial}
           onClose={music.picker.onClose}
           onSaved={music.picker.onSaved}
+          mode={music.picker.mode}
+          initialStep={music.picker.initialStep}
+          onGenresSaved={music.picker.onGenresSaved}
+          onFinished={music.picker.onFinished}
         />
       ),
       onboardingRefreshKey: music.onboardingRefreshKey,

@@ -74,6 +74,8 @@ import { createMediaAvailabilityService } from './services/mediaAvailability/ind
 import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
 import { registerCollectionGapsRoutes } from './routes/collectionGaps.js';
 import { createCollectionGapsService, type CollectionGapSource } from './services/collectionGaps/index.js';
+import { registerMusicTasteRoutes } from './routes/musicTaste.js';
+import { createMusicTasteService, type MusicTasteSource } from './services/musicTaste/index.js';
 import { listLiveBookRequestExternalIds } from './db/bookRequests.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAuthProviderAdminRoutes } from './routes/authProviders.js';
@@ -262,6 +264,7 @@ export interface BuildAppOptions {
   readonly extraNativeQuotaSources?: readonly NativeQuotaSource[];
   /** Extra missing-volume sources (tests register a fake second one). */
   readonly extraCollectionGapSources?: readonly CollectionGapSource[];
+  readonly extraMusicTasteSources?: readonly MusicTasteSource[];
   /** Account data providers added after the descriptors' own (tests, embedding). */
   readonly extraAccountDataProviders?: readonly AccountDataProvider[];
   /** Per-provider time limit for `GET /api/account/summary`, in milliseconds. */
@@ -769,6 +772,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   for (const source of options.extraCollectionGapSources ?? []) {
     registries.collectionGaps.register(source);
   }
+  for (const source of options.extraMusicTasteSources ?? []) {
+    registries.musicTaste.register(source);
+  }
   for (const source of options.extraNativeQuotaSources ?? []) {
     registries.nativeQuotas.register(source);
   }
@@ -991,6 +997,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       requestedIds: (contentType) => listLiveBookRequestExternalIds(db, contentType),
       logger: app.log,
     }),
+    sessionSecret: config.sessionSecret,
+  });
+  await registerMusicTasteRoutes(app, {
+    db,
+    service: createMusicTasteService({ sources: registries.musicTaste, logger: app.log }),
     sessionSecret: config.sessionSecret,
   });
   await registerComicsRoutes(app, { db, sources: registries.comicSources, sessionSecret: config.sessionSecret });

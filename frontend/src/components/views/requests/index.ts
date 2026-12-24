@@ -76,6 +76,7 @@ export {
   ArtistShowsSection,
   StoreLinksRow,
   StoreLinksSection,
+  releaseGroupMbidFromAlbumId,
   storeLinkLabel,
 } from './MusicShowsAndStores';
 export {

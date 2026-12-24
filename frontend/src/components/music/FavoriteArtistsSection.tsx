@@ -31,8 +31,8 @@ export function FavoriteArtistsSection({ csrfToken }: FavoriteArtistsSectionProp
 
   const handleClose = useCallback((): void => setPickerOpen(false), []);
   const handleSaved = useCallback((res: FavoriteArtistsResponse): void => {
+    // The picker stays open for the genre and ListenBrainz steps; it closes itself through onClose.
     setData(res);
-    setPickerOpen(false);
   }, []);
 
   if (data !== null && !data.configured) {

@@ -1,14 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
-import type { FavoriteArtist, MusicDiscoveryItem, MusicDiscoveryRow } from '@homelobby/shared';
+import type {
+  FavoriteArtist,
+  MusicDiscoveryItem,
+  MusicDiscoveryRow,
+  MusicForMeSetup,
+} from '@homelobby/shared';
 import { FeedRowFrame } from '../../components/ui';
-import { MusicCoverCard, SeeMoreCard, resolveMusicDetailTarget } from '../../components/media';
+import { MusicTasteMapSection } from '../../components/music';
+import { MusicCoverCard, SeeMoreCard, capitalizeGenre, resolveMusicDetailTarget } from '../../components/media';
 import {
   appendRowPage,
   MUSIC_ROW_PAGE_SIZE,
   type MusicRowPagingState,
 } from '../../components/views/musicRowPaging';
-import { fetchFavoriteArtists } from '../../services/accountApi';
+import { fetchFavoriteArtists, skipMusicOnboarding } from '../../services/accountApi';
+import { sendTasteFeedback, undoTasteFeedback } from '../../services/musicTasteApi';
+import { useDiscoverEvents } from '../../hooks/useDiscoverEvents';
+import { useTasteSources } from '../../hooks/useTasteSources';
+import { PickArtistsBanner } from '../../components/music/PickArtistsBanner';
+import type { PickStep } from '../../components/music/artistPickerFlow';
+import {
+  bannerArtUrls,
+  feedbackArtistName,
+  feedbackEvent,
+  feedbackToastMessage,
+  isArtistCard,
+  musicSetupBanner,
+  nextHiddenSet,
+  withoutHiddenArtists,
+  type CardFeedbackKind,
+  type MusicCardTaste,
+} from './musicTaste';
+import { LISTENBRAINZ_HISTORY_NUDGE } from '../../components/music/TasteSetupLine';
 import { useLibraryFormats, type LibraryFormatsLookup } from '../../hooks/useLibraryFormats';
 import {
   fetchMusicForMe,
@@ -38,6 +62,7 @@ export function buildMusicRows(
   topMusicRows: readonly MusicDiscoveryRow[],
   actions: Pick<UnifiedRowsActions, 'openMusicDetail' | 'setFilter' | 'loadMoreMusicRow'>,
   libraryFormats?: LibraryFormatsLookup,
+  taste?: MusicCardTaste,
 ): UnifiedRowEntry[] {
   const { openMusicDetail, setFilter, loadMoreMusicRow } = actions;
   const entries: UnifiedRowEntry[] = [];
@@ -66,8 +91,13 @@ export function buildMusicRows(
                 item={item}
                 showRequestAction={false}
                 inLibrary={isInMusicLibrary(item, libraryFormats)}
-                onOpenDetail={() => openMusicDetail(target.kind, target.id)}
+                onOpenDetail={() => {
+                  taste?.onOpen(row.key, item);
+                  openMusicDetail(target.kind, target.id);
+                }}
                 onOpenArtist={(artistId) => openMusicDetail('artist', artistId)}
+                cardRef={taste?.cardRef(row.key, item)}
+                onFeedback={taste ? (kind, genre) => taste.onFeedback(row.key, item, kind, genre) : undefined}
               />
             );
           })}
@@ -88,8 +118,36 @@ export function buildMusicRows(
 export interface ArtistPickerState {
   readonly open: boolean;
   readonly initial: FavoriteArtist[];
+  readonly mode: 'onboarding' | 'edit';
+  readonly initialStep: PickStep;
   readonly onClose: () => void;
+  /** Artists were stored; the picker stays open for its next steps. */
   readonly onSaved: () => void;
+  readonly onGenresSaved: () => void;
+  readonly onFinished: (message: string) => void;
+}
+
+/** A short status line under the feed banner, e.g. the effect of a "More like" tap. */
+export interface MusicNotice {
+  readonly message: string;
+  readonly tone: 'ok' | 'error';
+  readonly undo?: () => void;
+}
+
+const NOTICE_MS = 8000;
+const LB_PROMPT_DISMISSED_KEY = 'homelobby.discover.lbPromptDismissed';
+
+function lbPromptKey(userId: number | null): string {
+  return `${LB_PROMPT_DISMISSED_KEY}.${userId ?? 'anon'}`;
+}
+
+function readLbDismissed(userId: number | null): boolean {
+  try {
+    return window.localStorage.getItem(lbPromptKey(userId)) === '1';
+  } catch (err: unknown) {
+    console.warn('Could not read the ListenBrainz prompt dismissal', err instanceof Error ? err.message : err);
+    return false;
+  }
 }
 
 export interface MusicDiscoverState {
@@ -107,9 +165,13 @@ export interface MusicDiscoverState {
   readonly picker: ArtistPickerState;
   /** Which looked-up albums a connected music library already holds. */
   readonly libraryFormats: LibraryFormatsLookup;
+  /** Card-level taste hooks (events, feedback menu); null when no taste source is available. */
+  readonly taste: MusicCardTaste | null;
+  /** Setup banner and feedback notice for the top of the feed; null when there is nothing to show. */
+  readonly feedBanner: JSX.Element | null;
 }
 
-export function useMusicDiscover(csrfToken: string | null): MusicDiscoverState {
+export function useMusicDiscover(csrfToken: string | null, userId: number | null = null): MusicDiscoverState {
   const [musicConfigured, setMusicConfigured] = useState<boolean>(false);
   const [musicRows, setMusicRows] = useState<MusicDiscoveryRow[]>([]);
   const musicRowsRef = useRef<MusicDiscoveryRow[]>([]);
@@ -122,6 +184,19 @@ export function useMusicDiscover(csrfToken: string | null): MusicDiscoverState {
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
   const [pickerInitial, setPickerInitial] = useState<FavoriteArtist[]>([]);
   const [picksError, setPicksError] = useState<string | null>(null);
+  const [pickerMode, setPickerMode] = useState<'onboarding' | 'edit'>('edit');
+  const [pickerStep, setPickerStep] = useState<PickStep>('artists');
+  const pickerDirtyRef = useRef<boolean>(false);
+  const [setup, setSetup] = useState<MusicForMeSetup | null>(null);
+  const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
+  const [dismissingPicks, setDismissingPicks] = useState<boolean>(false);
+  const [lbPromptDismissed, setLbPromptDismissed] = useState<boolean>(() => readLbDismissed(userId));
+  const [hiddenArtists, setHiddenArtists] = useState<ReadonlySet<string>>(() => new Set());
+  const [hiddenGenres, setHiddenGenres] = useState<ReadonlySet<string>>(() => new Set());
+  const [notice, setNotice] = useState<MusicNotice | null>(null);
+  const tasteSources = useTasteSources();
+  const tasteAvailable = tasteSources.sourceId !== null;
+  const events = useDiscoverEvents(tasteSources.sourceId, csrfToken);
 
   const load = useMemo<DiscoverLoadStep<MusicForMeResult>>(
     () => ({
@@ -129,10 +204,12 @@ export function useMusicDiscover(csrfToken: string | null): MusicDiscoverState {
       apply: (musicRes) => {
         if (musicRes.status === 'fulfilled') {
           setMusicConfigured(musicRes.value.configured);
+          setSetup(musicRes.value.setup);
           musicPagingRef.current.clear();
           setMusicRows(musicRes.value.rows);
         } else {
           setMusicConfigured(false);
+          setSetup(null);
           musicPagingRef.current.clear();
           setMusicRows([]);
         }
@@ -149,6 +226,7 @@ export function useMusicDiscover(csrfToken: string | null): MusicDiscoverState {
       await refreshMusicForMe(csrfToken);
       const res = await fetchMusicForMe();
       setMusicConfigured(res.configured);
+      setSetup(res.setup);
       musicPagingRef.current.clear();
       setMusicRows(res.rows);
     } catch (err: unknown) {
@@ -158,25 +236,172 @@ export function useMusicDiscover(csrfToken: string | null): MusicDiscoverState {
     }
   }, [csrfToken]);
 
-  const handleOpenPicker = useCallback((): void => {
-    setPicksError(null);
+  const loadOnboardingState = useCallback((): void => {
     fetchFavoriteArtists()
-      .then((res) => {
-        setPickerInitial(res.artists);
-        setPickerOpen(true);
-      })
+      .then((res) => setOnboardingDone(res.onboardingDone))
       .catch((err: unknown) => {
-        setPicksError(err instanceof Error ? err.message : 'Unable to load favourite artists.');
+        console.warn('Could not load favourite artist state', err instanceof Error ? err.message : err);
       });
   }, []);
 
-  const handlePickerSaved = useCallback((): void => {
-    setPickerOpen(false);
-    setOnboardingRefreshKey((key) => key + 1);
-    void handleRefreshPicks();
-  }, [handleRefreshPicks]);
+  useEffect(() => {
+    if (tasteAvailable) loadOnboardingState();
+  }, [tasteAvailable, loadOnboardingState]);
 
-  const handleClosePicker = useCallback((): void => setPickerOpen(false), []);
+  const openPicker = useCallback(
+    (mode: 'onboarding' | 'edit', step: PickStep): void => {
+      setPicksError(null);
+      fetchFavoriteArtists()
+        .then((res) => {
+          setPickerInitial(res.artists);
+          setPickerMode(mode);
+          setPickerStep(step);
+          pickerDirtyRef.current = false;
+          setPickerOpen(true);
+        })
+        .catch((err: unknown) => {
+          setPicksError(err instanceof Error ? err.message : 'Unable to load favourite artists.');
+        });
+    },
+    [],
+  );
+
+  const handleOpenPicker = useCallback((): void => openPicker('onboarding', 'artists'), [openPicker]);
+
+  const handlePickerSaved = useCallback((): void => {
+    pickerDirtyRef.current = true;
+  }, []);
+  const handleGenresSaved = useCallback((): void => {
+    pickerDirtyRef.current = true;
+  }, []);
+
+  const handleClosePicker = useCallback((): void => {
+    setPickerOpen(false);
+    loadOnboardingState();
+    if (pickerDirtyRef.current) {
+      pickerDirtyRef.current = false;
+      setOnboardingRefreshKey((key) => key + 1);
+      void handleRefreshPicks();
+    }
+  }, [handleRefreshPicks, loadOnboardingState]);
+
+  const showNotice = useCallback((next: MusicNotice): void => setNotice(next), []);
+  const handlePickerFinished = useCallback(
+    (message: string): void => showNotice({ message, tone: 'ok' }),
+    [showNotice],
+  );
+
+  const handleDismissPickBanner = useCallback(async (): Promise<void> => {
+    if (!csrfToken) return;
+    setDismissingPicks(true);
+    try {
+      const res = await skipMusicOnboarding(csrfToken);
+      setOnboardingDone(res.onboardingDone);
+    } catch (err: unknown) {
+      setPicksError(err instanceof Error ? err.message : 'Could not hide this');
+    } finally {
+      setDismissingPicks(false);
+    }
+  }, [csrfToken]);
+
+  const dismissLbPrompt = useCallback((): void => {
+    setLbPromptDismissed(true);
+    try {
+      window.localStorage.setItem(lbPromptKey(userId), '1');
+    } catch (err: unknown) {
+      console.warn('Could not remember the ListenBrainz prompt dismissal', err instanceof Error ? err.message : err);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    setLbPromptDismissed(readLbDismissed(userId));
+  }, [userId]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const sendFeedback = useCallback(
+    async (rowKey: string, item: MusicDiscoveryItem, kind: CardFeedbackKind, genre?: string): Promise<void> => {
+      if (kind === 'hide_genre') {
+        const genreName = (genre ?? '').trim();
+        if (!genreName || !csrfToken) return;
+        setHiddenGenres((prev) => nextHiddenSet(prev, genreName, true));
+        try {
+          await sendTasteFeedback({ kind, name: genreName }, csrfToken);
+          showNotice({
+            message: `Hidden ${capitalizeGenre(genreName)}`,
+            tone: 'ok',
+            undo: () => {
+              undoTasteFeedback('hide_genre', genreName, csrfToken)
+                .then(() => {
+                  setHiddenGenres((prev) => nextHiddenSet(prev, genreName, false));
+                  showNotice({ message: `Restored ${capitalizeGenre(genreName)}`, tone: 'ok' });
+                })
+                .catch((err: unknown) => {
+                  showNotice({ message: err instanceof Error ? err.message : 'Could not undo that', tone: 'error' });
+                });
+            },
+          });
+        } catch (err: unknown) {
+          setHiddenGenres((prev) => nextHiddenSet(prev, genreName, false));
+          showNotice({ message: err instanceof Error ? err.message : 'Could not save that', tone: 'error' });
+        }
+        return;
+      }
+      const name = feedbackArtistName(item);
+      if (!name || !csrfToken) return;
+      const event = feedbackEvent(item, kind);
+      if (event) events.report(rowKey, name, event);
+      if (kind === 'hide_artist') setHiddenArtists((prev) => nextHiddenSet(prev, name, true));
+      try {
+        const res = await sendTasteFeedback({ kind, name }, csrfToken);
+        const lower = name.toLowerCase();
+        const stored = res.hiddenArtists.find((a) => a.name.trim().toLowerCase() === lower);
+        showNotice({
+          message: feedbackToastMessage(kind, name, res.effect),
+          tone: 'ok',
+          ...(kind === 'hide_artist' && stored
+            ? {
+                undo: () => {
+                  undoTasteFeedback('hide_artist', stored.key, csrfToken)
+                    .then(() => {
+                      setHiddenArtists((prev) => nextHiddenSet(prev, name, false));
+                      showNotice({ message: `Restored ${name}`, tone: 'ok' });
+                    })
+                    .catch((err: unknown) => {
+                      showNotice({
+                        message: err instanceof Error ? err.message : 'Could not undo that',
+                        tone: 'error',
+                      });
+                    });
+                },
+              }
+            : {}),
+        });
+      } catch (err: unknown) {
+        if (kind === 'hide_artist') setHiddenArtists((prev) => nextHiddenSet(prev, name, false));
+        showNotice({ message: err instanceof Error ? err.message : 'Could not save that', tone: 'error' });
+      }
+    },
+    [csrfToken, events, showNotice],
+  );
+
+  const taste = useMemo<MusicCardTaste | null>(() => {
+    if (!tasteAvailable) return null;
+    return {
+      cardRef: (rowKey, item) =>
+        isArtistCard(item) ? events.trackCard(rowKey, feedbackArtistName(item)) : undefined,
+      onOpen: (rowKey, item) => {
+        if (isArtistCard(item)) events.report(rowKey, feedbackArtistName(item), 'opened');
+      },
+      onFeedback: (rowKey, item, kind, genre) => {
+        void sendFeedback(rowKey, item, kind, genre);
+      },
+    };
+  }, [tasteAvailable, events, sendFeedback]);
 
   useEffect(() => registerOnboardingFlow('music.artist-picker', handleOpenPicker), [handleOpenPicker]);
 
@@ -217,9 +442,13 @@ export function useMusicDiscover(csrfToken: string | null): MusicDiscoverState {
     }
   }, []);
 
+  // Cards of artists the user just hid disappear from every row at once, before the server answers.
   const allMusicRows = useMemo(
-    () => (musicConfigured ? musicRows.filter((r) => r.items.length > 0) : []),
-    [musicConfigured, musicRows],
+    () =>
+      musicConfigured
+        ? withoutHiddenArtists(musicRows, hiddenArtists, hiddenGenres).filter((r) => r.items.length > 0)
+        : [],
+    [musicConfigured, musicRows, hiddenArtists, hiddenGenres],
   );
   const topMusicRows = useMemo(() => allMusicRows.slice(0, 2), [allMusicRows]);
 
@@ -243,6 +472,73 @@ export function useMusicDiscover(csrfToken: string | null): MusicDiscoverState {
   const noLocalTitles = useMemo(() => ({}), []);
   const libraryFormats = useLibraryFormats({ titles: lookupItems, local: noLocalTitles });
 
+  const setupBanner = musicSetupBanner({
+    tasteAvailable,
+    onboardingDone,
+    setup,
+    lbPromptDismissed,
+  });
+  const artUrls = useMemo(() => bannerArtUrls(allMusicRows), [allMusicRows]);
+  const openListenBrainz = useCallback((): void => openPicker('edit', 'listenbrainz'), [openPicker]);
+
+  const feedBanner: JSX.Element | null =
+    musicConfigured && (setupBanner || notice) ? (
+      <div className="space-y-3">
+        {notice ? (
+          <div
+            role={notice.tone === 'error' ? 'alert' : 'status'}
+            className={`flex items-start justify-between gap-2 rounded-[3px] border px-3 py-2 text-xs ${
+              notice.tone === 'error'
+                ? 'border-status-error/40 bg-status-error/10 text-status-error'
+                : 'border-line-subtle bg-card text-neutral-200'
+            }`}
+          >
+            <span className="min-w-0 break-words">{notice.message}</span>
+            <span className="flex shrink-0 items-center gap-3">
+              {notice.undo ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    notice.undo?.();
+                  }}
+                  className="inline-flex min-h-[44px] items-center font-semibold text-amber underline sm:min-h-0"
+                >
+                  Undo
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                aria-label="Dismiss"
+                className="inline-flex min-h-[44px] items-center font-semibold underline sm:min-h-0"
+              >
+                Dismiss
+              </button>
+            </span>
+          </div>
+        ) : null}
+        {setupBanner?.kind === 'pick' ? (
+          <PickArtistsBanner
+            onStart={handleOpenPicker}
+            onDismiss={() => void handleDismissPickBanner()}
+            isDismissing={dismissingPicks}
+            artUrls={artUrls}
+            {...(setupBanner.listenbrainz && setup
+              ? { listenBrainz: { connected: setup.listenbrainzConnected, onSetup: openListenBrainz } }
+              : {})}
+          />
+        ) : null}
+        {setupBanner?.kind === 'listenbrainz' ? (
+          <PickArtistsBanner
+            onDismiss={dismissLbPrompt}
+            artUrls={artUrls}
+            {...(setupBanner.hasListens ? { message: LISTENBRAINZ_HISTORY_NUDGE } : {})}
+            listenBrainz={{ connected: false, onSetup: openListenBrainz }}
+          />
+        ) : null}
+      </div>
+    ) : null;
+
   return {
     load,
     configured: musicConfigured,
@@ -258,10 +554,16 @@ export function useMusicDiscover(csrfToken: string | null): MusicDiscoverState {
     picker: {
       open: pickerOpen,
       initial: pickerInitial,
+      mode: pickerMode,
+      initialStep: pickerStep,
       onClose: handleClosePicker,
       onSaved: handlePickerSaved,
+      onGenresSaved: handleGenresSaved,
+      onFinished: handlePickerFinished,
     },
     libraryFormats,
+    taste,
+    feedBanner,
   };
 }
 
@@ -291,6 +593,8 @@ export function renderMusicFilterView({
     allMusicRows,
     loadMoreMusicRow,
     libraryFormats,
+    taste,
+    feedBanner,
   } = music;
   return (
     !musicConfigured ? (
@@ -321,8 +625,13 @@ export function renderMusicFilterView({
                 item={item}
                 showRequestAction={false}
                 inLibrary={isInMusicLibrary(item, libraryFormats)}
-                onOpenDetail={() => openMusicDetail(target.kind, target.id)}
+                onOpenDetail={() => {
+                  taste?.onOpen(expandedMusicRow.key, item);
+                  openMusicDetail(target.kind, target.id);
+                }}
                 onOpenArtist={(artistId) => openMusicDetail('artist', artistId)}
+                cardRef={taste?.cardRef(expandedMusicRow.key, item)}
+                onFeedback={taste ? (kind, genre) => taste.onFeedback(expandedMusicRow.key, item, kind, genre) : undefined}
               />
             );
           })}
@@ -331,8 +640,10 @@ export function renderMusicFilterView({
     ) : (
       <div className="space-y-6 pb-6">
         {picksErrorBanner}
+        {feedBanner}
         {onboardingBanner}
         {renderFilteredRecent()}
+        <MusicTasteMapSection csrfToken={csrfToken} openMusicDetail={openMusicDetail}>
         <div className="flex items-center justify-between gap-2">
           <p className="font-mono text-micro uppercase tracking-wider text-[var(--text-secondary)]">
             Personalized TrackSeerr Picks
@@ -371,8 +682,13 @@ export function renderMusicFilterView({
                     item={item}
                     showRequestAction={false}
                     inLibrary={isInMusicLibrary(item, libraryFormats)}
-                    onOpenDetail={() => openMusicDetail(target.kind, target.id)}
+                    onOpenDetail={() => {
+                      taste?.onOpen(row.key, item);
+                      openMusicDetail(target.kind, target.id);
+                    }}
                     onOpenArtist={(artistId) => openMusicDetail('artist', artistId)}
+                    cardRef={taste?.cardRef(row.key, item)}
+                    onFeedback={taste ? (kind, genre) => taste.onFeedback(row.key, item, kind, genre) : undefined}
                   />
                 );
               })}
@@ -385,6 +701,7 @@ export function renderMusicFilterView({
             </FeedRowFrame>
           );
         })}
+        </MusicTasteMapSection>
       </div>
     )
   );

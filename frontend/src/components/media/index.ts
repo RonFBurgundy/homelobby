@@ -2,6 +2,11 @@ export { SeeMoreCard, type SeeMoreCardProps } from './SeeMoreCard';
 export { MediaPosterCard, type MediaPosterCardProps } from './MediaPosterCard';
 export {
   MusicCoverCard,
+  musicFeedbackMenuItems,
+  capitalizeGenre,
+  hideableGenres,
+  musicFeedbackName,
+  type MusicCardFeedbackKind,
   resolveMusicDetailTarget,
   type MusicCoverCardProps,
 } from './MusicCoverCard';

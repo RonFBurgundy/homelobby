@@ -1,0 +1,80 @@
+import type {
+  AuthUser,
+  DiscoverItemEvent,
+  MusicTasteSourceInfo,
+  TasteFeedbackKind,
+  TasteFeedbackRequest,
+  TasteFeedbackResponse,
+  TasteMap,
+  TasteMapWindow,
+  TasteSettings,
+} from '@homelobby/shared';
+
+export interface MusicTasteLogger {
+  warn(obj: Record<string, unknown>, msg: string): void;
+}
+
+/**
+ * Thrown by a source that cannot answer right now. `reason` is shown to users, so it is fixed
+ * text written by the adapter, never an upstream response body.
+ */
+export class MusicTasteUnavailableError extends Error {
+  readonly reason: string;
+  constructor(reason: string) {
+    super(reason);
+    this.name = 'MusicTasteUnavailableError';
+    this.reason = reason;
+  }
+}
+
+/** The source has nothing for what was asked (for example, undoing feedback that is not there). */
+export class MusicTasteNotFoundError extends Error {
+  constructor(message = 'Not found') {
+    super(message);
+    this.name = 'MusicTasteNotFoundError';
+  }
+}
+
+/** No registered source is set up for this user. */
+export class NoMusicTasteSourceError extends Error {
+  constructor() {
+    super('No taste source is set up');
+    this.name = 'NoMusicTasteSourceError';
+  }
+}
+
+/**
+ * A service that knows a user's listening taste and can show it as a map, take "more of this /
+ * less of that" feedback, and learn from what they do with Discover cards (TrackSeerr, ...).
+ * Adding one means writing this and registering it from a descriptor's `register.musicTaste`
+ * hook; the service, routes and UI never change.
+ */
+export interface MusicTasteSource {
+  /** Slug, unique across the registry. */
+  readonly id: string;
+  readonly label: string;
+  isConfigured(): boolean;
+  /** Whether this source holds data for `user` (for example, the user is linked to it). */
+  isAvailableFor(user: AuthUser): boolean;
+  tasteMap(user: AuthUser, window: TasteMapWindow): Promise<TasteMap>;
+  tasteSettings(user: AuthUser): Promise<TasteSettings>;
+  setLikedGenres(
+    user: AuthUser,
+    liked: readonly string[],
+    hidden: readonly string[],
+  ): Promise<TasteSettings>;
+  feedback(user: AuthUser, request: TasteFeedbackRequest): Promise<TasteFeedbackResponse>;
+  undoFeedback(user: AuthUser, kind: TasteFeedbackKind, key: string): Promise<TasteSettings>;
+  /** Reports a Discover card view or tap. Throws on failure; the service decides to ignore it. */
+  recordEvent(user: AuthUser, event: DiscoverItemEvent): Promise<void>;
+}
+
+export interface MusicTasteSourceRegistry {
+  /** Throws on an invalid slug or a duplicate id. */
+  register(source: MusicTasteSource): void;
+  list(): readonly MusicTasteSource[];
+  /** Configured sources only. */
+  configured(): readonly MusicTasteSource[];
+}
+
+export type { MusicTasteSourceInfo };

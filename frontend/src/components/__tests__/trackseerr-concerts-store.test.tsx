@@ -5,6 +5,7 @@ import { formatConcertDate, formatLocation } from '../views/requests/concertForm
 import {
   ArtistShowsList,
   StoreLinksRow,
+  releaseGroupMbidFromAlbumId,
   storeLinkLabel,
 } from '../views/requests/MusicShowsAndStores';
 import {
@@ -54,8 +55,8 @@ describe('shows and buy links rendering', () => {
 
   it('renders buy links with safe rel/target and search labels', () => {
     const links: TrackseerrStoreLink[] = [
-      { store: 'Bandcamp', label: 'Buy on Bandcamp', url: 'https://bandcamp.com/x', kind: 'direct' },
-      { store: 'Amazon', label: 'Amazon', url: 'https://amazon.com/s', kind: 'search' },
+      { store: 'Bandcamp', label: 'Buy on Bandcamp', url: 'https://bandcamp.com/x', kind: 'direct', listen: false },
+      { store: 'Amazon', label: 'Amazon', url: 'https://amazon.com/s', kind: 'search', listen: false },
     ];
     const html = renderToStaticMarkup(<StoreLinksRow links={links} />);
     expect(html).toContain('target="_blank"');
@@ -64,6 +65,31 @@ describe('shows and buy links rendering', () => {
     expect(html).toContain('Search Amazon');
     expect(storeLinkLabel(links[1] as TrackseerrStoreLink)).toBe('Search Amazon');
     expect(renderToStaticMarkup(<StoreLinksRow links={[]} />)).toBe('');
+  });
+
+  it('labels the section Listen & buy and marks only listen links with a headphones icon, in API order', () => {
+    const links: TrackseerrStoreLink[] = [
+      { store: 'YouTube Music', label: 'YouTube Music', url: 'https://music.youtube.com/s', kind: 'direct', listen: true },
+      { store: 'Bandcamp', label: 'Buy on Bandcamp', url: 'https://bandcamp.com/x', kind: 'direct', listen: false },
+    ];
+    const html = renderToStaticMarkup(<StoreLinksRow links={links} />);
+    expect(html).toContain('aria-label="Listen &amp; buy"');
+    expect(html).not.toContain('Where to buy');
+    expect(html.indexOf('YouTube Music')).toBeLessThan(html.indexOf('Buy on Bandcamp'));
+    expect(html.match(/lucide-headphones/g)).toHaveLength(1);
+    expect(html).toContain('title="Has previews"');
+  });
+
+  it('extracts the release-group id only from musicbrainz release-group album ids', () => {
+    const id = '0d3e7c1a-1b2c-4d5e-8f90-a1b2c3d4e5f6';
+    expect(releaseGroupMbidFromAlbumId(`musicbrainz:release-group:${id.toUpperCase()}`)).toBe(id);
+    expect(releaseGroupMbidFromAlbumId('musicbrainz:artist:' + id)).toBeUndefined();
+    expect(releaseGroupMbidFromAlbumId('deezer:123')).toBeUndefined();
+    expect(releaseGroupMbidFromAlbumId(null)).toBeUndefined();
+  });
+
+  it('keeps the audio preview player out of the music components', () => {
+    expect(renderToStaticMarkup(<StoreLinksRow links={[]} />)).not.toContain('<audio');
   });
 });
 
@@ -83,5 +109,8 @@ describe('api helpers', () => {
     expect(f.mock.calls[1]?.[0]).toBe('/api/requests/music/store-links?artist=Beck&album=Odelay');
     await fetchStoreLinks('Beck', undefined, f);
     expect(f.mock.calls[2]?.[0]).toBe('/api/requests/music/store-links?artist=Beck');
+    const mbid = '0d3e7c1a-1b2c-4d5e-8f90-a1b2c3d4e5f6';
+    await fetchStoreLinks('Beck', 'Odelay', f, { releaseGroupMbid: mbid });
+    expect(f.mock.calls[3]?.[0]).toBe(`/api/requests/music/store-links?artist=Beck&album=Odelay&releaseGroupMbid=${mbid}`);
   });
 });

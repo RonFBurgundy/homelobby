@@ -1,0 +1,126 @@
+import { z } from 'zod';
+
+/** Window a taste map is built over. */
+export const TasteMapWindowSchema = z.enum(['30d', '365d', 'all']);
+export type TasteMapWindow = z.infer<typeof TasteMapWindowSchema>;
+
+const NameSchema = z.string().trim().min(1).max(300);
+
+export const TasteMapGenreSchema = z.object({
+  name: NameSchema,
+  weight: z.number(),
+  x: z.number(),
+  y: z.number(),
+  radius: z.number(),
+  liked: z.boolean(),
+});
+export type TasteMapGenre = z.infer<typeof TasteMapGenreSchema>;
+
+export const TasteMapArtistSchema = z.object({
+  key: z.string().min(1).max(300),
+  name: NameSchema,
+  genre: z.string().max(300),
+  x: z.number(),
+  y: z.number(),
+  weight: z.number(),
+  owned: z.boolean(),
+  liked: z.boolean(),
+  reason: z.string().max(500).nullable(),
+  libraryArtistId: z.string().max(200).nullable(),
+  discoveryId: z.string().max(200).nullable(),
+});
+export type TasteMapArtist = z.infer<typeof TasteMapArtistSchema>;
+
+export const TasteMapLinkSchema = z.object({
+  a: z.string().max(300),
+  b: z.string().max(300),
+  score: z.number(),
+});
+export type TasteMapLink = z.infer<typeof TasteMapLinkSchema>;
+
+export const TasteMapSchema = z.object({
+  genres: z.array(TasteMapGenreSchema),
+  artists: z.array(TasteMapArtistSchema),
+  links: z.array(TasteMapLinkSchema),
+  window: z.string().max(32),
+  builtAt: z.string().max(64),
+  /** `building`: the source is still computing it; ask again shortly. */
+  status: z.enum(['ready', 'building']),
+  name: z.string().max(300),
+  deezerId: z.string().max(100),
+  imageUrl: z.string().max(2000),
+});
+export type TasteMap = z.infer<typeof TasteMapSchema>;
+
+export const TasteArtistSchema = z.object({
+  key: z.string().min(1).max(300),
+  name: NameSchema,
+});
+export type TasteArtist = z.infer<typeof TasteArtistSchema>;
+
+export const TasteSettingsSchema = z.object({
+  likedGenres: z.array(NameSchema),
+  hiddenGenres: z.array(NameSchema),
+  moreArtists: z.array(TasteArtistSchema),
+  hiddenArtists: z.array(TasteArtistSchema),
+  suggestedGenres: z.array(NameSchema),
+});
+export type TasteSettings = z.infer<typeof TasteSettingsSchema>;
+
+export const TasteGenresUpdateSchema = z.object({
+  liked: z.array(NameSchema).max(50),
+  hidden: z.array(NameSchema).max(50),
+});
+export type TasteGenresUpdate = z.infer<typeof TasteGenresUpdateSchema>;
+
+export const TasteFeedbackKindSchema = z.enum([
+  'more_artist',
+  'hide_artist',
+  'like_genre',
+  'hide_genre',
+]);
+export type TasteFeedbackKind = z.infer<typeof TasteFeedbackKindSchema>;
+
+export const TasteFeedbackRequestSchema = z.object({
+  kind: TasteFeedbackKindSchema,
+  name: NameSchema,
+});
+export type TasteFeedbackRequest = z.infer<typeof TasteFeedbackRequestSchema>;
+
+export const TasteFeedbackEffectSchema = z.object({
+  lifted: z.number().int().min(0),
+  hidden: z.number().int().min(0),
+  favouriteAdded: z.boolean(),
+  favouritesFull: z.boolean(),
+  ratingSentTo: z.array(z.string().max(100)),
+});
+export type TasteFeedbackEffect = z.infer<typeof TasteFeedbackEffectSchema>;
+
+export const TasteFeedbackResponseSchema = TasteSettingsSchema.extend({
+  effect: TasteFeedbackEffectSchema,
+});
+export type TasteFeedbackResponse = z.infer<typeof TasteFeedbackResponseSchema>;
+
+/** Something that happened to an artist card in a Discover row. */
+export const DiscoverItemEventKindSchema = z.enum(['shown', 'opened', 'requested', 'more', 'hidden']);
+export type DiscoverItemEventKind = z.infer<typeof DiscoverItemEventKindSchema>;
+
+export const DiscoverItemEventSchema = z.object({
+  /** Source id the row came from (see `MusicTasteSourceInfo.id`); the active source when omitted. */
+  source: z.string().max(40).optional(),
+  row: z.string().trim().min(1).max(64),
+  artist: z.string().trim().min(1).max(300),
+  event: DiscoverItemEventKindSchema,
+});
+export type DiscoverItemEvent = z.infer<typeof DiscoverItemEventSchema>;
+
+export const MusicTasteSourceInfoSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+});
+export type MusicTasteSourceInfo = z.infer<typeof MusicTasteSourceInfoSchema>;
+
+export const MusicTasteSourcesResponseSchema = z.object({
+  sources: z.array(MusicTasteSourceInfoSchema),
+});
+export type MusicTasteSourcesResponse = z.infer<typeof MusicTasteSourcesResponseSchema>;

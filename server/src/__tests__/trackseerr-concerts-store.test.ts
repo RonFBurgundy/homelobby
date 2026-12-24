@@ -181,6 +181,47 @@ describe('TrackSeerr artist shows, calendar files and store links', () => {
     expect(links.map((l) => l.store)).toEqual(['Bandcamp', 'Amazon']);
   });
 
+  it('maps listen links and forwards release group and artist ids', async () => {
+    const rg = '6b3f9f0e-1d2c-4a5b-8c7d-0123456789ab';
+    const f = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      expect(url.searchParams.get('release_group_mbid')).toBe(rg);
+      expect(url.searchParams.get('artist_mbid')).toBe(rg);
+      expect(url.searchParams.has('artist')).toBe(false);
+      return json({
+        links: [
+          { store: 'Spotify', label: 'Listen on Spotify', url: 'https://open.spotify.com/x', kind: 'direct', listen: true },
+          { store: 'Bandcamp', label: 'Bandcamp', url: 'https://bandcamp.com/x', kind: 'direct' },
+        ],
+      });
+    });
+    const { cookie } = await setup(f);
+    const res = await app!.inject({
+      method: 'GET',
+      url: `/api/requests/music/store-links?releaseGroupMbid=${rg}&artistMbid=${rg}`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ links: { store: string; listen: boolean }[] }>().links.map((l) => [l.store, l.listen])).toEqual([
+      ['Spotify', true],
+      ['Bandcamp', false],
+    ]);
+  });
+
+  it('rejects non-UUID release group and artist ids', async () => {
+    const f = vi.fn<typeof fetch>();
+    const { cookie } = await setup(f);
+    for (const q of ['releaseGroupMbid=nope&artist=Beck', 'artistMbid=1234&artist=Beck']) {
+      const res = await app!.inject({
+        method: 'GET',
+        url: `/api/requests/music/store-links?${q}`,
+        headers: { cookie },
+      });
+      expect(res.statusCode, q).toBe(400);
+    }
+    expect(f).not.toHaveBeenCalled();
+  });
+
   it('rejects bad params with 400', async () => {
     const f = vi.fn<typeof fetch>();
     const { cookie } = await setup(f);

@@ -17,7 +17,7 @@ describe('artist pick helpers', () => {
   it('togglePick adds then removes', () => {
     const added = togglePick([], suggestion);
     expect(added).toHaveLength(1);
-    expect(added[0]?.rating).toBe(3);
+    expect(added[0]?.rating).toBe(5);
     expect(togglePick(added, { ...suggestion, name: 'radiohead' })).toHaveLength(0);
   });
 
@@ -45,25 +45,56 @@ describe('artist picker rendering', () => {
     const html = renderToStaticMarkup(
       <ArtistPickerBody
         picks={[pick]}
-        suggestions={[suggestion]}
+        shown={[suggestion]}
         query=""
+        searching={false}
         loading={false}
-        saving={false}
         error={null}
+        limitMessage={null}
         searchId="s1"
+        ratingServers={[]}
+        share={false}
+        seedsChanged={false}
         onQueryChange={() => undefined}
         onToggle={() => undefined}
-        onRate={() => undefined}
         onRemove={() => undefined}
-        onSave={() => undefined}
-        onCancel={() => undefined}
+        onShareChange={() => undefined}
+        onRefreshSuggestions={() => undefined}
       />,
     );
-    expect(html).toContain('Picked');
-    expect(html).toContain('Rate Radiohead 4 stars');
-    expect(html).toContain('1 / 50');
-    expect(html).toContain('aria-label="Unpick Radiohead"');
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('aria-label="Radiohead"');
+    expect(html).toContain('aria-label="Remove Radiohead"');
+    expect(html).toContain('1 picked (3 or more works best)');
+    expect(html).toContain('More like your picks');
     expect(html).toContain('for="s1"');
+    expect(html).not.toContain('Also tell');
+  });
+
+  it('shows the share switch only when a rating server exists, and the refresh button only after the picks moved on', () => {
+    const html = renderToStaticMarkup(
+      <ArtistPickerBody
+        picks={[pick]}
+        shown={[]}
+        query=""
+        searching={false}
+        loading={false}
+        error={null}
+        limitMessage="You can pick up to 50 artists. Remove one to add another."
+        searchId="s2"
+        ratingServers={[{ serverId: 'p', name: 'Plexamp', kind: 'plex', stars: true }]}
+        share
+        seedsChanged
+        onQueryChange={() => undefined}
+        onToggle={() => undefined}
+        onRemove={() => undefined}
+        onShareChange={() => undefined}
+        onRefreshSuggestions={() => undefined}
+      />,
+    );
+    expect(html).toContain('Also tell Plexamp you like these');
+    expect(html).toContain('Refresh suggestions');
+    expect(html).toContain('You can pick up to 50 artists');
   });
 
   it('ArtCard pressed sets aria-pressed', () => {

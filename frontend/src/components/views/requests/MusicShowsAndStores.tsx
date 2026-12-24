@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarPlus, ExternalLink, MapPin } from 'lucide-react';
+import { CalendarPlus, ExternalLink, Headphones, MapPin } from 'lucide-react';
 import type { TrackseerrConcertShow, TrackseerrStoreLink } from '@homelobby/shared';
 import { fetchArtistConcerts, fetchStoreLinks, showCalendarUrl } from '../../../services/trackseerrApi';
 import { formatConcertDate, formatLocation } from './concertFormat';
@@ -7,6 +7,14 @@ import { formatConcertDate, formatLocation } from './concertFormat';
 export function storeLinkLabel(link: TrackseerrStoreLink): string {
   const name = link.label.trim().length > 0 ? link.label : link.store;
   return link.kind === 'search' ? `Search ${link.store.trim().length > 0 ? link.store : name}` : name;
+}
+
+const RELEASE_GROUP_ID = /^musicbrainz:release-group:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/** The MusicBrainz release-group UUID inside an album discovery id, or undefined for any other id. */
+export function releaseGroupMbidFromAlbumId(albumId: string | null | undefined): string | undefined {
+  const match = albumId ? RELEASE_GROUP_ID.exec(albumId.trim()) : null;
+  return match?.[1]?.toLowerCase();
 }
 
 export interface ArtistShowsListProps {
@@ -61,9 +69,9 @@ export function StoreLinksRow({ links }: StoreLinksRowProps): JSX.Element | null
     return null;
   }
   return (
-    <section aria-label="Where to buy" className="space-y-2">
+    <section aria-label="Listen & buy" className="space-y-2">
       <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-        Where to buy
+        Listen &amp; buy
       </h4>
       <div className="flex flex-wrap gap-2">
         {links.map((link) => (
@@ -72,10 +80,12 @@ export function StoreLinksRow({ links }: StoreLinksRowProps): JSX.Element | null
             href={link.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="tape-deck-btn h-7 px-2.5 text-micro text-amber"
+            title={link.listen ? 'Has previews' : undefined}
+            className="tape-deck-btn min-h-[44px] px-3 text-micro text-amber sm:h-7 sm:min-h-0 sm:px-2.5"
           >
+            {link.listen ? <Headphones className="h-3 w-3" aria-hidden="true" /> : null}
             <span>{storeLinkLabel(link)}</span>
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            {link.listen ? null : <ExternalLink className="h-3 w-3" aria-hidden="true" />}
           </a>
         ))}
       </div>
@@ -133,16 +143,23 @@ export function ArtistShowsSection({ artistName }: ArtistShowsSectionProps): JSX
 export interface StoreLinksSectionProps {
   readonly artist: string;
   readonly album?: string;
+  /** MusicBrainz release-group id of the album, when known; lets the server find exact links. */
+  readonly releaseGroupMbid?: string;
 }
 
 /** Lazy-loads buy links; renders nothing on failure or when there are none. */
-export function StoreLinksSection({ artist, album }: StoreLinksSectionProps): JSX.Element | null {
+export function StoreLinksSection({ artist, album, releaseGroupMbid }: StoreLinksSectionProps): JSX.Element | null {
   const [links, setLinks] = useState<readonly TrackseerrStoreLink[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     setLinks([]);
-    fetchStoreLinks(artist, album)
+    fetchStoreLinks(
+      artist,
+      album,
+      fetch,
+      releaseGroupMbid !== undefined ? { releaseGroupMbid } : {},
+    )
       .then((res) => {
         if (!cancelled) {
           setLinks(res.links);
@@ -155,7 +172,7 @@ export function StoreLinksSection({ artist, album }: StoreLinksSectionProps): JS
     return () => {
       cancelled = true;
     };
-  }, [artist, album]);
+  }, [artist, album, releaseGroupMbid]);
 
   return <StoreLinksRow links={links} />;
 }

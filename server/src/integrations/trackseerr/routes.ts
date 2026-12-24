@@ -1084,7 +1084,9 @@ async function registerTrackseerrRoutesGated(
     },
   );
 
-  app.get<{ Querystring: { artist?: string; album?: string } }>(
+  app.get<{
+    Querystring: { artist?: string; album?: string; releaseGroupMbid?: string; artistMbid?: string };
+  }>(
     '/api/requests/music/store-links',
     { preHandler: [requireAuth] },
     async (request, reply) => {
@@ -1092,8 +1094,19 @@ async function registerTrackseerrRoutesGated(
       if (!authSession) {
         return reply.code(401).send({ error: 'Authentication required' });
       }
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const releaseGroupMbid =
+        typeof request.query.releaseGroupMbid === 'string' ? request.query.releaseGroupMbid.trim() : '';
+      if (releaseGroupMbid.length > 0 && !uuid.test(releaseGroupMbid)) {
+        return reply.code(400).send({ error: 'Release group id must be a UUID' });
+      }
+      const artistMbid =
+        typeof request.query.artistMbid === 'string' ? request.query.artistMbid.trim() : '';
+      if (artistMbid.length > 0 && !uuid.test(artistMbid)) {
+        return reply.code(400).send({ error: 'Artist id must be a UUID' });
+      }
       const artist = typeof request.query.artist === 'string' ? request.query.artist.trim() : '';
-      if (artist.length < 1 || artist.length > 300) {
+      if (artist.length > 300 || (artist.length < 1 && releaseGroupMbid.length === 0)) {
         return reply.code(400).send({ error: 'Artist must be 1-300 characters' });
       }
       const album = typeof request.query.album === 'string' ? request.query.album.trim() : '';
@@ -1102,7 +1115,12 @@ async function registerTrackseerrRoutesGated(
       }
       try {
         const result = await trackseerr.getStoreLinks(
-          album.length > 0 ? { artist, album } : { artist },
+          {
+            ...(artist.length > 0 ? { artist } : {}),
+            ...(album.length > 0 ? { album } : {}),
+            ...(releaseGroupMbid.length > 0 ? { releaseGroupMbid } : {}),
+            ...(artistMbid.length > 0 ? { artistMbid } : {}),
+          },
           authSession.user,
         );
         return TrackseerrStoreLinksResponseSchema.parse(result);

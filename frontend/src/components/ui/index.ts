@@ -35,3 +35,5 @@ export { BannerList, BannerStack, BANNER_TONES } from './BannerStack';
 export type { BannerListProps, BannerStackProps } from './BannerStack';
 export { ReadOnlyBar } from './ReadOnlyBar';
 export type { ReadOnlyBarProps } from './ReadOnlyBar';
+export { OverflowMenu } from './OverflowMenu';
+export type { OverflowMenuItem, OverflowMenuProps } from './OverflowMenu';

@@ -62,3 +62,21 @@ export {
 export { useGuidesConfig, type UseGuidesConfigResult } from './useGuidesConfig';
 export { usePlexPlaylists, type UsePlexPlaylistsResult } from './usePlexPlaylists';
 export { useHistoryLayer } from './useHistoryLayer';
+export {
+  useTasteMap,
+  type TasteMapNotice,
+  type TasteMapSelection,
+  type UseTasteMapReturn,
+} from './useTasteMap';
+export {
+  VISIBLE_RATIO,
+  createDiscoverEventReporter,
+  notifyItemRequested,
+  registerRequestedListener,
+  runThenNotifyRequested,
+  useDiscoverEvents,
+  type DiscoverEventReporter,
+  type UseDiscoverEventsReturn,
+} from './useDiscoverEvents';
+export { useTasteSources, type UseTasteSourcesResult } from './useTasteSources';
+export { useTasteSettings, type UseTasteSettingsReturn } from './useTasteSettings';

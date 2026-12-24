@@ -10,13 +10,18 @@ import type {
 import { TrackseerrIssueTypeSchema } from '@homelobby/shared';
 import { createIssue } from '../../../services';
 import { buildMusicDetailReport, toCreateRequest } from '../issues/issuesRegistry';
-import { ArtistShowsSection, StoreLinksSection } from './MusicShowsAndStores';
+import { ArtistShowsSection, StoreLinksSection, releaseGroupMbidFromAlbumId } from './MusicShowsAndStores';
 import { useHistoryLayer } from '../../../hooks/useHistoryLayer';
 import { useFeatureAvailable } from '../../../features/FeaturesContext';
 
 export type MusicDetailData = MusicDetailResponse & {
   readonly artistDiscoveryId?: string | null;
 };
+
+function storeMbidProps(kind: 'album' | 'artist', id: string): { releaseGroupMbid?: string } {
+  const mbid = kind === 'album' ? releaseGroupMbidFromAlbumId(id) : undefined;
+  return mbid ? { releaseGroupMbid: mbid } : {};
+}
 
 export interface MusicDetailModalProps {
   readonly open: boolean;
@@ -544,6 +549,7 @@ export function MusicDetailModal({
                 <StoreLinksSection
                   artist={detail.kind === 'artist' ? detail.title : (detail.artist ?? '')}
                   {...(detail.kind === 'album' ? { album: detail.title } : {})}
+                  {...storeMbidProps(detail.kind, detail.id)}
                 />
               )}
 

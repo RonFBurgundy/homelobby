@@ -44,6 +44,14 @@ import {
   type TrackseerrConcertsResponse,
   type TrackseerrStoreLink,
   type TrackseerrStoreLinksResponse,
+  type TasteArtist,
+  type TasteFeedbackKind,
+  type TasteFeedbackRequest,
+  type TasteFeedbackResponse,
+  type TasteMap,
+  type TasteMapWindow,
+  type TasteSettings,
+  type DiscoverItemEventKind,
   type CreateTrackseerrIssue,
   type CreateMusicMixRequest,
   type UpdateMusicMixRequest,
@@ -123,6 +131,7 @@ interface RawTrackseerrItem {
   readonly request_status?: string | null;
   readonly artist_discovery_id?: string | null;
   readonly album_discovery_id?: string | null;
+  readonly genres?: unknown;
 }
 
 interface RawTrackseerrListResponse {
@@ -298,6 +307,19 @@ function normalizeOptionalString(raw: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+/** Genre names of an artist card: strings only, trimmed, non-empty, at most 10; undefined when none remain. */
+export function normalizeGenres(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const genres: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue;
+    const trimmed = entry.trim().slice(0, 100);
+    if (trimmed.length > 0) genres.push(trimmed);
+    if (genres.length >= 10) break;
+  }
+  return genres.length > 0 ? genres : undefined;
+}
+
 function normalizeItemType(raw: unknown): MusicItemType {
   if (raw === 'track') {
     return 'track';
@@ -315,6 +337,7 @@ function normalizeDiscoveryItem(raw: RawTrackseerrItem): MusicDiscoveryItem | nu
     return null;
   }
 
+  const genres = normalizeGenres(raw.genres);
   return {
     id,
     itemType: normalizeItemType(raw.item_type),
@@ -327,6 +350,7 @@ function normalizeDiscoveryItem(raw: RawTrackseerrItem): MusicDiscoveryItem | nu
     requestStatus: typeof raw.request_status === 'string' ? raw.request_status : null,
     artistDiscoveryId: normalizeOptionalString(raw.artist_discovery_id),
     albumDiscoveryId: normalizeOptionalString(raw.album_discovery_id),
+    ...(genres ? { genres } : {}),
   };
 }
 
@@ -3018,16 +3042,214 @@ export function createTrackseerrClient(
     };
   }
 
+  function tasteString(val: unknown, max = 300): string | null {
+    return typeof val === 'string' && val.trim().length > 0 && val.length <= max ? val : null;
+  }
+
+  function tasteNum(val: unknown): number {
+    return typeof val === 'number' && Number.isFinite(val) ? val : 0;
+  }
+
+  function tasteStringList(val: unknown): string[] {
+    const out: string[] = [];
+    for (const item of Array.isArray(val) ? val : []) {
+      const name = tasteString(item);
+      if (name !== null) out.push(name);
+    }
+    return out;
+  }
+
+  function tasteArtistList(val: unknown): TasteArtist[] {
+    const out: TasteArtist[] = [];
+    for (const item of Array.isArray(val) ? val : []) {
+      const rec = asRec(item);
+      const key = rec ? tasteString(rec['key']) : null;
+      const name = rec ? tasteString(rec['name']) : null;
+      if (key !== null && name !== null) out.push({ key, name });
+    }
+    return out;
+  }
+
+  function normalizeTasteSettings(raw: unknown): TasteSettings {
+    const rec = asRec(raw) ?? {};
+    return {
+      likedGenres: tasteStringList(rec['liked_genres']),
+      hiddenGenres: tasteStringList(rec['hidden_genres']),
+      moreArtists: tasteArtistList(rec['more_artists']),
+      hiddenArtists: tasteArtistList(rec['hidden_artists']),
+      suggestedGenres: tasteStringList(rec['suggested_genres']),
+    };
+  }
+
+  function normalizeTasteMap(raw: unknown): TasteMap {
+    const rec = asRec(raw) ?? {};
+    const genres: TasteMap['genres'] = [];
+    for (const item of Array.isArray(rec['genres']) ? rec['genres'] : []) {
+      const g = asRec(item);
+      const name = g ? tasteString(g['name']) : null;
+      if (!g || name === null) continue;
+      genres.push({
+        name,
+        weight: tasteNum(g['weight']),
+        x: tasteNum(g['x']),
+        y: tasteNum(g['y']),
+        radius: tasteNum(g['radius']),
+        liked: g['liked'] === true,
+      });
+    }
+    const artists: TasteMap['artists'] = [];
+    for (const item of Array.isArray(rec['artists']) ? rec['artists'] : []) {
+      const a = asRec(item);
+      const key = a ? tasteString(a['key']) : null;
+      const name = a ? tasteString(a['name']) : null;
+      if (!a || key === null || name === null) continue;
+      artists.push({
+        key,
+        name,
+        genre: tasteString(a['genre']) ?? '',
+        x: tasteNum(a['x']),
+        y: tasteNum(a['y']),
+        weight: tasteNum(a['weight']),
+        owned: a['owned'] === true,
+        liked: a['liked'] === true,
+        reason: tasteString(a['reason'], 500),
+        libraryArtistId: tasteString(a['library_artist_id'], 200),
+        discoveryId: tasteString(a['discovery_id'], 200),
+      });
+    }
+    const links: TasteMap['links'] = [];
+    for (const item of Array.isArray(rec['links']) ? rec['links'] : []) {
+      const l = asRec(item);
+      const a = l ? tasteString(l['a']) : null;
+      const b = l ? tasteString(l['b']) : null;
+      if (!l || a === null || b === null) continue;
+      links.push({ a, b, score: tasteNum(l['score']) });
+    }
+    return {
+      genres,
+      artists,
+      links,
+      window: tasteString(rec['window'], 32) ?? '',
+      builtAt: tasteString(rec['built_at'], 64) ?? '',
+      status: rec['status'] === 'building' ? 'building' : 'ready',
+      name: tasteString(rec['name']) ?? '',
+      deezerId: tasteString(rec['deezer_id'], 100) ?? '',
+      imageUrl: tasteString(rec['image_url'], 2000) ?? '',
+    };
+  }
+
+  function normalizeTasteFeedback(raw: unknown): TasteFeedbackResponse {
+    const rec = asRec(raw) ?? {};
+    const effect = asRec(rec['effect']) ?? {};
+    const count = (val: unknown): number =>
+      typeof val === 'number' && Number.isInteger(val) && val >= 0 ? val : 0;
+    return {
+      ...normalizeTasteSettings(raw),
+      effect: {
+        lifted: count(effect['lifted']),
+        hidden: count(effect['hidden']),
+        favouriteAdded: effect['favourite_added'] === true,
+        favouritesFull: effect['favourites_full'] === true,
+        ratingSentTo: tasteStringList(effect['rating_sent_to']),
+      },
+    };
+  }
+
+  async function getTasteMap(user: AuthUser, window: TasteMapWindow): Promise<TasteMap> {
+    const raw = await requestJson<unknown>(user, '/api/discovery/map', {
+      searchParams: { window },
+    });
+    return normalizeTasteMap(raw);
+  }
+
+  async function getTasteSettings(user: AuthUser): Promise<TasteSettings> {
+    return normalizeTasteSettings(await requestJson<unknown>(user, '/api/account/taste'));
+  }
+
+  async function putTasteGenres(
+    user: AuthUser,
+    liked: readonly string[],
+    hidden: readonly string[],
+  ): Promise<TasteSettings> {
+    const raw = await requestJson<unknown>(user, '/api/account/taste/genres', {
+      method: 'PUT',
+      body: { liked, hidden },
+    });
+    return normalizeTasteSettings(raw);
+  }
+
+  async function postTasteFeedback(
+    user: AuthUser,
+    request: TasteFeedbackRequest,
+  ): Promise<TasteFeedbackResponse> {
+    const raw = await requestJson<unknown>(user, '/api/account/taste/feedback', {
+      method: 'POST',
+      body: { kind: request.kind, name: request.name },
+    });
+    return normalizeTasteFeedback(raw);
+  }
+
+  async function deleteTasteFeedback(
+    user: AuthUser,
+    kind: TasteFeedbackKind,
+    key: string,
+  ): Promise<TasteSettings> {
+    const raw = await requestJson<unknown>(
+      user,
+      `/api/account/taste/feedback/${encodeURIComponent(kind)}/${encodeURIComponent(key)}`,
+      { method: 'DELETE' },
+    );
+    return normalizeTasteSettings(raw);
+  }
+
+  async function postGemEvent(
+    user: AuthUser,
+    event: { readonly artist: string; readonly event: DiscoverItemEventKind },
+  ): Promise<void> {
+    await requestJson<unknown>(user, '/api/account/discovery/gem-events', {
+      method: 'POST',
+      body: { artist: event.artist, event: event.event },
+    });
+  }
+
+  async function postDiscoverEvent(
+    user: AuthUser,
+    event: { readonly row: string; readonly artist: string; readonly event: DiscoverItemEventKind },
+  ): Promise<void> {
+    await requestJson<unknown>(user, '/api/account/discovery/events', {
+      method: 'POST',
+      body: { row: event.row, artist: event.artist, event: event.event },
+    });
+  }
+
+  function isTasteAvailableFor(user: AuthUser): boolean {
+    return isConfigured && !isUnlinked(user);
+  }
+
   async function getStoreLinks(
-    params: { readonly artist: string; readonly album?: string },
+    params: {
+      readonly artist?: string;
+      readonly album?: string;
+      readonly releaseGroupMbid?: string;
+      readonly artistMbid?: string;
+    },
     user?: AuthUser,
   ): Promise<TrackseerrStoreLinksResponse> {
     if (!isConfigured || isUnlinked(user)) {
       return { links: [] };
     }
-    const searchParams: Record<string, string> = { artist: params.artist };
+    const searchParams: Record<string, string> = {};
+    if (params.artist !== undefined && params.artist.length > 0) {
+      searchParams['artist'] = params.artist;
+    }
     if (params.album !== undefined && params.album.length > 0) {
       searchParams['album'] = params.album;
+    }
+    if (params.releaseGroupMbid !== undefined && params.releaseGroupMbid.length > 0) {
+      searchParams['release_group_mbid'] = params.releaseGroupMbid;
+    }
+    if (params.artistMbid !== undefined && params.artistMbid.length > 0) {
+      searchParams['artist_mbid'] = params.artistMbid;
     }
     const payload = await requestJson<{ readonly links?: Record<string, unknown>[] }>(
       resolveUser(user),
@@ -3055,6 +3277,7 @@ export function createTrackseerrClient(
         label: String(raw['label'] ?? store),
         url: parsed.toString(),
         kind: raw['kind'] === 'direct' ? 'direct' : 'search',
+        listen: raw['listen'] === true,
       });
     }
     return { links };
@@ -3276,6 +3499,14 @@ export function createTrackseerrClient(
     listArtistConcerts,
     fetchShowCalendar,
     getStoreLinks,
+    getTasteMap,
+    getTasteSettings,
+    putTasteGenres,
+    postTasteFeedback,
+    deleteTasteFeedback,
+    postGemEvent,
+    postDiscoverEvent,
+    isTasteAvailableFor,
     saveConcert,
     unsaveConcert,
     listIssues,

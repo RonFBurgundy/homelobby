@@ -467,10 +467,14 @@ export async function fetchStoreLinks(
   artist: string,
   album?: string,
   fetchImpl: typeof fetch = fetch,
+  options: { readonly releaseGroupMbid?: string } = {},
 ): Promise<TrackseerrStoreLinksResponse> {
   const params = new URLSearchParams({ artist });
   if (album !== undefined && album.length > 0) {
     params.set('album', album);
+  }
+  if (options.releaseGroupMbid !== undefined && options.releaseGroupMbid.length > 0) {
+    params.set('releaseGroupMbid', options.releaseGroupMbid);
   }
   const data = await requestJson(
     `/api/requests/music/store-links?${params.toString()}`,

@@ -90,3 +90,12 @@ export {
 } from './musicLibraryApi';
 export type { FetchMusicLibraryParams } from './musicLibraryApi';
 export { fetchCollectionGaps, refreshCollectionGaps } from './collectionGapsApi';
+export {
+  fetchTasteMap,
+  fetchTasteSettings,
+  fetchTasteSources,
+  recordDiscoverEvent,
+  saveTasteGenres,
+  sendTasteFeedback,
+  undoTasteFeedback,
+} from './musicTasteApi';

@@ -1,7 +1,8 @@
 import type { ArtistSuggestion, FavoriteArtist, FavoriteArtistInput } from '@homelobby/shared';
 
 export const MAX_FAVORITE_ARTISTS = 50;
-export const DEFAULT_ARTIST_RATING = 3;
+/** New picks start at five stars, like the TrackSeerr picker. */
+export const DEFAULT_ARTIST_RATING = 5;
 
 export type ArtistPick = FavoriteArtist;
 
@@ -55,4 +56,34 @@ export function toFavoriteInputs(picks: readonly ArtistPick[]): FavoriteArtistIn
     imageUrl: /^https:\/\//i.test(p.imageUrl) ? p.imageUrl : '',
     rating: p.rating,
   }));
+}
+
+/** Identity of a pick or suggestion: the Deezer id when there is one, else the lower-cased name. */
+export function pickKey(item: { readonly name: string; readonly deezerId?: string }): string {
+  return item.deezerId ? `d:${item.deezerId}` : `n:${item.name.trim().toLowerCase()}`;
+}
+
+/** Existing tiles keep their positions; tiles not yet on screen are appended. */
+export function mergeSuggestions(
+  current: readonly ArtistSuggestion[],
+  incoming: readonly ArtistSuggestion[],
+): readonly ArtistSuggestion[] {
+  const seen = new Set(current.map(pickKey));
+  const added = incoming.filter((a) => {
+    const key = pickKey(a);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return added.length === 0 ? current : [...current, ...added];
+}
+
+/** Two-letter initials for the avatar disc shown before (or instead of) a photo. */
+export function initialsOf(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('');
 }

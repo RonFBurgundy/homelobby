@@ -1,0 +1,72 @@
+import type { AuthUser } from '@homelobby/shared';
+import type { MusicRequestProvider } from '../../../providers/index.js';
+import { TrackseerrHttpError } from '../../../providers/trackseerr.js';
+import {
+  MusicTasteNotFoundError,
+  MusicTasteUnavailableError,
+  type MusicTasteSource,
+} from '../types.js';
+
+const UNAVAILABLE = 'TrackSeerr could not be reached right now.';
+
+/** Turns an upstream failure into fixed user-facing text; the upstream body never leaves. */
+async function guard<T>(run: () => Promise<T>, notFoundOn404 = false): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if (notFoundOn404 && err instanceof TrackseerrHttpError && err.status === 404) {
+      throw new MusicTasteNotFoundError();
+    }
+    throw new MusicTasteUnavailableError(UNAVAILABLE);
+  }
+}
+
+const LETTER_FOLD: Readonly<Record<string, string>> = {
+  Ø: 'O', Æ: 'AE', Œ: 'OE', Đ: 'D', Ð: 'D', Ł: 'L', Þ: 'TH',
+  ø: 'o', æ: 'ae', œ: 'oe', đ: 'd', ð: 'd', ł: 'l', þ: 'th', ß: 'ss',
+};
+
+/** TrackSeerr's `genre_key`: accent-folded, lowercase, `-`/`_`/`/` as spaces, whitespace collapsed. */
+export function trackseerrGenreKey(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[ØÆŒĐÐŁÞøæœđðłþß]/g, (ch) => LETTER_FOLD[ch] ?? ch)
+    .toLowerCase()
+    .replace(/[-_/]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * TrackSeerr's per-user taste: the map, liked/hidden genres, "more like this" feedback and the
+ * Discover event log. Every call acts as the viewer, so TrackSeerr scopes the data to them.
+ */
+export function createTrackseerrMusicTasteSource(trackseerr: MusicRequestProvider): MusicTasteSource {
+  return {
+    id: 'trackseerr',
+    label: 'TrackSeerr',
+    isConfigured: () => trackseerr.isConfigured,
+    isAvailableFor: (user: AuthUser) => trackseerr.isConfigured && trackseerr.isTasteAvailableFor(user),
+    tasteMap: (user, window) => guard(() => trackseerr.getTasteMap(user, window)),
+    tasteSettings: (user) => guard(() => trackseerr.getTasteSettings(user)),
+    setLikedGenres: (user, liked, hidden) =>
+      guard(() => trackseerr.putTasteGenres(user, liked, hidden)),
+    feedback: (user, request) => guard(() => trackseerr.postTasteFeedback(user, request)),
+    undoFeedback: (user, kind, key) =>
+      guard(
+        () =>
+          trackseerr.deleteTasteFeedback(
+            user,
+            kind,
+            kind === 'hide_genre' || kind === 'like_genre' ? trackseerrGenreKey(key) : key,
+          ),
+        true,
+      ),
+    // TrackSeerr's discover-events endpoint also writes its Hidden gems log when the row is
+    // `gems`, so one call is enough (its own UI makes the same single call).
+    recordEvent: (user, event) =>
+      trackseerr.postDiscoverEvent(user, { row: event.row, artist: event.artist, event: event.event }),
+  };
+}
