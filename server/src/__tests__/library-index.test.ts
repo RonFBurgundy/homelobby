@@ -1219,6 +1219,7 @@ describe('library series index', () => {
     });
 
     await service.refresh();
+    await service.idle();
 
     // Title 3 already had both seriesName + seriesPosition, and audiobookshelf is not ebook.
     expect(search).toHaveBeenCalledTimes(3);
@@ -1234,6 +1235,158 @@ describe('library series index', () => {
         ['3', { name: 'Already Complete', position: 3 }],
       ]),
     );
+  });
+
+  describe('incremental series enrichment', () => {
+    const provider = (search: unknown): BookMetadataProvider =>
+      ({ shelfmarkUrl: 'http://shelfmark.local', search }) as unknown as BookMetadataProvider;
+    const hit = (query: string, series: string | null) => ({
+      query,
+      source: 'shelfmark' as const,
+      results:
+        series === null
+          ? []
+          : [
+              {
+                externalId: 's',
+                title: query.replace(' Author', ''),
+                authors: ['Author'],
+                publishYear: 2020,
+                isbn: null,
+                coverUrl: null,
+                seriesName: series,
+                seriesPosition: 1,
+              },
+            ],
+    });
+    const books = (n: number): LibraryTitle[] =>
+      Array.from({ length: n }, (_, i) => ({
+        externalId: String(i + 1),
+        title: `Book ${String.fromCharCode(65 + i)}`,
+        authors: ['Author'],
+        seriesName: null,
+      }));
+
+    it('saves titles before enrichment finishes', async () => {
+      db = openDatabase(':memory:');
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const search = vi.fn(async (q: string) => {
+        await gate;
+        return hit(q, 'Slow Series');
+      });
+      const service = createLibraryIndexService({
+        db,
+        sources: createLibraryTitleSourceRegistry([fakeSource('calibre-web', 'ebook', () => books(2))]),
+        bookMetadata: provider(search),
+        logger: silent,
+      });
+      await service.refresh();
+      expect(service.lookup(['Book A']).results['Book A']).toEqual(['ebook']);
+      expect(service.seriesByExternalId('calibre-web').size).toBe(0);
+      release();
+      await service.idle();
+      expect(service.seriesByExternalId('calibre-web').get('1')).toEqual({ name: 'Slow Series', position: 1 });
+    });
+
+    it('never repeats lookups across sweeps, including no-match results, until the window passes', async () => {
+      db = openDatabase(':memory:');
+      let clock = new Date('2026-01-01T00:00:00Z');
+      const search = vi.fn(async (q: string) => hit(q, q.startsWith('Book A') ? 'Found' : null));
+      const info = vi.fn();
+      const service = createLibraryIndexService({
+        db,
+        sources: createLibraryTitleSourceRegistry([fakeSource('calibre-web', 'ebook', () => books(3))]),
+        bookMetadata: provider(search),
+        logger: { info, warn: vi.fn() },
+        now: () => clock,
+      });
+      await service.refresh();
+      await service.idle();
+      expect(search).toHaveBeenCalledTimes(3);
+      expect(info).toHaveBeenCalledWith(
+        { source: 'calibre-web', looked_up: 3, matched: 1, cached_skips: 0, remaining: 0 },
+        expect.any(String),
+      );
+
+      clock = new Date('2026-01-10T00:00:00Z');
+      await service.refresh();
+      await service.idle();
+      expect(search).toHaveBeenCalledTimes(3);
+      // The matched series survives the re-save through the remembered result.
+      expect(service.seriesByExternalId('calibre-web').get('1')).toEqual({ name: 'Found', position: 1 });
+
+      clock = new Date('2026-03-01T00:00:00Z');
+      await service.refresh();
+      await service.idle();
+      expect(search).toHaveBeenCalledTimes(5);
+    });
+
+    it('respects the per-sweep budget and continues on the next sweep', async () => {
+      db = openDatabase(':memory:');
+      const search = vi.fn(async (q: string) => hit(q, 'S'));
+      const service = createLibraryIndexService({
+        db,
+        sources: createLibraryTitleSourceRegistry([fakeSource('calibre-web', 'ebook', () => books(5))]),
+        bookMetadata: provider(search),
+        maxEnrichAttempts: 2,
+        logger: silent,
+      });
+      await service.refresh();
+      await service.idle();
+      expect(search).toHaveBeenCalledTimes(2);
+      await service.refresh();
+      await service.idle();
+      expect(search).toHaveBeenCalledTimes(4);
+      await service.refresh();
+      await service.idle();
+      expect(search).toHaveBeenCalledTimes(5);
+      expect(service.seriesByExternalId('calibre-web').size).toBe(5);
+    });
+
+    it('keeps at most three lookups in flight', async () => {
+      db = openDatabase(':memory:');
+      let active = 0;
+      let peak = 0;
+      const search = vi.fn(async (q: string) => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((r) => setTimeout(r, 5));
+        active -= 1;
+        return hit(q, 'S');
+      });
+      const service = createLibraryIndexService({
+        db,
+        sources: createLibraryTitleSourceRegistry([fakeSource('calibre-web', 'ebook', () => books(9))]),
+        bookMetadata: provider(search),
+        logger: silent,
+      });
+      await service.refresh();
+      await service.idle();
+      expect(search).toHaveBeenCalledTimes(9);
+      expect(peak).toBe(3);
+    });
+
+    it('stops enrichment on shutdown', async () => {
+      db = openDatabase(':memory:');
+      let service!: ReturnType<typeof createLibraryIndexService>;
+      const search = vi.fn(async (q: string) => {
+        void service.stop();
+        return hit(q, 'S');
+      });
+      service = createLibraryIndexService({
+        db,
+        sources: createLibraryTitleSourceRegistry([fakeSource('calibre-web', 'ebook', () => books(8))]),
+        bookMetadata: provider(search),
+        enrichConcurrency: 1,
+        logger: silent,
+      });
+      await service.refresh();
+      await service.idle();
+      expect(search.mock.calls.length).toBeLessThan(3);
+    });
   });
 
   it('skips metadata enrichment when bookMetadata is absent or unconfigured, caps attempts, and degrades on errors', async () => {
@@ -1295,6 +1448,7 @@ describe('library series index', () => {
       logger: { info: vi.fn(), warn: warnCap },
     });
     await cappedService.refresh();
+    await cappedService.idle();
     expect(cappedSearch).toHaveBeenCalledTimes(2);
     expect(warnCap).toHaveBeenCalledWith(
       expect.objectContaining({ source: 'calibre-web', maxEnrich: 2 }),
@@ -1327,9 +1481,11 @@ describe('library series index', () => {
         search: failingSearch,
       } as unknown as BookMetadataProvider,
       maxConsecutiveEnrichFailures: 2,
+      enrichConcurrency: 1,
       logger: { info: vi.fn(), warn: warnErr },
     });
     await failingService.refresh();
+    await failingService.idle();
     expect(failingSearch).toHaveBeenCalledTimes(2);
     expect(warnErr).toHaveBeenCalledWith(
       expect.objectContaining({ source: 'calibre-web', err: 'HTTP 429 rate limited' }),

@@ -91,6 +91,7 @@ describe('db and sessions', () => {
       { version: 45, name: '045_identity_hardening' },
       { version: 46, name: '046_service_allowed_subjects' },
       { version: 50, name: '050_admin_bootstrap' },
+      { version: 55, name: '055_library_series_lookups' },
     ]);
 
     const seriesCols = db

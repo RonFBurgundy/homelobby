@@ -69,6 +69,15 @@ export interface IndexedSeriesEntry {
   readonly position: number | null;
 }
 
+/** Remembered outcome of one series-metadata lookup; `none` means the provider had no match. */
+export interface SeriesLookupRecord {
+  readonly titleKey: string;
+  readonly outcome: 'matched' | 'none';
+  readonly seriesName: string | null;
+  readonly seriesPosition: number | null;
+  readonly lookedUpAt: string;
+}
+
 export interface LibraryLookupEntry {
   readonly normTitle: string;
   readonly normAuthor: string;
@@ -99,6 +108,11 @@ export interface LibraryIndexStore {
   /** The full record stored for an item, or null when absent or unreadable. Callers must validate it. */
   recordFor(sourceId: string, externalId: string): unknown | null;
   states(): IndexedFormatState[];
+  /** Every remembered series lookup of a source, keyed by external id. */
+  seriesLookups(sourceId: string): Map<string, SeriesLookupRecord>;
+  saveSeriesLookup(sourceId: string, externalId: string, record: SeriesLookupRecord): void;
+  /** Writes one series row without touching the rest of the source (no-op for unknown titles). */
+  upsertSeries(sourceId: string, externalId: string, entry: IndexedSeriesEntry, now: string): void;
 }
 
 export function createLibraryIndexStore(
@@ -186,6 +200,32 @@ export function createLibraryIndexStore(
     `SELECT external_id, series_name, series_position
      FROM library_series_index
      WHERE source_id = ?`,
+  );
+  const selectLookups = db.prepare<
+    [string],
+    {
+      external_id: string;
+      title_key: string;
+      outcome: string;
+      series_name: string | null;
+      series_position: number | null;
+      looked_up_at: string;
+    }
+  >(
+    `SELECT external_id, title_key, outcome, series_name, series_position, looked_up_at
+     FROM library_series_lookups WHERE source_id = ?`,
+  );
+  const upsertLookup = db.prepare(
+    `INSERT OR REPLACE INTO library_series_lookups
+       (source_id, external_id, title_key, outcome, series_name, series_position, looked_up_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const deleteLookups = db.prepare('DELETE FROM library_series_lookups WHERE source_id = ?');
+  const upsertSeriesRow = db.prepare(
+    `INSERT OR REPLACE INTO library_series_index
+       (source_id, external_id, series_name, series_position, updated_at)
+     SELECT ?, ?, ?, ?, ? WHERE EXISTS
+       (SELECT 1 FROM library_title_index WHERE source_id = ? AND external_id = ?)`,
   );
   const selectStates = db.prepare<[], { source_id: string; format: string; indexed_at: string }>(
     'SELECT source_id, format, indexed_at FROM library_index_state',
@@ -284,6 +324,7 @@ export function createLibraryIndexStore(
     deleteRefs.run(sourceId);
     deleteRecords.run(sourceId);
     deleteState.run(sourceId);
+    deleteLookups.run(sourceId);
   });
 
   function matchesForEntry(entry: LibraryLookupEntry): LibraryFormatMatch[] {
@@ -355,6 +396,41 @@ export function createLibraryIndexStore(
         });
       }
       return map;
+    },
+    seriesLookups: (sourceId) => {
+      const map = new Map<string, SeriesLookupRecord>();
+      for (const row of selectLookups.all(sourceId)) {
+        map.set(row.external_id, {
+          titleKey: row.title_key,
+          outcome: row.outcome === 'matched' ? 'matched' : 'none',
+          seriesName: row.series_name,
+          seriesPosition: row.series_position,
+          lookedUpAt: row.looked_up_at,
+        });
+      }
+      return map;
+    },
+    saveSeriesLookup: (sourceId, externalId, r) => {
+      upsertLookup.run(
+        sourceId,
+        externalId,
+        r.titleKey,
+        r.outcome,
+        r.seriesName,
+        r.seriesPosition,
+        r.lookedUpAt,
+      );
+    },
+    upsertSeries: (sourceId, externalId, entry, now) => {
+      upsertSeriesRow.run(
+        sourceId,
+        externalId,
+        entry.name.slice(0, 200),
+        entry.position,
+        now,
+        sourceId,
+        externalId,
+      );
     },
     states: () =>
       selectStates.all().map((r) => ({
