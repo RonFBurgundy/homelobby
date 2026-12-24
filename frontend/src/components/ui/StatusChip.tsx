@@ -6,11 +6,15 @@ export interface StatusChipProps {
   readonly label: string;
   readonly icon?: ReactNode;
   readonly className?: string;
+  readonly title?: string;
+  readonly ariaLabel?: string;
 }
 
-export function StatusChip({ tone, label, icon, className }: StatusChipProps) {
+export function StatusChip({ tone, label, icon, className, title, ariaLabel }: StatusChipProps) {
   return (
     <span
+      title={title}
+      aria-label={ariaLabel}
       className={`inline-flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 font-mono text-micro font-semibold uppercase tracking-wider whitespace-nowrap ${STATUS_TONE_CLASSES[tone]}${className ? ` ${className}` : ''}`}
     >
       {icon ? (

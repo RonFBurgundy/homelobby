@@ -3,6 +3,10 @@ import { warnCorruptValue } from './corruptData.js';
 import { z } from 'zod';
 import {
   ServiceCategorySchema,
+  LaunchLinkVisibilitySchema,
+  isNonPublicUrl,
+  launchLinkVisibleToUsers,
+  type LaunchLinkVisibility,
   ServiceAppLinkSchema,
   ServiceExtraLinkSchema,
   type AdminServiceItem,
@@ -30,6 +34,7 @@ interface PublicServiceRow {
   readonly category: ServiceCategory;
   readonly categories: string;
   readonly launch_url: string;
+  readonly launch_link_visibility: string;
   readonly action_label: string;
   readonly extra_links: string;
   readonly app_links: string;
@@ -54,6 +59,7 @@ const ADMIN_SERVICE_COLUMNS = `
   category,
   categories,
   launch_url,
+  launch_link_visibility,
   action_label,
   extra_links,
   app_links,
@@ -173,10 +179,24 @@ function parseAppLinks(raw: string, rowId: number): ServiceAppLink[] {
   }
 }
 
-function mapServiceItem(row: PublicServiceRow): ServiceItem {
+function parseLaunchLinkVisibility(raw: string, rowId: number): LaunchLinkVisibility {
+  const result = LaunchLinkVisibilitySchema.safeParse(raw);
+  if (result.success) {
+    return result.data;
+  }
+  warnCorruptValue('services', 'launch_link_visibility', rowId, 'schema_mismatch');
+  return 'auto';
+}
+
+function mapServiceItem(row: PublicServiceRow, viewerIsAdmin: boolean): ServiceItem {
   const categories = parseCategories(row.categories, row.category, row.id);
   const primaryCategory = categories[0] ?? row.category;
   const actionLabel = row.action_label.trim() || 'Open';
+  const usersCanSee = launchLinkVisibleToUsers(
+    parseLaunchLinkVisibility(row.launch_link_visibility, row.id),
+    row.launch_url,
+  );
+  const extraLinks = parseExtraLinks(row.extra_links, row.id);
   return {
     id: row.id,
     slug: row.slug,
@@ -184,9 +204,10 @@ function mapServiceItem(row: PublicServiceRow): ServiceItem {
     description: row.description,
     category: primaryCategory,
     categories,
-    launchUrl: row.launch_url,
+    launchUrl: viewerIsAdmin || usersCanSee ? row.launch_url : null,
+    launchLinkUsersCanSee: usersCanSee,
     actionLabel,
-    extraLinks: parseExtraLinks(row.extra_links, row.id),
+    extraLinks: viewerIsAdmin ? extraLinks : extraLinks.filter((link) => !isNonPublicUrl(link.url)),
     appLinks: parseAppLinks(row.app_links, row.id),
     icon: row.icon,
     visibility: row.visibility,
@@ -197,7 +218,9 @@ function mapServiceItem(row: PublicServiceRow): ServiceItem {
 
 function mapAdminServiceItem(row: ServiceRow): AdminServiceItem {
   return {
-    ...mapServiceItem(row),
+    ...mapServiceItem(row, true),
+    launchUrl: row.launch_url,
+    launchLinkVisibility: parseLaunchLinkVisibility(row.launch_link_visibility, row.id),
     healthProbeUrl: row.health_probe_url,
     allowedSubjects: parseAllowedSubjects(row.allowed_subjects, row.id),
     createdAt: row.created_at,
@@ -242,6 +265,7 @@ export function listVisibleServicesForUser(db: Database.Database, user: AuthUser
       category,
       categories,
       launch_url,
+      launch_link_visibility,
       action_label,
       extra_links,
       app_links,
@@ -258,7 +282,7 @@ export function listVisibleServicesForUser(db: Database.Database, user: AuthUser
   const rows = stmt.all();
 
   if (user.role === 'admin') {
-    return rows.map(mapServiceItem);
+    return rows.map((row) => mapServiceItem(row, true));
   }
 
   return rows
@@ -271,7 +295,7 @@ export function listVisibleServicesForUser(db: Database.Database, user: AuthUser
       }
       return false;
     })
-    .map(mapServiceItem);
+    .map((row) => mapServiceItem(row, false));
 }
 
 export function listAllAdminServices(db: Database.Database): AdminServiceItem[] {
@@ -309,7 +333,8 @@ export function getAdminServiceBySlug(
   return row ? mapAdminServiceItem(row) : null;
 }
 
-export type CreateServiceInput = Omit<CreateServiceRequest, 'actionLabel' | 'extraLinks' | 'appLinks'> & {
+export type CreateServiceInput = Omit<CreateServiceRequest, 'actionLabel' | 'extraLinks' | 'appLinks' | 'launchLinkVisibility'> & {
+  readonly launchLinkVisibility?: LaunchLinkVisibility;
   readonly actionLabel?: string;
   readonly extraLinks?: readonly ServiceExtraLink[];
   readonly appLinks?: readonly ServiceAppLink[];
@@ -337,6 +362,7 @@ export function createService(
       string,
       string,
       string,
+      string,
       string | null,
       ServiceIcon,
       ServiceVisibility,
@@ -355,6 +381,7 @@ export function createService(
       category,
       categories,
       launch_url,
+      launch_link_visibility,
       action_label,
       extra_links,
       app_links,
@@ -367,7 +394,7 @@ export function createService(
       created_at,
       updated_at
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     RETURNING ${ADMIN_SERVICE_COLUMNS}
   `);
 
@@ -379,6 +406,7 @@ export function createService(
       primaryCategory,
       JSON.stringify(categories),
       input.launchUrl,
+      input.launchLinkVisibility ?? 'auto',
       actionLabel,
       JSON.stringify(extraLinks),
       JSON.stringify(appLinks),
@@ -421,6 +449,7 @@ export function updateService(
   const categories = normalizeCategories(input.categories, input.category, existing.categories);
   const category = categories[0] ?? existing.category;
   const launchUrl = input.launchUrl ?? existing.launchUrl;
+  const launchLinkVisibility = input.launchLinkVisibility ?? existing.launchLinkVisibility;
   const actionLabel = (input.actionLabel ?? existing.actionLabel).trim() || 'Open';
   const extraLinks = input.extraLinks ?? existing.extraLinks;
   const appLinks = input.appLinks ?? existing.appLinks;
@@ -439,6 +468,7 @@ export function updateService(
       string,
       string,
       ServiceCategory,
+      string,
       string,
       string,
       string,
@@ -463,6 +493,7 @@ export function updateService(
       category = ?,
       categories = ?,
       launch_url = ?,
+      launch_link_visibility = ?,
       action_label = ?,
       extra_links = ?,
       app_links = ?,
@@ -485,6 +516,7 @@ export function updateService(
       category,
       JSON.stringify(categories),
       launchUrl,
+      launchLinkVisibility,
       actionLabel,
       JSON.stringify(extraLinks),
       JSON.stringify(appLinks),

@@ -92,6 +92,7 @@ describe('db and sessions', () => {
       { version: 46, name: '046_service_allowed_subjects' },
       { version: 50, name: '050_admin_bootstrap' },
       { version: 55, name: '055_library_series_lookups' },
+      { version: 56, name: '056_service_launch_link_visibility' },
     ]);
 
     const seriesCols = db

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { ServiceIconSchema } from './serviceIcon.js';
-import { ServiceAppLinkSchema, MAX_APP_LINKS } from './serviceAppLinks.js';
+import { ServiceAppLinkSchema, MAX_APP_LINKS, isNonPublicUrl } from './serviceAppLinks.js';
 import { RequestStatusSchema, type RequestStatus } from './requestStatus.js';
 import { LibraryFormatMatchSchema } from './libraryIndex.js';
 import { ComicItemSchema } from './comics.js';
@@ -1284,6 +1284,23 @@ export const ServiceExtraLinkSchema = z.object({
 });
 export type ServiceExtraLink = z.infer<typeof ServiceExtraLinkSchema>;
 
+export const LaunchLinkVisibilitySchema = z.enum(['auto', 'shown', 'hidden']);
+export type LaunchLinkVisibility = z.infer<typeof LaunchLinkVisibilitySchema>;
+
+/**
+ * Whether regular users receive a service's launch link. `auto` shows it only
+ * when the URL host is publicly reachable (LAN, Tailscale and single-label hosts are hidden).
+ */
+export function launchLinkVisibleToUsers(visibility: LaunchLinkVisibility, launchUrl: string): boolean {
+  if (visibility === 'shown') {
+    return true;
+  }
+  if (visibility === 'hidden') {
+    return false;
+  }
+  return !isNonPublicUrl(launchUrl);
+}
+
 export const ServiceItemSchema = z.object({
   id: z.number().int().positive(),
   slug: z.string().min(1),
@@ -1291,7 +1308,10 @@ export const ServiceItemSchema = z.object({
   description: z.string(),
   category: ServiceCategorySchema,
   categories: z.array(ServiceCategorySchema).min(1),
-  launchUrl: HttpUrlSchema,
+  /** Null when the launch link is hidden from this viewer. */
+  launchUrl: HttpUrlSchema.nullable(),
+  /** Effective launch-link visibility for regular users. */
+  launchLinkUsersCanSee: z.boolean(),
   actionLabel: z.string().trim().min(1).max(32),
   extraLinks: z.array(ServiceExtraLinkSchema).max(6),
   appLinks: z.array(ServiceAppLinkSchema).max(MAX_APP_LINKS),
@@ -1303,6 +1323,8 @@ export const ServiceItemSchema = z.object({
 export type ServiceItem = z.infer<typeof ServiceItemSchema>;
 
 export const AdminServiceItemSchema = ServiceItemSchema.extend({
+  launchUrl: HttpUrlSchema,
+  launchLinkVisibility: LaunchLinkVisibilitySchema,
   healthProbeUrl: HttpUrlSchema.nullable(),
   /** Provider-qualified identities (`"<provider>:<externalId>"`) allowed to open an allowlist service. */
   allowedSubjects: z.array(z.string().min(1)),
@@ -1330,6 +1352,7 @@ const ServiceBaseRequestSchema = z.object({
   category: ServiceCategorySchema.optional(),
   categories: z.array(ServiceCategorySchema).min(1).max(7).optional(),
   launchUrl: HttpUrlSchema,
+  launchLinkVisibility: LaunchLinkVisibilitySchema.default('auto'),
   actionLabel: z.string().trim().min(1).max(32).default('Open'),
   extraLinks: z.array(ServiceExtraLinkSchema).max(6).default([]),
   appLinks: z.array(ServiceAppLinkSchema).max(MAX_APP_LINKS).default([]),

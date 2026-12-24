@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { APP_LINK_SCHEMES, ServiceAppLinkSchema, validateAppLinkUrl } from '../serviceAppLinks.js';
+import { APP_LINK_SCHEMES, ServiceAppLinkSchema, isNonPublicAppLinkHost, isNonPublicUrl, validateAppLinkUrl } from '../serviceAppLinks.js';
+import { launchLinkVisibleToUsers } from '../index.js';
 
 describe('validateAppLinkUrl', () => {
   it.each(APP_LINK_SCHEMES.map((scheme) => `${scheme}//open?x=1`))('accepts %s', (url) => {
@@ -56,5 +57,26 @@ describe('ServiceAppLinkSchema', () => {
     expect(ServiceAppLinkSchema.safeParse({ platform: 'tv', label: 'Plex', url: 'plex://' }).success).toBe(false);
     expect(ServiceAppLinkSchema.safeParse({ platform: 'any', label: 'X', url: 'javascript:alert(1)' }).success).toBe(false);
     expect(ServiceAppLinkSchema.safeParse({ platform: 'any', label: '', url: 'plex://' }).success).toBe(false);
+  });
+});
+
+describe('launch link visibility rule', () => {
+  it.each([
+    ['auto', 'http://192.168.1.10:5055', false],
+    ['auto', 'http://100.101.102.103:80', false],
+    ['auto', 'http://unraid:5055', false],
+    ['auto', 'https://nas.tailnet.ts.net', false],
+    ['auto', 'https://seerr.example.com', true],
+    ['shown', 'http://192.168.1.10:5055', true],
+    ['hidden', 'https://seerr.example.com', false],
+  ] as const)('%s + %s -> visible=%s', (visibility, url, expected) => {
+    expect(launchLinkVisibleToUsers(visibility, url)).toBe(expected);
+  });
+
+  it('treats .ts.net hosts and unparseable URLs as non-public', () => {
+    expect(isNonPublicAppLinkHost('box.tail1234.ts.net')).toBe(true);
+    expect(isNonPublicUrl('https://box.tail1234.ts.net')).toBe(true);
+    expect(isNonPublicUrl('not a url')).toBe(true);
+    expect(isNonPublicUrl('https://seerr.example.com/x')).toBe(false);
   });
 });

@@ -5,6 +5,7 @@ import {
   MAX_APP_LINKS,
   ServiceCategorySchema,
   appLinkOwnHost,
+  launchLinkVisibleToUsers,
   validateAppLinkUrl,
   ServiceIconSchema,
   ServiceVisibilitySchema,
@@ -13,6 +14,7 @@ import {
   type CreateServiceRequest,
   type EnvServiceSyncResponse,
   type FeatureAccessUser,
+  type LaunchLinkVisibility,
   type ServiceCategory,
   type ServiceAppLink,
   type ServiceExtraLink,
@@ -22,6 +24,9 @@ import {
 } from '@homelobby/shared';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
 import { fetchFeatureAccess } from '../../services/featuresApi';
+import { StatusChip } from '../ui/StatusChip';
+import { LAN_ONLY_HINT } from './ServiceCard';
+import { LAUNCH_LINK_OPTIONS, launchLinkPreviewText } from './launchLinkPreview';
 
 export interface AdminServicesPanelProps {
   readonly services: AdminServiceItem[];
@@ -64,6 +69,7 @@ interface FormState {
   enabled: boolean;
   description: string;
   launchUrl: string;
+  launchLinkVisibility: LaunchLinkVisibility;
   actionLabel: string;
   extraLinks: ExtraLinkDraft[];
   appLinks: AppLinkDraft[];
@@ -81,6 +87,7 @@ const DEFAULT_FORM_STATE: FormState = {
   enabled: true,
   description: '',
   launchUrl: '',
+  launchLinkVisibility: 'auto',
   actionLabel: 'Open',
   extraLinks: [],
   appLinks: [],
@@ -139,6 +146,7 @@ function formStateFromService(service: AdminServiceItem): FormState {
     enabled: service.enabled,
     description: service.description,
     launchUrl: service.launchUrl,
+    launchLinkVisibility: service.launchLinkVisibility,
     actionLabel: service.actionLabel || 'Open',
     extraLinks: service.extraLinks.map((link) => ({ label: link.label, url: link.url })),
     appLinks: service.appLinks.map((link) => ({ platform: link.platform, label: link.label, url: link.url })),
@@ -210,6 +218,8 @@ export function AdminServicesPanel({
   const enabledId = `${baseId}-enabled`;
   const descriptionId = `${baseId}-description`;
   const launchUrlId = `${baseId}-launch-url`;
+  const launchVisibilityId = `${baseId}-launch-visibility`;
+  const launchPreviewId = `${baseId}-launch-visibility-preview`;
   const actionLabelId = `${baseId}-action-label`;
   const healthProbeUrlId = `${baseId}-health-probe-url`;
   const allowedUsersId = `${baseId}-allowed-users`;
@@ -370,6 +380,7 @@ export function AdminServicesPanel({
       sortOrder,
       enabled: form.enabled,
       launchUrl: form.launchUrl.trim(),
+      launchLinkVisibility: form.launchLinkVisibility,
       actionLabel: trimmedActionLabel,
       extraLinks,
       appLinks,
@@ -654,6 +665,32 @@ export function AdminServicesPanel({
             placeholder="https://plex.example.com"
             className={inputClass}
           />
+
+          <label htmlFor={launchVisibilityId} className={`${labelClass} mt-3`}>
+            Link for users
+          </label>
+          <select
+            id={launchVisibilityId}
+            name="launchLinkVisibility"
+            value={form.launchLinkVisibility}
+            aria-describedby={launchPreviewId}
+            onChange={(event) => {
+              const next = LAUNCH_LINK_OPTIONS.find((option) => option.value === event.target.value);
+              if (next) {
+                setForm((prev) => ({ ...prev, launchLinkVisibility: next.value }));
+              }
+            }}
+            className={inputClass}
+          >
+            {LAUNCH_LINK_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <p id={launchPreviewId} className="mt-1 text-xs text-[var(--text-muted)]">
+            {launchLinkPreviewText(form.launchLinkVisibility, form.launchUrl)}
+          </p>
         </div>
 
         <div>
@@ -1070,9 +1107,19 @@ export function AdminServicesPanel({
                       {service.enabled ? 'Enabled' : 'Disabled'}
                     </span>
                   </div>
-                  <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
-                    {service.launchUrl}
-                  </p>
+                  <div className="mt-1 flex min-w-0 items-center gap-2">
+                    <p className="truncate text-xs text-[var(--text-secondary)]">
+                      {service.launchUrl}
+                    </p>
+                    {launchLinkVisibleToUsers(service.launchLinkVisibility, service.launchUrl) ? null : (
+                      <StatusChip
+                        tone="neutral"
+                        label="LAN only"
+                        title={LAN_ONLY_HINT}
+                        ariaLabel={LAN_ONLY_HINT}
+                      />
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">

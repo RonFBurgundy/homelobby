@@ -25,6 +25,7 @@ const sampleService: ServiceItem = {
   category: 'media',
   categories: ['media'],
   launchUrl: 'https://plex.example.com',
+  launchLinkUsersCanSee: true,
   actionLabel: 'Open',
   extraLinks: [{ label: 'Get the App', url: 'https://www.plex.tv/media-server-downloads/' }],
   appLinks: [],
@@ -36,6 +37,8 @@ const sampleService: ServiceItem = {
 
 const sampleAdminService: AdminServiceItem = {
   ...sampleService,
+  launchUrl: 'https://plex.example.com',
+  launchLinkVisibility: 'auto',
   healthProbeUrl: 'https://plex.example.com/identity',
   allowedSubjects: [],
   createdAt: '2026-12-14T00:00:00.000Z',
@@ -79,6 +82,7 @@ describe('services API client', () => {
       category: 'media',
       categories: ['media'],
       launchUrl: 'https://plex.example.com',
+      launchLinkVisibility: 'auto',
       actionLabel: 'Open',
       extraLinks: [{ label: 'Get the App', url: 'https://www.plex.tv/media-server-downloads/' }],
       appLinks: [],

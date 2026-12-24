@@ -34,7 +34,7 @@ export interface AppLinkUrlResult {
 }
 
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\s]/;
-const PRIVATE_SUFFIXES = ['.local', '.lan', '.internal', '.home.arpa', '.localdomain', '.localhost', '.intranet', '.corp', '.home'];
+const PRIVATE_SUFFIXES = ['.local', '.lan', '.internal', '.home.arpa', '.localdomain', '.localhost', '.intranet', '.corp', '.home', '.ts.net'];
 
 function isPrivateIpv4(host: string): boolean {
   const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
@@ -72,6 +72,15 @@ export function isNonPublicAppLinkHost(rawHost: string): boolean {
     return !/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || isPrivateIpv4(host);
   }
   return false;
+}
+
+/** True when a full URL points at a non-public host (or cannot be parsed). */
+export function isNonPublicUrl(rawUrl: string): boolean {
+  try {
+    return isNonPublicAppLinkHost(new URL(rawUrl).hostname);
+  } catch {
+    return true;
+  }
 }
 
 /**

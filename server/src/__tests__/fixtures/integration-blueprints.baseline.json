@@ -16,7 +16,9 @@
     "sortOrder": 10,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.10:32400/identity",
-    "allowedSubjects": []
+    "allowedSubjects": [],
+    "launchLinkVisibility": "auto",
+    "launchLinkUsersCanSee": false
   },
   {
     "slug": "seerr",
@@ -36,7 +38,9 @@
     "sortOrder": 20,
     "enabled": true,
     "healthProbeUrl": "https://seerr.example.com/api/v1/status",
-    "allowedSubjects": []
+    "allowedSubjects": [],
+    "launchLinkVisibility": "auto",
+    "launchLinkUsersCanSee": true
   },
   {
     "slug": "trackseerr",
@@ -56,7 +60,9 @@
     "sortOrder": 30,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.11:5055/api/health",
-    "allowedSubjects": []
+    "allowedSubjects": [],
+    "launchLinkVisibility": "auto",
+    "launchLinkUsersCanSee": false
   },
   {
     "slug": "calibre-web",
@@ -75,7 +81,9 @@
     "sortOrder": 40,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.12:8083",
-    "allowedSubjects": []
+    "allowedSubjects": [],
+    "launchLinkVisibility": "auto",
+    "launchLinkUsersCanSee": false
   },
   {
     "slug": "audiobookshelf",
@@ -94,7 +102,9 @@
     "sortOrder": 45,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.16:13378",
-    "allowedSubjects": []
+    "allowedSubjects": [],
+    "launchLinkVisibility": "auto",
+    "launchLinkUsersCanSee": false
   },
   {
     "slug": "shelfmark",
@@ -115,7 +125,9 @@
     "sortOrder": 50,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.13:8084/api/health",
-    "allowedSubjects": []
+    "allowedSubjects": [],
+    "launchLinkVisibility": "auto",
+    "launchLinkUsersCanSee": false
   },
   {
     "slug": "tautulli",
@@ -134,7 +146,9 @@
     "sortOrder": 80,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.14:8181/status",
-    "allowedSubjects": []
+    "allowedSubjects": [],
+    "launchLinkVisibility": "auto",
+    "launchLinkUsersCanSee": false
   },
   {
     "slug": "uptime-kuma",
@@ -153,6 +167,8 @@
     "sortOrder": 90,
     "enabled": true,
     "healthProbeUrl": "http://192.168.1.15:3001",
-    "allowedSubjects": []
+    "allowedSubjects": [],
+    "launchLinkVisibility": "auto",
+    "launchLinkUsersCanSee": false
   }
 ]
