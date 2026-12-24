@@ -35,6 +35,7 @@ import {
   createEmailChannel,
   createNotificationDefaults,
   createWebhookChannel,
+  suppressDelivery,
   createWebhookService,
   createNotificationService,
   createWatcherScheduler,
@@ -183,6 +184,30 @@ import { createStatusEngine, type StatusEngine } from './services/statusEngine.j
 const SESSION_PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const PODCAST_PROBE_INTERVAL_MS = 5 * 60 * 1000;
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/**
+ * The only writes a read-only copy still answers. Everything else under /api/ that is not a GET
+ * is refused, including every sign-in route: the copy is entered with a pre-minted session, never
+ * by signing in to the real providers.
+ *  - POST /api/auth/logout and /api/auth/logout-all end the caller's own session in the cloned
+ *    database; they call no upstream.
+ *  - POST /api/library/formats is a lookup carried in a POST body; it only reads the local index.
+ */
+const READ_ONLY_ALLOWED_POSTS: ReadonlySet<string> = new Set([
+  '/api/auth/logout',
+  '/api/auth/logout-all',
+  '/api/library/formats',
+]);
+
+export function isRefusedInReadOnly(method: string, url: string): boolean {
+  const upper = method.toUpperCase();
+  const path = (url.split('?')[0] ?? '').replace(/\/+$/, '');
+  if (!path.startsWith('/api/')) return false;
+  // The browser return from an external identity provider is a GET that mints a session.
+  if (upper === 'GET' && /^\/api\/auth\/[^/]+\/callback$/.test(path)) return true;
+  if (!STATE_CHANGING_METHODS.has(upper)) return false;
+  return !(upper === 'POST' && READ_ONLY_ALLOWED_POSTS.has(path));
+}
 
 export interface BuildAppOptions {
   readonly config: AppConfig;
@@ -343,6 +368,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   app.addHook('onRequest', async (request) => {
     warnIfProxyUntrusted(request.headers);
   });
+
+  if (config.readOnly) {
+    app.addHook('onRequest', async (request, reply) => {
+      if (!isRefusedInReadOnly(request.method, request.url)) {
+        return;
+      }
+      return reply.code(403).send({ error: 'This copy is read-only.', code: 'read_only' });
+    });
+  }
 
   app.addHook('onRequest', async (request, reply) => {
     if (!request.url.startsWith('/api/')) {
@@ -626,7 +660,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
             }),
           ]
         : []),
-    ],
+    ].map((channel) => (config.readOnly ? suppressDelivery(channel, app.log) : channel)),
     prefs: (userId) => getUserPreferences(db, userId),
     logger: app.log,
   });
@@ -741,7 +775,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   const statusEngine = options.statusEngine ?? createStatusEngine({ db, config, logger: app.log });
-  const shouldStartWorkers = options.startBackgroundWorkers ?? config.nodeEnv !== 'test';
+  // A read-only copy never runs background jobs, whatever the caller asked for.
+  const shouldStartWorkers =
+    !config.readOnly && (options.startBackgroundWorkers ?? config.nodeEnv !== 'test');
+  if (config.readOnly) {
+    app.log.warn('READ_ONLY: background jobs off, write requests refused');
+  }
   let pruneTimer: NodeJS.Timeout | null = null;
   let podcastProbeTimer: NodeJS.Timeout | null = null;
   if (shouldStartWorkers) {
@@ -999,6 +1038,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       logoScale: brandingAssets.logoScale(),
       version: APP_VERSION,
       timestamp: new Date().toISOString(),
+      readOnly: config.readOnly,
     };
     return HealthResponseSchema.parse(payload);
   });

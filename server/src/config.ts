@@ -53,6 +53,13 @@ export const EnvSchema = z.object({
       .optional()
       .transform((v) => (v === undefined ? undefined : v === 'true')),
   ),
+  READ_ONLY: z.preprocess(
+    emptyToUndefined,
+    z
+      .enum(['true', 'false', '1', '0'])
+      .default('false')
+      .transform((v) => v === 'true' || v === '1'),
+  ),
   DATA_DIR: z.string().min(1).default('./data'),
   SESSION_SECRET: z.string().min(16).optional(),
   SESSION_TTL_DAYS: z.preprocess(
@@ -141,6 +148,8 @@ export interface AppConfig {
   readonly appOrigin: string;
   readonly cookieDomain: string | undefined;
   readonly cookieSecure: boolean;
+  /** Development copy: no background jobs, no outbound notifications, write requests refused. */
+  readonly readOnly: boolean;
   readonly dataDir: string;
   readonly sessionSecret: string;
   readonly sessionTtlDays: number;
@@ -220,6 +229,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     appOrigin: parsed.APP_ORIGIN,
     cookieDomain: parsed.COOKIE_DOMAIN,
     cookieSecure: parsed.COOKIE_SECURE ?? parsed.NODE_ENV === 'production',
+    readOnly: parsed.READ_ONLY,
     dataDir: parsed.DATA_DIR,
     sessionSecret: parsed.SESSION_SECRET ?? 'dev-only-insecure-session-secret',
     sessionTtlDays: parsed.SESSION_TTL_DAYS,

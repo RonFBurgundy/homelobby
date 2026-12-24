@@ -33,3 +33,5 @@ export { OnboardingBanner, OnboardingCardView, iconForService } from './Onboardi
 export type { OnboardingBannerProps, OnboardingCardViewProps } from './OnboardingBanner';
 export { BannerList, BannerStack, BANNER_TONES } from './BannerStack';
 export type { BannerListProps, BannerStackProps } from './BannerStack';
+export { ReadOnlyBar } from './ReadOnlyBar';
+export type { ReadOnlyBarProps } from './ReadOnlyBar';

@@ -57,3 +57,22 @@ export function createEmailChannel(options: EmailChannelOptions): NotificationCh
     },
   };
 }
+
+/**
+ * Wraps a channel so delivery is a logged no-op. Used by read-only development copies, which hold
+ * real credentials and must never message anyone, even if some code path asks for a delivery.
+ */
+export function suppressDelivery(
+  channel: NotificationChannel,
+  logger: { debug: (obj: Record<string, unknown>, msg: string) => void },
+): NotificationChannel {
+  return {
+    ...channel,
+    async deliver(_ctx: ChannelContext, notification: StoredNotification): Promise<void> {
+      logger.debug(
+        { channel: channel.id, source: notification.source },
+        'READ_ONLY: notification delivery suppressed',
+      );
+    },
+  };
+}

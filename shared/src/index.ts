@@ -1152,6 +1152,7 @@ export const HealthResponseSchema = z.object({
   landingPage: z.string().nullable().default(null),
   version: z.string(),
   timestamp: z.string(),
+  readOnly: z.boolean().default(false),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 

@@ -19,7 +19,7 @@ import {
   usePreferences,
   useStatus,
 } from './hooks';
-import { DensityProvider } from './components/ui';
+import { DensityProvider, ReadOnlyBar } from './components/ui';
 import { fetchHealth } from './services';
 import {
   HOME_ROUTE,
@@ -401,6 +401,7 @@ export function App(): JSX.Element {
     <FeaturesProvider available={featuresState.available}>
     <DensityProvider density={preferencesState.preferences.density}>
     <div className="flex h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <ReadOnlyBar readOnly={health?.readOnly === true} />
       <Header
         appName={appName}
         appLogoUrl={appLogoUrl}

@@ -26,6 +26,7 @@ Variables are checked when the server starts. An invalid value (for example a po
 | `NODE_ENV` | No | `development` | `development`, `production`, or `test`. The Docker image sets `production`. Production requires `SESSION_SECRET` and turns on secure cookies by default. |
 | `PORT` | No | `3001` | Port the server listens on (1-65535). |
 | `HOST` | No | `0.0.0.0` | Address the server binds to. |
+| `READ_ONLY` | No | `false` | For development or testing copies only. `true` (or `1`) turns off every background job, makes outbound notifications (email, webhook, Apprise) do nothing, and refuses every write request with `403` and code `read_only`. Sign-in is refused too, so enter the copy with an existing session. A banner tells users the copy is read-only. |
 | `DATA_DIR` | No | `./data` | Folder for the SQLite database. The Docker image sets `/data`; mount a volume there. |
 | `FRONTEND_DIST_DIR` | No | unset | Folder holding the built web app. The Docker image sets `/app/frontend/dist`. Leave unset in local development, where Vite serves the app. |
 | `APP_NAME` | No | `Home Lobby` | Name shown in the header, login screen, and page title (1-64 characters). An admin can also change the name while the app runs; a saved name wins over the variable. |
