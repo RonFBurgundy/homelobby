@@ -11,5 +11,5 @@ export const musicLibraryPage: PageDef = {
   icon: Library,
   order: 21,
   requiresAnyFeature: [FEATURE_IDS.musicLibrary],
-  render: () => <MusicLibraryView />,
+  render: (ctx) => <MusicLibraryView csrfToken={ctx.csrfToken} />,
 };

@@ -1,16 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GuidesConfigResponse } from '@homelobby/shared';
-import { BookOpen, Copy, TabletSmartphone } from 'lucide-react';
+import {
+  BookOpen,
+  BookOpenText,
+  Copy,
+  Headphones,
+  Music,
+  ShieldCheck,
+  Smartphone,
+  TabletSmartphone,
+} from 'lucide-react';
 import { copyText } from '../../services/clipboard';
 import { PageFrame } from '../layout';
 import { consumePendingOnboardingGuide } from '../../onboarding';
 import { ToolButton, ViewToolbar } from '../ui';
 import {
   ASK_ADMIN_SENDER_TEXT,
+  GUIDE_IDS,
   KOBO_MAX_FILE_MB,
   KOBO_SECTIONS,
   buildGuideSteps,
+  buildStaticGuideSteps,
   isGuideId,
+  isStaticGuide,
   type GuideId,
   type GuideStep,
 } from './guides';
@@ -20,13 +32,34 @@ export interface GuidesViewProps {
   readonly loading: boolean;
   readonly error: string | null;
   readonly initialGuide?: GuideId;
-  readonly onOpenAccountSection: (section: 'ereaders') => void;
+  /** Guides to offer, in tab order. Defaults to every guide. */
+  readonly guides?: ReadonlyArray<GuideId>;
+  readonly onOpenAccountSection: (section: 'ereaders' | 'security') => void;
 }
 
-const GUIDE_TABS: ReadonlyArray<{ readonly id: GuideId; readonly label: string; readonly icon: typeof BookOpen }> = [
-  { id: 'kindle', label: 'Kindle', icon: BookOpen },
-  { id: 'kobo', label: 'Kobo', icon: TabletSmartphone },
-];
+interface GuideTab {
+  readonly label: string;
+  readonly heading: string;
+  readonly icon: typeof BookOpen;
+}
+
+const GUIDE_TABS: Readonly<Record<GuideId, GuideTab>> = {
+  kindle: { label: 'Kindle', heading: 'Send books to your Kindle', icon: BookOpen },
+  kobo: { label: 'Kobo', heading: 'Send books to your Kobo', icon: TabletSmartphone },
+  'audio-players': {
+    label: 'Audio players',
+    heading: 'Play downloaded audiobooks and podcast episodes',
+    icon: Headphones,
+  },
+  'comic-readers': { label: 'Comic readers', heading: 'Read downloaded comics', icon: BookOpenText },
+  'subsonic-apps': { label: 'Music apps', heading: 'Your music on your phone', icon: Music },
+  authenticator: { label: 'Authenticator', heading: 'Set up an authenticator app', icon: ShieldCheck },
+  'quick-connect': { label: 'Quick Connect', heading: 'Sign in with Jellyfin Quick Connect', icon: Smartphone },
+};
+
+function isEreaderGuide(guide: GuideId): boolean {
+  return guide === 'kindle' || guide === 'kobo';
+}
 
 function SenderBox({ senderEmail }: { readonly senderEmail: string | null }): JSX.Element {
   const [copied, setCopied] = useState<boolean>(false);
@@ -100,6 +133,32 @@ function StepList({
           <div className="min-w-0 flex-1 space-y-1">
             <h3 className="text-xs font-semibold text-white">{step.title}</h3>
             <p className="text-xs leading-relaxed text-ink-secondary">{step.text}</p>
+            {step.links && step.links.length > 0 && (
+              <ul className="flex flex-wrap gap-x-4 gap-y-1 pt-1" aria-label={`Links for ${step.title}`}>
+                {step.links.map((link) => (
+                  <li key={link.url}>
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-amber underline underline-offset-2 hover:text-white"
+                    >
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {step.action === 'open-security' && (
+              <div className="pt-1">
+                <ToolButton
+                  icon={<ShieldCheck />}
+                  label="Open Security"
+                  variant="accent"
+                  onClick={() => onOpenAccountSection('security')}
+                />
+              </div>
+            )}
             {step.action === 'open-ereaders' && (
               <div className="pt-1">
                 <ToolButton
@@ -121,15 +180,19 @@ export function GuidesView({
   config,
   loading,
   error,
-  initialGuide = 'kindle',
+  initialGuide,
+  guides = GUIDE_IDS,
   onOpenAccountSection,
 }: GuidesViewProps): JSX.Element {
-  const [guide, setGuide] = useState<GuideId>(() => {
+  const [requested, setGuide] = useState<GuideId | undefined>(() => {
     const pending = consumePendingOnboardingGuide();
     return isGuideId(pending) ? pending : initialGuide;
   });
+  // A guide this viewer cannot use falls back to the first one on offer.
+  const guide: GuideId | undefined =
+    requested !== undefined && guides.includes(requested) ? requested : guides[0];
 
-  const lastInitialGuide = useRef<GuideId>(initialGuide);
+  const lastInitialGuide = useRef<GuideId | undefined>(initialGuide);
   useEffect(() => {
     if (lastInitialGuide.current === initialGuide) return;
     lastInitialGuide.current = initialGuide;
@@ -140,17 +203,18 @@ export function GuidesView({
     <ViewToolbar
       left={
         <div className="tape-transport-bay flex flex-wrap items-center gap-1" role="tablist" aria-label="Setup guides">
-          {GUIDE_TABS.map((tab) => {
+          {guides.map((id) => {
+            const tab = GUIDE_TABS[id];
             const Icon = tab.icon;
-            const isSelected = guide === tab.id;
+            const isSelected = guide === id;
             return (
               <button
-                key={tab.id}
+                key={id}
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
                 data-active={isSelected ? 'true' : 'false'}
-                onClick={() => setGuide(tab.id)}
+                onClick={() => setGuide(id)}
                 className="tape-deck-btn relative inline-flex h-8 items-center gap-1.5 whitespace-nowrap px-3 text-micro text-ink-secondary sm:text-xs"
               >
                 {isSelected && <span className="tape-deck-indicator" aria-hidden="true" />}
@@ -165,20 +229,28 @@ export function GuidesView({
     />
   );
 
-  const steps = config ? buildGuideSteps(guide, config) : [];
+  const ereader = guide !== undefined && isEreaderGuide(guide);
+  const steps =
+    guide === undefined
+      ? []
+      : isStaticGuide(guide)
+        ? buildStaticGuideSteps(guide)
+        : config
+          ? buildGuideSteps(guide, config)
+          : [];
 
   return (
-    <PageFrame nav={nav} ariaLabel="Kindle and Kobo setup guides">
+    <PageFrame nav={nav} ariaLabel="Setup guides">
       <div className="space-y-4 pb-4">
-        {loading && !config && <p className="text-xs text-ink-secondary">Loading guide...</p>}
-        {error && (
+        {ereader && loading && !config && <p className="text-xs text-ink-secondary">Loading guide...</p>}
+        {ereader && error && (
           <p role="alert" className="text-xs text-status-error">
             {error}
           </p>
         )}
-        {config && (
+        {guide !== undefined && (ereader ? config !== null : true) && (
           <>
-            {!config.ereaderSendingEnabled && (
+            {ereader && config && !config.ereaderSendingEnabled && (
               <div
                 role="note"
                 className="rounded-[4px] border border-amber/40 bg-amber/10 px-3 py-2.5 text-xs text-amber"
@@ -187,7 +259,7 @@ export function GuidesView({
               </div>
             )}
 
-            {config.ereaderSendingEnabled && <SenderBox senderEmail={config.senderEmail} />}
+            {ereader && config?.ereaderSendingEnabled && <SenderBox senderEmail={config.senderEmail} />}
 
             {guide === 'kindle' ? (
               <section aria-labelledby="guide-kindle-heading" className="space-y-2">
@@ -199,7 +271,7 @@ export function GuidesView({
                 </h2>
                 <StepList steps={steps} onOpenAccountSection={onOpenAccountSection} />
               </section>
-            ) : (
+            ) : guide === 'kobo' ? (
               <div className="space-y-4">
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                   Send books to your Kobo
@@ -223,10 +295,22 @@ export function GuidesView({
                   Kobo accepts files up to {KOBO_MAX_FILE_MB} MB.
                 </p>
               </div>
+            ) : (
+              <section aria-labelledby={`guide-${guide}-heading`} className="space-y-2">
+                <h2
+                  id={`guide-${guide}-heading`}
+                  className="text-xs font-semibold uppercase tracking-wider text-ink-secondary"
+                >
+                  {GUIDE_TABS[guide].heading}
+                </h2>
+                <StepList steps={steps} onOpenAccountSection={onOpenAccountSection} />
+              </section>
             )}
 
             <p className="text-micro text-ink-muted">
-              Steps on Amazon/Kobo sites can change; last checked December 2026.
+              {ereader
+                ? 'Steps on Amazon/Kobo sites can change; last checked December 2026.'
+                : 'App names and store pages can change; last checked December 2026.'}
             </p>
           </>
         )}

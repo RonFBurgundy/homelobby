@@ -96,7 +96,7 @@ describe('onboarding registry', () => {
     expect(registry.list().map((t) => t.id)).toEqual(['a.b']);
   });
 
-  it('default registry registers the four built-in templates', () => {
+  it('default registry registers the built-in templates', () => {
     expect(
       createDefaultOnboardingRegistry(createTestShared())
         .list()
@@ -105,7 +105,14 @@ describe('onboarding registry', () => {
       'trackseerr.discover-picks',
       'trackseerr.listenbrainz',
       'plex.plexamp',
+      'jellyfin.apps',
+      'emby.apps',
       'calibre-web.ereader-email',
+      'navidrome.subsonic-apps',
+      'homelobby.audiobook-players',
+      'homelobby.podcast-players',
+      'homelobby.comic-readers',
+      'homelobby.authenticator-setup',
     ]);
   });
 });
@@ -375,7 +382,10 @@ describe('onboarding API', () => {
       log: { warn },
     });
     expect(registry.get('plex.plexamp')).toBeUndefined();
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(3);
+    expect(registry.get('jellyfin.apps')).toBeUndefined();
+    expect(registry.get('emby.apps')).toBeUndefined();
+    expect(registry.get('homelobby.comic-readers')).toBeDefined();
     expect(warn).toHaveBeenCalledWith(
       { templateId: 'plex.plexamp', host: 'apps.apple.com' },
       expect.stringContaining('ONBOARDING_LINK_HOSTS'),

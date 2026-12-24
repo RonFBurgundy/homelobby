@@ -201,7 +201,7 @@ describe('Unified media-first navigation', () => {
     expect(hub).not.toContain('>Media</p>');
     expect(hub).toContain('>Homelab</p>');
     expect(hub).toContain('Services');
-    for (const label of ['Discover', 'Music', 'Books', 'Audiobooks', 'Stats', 'Guides', 'Issues', 'Status', 'Upgrades']) {
+    for (const label of ['Discover', 'Music', 'Books', 'Audiobooks', 'Stats', 'Issues', 'Status', 'Upgrades']) {
       expect(hub).not.toContain(`>${label}</span>`);
     }
   });

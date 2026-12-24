@@ -7,7 +7,7 @@ import {
   fetchMusicLibraryArtist,
   fetchMusicLibraryArtists,
 } from '../../services';
-import { ViewToolbar, cardGridClass, useDensity } from '../ui';
+import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity } from '../ui';
 import {
   MusicLibraryAlbumCard,
   MusicLibraryAlbumModal,
@@ -34,7 +34,11 @@ function messageOf(err: unknown, fallback: string): string {
 const albumKey = (a: MusicLibraryAlbum): string => `${a.sourceId}:${a.id}`;
 const artistKey = (a: MusicLibraryArtist): string => `${a.sourceId}:${a.id}`;
 
-export function MusicLibraryView(): JSX.Element {
+export interface MusicLibraryViewProps {
+  readonly csrfToken?: string | null;
+}
+
+export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {}): JSX.Element {
   const density = useDensity();
   const searchId = useId();
   const [mode, setMode] = useState<Mode>('recent');
@@ -156,6 +160,9 @@ export function MusicLibraryView(): JSX.Element {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <div className="shrink-0 empty:hidden [&:not(:empty)]:pb-3">
+        <OnboardingBanner placement="music-library" csrfToken={csrfToken} />
+      </div>
       <ViewToolbar
         left={
           <div className="tape-transport-bay flex flex-wrap items-center gap-1" role="tablist" aria-label="Music library view">

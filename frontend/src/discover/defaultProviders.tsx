@@ -214,6 +214,7 @@ const seerrProvider: DiscoverRowProvider = {
       recentScope: { domain: 'media', mediaType: 'movie' },
       searchPlaceholder: 'Search movies...',
       ownsSearch: true,
+      hasOnboarding: true,
       render: (ctx) => renderSeerrFilter('movie', ctx),
     },
     {
@@ -225,6 +226,7 @@ const seerrProvider: DiscoverRowProvider = {
       recentScope: { domain: 'media', mediaType: 'tv' },
       searchPlaceholder: 'Search TV shows...',
       ownsSearch: true,
+      hasOnboarding: true,
       render: (ctx) => renderSeerrFilter('tv', ctx),
     },
   ],

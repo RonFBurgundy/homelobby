@@ -48,6 +48,19 @@ export function consumePendingOnboardingGuide(): string | null {
   return value;
 }
 
+/** Opens the Guides page on a guide; used by card actions and `#/guides?guide=<id>` links. */
+export function openOnboardingGuide(guide: string): void {
+  pendingGuide = guide;
+  navigate({ tab: 'guides', filter: 'all' });
+}
+
+const GUIDE_LINK = /^#\/guides\?guide=([a-z0-9-]+)$/;
+
+/** The guide id when `url` is an in-app guide link, otherwise null. */
+export function guideFromLink(url: string): string | null {
+  return GUIDE_LINK.exec(url)?.[1] ?? null;
+}
+
 /** A runnable action for a card, or null when it cannot run here (unknown flow). */
 export function resolveCardAction(
   card: OnboardingCard,
@@ -60,10 +73,7 @@ export function resolveCardAction(
     case 'route':
       return () => navigate(parseRoute(action.route));
     case 'guide':
-      return () => {
-        pendingGuide = action.guide;
-        navigate({ tab: 'guides', filter: 'all' });
-      };
+      return () => openOnboardingGuide(action.guide);
     case 'link':
       return () => {
         window.open(action.url, '_blank', 'noopener,noreferrer');

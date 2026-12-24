@@ -164,7 +164,7 @@ describe('default pages', () => {
       ['status', 'Status', 'homelab', 70, ['status'], false, false, false, false],
       ['stats', 'Stats', 'homelab', 80, ['stats'], false, false, false, false],
       ['upgrades', 'Upgrades', 'homelab', 90, ['upgrades'], false, false, false, false],
-      ['guides', 'Guides', 'homelab', 100, ['ereader_delivery'], false, false, false, false],
+      ['guides', 'Guides', 'homelab', 100, null, false, false, false, false],
       ['settings', 'Settings', 'homelab', 110, null, false, true, false, false],
       ['account', 'Account', 'homelab', 120, null, false, false, false, true],
     ]);
@@ -183,7 +183,7 @@ describe('default pages', () => {
   it('renders no menu entry for account yet always allows it', () => {
     const registry = createDefaultPageRegistry();
     const items = visibleNavItems(registry.list(), new Set<string>(), MEDIA_IDS, 'admin');
-    expect(items.map((page) => page.id)).toEqual(['services', 'settings']);
+    expect(items.map((page) => page.id)).toEqual(['services', 'guides', 'settings']);
     expect(isTabVisible('account', items, registry)).toBe(true);
     expect(isTabVisible('books', items, registry)).toBe(false);
     expect(landingTab(items)).toBe('services');

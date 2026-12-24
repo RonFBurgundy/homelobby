@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ExternalLink, KeyRound, LogIn, X, Smartphone } from 'lucide-react';
 import type { AuthProviderSummary, MfaVerifyRequest } from '@homelobby/shared';
 import { CodeProofForm } from './CodeProofForm';
+import { QUICK_CONNECT_PROVIDER_ID, buildStaticGuideSteps } from './guides';
 import type { CodeChallenge } from '../../hooks/useAuth';
 
 export interface LoginViewProps {
@@ -21,6 +22,23 @@ export interface LoginViewProps {
   readonly onCancel: () => void;
   /** Second sign-in step: called with the entered authenticator or recovery code. */
   readonly onMfaSubmit?: (proof: MfaVerifyRequest) => Promise<void>;
+}
+
+/** Plain-language steps for Quick Connect, shown before sign-in because the Guides page needs an account. */
+export function QuickConnectHelp(): JSX.Element {
+  const steps = buildStaticGuideSteps('quick-connect');
+  return (
+    <details className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+      <summary className="cursor-pointer text-amber">How does this work?</summary>
+      <ol className="mt-2 list-decimal space-y-1.5 pl-5">
+        {steps.map((step) => (
+          <li key={step.id}>
+            <span className="font-semibold text-[var(--text-primary)]">{step.title}.</span> {step.text}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
 }
 
 function CredentialsForm({
@@ -288,17 +306,19 @@ export function LoginView({
               {providers
                 .filter((p) => p.kind === 'code')
                 .map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => onSignIn(p.id)}
-                    aria-label={`Use ${p.label}`}
-                    className="tape-deck-btn h-10 w-full px-4 text-xs text-[var(--text-primary)]"
-                  >
-                    <span className="tape-deck-indicator" aria-hidden="true" />
-                    <Smartphone className="h-4 w-4 text-amber" aria-hidden="true" />
-                    <span>Use {p.label}</span>
-                  </button>
+                  <div key={p.id} className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => onSignIn(p.id)}
+                      aria-label={`Use ${p.label}`}
+                      className="tape-deck-btn h-10 w-full px-4 text-xs text-[var(--text-primary)]"
+                    >
+                      <span className="tape-deck-indicator" aria-hidden="true" />
+                      <Smartphone className="h-4 w-4 text-amber" aria-hidden="true" />
+                      <span>Use {p.label}</span>
+                    </button>
+                    {p.id === QUICK_CONNECT_PROVIDER_ID && <QuickConnectHelp />}
+                  </div>
                 ))}
               {providers
                 .filter((p) => p.kind === 'credentials')

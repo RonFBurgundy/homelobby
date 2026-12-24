@@ -9,7 +9,7 @@ import {
   fetchSavedItems,
   saveItem,
 } from '../../services';
-import { ArtCard, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
+import { ArtCard, OnboardingBanner, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { ComicSeriesDetailModal, ComicSeriesGrid, comicSavedId } from './comics/ComicParts';
 
@@ -215,6 +215,9 @@ export function ComicsView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <div className="shrink-0 empty:hidden [&:not(:empty)]:pb-3">
+        <OnboardingBanner placement="comics" csrfToken={csrfToken} />
+      </div>
       <ViewToolbar
         left={
           libraries.length > 1 ? (

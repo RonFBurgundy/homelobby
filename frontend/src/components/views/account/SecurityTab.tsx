@@ -12,6 +12,7 @@ import {
 } from '../../../services';
 import { StatusChip } from '../../ui';
 import { CodeProofForm } from '../CodeProofForm';
+import { buildStaticGuideSteps } from '../guides';
 
 export type SecurityView =
   | { readonly kind: 'loading' }
@@ -61,6 +62,39 @@ function downloadRecoveryCodes(codes: readonly string[]): void {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+/** The setup guide, inline: this tab also shows on the required-setup screen, where Guides is out of reach. */
+export function AuthenticatorHelp(): JSX.Element {
+  const steps = buildStaticGuideSteps('authenticator').filter((step) => step.action === undefined);
+  return (
+    <details className="rounded-[3px] border border-line bg-elevated px-3 py-2 text-xs text-ink-secondary">
+      <summary className="cursor-pointer text-amber">How do I set this up?</summary>
+      <ol className="mt-2 list-decimal space-y-1.5 pl-5">
+        {steps.map((step) => (
+          <li key={step.id}>
+            <span className="font-semibold text-ink">{step.title}.</span> {step.text}
+            {step.links && step.links.length > 0 ? (
+              <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                {step.links.map((link) => (
+                  <li key={link.url}>
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-amber underline underline-offset-2"
+                    >
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
 }
 
 /** Pure presentation of the Security tab; no fetching. */
@@ -133,6 +167,7 @@ export function SecurityPanel({
               each time you sign in. Sign-ins through a provider that already asks for its own second step skip this
               when your admin allows it.
             </p>
+            <AuthenticatorHelp />
             {errorBlock}
             <button
               type="button"

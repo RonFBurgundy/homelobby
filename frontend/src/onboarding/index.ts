@@ -7,6 +7,8 @@ export {
   getOnboardingFlowsVersion,
   consumePendingOnboardingGuide,
   resolveCardAction,
+  openOnboardingGuide,
+  guideFromLink,
   placementForDiscoverFilter,
 } from './flows';
 export type { OnboardingFlowHandler } from './flows';

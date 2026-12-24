@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react';
-import { BookOpen, Music, Radio, Sparkles, type LucideIcon } from 'lucide-react';
+import { BookOpen, Music, Radio, Sparkles, Tv, type LucideIcon } from 'lucide-react';
 import type { OnboardingCard } from '@homelobby/shared';
 import { navigate, parseRoute } from '../../navigation';
 import {
   getOnboardingFlowsVersion,
+  guideFromLink,
+  openOnboardingGuide,
   renderLimitedMarkdown,
   resolveCardAction,
   subscribeOnboardingFlows,
@@ -14,6 +16,9 @@ const SERVICE_ICONS: Readonly<Record<string, LucideIcon>> = {
   trackseerr: Music,
   plex: Radio,
   'calibre-web': BookOpen,
+  jellyfin: Tv,
+  emby: Tv,
+  navidrome: Music,
 };
 
 export function iconForService(serviceSlug: string): LucideIcon {
@@ -75,7 +80,10 @@ export function OnboardingCardView({
             key={`${link.label}-${index}`}
             type="button"
             onClick={() => {
-              if (link.url.startsWith('#/')) {
+              const guide = guideFromLink(link.url);
+              if (guide !== null) {
+                openOnboardingGuide(guide);
+              } else if (link.url.startsWith('#/')) {
                 navigate(parseRoute(link.url));
               } else {
                 window.open(link.url, '_blank', 'noopener,noreferrer');

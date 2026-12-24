@@ -297,7 +297,14 @@ describe('default capability registries keep their pre-descriptor registration o
       'trackseerr.discover-picks',
       'trackseerr.listenbrainz',
       'plex.plexamp',
+      'jellyfin.apps',
+      'emby.apps',
       'calibre-web.ereader-email',
+      'navidrome.subsonic-apps',
+      'homelobby.audiobook-players',
+      'homelobby.podcast-players',
+      'homelobby.comic-readers',
+      'homelobby.authenticator-setup',
     ]);
   });
 

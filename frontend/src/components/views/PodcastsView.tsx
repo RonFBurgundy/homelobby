@@ -9,7 +9,7 @@ import {
   fetchSavedItems,
   saveItem,
 } from '../../services';
-import { ArtCard, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
+import { ArtCard, OnboardingBanner, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { PodcastDetailModal, PodcastGrid, podcastSavedId } from './podcasts/PodcastParts';
 
@@ -207,6 +207,9 @@ export function PodcastsView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <div className="shrink-0 empty:hidden [&:not(:empty)]:pb-3">
+        <OnboardingBanner placement="podcasts" csrfToken={csrfToken} />
+      </div>
       <ViewToolbar
         right={
           <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">

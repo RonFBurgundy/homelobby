@@ -1,7 +1,41 @@
 import type { GuidesConfigResponse } from '@homelobby/shared';
 
-export type GuideId = 'kindle' | 'kobo';
-export type GuideActionId = 'open-ereaders';
+export type EreaderGuideId = 'kindle' | 'kobo';
+export type StaticGuideId =
+  | 'audio-players'
+  | 'comic-readers'
+  | 'subsonic-apps'
+  | 'authenticator'
+  | 'quick-connect';
+export type GuideId = EreaderGuideId | StaticGuideId;
+export type GuideActionId = 'open-ereaders' | 'open-security';
+
+/** Every guide id, in tab order. */
+export const GUIDE_IDS: ReadonlyArray<GuideId> = [
+  'kindle',
+  'kobo',
+  'audio-players',
+  'comic-readers',
+  'subsonic-apps',
+  'authenticator',
+  'quick-connect',
+];
+
+/** Page features that make a guide relevant; absent means the guide is for everyone. */
+export const GUIDE_FEATURES: Readonly<Partial<Record<GuideId, readonly string[]>>> = {
+  kindle: ['ereader_delivery'],
+  kobo: ['ereader_delivery'],
+  'audio-players': ['audiobooks', 'podcasts'],
+  'comic-readers': ['comics'],
+  'subsonic-apps': ['music_library'],
+};
+
+export const QUICK_CONNECT_PROVIDER_ID = 'jellyfin-quickconnect';
+
+export interface GuideLink {
+  readonly label: string;
+  readonly url: string;
+}
 export type GuideSectionId = 'stack' | 'usb';
 
 export const ASK_ADMIN_SENDER_TEXT = "Ask your admin for Home Lobby's sender address";
@@ -13,6 +47,8 @@ export interface GuideStep {
   readonly text: string;
   readonly section?: GuideSectionId;
   readonly action?: GuideActionId;
+  /** Official download pages for the apps a step names. */
+  readonly links?: ReadonlyArray<GuideLink>;
 }
 
 export interface GuideSection {
@@ -26,7 +62,24 @@ export const KOBO_SECTIONS: ReadonlyArray<GuideSection> = [
 ];
 
 export function isGuideId(value: string | null | undefined): value is GuideId {
-  return value === 'kindle' || value === 'kobo';
+  return GUIDE_IDS.some((id) => id === value);
+}
+
+/**
+ * The guides this viewer should see: those tied to a feature when one of its features is available,
+ * and Quick Connect only while the server offers it.
+ */
+export function availableGuideIds(
+  features: ReadonlySet<string>,
+  quickConnectOffered: boolean,
+): GuideId[] {
+  return GUIDE_IDS.filter((id) => {
+    if (id === 'quick-connect') {
+      return quickConnectOffered;
+    }
+    const required = GUIDE_FEATURES[id];
+    return required === undefined || required.some((feature) => features.has(feature));
+  });
 }
 
 function senderPhrase(config: GuidesConfigResponse): string {
@@ -129,10 +182,185 @@ function koboSteps(config: GuidesConfigResponse): GuideStep[] {
   return steps;
 }
 
+const STATIC_STEPS: Readonly<Record<StaticGuideId, ReadonlyArray<GuideStep>>> = {
+  'audio-players': [
+    {
+      id: 'audio-what',
+      title: 'What you download',
+      text: 'Audiobooks download as files: usually a zip of audio files, or a single m4b. Podcast episodes download as mp3 files. An audiobook player remembers your place and playback speed, so it suits both.',
+    },
+    {
+      id: 'audio-pick',
+      title: 'Pick a player',
+      text: 'iPhone and iPad: BookPlayer. Android: Smart AudioBook Player or Voice. Computer: VLC.',
+      links: [
+        { label: 'BookPlayer (iPhone, iPad)', url: 'https://apps.apple.com/app/bookplayer/id1138219998' },
+        {
+          label: 'Smart AudioBook Player (Android)',
+          url: 'https://play.google.com/store/apps/details?id=ak.alizandro.smartaudiobookplayer',
+        },
+        { label: 'Voice (Android)', url: 'https://play.google.com/store/apps/details?id=de.ph1b.audiobook' },
+        { label: 'VLC (computer)', url: 'https://www.videolan.org/vlc/' },
+      ],
+    },
+    {
+      id: 'audio-open',
+      title: 'Open an audiobook',
+      text: 'Unzip the download if it came as a zip, then add the audio files or the folder to your player. A single m4b opens on its own.',
+    },
+    {
+      id: 'audio-podcasts',
+      title: 'Open a podcast episode',
+      text: 'Open the downloaded mp3 in any audio player, or add it to your audiobook player so it keeps your place. Home Lobby has no RSS feed to subscribe to, which keeps your server private.',
+    },
+  ],
+  'comic-readers': [
+    {
+      id: 'comics-what',
+      title: 'What you download',
+      text: 'Comics come as CBZ or CBR files (a zip or rar of page images). Some are EPUB or PDF.',
+    },
+    {
+      id: 'comics-pick',
+      title: 'Pick a reader',
+      text: 'iPhone and iPad: Panels or Chunky. Android: Mihon (copy files into its Local source folder) or CDisplayEx. Computer: YACReader, or CDisplayEx on Windows.',
+      links: [
+        { label: 'Panels (iPhone, iPad)', url: 'https://apps.apple.com/app/panels-comic-reader/id1236567663' },
+        { label: 'Chunky (iPhone, iPad)', url: 'https://apps.apple.com/app/chunky-comic-reader/id663567628' },
+        { label: 'Mihon (Android)', url: 'https://mihon.app/' },
+        { label: 'CDisplayEx (Android, Windows)', url: 'https://www.cdisplayex.com/' },
+        { label: 'YACReader (computer)', url: 'https://www.yacreader.com/' },
+      ],
+    },
+    {
+      id: 'comics-open',
+      title: 'Open a file',
+      text: 'Save the download to your device, then open it from the reader, or choose the reader from the Open with or share menu.',
+    },
+    {
+      id: 'comics-epub',
+      title: 'EPUB and PDF',
+      text: 'EPUB books also open in any e-reader app, and you can send them to a Kindle or Kobo. See the Kindle and Kobo guides.',
+    },
+  ],
+  'subsonic-apps': [
+    {
+      id: 'subsonic-what',
+      title: 'How it works',
+      text: 'Navidrome speaks the Subsonic API, so any Subsonic app can play your music library on your phone.',
+    },
+    {
+      id: 'subsonic-pick',
+      title: 'Pick an app',
+      text: 'Android: Symfonium. iPhone and Android: substreamer. iPhone: play:Sub or Amperfy. Computer: Feishin.',
+      links: [
+        { label: 'Symfonium (Android)', url: 'https://symfonium.app/' },
+        { label: 'substreamer (iPhone)', url: 'https://apps.apple.com/app/substreamer/id1012991665' },
+        {
+          label: 'substreamer (Android)',
+          url: 'https://play.google.com/store/apps/details?id=com.ghenry22.substream2',
+        },
+        { label: 'play:Sub (iPhone)', url: 'https://apps.apple.com/app/play-sub-music-streaming/id955329386' },
+        { label: 'Amperfy (iPhone)', url: 'https://apps.apple.com/app/amperfy-music/id1530145038' },
+        { label: 'Feishin (computer)', url: 'https://github.com/jeffvli/feishin' },
+      ],
+    },
+    {
+      id: 'subsonic-connect',
+      title: 'Connect it',
+      text: 'In the app, add a Subsonic or Navidrome server. Ask your admin for the server address and your sign-in details.',
+    },
+    {
+      id: 'subsonic-away',
+      title: 'Away from home',
+      text: 'These apps connect to Navidrome directly, not through Home Lobby, so they only work where Navidrome is reachable: at home, or over your admin\'s VPN. Ask your admin how to connect from outside.',
+    },
+  ],
+  authenticator: [
+    {
+      id: 'auth-pick',
+      title: 'Pick an authenticator app',
+      text: 'Any app that makes 6-digit codes works. Good choices are 2FAS, Aegis (Android), Ente Auth, Google Authenticator or Microsoft Authenticator. 1Password and Bitwarden can make codes too.',
+      links: [
+        { label: '2FAS', url: 'https://2fas.com/' },
+        { label: 'Aegis (Android)', url: 'https://getaegis.app/' },
+        { label: 'Ente Auth', url: 'https://ente.io/auth/' },
+        { label: 'Google Authenticator (iPhone)', url: 'https://apps.apple.com/app/google-authenticator/id388497605' },
+        {
+          label: 'Google Authenticator (Android)',
+          url: 'https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2',
+        },
+        { label: '1Password', url: 'https://1password.com/' },
+        { label: 'Bitwarden', url: 'https://bitwarden.com/' },
+      ],
+    },
+    {
+      id: 'auth-start',
+      title: 'Start in Home Lobby',
+      text: 'Open Account, then Security, and choose Set up authenticator app.',
+      action: 'open-security',
+    },
+    {
+      id: 'auth-scan',
+      title: 'Scan the QR code',
+      text: 'In your authenticator app add a new account and scan the QR code. If you cannot scan it, type the key shown next to it.',
+    },
+    {
+      id: 'auth-confirm',
+      title: 'Enter a code to confirm',
+      text: 'Type the 6-digit code your app shows and turn it on. The code changes every 30 seconds.',
+    },
+    {
+      id: 'auth-recovery',
+      title: 'Save your recovery codes',
+      text: 'Home Lobby shows your recovery codes once. Each works one time. Keep them somewhere safe that is not only on your phone, such as a password manager.',
+    },
+    {
+      id: 'auth-lost',
+      title: 'If you lose your phone',
+      text: 'Sign in with a recovery code instead of the 6-digit code, then set the app up again under Account, then Security. With no recovery codes left, ask an admin to reset your authenticator.',
+    },
+  ],
+  'quick-connect': [
+    {
+      id: 'qc-start',
+      title: 'Ask for a code',
+      text: 'On the sign-in page choose Use Jellyfin Quick Connect. Home Lobby shows a 6-digit code.',
+    },
+    {
+      id: 'qc-open',
+      title: 'Open Quick Connect in Jellyfin',
+      text: 'Use a Jellyfin app where you are already signed in. Mobile app: open the menu, then Settings, then Quick Connect. Web or desktop: open the user menu, then Quick Connect.',
+    },
+    {
+      id: 'qc-enter',
+      title: 'Enter the code',
+      text: 'Type the 6-digit code from Home Lobby into Jellyfin and confirm. Home Lobby signs you in a moment later.',
+    },
+    {
+      id: 'qc-expiry',
+      title: 'If it does not work',
+      text: 'The code expires after 5 minutes. Start again on the sign-in page to get a new one.',
+    },
+  ],
+};
+
+/** Steps for the guides that do not depend on server settings. */
+export function buildStaticGuideSteps(guide: StaticGuideId): GuideStep[] {
+  return [...STATIC_STEPS[guide]];
+}
+
+export function isStaticGuide(guide: GuideId): guide is StaticGuideId {
+  return guide !== 'kindle' && guide !== 'kobo';
+}
+
 /**
- * Pure content builder for the Kindle and Kobo setup guides. Templated with
+ * Pure content builder for the setup guides. The Kindle and Kobo guides are templated with
  * the admin-configured sender address and attachment limit.
  */
 export function buildGuideSteps(guide: GuideId, config: GuidesConfigResponse): GuideStep[] {
+  if (isStaticGuide(guide)) {
+    return buildStaticGuideSteps(guide);
+  }
   return guide === 'kindle' ? kindleSteps(config) : koboSteps(config);
 }

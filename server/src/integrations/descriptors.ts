@@ -69,8 +69,15 @@ import {
 import { seerrNotificationSource } from '../services/notifications/seerr.js';
 import { ombiNotificationSource } from '../services/notifications/ombi.js';
 import {
+  adminAuthenticatorTemplate,
+  audiobookPlayersTemplate,
   calibreWebEreaderTemplate,
+  comicReadersTemplate,
+  embyAppsTemplate,
+  jellyfinAppsTemplate,
+  navidromeAppsTemplate,
   plexPlexampTemplate,
+  podcastPlayersTemplate,
   trackseerrListenbrainzTemplate,
   trackseerrPicksTemplate,
 } from '../services/onboarding/templates.js';
@@ -140,6 +147,7 @@ export const jellyfinDescriptor: IntegrationDescriptor<JellyfinClient> = {
   optionalEnvKeys: ['JELLYFIN_API_KEY'],
   capabilities: [],
   register: {
+    onboarding: (registry) => registry.register(jellyfinAppsTemplate),
     // The library is paged into the index (it has no provider-id filter), then movie/TV availability
     // is answered from that index by TMDB id.
     libraryTitleSources: (registry, { client, core }) => {
@@ -186,6 +194,7 @@ export const embyDescriptor: IntegrationDescriptor<EmbyClient> = {
   optionalEnvKeys: ['EMBY_API_KEY'],
   capabilities: [],
   register: {
+    onboarding: (registry) => registry.register(embyAppsTemplate),
     // Same shape as Jellyfin: the library is paged into the index, then movie/TV availability is answered
     // from that index by TMDB id.
     libraryTitleSources: (registry, { client, core }) => {
@@ -809,6 +818,7 @@ export function createNavidromeDescriptor(
       musicLibrarySources: (registry, { client }) => {
         if (client) registry.register(createNavidromeMusicSource(client));
       },
+      onboarding: (registry) => registry.register(navidromeAppsTemplate),
     },
     features: [
       {
@@ -1035,6 +1045,13 @@ export const homelobbyDescriptor: IntegrationDescriptor = {
       registry.register(
         createLibraryIndexRefreshListener({ libraryIndex: core.libraryIndex, logger: core.logger }),
       );
+    },
+    // Downloads (audiobooks, podcasts, comics) are Home Lobby's own surface, whichever server backs them.
+    onboarding: (registry) => {
+      registry.register(audiobookPlayersTemplate);
+      registry.register(podcastPlayersTemplate);
+      registry.register(comicReadersTemplate);
+      registry.register(adminAuthenticatorTemplate);
     },
   },
   registerRoutes: (app, deps) => {

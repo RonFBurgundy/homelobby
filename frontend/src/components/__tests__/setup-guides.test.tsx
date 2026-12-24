@@ -1,0 +1,181 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { parseGuideFromSearch } from '../../App';
+import { createDefaultDiscoverRegistry } from '../../discover';
+import { guideFromLink, placementForDiscoverFilter } from '../../onboarding';
+import { AuthenticatorHelp, SecurityPanel } from '../views/account/SecurityTab';
+import { GuidesView, LoginView } from '../views';
+import {
+  GUIDE_IDS,
+  availableGuideIds,
+  buildGuideSteps,
+  isGuideId,
+  type GuideId,
+  type StaticGuideId,
+} from '../views/guides';
+
+const STATIC_GUIDES: ReadonlyArray<StaticGuideId> = [
+  'audio-players',
+  'comic-readers',
+  'subsonic-apps',
+  'authenticator',
+  'quick-connect',
+];
+
+const noop = (): void => undefined;
+const asyncNoop = (): Promise<void> => Promise.resolve();
+
+function renderGuide(guide: GuideId): string {
+  return renderToStaticMarkup(
+    <GuidesView config={null} loading={false} error={null} initialGuide={guide} onOpenAccountSection={vi.fn()} />,
+  );
+}
+
+describe('guide ids', () => {
+  it('accepts every guide id and rejects unknown ones', () => {
+    for (const id of GUIDE_IDS) {
+      expect(isGuideId(id)).toBe(true);
+      expect(parseGuideFromSearch(`?guide=${id}`)).toBe(id);
+    }
+    expect(parseGuideFromSearch('?guide=QUICK-CONNECT')).toBe('quick-connect');
+    expect(parseGuideFromSearch('?guide=nope')).toBeNull();
+    expect(parseGuideFromSearch('?guide=')).toBeNull();
+    expect(parseGuideFromSearch('')).toBeNull();
+    expect(isGuideId(null)).toBe(false);
+  });
+
+  it('reads in-app guide links', () => {
+    expect(guideFromLink('#/guides?guide=quick-connect')).toBe('quick-connect');
+    expect(guideFromLink('#/account')).toBeNull();
+    expect(guideFromLink('#/guides?guide=a&x=1')).toBeNull();
+  });
+});
+
+describe('Discover onboarding placements', () => {
+  it('give Movies and TV their own card placement for server app cards', () => {
+    const registry = createDefaultDiscoverRegistry();
+    const hasOnboarding = (id: string): boolean => registry.getFilter(id)?.hasOnboarding === true;
+    expect(placementForDiscoverFilter('movies', hasOnboarding)).toBe('discover:movies');
+    expect(placementForDiscoverFilter('tv', hasOnboarding)).toBe('discover:tv');
+    expect(placementForDiscoverFilter('all', hasOnboarding)).toBe('discover');
+  });
+});
+
+describe('availableGuideIds', () => {
+  it('offers feature guides only with their feature, Quick Connect only when offered, and the authenticator always', () => {
+    expect(availableGuideIds(new Set(), false)).toEqual(['authenticator']);
+    expect(availableGuideIds(new Set(['ereader_delivery']), false)).toEqual(['kindle', 'kobo', 'authenticator']);
+    expect(availableGuideIds(new Set(['podcasts']), false)).toEqual(['audio-players', 'authenticator']);
+    expect(availableGuideIds(new Set(['audiobooks']), false)).toContain('audio-players');
+    expect(availableGuideIds(new Set(['comics']), false)).toContain('comic-readers');
+    expect(availableGuideIds(new Set(['music_library']), false)).toContain('subsonic-apps');
+    expect(availableGuideIds(new Set(), true)).toEqual(['authenticator', 'quick-connect']);
+  });
+});
+
+describe('static guides', () => {
+  const config = { senderEmail: null, ereaderSendingEnabled: false, maxAttachmentMb: 50 };
+
+  it.each(STATIC_GUIDES)('%s has steps with unique ids and https links only', (guide) => {
+    const steps = buildGuideSteps(guide, config);
+    expect(steps.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(steps.map((s) => s.id)).size).toBe(steps.length);
+    for (const link of steps.flatMap((s) => s.links ?? [])) {
+      expect(link.url.startsWith('https://')).toBe(true);
+      expect(link.label.length).toBeGreaterThan(0);
+    }
+  });
+
+  it.each(STATIC_GUIDES)('%s renders every step without server config', (guide) => {
+    const html = renderGuide(guide);
+    for (const step of buildGuideSteps(guide, config)) {
+      expect(html).toContain(step.title.replace(/'/g, '&#x27;'));
+    }
+    expect(html).not.toContain('Loading guide');
+  });
+
+  it('lists the recommended apps with official links', () => {
+    expect(renderGuide('audio-players')).toContain('BookPlayer');
+    expect(renderGuide('audio-players')).toContain('https://www.videolan.org/vlc/');
+    expect(renderGuide('comic-readers')).toContain('YACReader');
+    expect(renderGuide('subsonic-apps')).toContain('how to connect from outside');
+    expect(renderGuide('authenticator')).toContain('recovery codes');
+    expect(renderGuide('quick-connect')).toContain('5 minutes');
+  });
+
+  it('opens Account Security from the authenticator guide', () => {
+    expect(renderGuide('authenticator')).toContain('Open Security');
+  });
+
+  it('falls back to the first offered guide when the requested one is not available', () => {
+    const html = renderToStaticMarkup(
+      <GuidesView
+        config={null}
+        loading={false}
+        error={null}
+        initialGuide="quick-connect"
+        guides={['authenticator']}
+        onOpenAccountSection={vi.fn()}
+      />,
+    );
+    expect(html).toContain('Set up an authenticator app');
+    expect(html).not.toContain('Quick Connect');
+  });
+
+  it('shows the e-reader loading state only on e-reader guides', () => {
+    const html = (guide: GuideId): string =>
+      renderToStaticMarkup(
+        <GuidesView config={null} loading error={null} initialGuide={guide} onOpenAccountSection={vi.fn()} />,
+      );
+    expect(html('kindle')).toContain('Loading guide');
+    expect(html('authenticator')).not.toContain('Loading guide');
+  });
+});
+
+describe('Quick Connect help on the sign-in page', () => {
+  function login(providers: ReadonlyArray<{ id: string; label: string; kind: 'redirect' | 'code' | 'credentials' }>): string {
+    return renderToStaticMarkup(
+      <LoginView
+        status="unauthenticated"
+        authUrl={null}
+        error={null}
+        providers={providers}
+        onSignIn={noop}
+        onCredentials={asyncNoop}
+        onCancel={noop}
+      />,
+    );
+  }
+
+  it('shows "How does this work?" only with the Quick Connect provider', () => {
+    const withQc = login([{ id: 'jellyfin-quickconnect', label: 'Jellyfin Quick Connect', kind: 'code' }]);
+    expect(withQc).toContain('How does this work?');
+    expect(withQc).toContain('6-digit code');
+    expect(login([{ id: 'other-code', label: 'Other', kind: 'code' }])).not.toContain('How does this work?');
+    expect(login([{ id: 'plex', label: 'Plex', kind: 'redirect' }])).not.toContain('How does this work?');
+  });
+});
+
+describe('Security tab setup help', () => {
+  it('offers the guide inline when the authenticator is off, including on the required screen', () => {
+    const props = {
+      pending: false,
+      error: null,
+      onBegin: noop,
+      onConfirm: noop,
+      onCancelSetup: noop,
+      onDismissCodes: noop,
+      onAsk: noop,
+      onCancelAsk: noop,
+      onProof: noop,
+    };
+    const off = renderToStaticMarkup(<SecurityPanel view={{ kind: 'off' }} required {...props} />);
+    expect(off).toContain('How do I set this up?');
+    expect(off).toContain('2FAS');
+    const on = renderToStaticMarkup(
+      <SecurityPanel view={{ kind: 'on', recoveryCodesRemaining: 3 }} {...props} />,
+    );
+    expect(on).not.toContain('How do I set this up?');
+    expect(renderToStaticMarkup(<AuthenticatorHelp />)).toContain('If you lose your phone');
+  });
+});

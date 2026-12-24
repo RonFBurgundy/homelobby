@@ -10,6 +10,8 @@ export const DEFAULT_ONBOARDING_LINK_HOSTS: readonly string[] = [
   'www.amazon.com',
   'www.kobo.com',
   'help.kobo.com',
+  'jellyfin.org',
+  'emby.media',
 ];
 
 export function resolveOnboardingLinkHosts(
