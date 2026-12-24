@@ -762,7 +762,9 @@ export async function registerAuthRoutes(
           { provider: adapter.id, reason: outcome?.reason ?? 'unsupported' },
           'Credentials sign-in denied',
         );
-        return reply.code(401).send({ error: 'Invalid username or password' });
+        return reply
+          .code(401)
+          .send({ error: (outcome?.status === 'denied' ? outcome.message : undefined) ?? 'Invalid username or password' });
       }
 
       credentialFailures.reset(throttleKey);

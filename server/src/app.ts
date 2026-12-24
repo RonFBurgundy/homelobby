@@ -80,6 +80,7 @@ import { createCollectService } from './services/collect/index.js';
 import { registerFeaturesRoutes } from './routes/features.js';
 import { registerUserDirectoryRoutes } from './routes/userDirectory.js';
 import {
+  createEmbyUserDirectoryAdapter,
   createJellyfinUserDirectoryAdapter,
   createPlexUserDirectoryAdapter,
   createUserDirectory,
@@ -151,6 +152,7 @@ import {
 } from './providers/index.js';
 import {
   createAuthProviderRegistry,
+  createEmbyAuthProvider,
   createJellyfinAuthProvider,
   createJellyfinQuickConnectProvider,
   createOidcAuthProvider,
@@ -160,7 +162,8 @@ import {
   type AuthProviderAdapter,
 } from './services/auth/index.js';
 import { APP_VERSION } from './version.js';
-import { jellyfinDescriptor } from './integrations/descriptors.js';
+import { embyDescriptor, jellyfinDescriptor } from './integrations/descriptors.js';
+import type { EmbyClient } from './providers/emby.js';
 import type { JellyfinClient } from './providers/jellyfin.js';
 import { createPlexAuthClient, type PlexAuthClient } from './services/plexAuth.js';
 import { createAccountLinking } from './services/accountLinking.js';
@@ -198,6 +201,7 @@ export interface BuildAppOptions {
   readonly calibreWeb?: BookLibraryProvider;
   readonly audiobookshelf?: AudiobookshelfClient;
   readonly jellyfin?: JellyfinClient;
+  readonly emby?: EmbyClient;
   /** Override the library availability checker registry (tests register extra libraries). */
   readonly availabilityCheckers?: AvailabilityCheckerRegistry;
   /** Library catalogues the cross-format index covers; defaults to every descriptor's adapters. */
@@ -450,6 +454,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         bookLibrary: options.providers.bookLibrary,
         audiobookshelf: options.providers.audiobookshelf,
         jellyfin: options.jellyfin,
+        emby: options.emby,
         mediaRequests: options.providers.mediaRequests,
         musicRequests: options.providers.musicRequests,
         bookMetadata: options.providers.bookMetadata,
@@ -460,6 +465,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         bookLibrary: options.calibreWeb,
         audiobookshelf: options.audiobookshelf,
         jellyfin: options.jellyfin,
+        emby: options.emby,
         mediaRequests: options.seerr,
         musicRequests: options.trackseerr,
         bookMetadata: options.bookMetadata,
@@ -475,6 +481,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
   });
   const jellyfin = instances.clients.get(jellyfinDescriptor);
+  const emby = instances.clients.get(embyDescriptor);
   const oidcSettings = createOidcSettingsStore({
     db,
     sessionSecret: config.sessionSecret,
@@ -505,6 +512,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
           createJellyfinQuickConnectProvider(jellyfin, { logger: app.log }),
         ]
       : []),
+    ...(emby ? [createEmbyAuthProvider(emby, app.log)] : []),
     oidcProvider,
     ...(options.authProviders ?? []),
   ]);
@@ -826,6 +834,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       [
         createPlexUserDirectoryAdapter(plexAuth),
         ...(jellyfin ? [createJellyfinUserDirectoryAdapter(jellyfin)] : []),
+        ...(emby ? [createEmbyUserDirectoryAdapter(emby)] : []),
       ],
       app.log,
     );

@@ -6,7 +6,7 @@ For security, keep your backend apps (Calibre-Web, Seerr, Ombi, TrackSeerr, Shel
 
 Contents:
 
-- Sign-in: [Plex](#plex), [Jellyfin](#jellyfin-sign-in-and-library-availability), [OpenID Connect](#openid-connect-sign-in), [authenticator app codes](#authenticator-app-codes)
+- Sign-in: [Plex](#plex), [Jellyfin](#jellyfin-sign-in-and-library-availability), [Emby](#emby-sign-in-and-library-availability), [OpenID Connect](#openid-connect-sign-in), [authenticator app codes](#authenticator-app-codes)
 - [Branding](#branding)
 - Movies and TV: [Seerr](#seerr--overseerr--jellyseerr-requests--movies--tv), [Ombi](#ombi-requests--movies--tv)
 - Music: [TrackSeerr](#trackseerr-requests--music), [Navidrome](#navidrome-music-library)
@@ -50,6 +50,24 @@ With `JELLYFIN_API_KEY` set next to `JELLYFIN_URL`, Home Lobby pages your Jellyf
 - Music items on Discover show as in library when an album with the same title and artist is in Jellyfin (or the MusicBrainz id matches).
 - Metadata matters: items Jellyfin could not identify (no TMDB id) are not matched. Refresh the metadata in Jellyfin if a title you own does not show up.
 - Without the API key, Jellyfin sign-in still works; only availability is off.
+
+---
+
+## Emby (sign-in and library availability)
+
+Setting `EMBY_URL` turns on Emby sign-in next to Jellyfin or Plex. It works the same way as Jellyfin: people enter their Emby username and password, Home Lobby checks them against your Emby server, signs that Emby session out right away and keeps its own session. Emby administrators become Home Lobby admins, disabled Emby accounts are refused, and failed attempts are throttled per account (10 failures in 15 minutes). Emby does not report a verified email, so an Emby sign-in never links to an existing account by email. Jellyfin and Emby can both be set; each person's Emby and Jellyfin accounts are separate sign-in identities.
+
+```env
+EMBY_URL=http://192.168.1.11:8096
+# Optional, for the user list and library availability:
+EMBY_API_KEY=
+```
+
+- **Emby Connect.** Sign-in uses a local Emby password. An account that only signs in to Emby with Emby Connect has no local password, so it cannot sign in here until a local password is set in Emby (Profile > Password). Emby answers a wrong password and a missing local password the same way, so every refused Emby sign-in shows a hint about this.
+- **No Quick Connect.** Emby has no Quick Connect endpoint, so only username and password sign-in exists for Emby.
+- **API key.** Create it in Emby under Dashboard > Advanced > API Keys. It lets Home Lobby list Emby users in Settings > Users (so access can be set before someone's first sign-in) and read the library. Home Lobby reads only user names, admin and disabled flags, item names and provider ids with it, never file paths.
+- **Library availability.** Same rules as [Jellyfin](#library-availability): the library is paged every six hours, and "In library" is shown when Emby holds the same TMDB id (movies and shows) or MusicBrainz id (music), never by title alone.
+- **Seerr and Ombi.** Seerr links an Emby user through the media-server user id Seerr stored when it imported the Emby user. Ombi links through its imported Emby users (type Emby, not Emby Connect). Neither links by name.
 
 ---
 
@@ -171,7 +189,7 @@ Notes: Seerr may offer only one webhook slot, so if you already use it for somet
 [Ombi](https://ombi.io) takes movie and TV requests for setups that do not run Seerr. Home Lobby uses one service API key and the `UserName` header, so each request is made as the matching Ombi user: Ombi applies that user's request limits and permissions, and the request shows under their name in Ombi.
 
 1. In Ombi, open Settings > Configuration and copy the API key.
-2. Make sure every Home Lobby user who should request has an Ombi user imported from the same media-server account (Settings > User Importer in Ombi, for Plex or Jellyfin). Home Lobby links by the Plex or Jellyfin account id, never by name, so a Jellyfin user called "bob" is not linked to Plex "bob". Users who sign in another way (OpenID Connect, local credentials) are not linked and see "Your account is not linked to Ombi".
+2. Make sure every Home Lobby user who should request has an Ombi user imported from the same media-server account (Settings > User Importer in Ombi, for Plex, Jellyfin or Emby). Home Lobby links by the Plex, Jellyfin or Emby account id, never by name, so a Jellyfin user called "bob" is not linked to Plex "bob". Users who sign in another way (OpenID Connect, local credentials) are not linked and see "Your account is not linked to Ombi".
 3. Set the variables and restart Home Lobby:
 
 ```env
@@ -522,7 +540,7 @@ The user-facing API is `GET /api/account/notifications/{inbox,unread-count,sourc
 These need no environment variables. An admin sets them up inside Home Lobby.
 
 - **Launchpad app links.** A launchpad card can carry up to four app links for phones and desktops (platform `ios`, `android`, `desktop`, or `any`). Allowed schemes are `plex:`, `plexamp:`, `jellyfin:`, `swiftfin:`, `findroid:`, `infuse:`, `vlc:`, `prologue:`, `bookplayer:`, `kybook:`, `moonreader:`, `symfonium:`, `substreamer:`, `audiobookshelf:` and `overseerr:`, plus `https` links to `apps.apple.com`, `play.google.com` and `app.plex.tv`. Links to private addresses are refused.
-- **Service access by sign-in identity.** A launchpad service set to **allowlist** is limited to the people you pick. They are stored by sign-in identity (`<provider>:<id>`), so Plex, Jellyfin and OpenID Connect users can all be listed. Forward-auth (`/api/auth/verify?service=<slug>`) applies the same rule.
+- **Service access by sign-in identity.** A launchpad service set to **allowlist** is limited to the people you pick. They are stored by sign-in identity (`<provider>:<id>`), so Plex, Jellyfin, Emby and OpenID Connect users can all be listed. Forward-auth (`/api/auth/verify?service=<slug>`) applies the same rule.
 - **Announcements and status banners.** Admins can post announcements that show as banners on Discover, optionally with a start and end time. Users can dismiss an announcement when the admin allows it. When Uptime Kuma is set up, incidents and maintenance on its status page also show as banners.
 - **Recommendations.** Discover shows a personal recommendations row built from the signed-in user's own watch history. Nothing is shared between users.
 - **Library formats.** A title that exists in more than one format in your libraries (for example ebook, audiobook and comic) shows them together in one panel.

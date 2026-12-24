@@ -1,3 +1,4 @@
+import { embyExternalId, type EmbyClient } from '../../providers/emby.js';
 import { jellyfinExternalId, type JellyfinClient } from '../../providers/jellyfin.js';
 import type { PlexAuthClient } from '../plexAuth.js';
 import type {
@@ -110,6 +111,31 @@ export function createJellyfinUserDirectoryAdapter(client: JellyfinClient): User
           email: null,
           thumb: null,
           source: 'jellyfin',
+        }));
+    },
+  };
+}
+
+/**
+ * Lists Emby users through the API key. The id matches the sign-in identity (`<ServerId>:<UserId>`), so
+ * per-user pre-grants apply before the first sign-in. Disabled users are skipped.
+ */
+export function createEmbyUserDirectoryAdapter(client: EmbyClient): UserDirectoryAdapter {
+  return {
+    source: 'emby',
+    async listUsers(): Promise<DirectoryUser[]> {
+      if (!client.isConfigured() || !client.hasApiKey()) {
+        return [];
+      }
+      const [info, users] = await Promise.all([client.getSystemInfo(), client.listUsers()]);
+      return users
+        .filter((user) => !user.isDisabled)
+        .map((user) => ({
+          externalId: embyExternalId(info.serverId, user.id),
+          username: user.name,
+          email: null,
+          thumb: null,
+          source: 'emby',
         }));
     },
   };

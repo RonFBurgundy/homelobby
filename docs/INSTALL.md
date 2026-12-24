@@ -106,16 +106,17 @@ You can enable more than one method. Each person has one account, even if they u
 
 - **Plex.** Set `PLEX_SERVER_URL` and `PLEX_SERVER_TOKEN`. Only people with access to your Plex server can sign in, and the server owner becomes admin. See [Plex](INTEGRATIONS_SETUP.md#plex).
 - **Jellyfin.** Set `JELLYFIN_URL`. People sign in with their Jellyfin username and password, and Jellyfin administrators become admins. Add `JELLYFIN_API_KEY` for library availability. See [Jellyfin](INTEGRATIONS_SETUP.md#jellyfin-sign-in-and-library-availability).
+- **Emby.** Set `EMBY_URL`. People sign in with their local Emby username and password, and Emby administrators become admins. Add `EMBY_API_KEY` for the user list and library availability. See [Emby](INTEGRATIONS_SETUP.md#emby-sign-in-and-library-availability).
 - **OpenID Connect.** Works with Authentik, Authelia, Keycloak, Pocket ID, and similar providers. Configure it in **Settings > Sign-in** or with the `OIDC_*` variables. The redirect URI is `<APP_ORIGIN>/api/auth/oidc/callback`. See [OpenID Connect](INTEGRATIONS_SETUP.md#openid-connect-sign-in).
 - **Authenticator app codes (optional).** Each person can add a time-based code (TOTP) app and gets recovery codes in **Account**. Admins can require it for admin accounts in **Settings > Sign-in**, and can reset someone's enrolment in **Settings > Users**. See [Security](SECURITY.md).
 
-A new sign-in joins an existing account only when the provider reports a verified email and exactly one account has that address. An unverified email never links accounts. Jellyfin does not report emails, so Jellyfin sign-ins never link by email. For OpenID Connect, admins can turn email matching off and can stop unknown people from creating accounts on first sign-in.
+A new sign-in joins an existing account only when the provider reports a verified email and exactly one account has that address. An unverified email never links accounts. Jellyfin and Emby do not report emails, so their sign-ins never link by email. For OpenID Connect, admins can turn email matching off and can stop unknown people from creating accounts on first sign-in.
 
 ## First sign-in
 
-Open Home Lobby and sign in. With Plex, the **Plex server owner** gets the `admin` role and everyone else who has access to your Plex server is a regular user. People without access are turned away. With Jellyfin, Jellyfin administrators are admins. With OpenID Connect, members of the configured admin groups are admins.
+Open Home Lobby and sign in. With Plex, the **Plex server owner** gets the `admin` role and everyone else who has access to your Plex server is a regular user. People without access are turned away. With Jellyfin or Emby, their administrators are admins. With OpenID Connect, members of the configured admin groups are admins.
 
-If nothing can grant admin on its own (for example OpenID Connect with no admin groups and no Plex or Jellyfin), the first person to finish signing in becomes the admin and stays admin. Home Lobby logs "No admin yet: the next person to sign in becomes the admin" while that window is open. As soon as an admin exists, or when Plex, Jellyfin or OIDC admin groups are set up, later sign-ins are regular users.
+If nothing can grant admin on its own (for example OpenID Connect with no admin groups and no Plex, Jellyfin or Emby), the first person to finish signing in becomes the admin and stays admin. Home Lobby logs "No admin yet: the next person to sign in becomes the admin" while that window is open. As soon as an admin exists, or when Plex, Jellyfin, Emby or OIDC admin groups are set up, later sign-ins are regular users.
 
 As admin, open **Services** to add launchpad cards and check the status of what you connected.
 

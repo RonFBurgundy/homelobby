@@ -16,6 +16,13 @@ export {
   JELLYFIN_INVALID_REASON,
 } from './jellyfinProvider.js';
 export {
+  createEmbyAuthProvider,
+  EMBY_PROVIDER_ID,
+  EMBY_DENIED_REASON,
+  EMBY_INVALID_REASON,
+  EMBY_INVALID_MESSAGE,
+} from './embyProvider.js';
+export {
   createJellyfinQuickConnectProvider,
   JELLYFIN_QUICK_CONNECT_PROVIDER_ID,
   JELLYFIN_QUICK_CONNECT_EXPIRED_REASON,

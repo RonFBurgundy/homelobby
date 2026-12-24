@@ -1,5 +1,7 @@
 import type { AudiobookshelfClient, BookLibraryProvider } from '../../providers/index.js';
-import type { JellyfinClient, JellyfinLibraryItemType } from '../../providers/jellyfin.js';
+import type { EmbyClient } from '../../providers/emby.js';
+import type { JellyfinClient } from '../../providers/jellyfin.js';
+import type { MediaBrowserLibraryItemType, MediaBrowserLibraryPage } from '../../providers/mediaBrowser.js';
 import type { ComicSource } from '../comics/types.js';
 import type { MusicLibrarySource } from '../musicLibrary/types.js';
 import type { PodcastSourceRegistry } from '../podcasts/types.js';
@@ -284,33 +286,34 @@ export function createMusicLibraryTitleSource(
 export const JELLYFIN_MAX_PAGES = 2000;
 export const JELLYFIN_PAGE_SIZE = 500;
 
-/** Ref schemes the Jellyfin sources index; the movie and TV id spaces overlap, so each has its own. */
+/** Ref schemes the Jellyfin and Emby sources index; the movie and TV id spaces overlap, so each has its own. */
 export const JELLYFIN_REF_TMDB_MOVIE = 'tmdb-movie';
 export const JELLYFIN_REF_TMDB_TV = 'tmdb-tv';
 
-interface JellyfinSourceSpec {
-  readonly id: string;
+interface MediaBrowserSourceSpec {
+  /** Source id suffix (`movies`, `tv`, `music`); the full id is `<slug>-<suffix>`. */
+  readonly suffix: string;
   readonly format: string;
-  readonly type: JellyfinLibraryItemType;
-  /** Jellyfin `ProviderIds` key (lowercase) -> ref scheme. */
+  readonly type: MediaBrowserLibraryItemType;
+  /** `ProviderIds` key (lowercase) -> ref scheme. */
   readonly refs: Readonly<Record<string, string>>;
 }
 
-const JELLYFIN_SOURCES: readonly JellyfinSourceSpec[] = [
+const MEDIA_BROWSER_SOURCES: readonly MediaBrowserSourceSpec[] = [
   {
-    id: 'jellyfin-movies',
+    suffix: 'movies',
     format: 'movie',
     type: 'Movie',
     refs: { tmdb: JELLYFIN_REF_TMDB_MOVIE, imdb: 'imdb' },
   },
   {
-    id: 'jellyfin-tv',
+    suffix: 'tv',
     format: 'tv',
     type: 'Series',
     refs: { tmdb: JELLYFIN_REF_TMDB_TV, tvdb: 'tvdb', imdb: 'imdb' },
   },
   {
-    id: 'jellyfin-music',
+    suffix: 'music',
     format: 'music',
     type: 'MusicAlbum',
     // MusicBrainz release ids share the `musicbrainz` scheme with the Navidrome source.
@@ -318,46 +321,79 @@ const JELLYFIN_SOURCES: readonly JellyfinSourceSpec[] = [
   },
 ];
 
+/** The slice of a Jellyfin or Emby client the library sources need. */
+export interface MediaBrowserLibraryClient {
+  isConfigured(): boolean;
+  hasApiKey(): boolean;
+  listLibraryItemsPage(options: {
+    readonly startIndex: number;
+    readonly limit: number;
+    readonly types: readonly MediaBrowserLibraryItemType[];
+  }): Promise<MediaBrowserLibraryPage>;
+}
+
 /**
- * The Jellyfin library as three indexed formats (`movie`, `tv`, `music`): one source per item type,
- * each paging the whole library once per rebuild. Items carry their provider ids as refs, because
- * Jellyfin cannot filter by provider id server-side.
+ * A Jellyfin-family library (Jellyfin, Emby) as three indexed formats (`movie`, `tv`, `music`): one source per
+ * item type, each paging the whole library once per rebuild. Items carry their provider ids as refs, because
+ * neither server can filter by provider id.
  */
+export function createMediaBrowserTitleSources(
+  slug: string,
+  client: MediaBrowserLibraryClient,
+  logger?: PagingLogger,
+  maxPages: number = JELLYFIN_MAX_PAGES,
+): LibraryTitleSource[] {
+  return MEDIA_BROWSER_SOURCES.map((spec): LibraryTitleSource => {
+    const id = `${slug}-${spec.suffix}`;
+    return {
+      id,
+      format: spec.format,
+      isConfigured: () => client.isConfigured() && client.hasApiKey(),
+      async *listAllTitles(): AsyncGenerator<LibraryTitle> {
+        let startIndex = 0;
+        for (let page = 0; page < maxPages; page += 1) {
+          const res = await client.listLibraryItemsPage({
+            startIndex,
+            limit: JELLYFIN_PAGE_SIZE,
+            types: [spec.type],
+          });
+          for (const item of res.items) {
+            const refs: Record<string, string> = {};
+            for (const [key, scheme] of Object.entries(spec.refs)) {
+              const value = item.providerIds[key];
+              if (value) refs[scheme] = value;
+            }
+            yield {
+              externalId: item.id,
+              title: item.name,
+              authors: item.albumArtist ? [item.albumArtist] : [],
+              ...(Object.keys(refs).length > 0 ? { refs } : {}),
+            };
+          }
+          startIndex += res.items.length;
+          // An empty page ends the walk even if the reported total is larger (items removed mid-walk).
+          if (res.items.length === 0 || startIndex >= res.totalRecordCount) return;
+        }
+        logger?.warn({ source: id, maxPages }, 'Library index hit the page cap; index may be partial');
+      },
+    };
+  });
+}
+
+/** The Jellyfin library sources (`jellyfin-movies`, `jellyfin-tv`, `jellyfin-music`). */
 export function createJellyfinTitleSources(
   jellyfin: Pick<JellyfinClient, 'isConfigured' | 'hasApiKey' | 'listLibraryItemsPage'>,
   logger?: PagingLogger,
   maxPages: number = JELLYFIN_MAX_PAGES,
 ): LibraryTitleSource[] {
-  return JELLYFIN_SOURCES.map((spec): LibraryTitleSource => ({
-    id: spec.id,
-    format: spec.format,
-    isConfigured: () => jellyfin.isConfigured() && jellyfin.hasApiKey(),
-    async *listAllTitles(): AsyncGenerator<LibraryTitle> {
-      let startIndex = 0;
-      for (let page = 0; page < maxPages; page += 1) {
-        const res = await jellyfin.listLibraryItemsPage({
-          startIndex,
-          limit: JELLYFIN_PAGE_SIZE,
-          types: [spec.type],
-        });
-        for (const item of res.items) {
-          const refs: Record<string, string> = {};
-          for (const [key, scheme] of Object.entries(spec.refs)) {
-            const value = item.providerIds[key];
-            if (value) refs[scheme] = value;
-          }
-          yield {
-            externalId: item.id,
-            title: item.name,
-            authors: item.albumArtist ? [item.albumArtist] : [],
-            ...(Object.keys(refs).length > 0 ? { refs } : {}),
-          };
-        }
-        startIndex += res.items.length;
-        // An empty page ends the walk even if the reported total is larger (items removed mid-walk).
-        if (res.items.length === 0 || startIndex >= res.totalRecordCount) return;
-      }
-      logger?.warn({ source: spec.id, maxPages }, 'Library index hit the page cap; index may be partial');
-    },
-  }));
+  return createMediaBrowserTitleSources('jellyfin', jellyfin, logger, maxPages);
+}
+
+/** The Emby library sources (`emby-movies`, `emby-tv`, `emby-music`), indexed with the same ref schemes as Jellyfin. */
+export function createEmbyTitleSources(
+  emby: Pick<EmbyClient, 'isConfigured' | 'hasApiKey' | 'listLibraryItemsPage'>,
+  logger?: PagingLogger,
+  maxPages: number = JELLYFIN_MAX_PAGES,
+): LibraryTitleSource[] {
+  return createMediaBrowserTitleSources('emby', emby, logger, maxPages);
 }

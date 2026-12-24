@@ -1,5 +1,21 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import {
+  MediaBrowserAuthenticationResultSchema,
+  MediaBrowserSystemInfoSchema,
+  normalizeMediaBrowserId,
+  parseMediaBrowserLibraryPage,
+  parseMediaBrowserUserList,
+  toMediaBrowserUser,
+  validatePageWindow,
+  type MediaBrowserLibraryItem,
+  type MediaBrowserLibraryItemType,
+  type MediaBrowserLibraryPage,
+  type MediaBrowserLogger,
+  type MediaBrowserSession,
+  type MediaBrowserSystemInfo,
+  type MediaBrowserUser,
+} from './mediaBrowser.js';
 import { validateServiceUrl } from '../security/ssrf.js';
 import type { IntegrationEnv } from '../services/integrationEnv.js';
 
@@ -7,34 +23,7 @@ const API_TIMEOUT_MS = 10_000;
 const CLIENT_NAME = 'HomeLobby';
 const SERVICE_DEVICE_ID = 'homelobby-service';
 
-export interface JellyfinLogger {
-  warn(obj: Record<string, unknown>, msg: string): void;
-}
-
-/** Only the fields Home Lobby uses. Filesystem fields such as `Path` are never read or passed on. */
-const PolicySchema = z.object({
-  IsAdministrator: z.boolean().optional().default(false),
-  IsDisabled: z.boolean().optional().default(false),
-  IsHidden: z.boolean().optional().default(false),
-});
-
-const UserDtoSchema = z.object({
-  Id: z.string().min(1).max(64),
-  Name: z.string().min(1).max(256),
-  Policy: PolicySchema.optional(),
-});
-
-const AuthenticationResultSchema = z.object({
-  User: UserDtoSchema,
-  AccessToken: z.string().min(1),
-  ServerId: z.string().min(1).max(64),
-});
-
-const SystemInfoSchema = z.object({
-  Id: z.string().min(1).max(64),
-  ServerName: z.string().max(256).optional(),
-  Version: z.string().max(64).optional(),
-});
+export type JellyfinLogger = MediaBrowserLogger;
 
 const QuickConnectInitiateSchema = z.object({
   Code: z.string().min(1).max(32),
@@ -45,67 +34,17 @@ const QuickConnectStateSchema = z.object({
   Authenticated: z.boolean(),
 });
 
-/**
- * One library item, reduced to the whitelist Home Lobby indexes. `Path` and every other upstream
- * field are dropped here, so a raw Jellyfin item never reaches the index or the browser.
- */
-const LibraryItemSchema = z.object({
-  Id: z.string().min(1).max(64),
-  Name: z.string().min(1).max(500),
-  Type: z.string().min(1).max(64),
-  ProductionYear: z.number().int().optional(),
-  AlbumArtist: z.string().max(500).optional(),
-  ProviderIds: z.record(z.string(), z.string().nullable()).optional(),
-});
-
-const LibraryPageSchema = z.object({
-  Items: z.array(z.unknown()),
-  TotalRecordCount: z.number().int().nonnegative(),
-});
-
-export type JellyfinLibraryItemType = 'Movie' | 'Series' | 'MusicAlbum';
-
-export interface JellyfinLibraryItem {
-  /** Lowercase hex id without dashes. */
-  readonly id: string;
-  readonly name: string;
-  readonly type: string;
-  readonly year: number | null;
-  readonly albumArtist: string | null;
-  /** Provider id map with lowercase keys (`tmdb`, `tvdb`, `imdb`, `musicbrainzalbum`, ...) and trimmed non-empty values. */
-  readonly providerIds: Readonly<Record<string, string>>;
-}
-
-export interface JellyfinLibraryPage {
-  readonly items: readonly JellyfinLibraryItem[];
-  readonly totalRecordCount: number;
-}
-
-export interface JellyfinUser {
-  /** Lowercase hex id without dashes, stable across renames. */
-  readonly id: string;
-  readonly name: string;
-  readonly isAdministrator: boolean;
-  readonly isDisabled: boolean;
-  readonly isHidden: boolean;
-}
-
-export interface JellyfinSession {
-  readonly user: JellyfinUser;
-  /** The caller's own Jellyfin token. Use it only to log the session out; never store or log it. */
-  readonly accessToken: string;
-  readonly serverId: string;
-}
+export type JellyfinLibraryItemType = MediaBrowserLibraryItemType;
+export type JellyfinLibraryItem = MediaBrowserLibraryItem;
+export type JellyfinLibraryPage = MediaBrowserLibraryPage;
+export type JellyfinUser = MediaBrowserUser;
+export type JellyfinSession = MediaBrowserSession;
 
 export type JellyfinAuthResult =
   | { readonly status: 'ok'; readonly session: JellyfinSession }
   | { readonly status: 'invalid' };
 
-export interface JellyfinSystemInfo {
-  readonly serverId: string;
-  readonly serverName: string | null;
-  readonly version: string | null;
-}
+export type JellyfinSystemInfo = MediaBrowserSystemInfo;
 
 export interface JellyfinQuickConnectStart {
   readonly code: string;
@@ -146,7 +85,7 @@ export interface CreateJellyfinClientOptions {
 
 /** Jellyfin ids are GUIDs; some endpoints dash them and others do not. */
 export function normalizeJellyfinId(id: string): string {
-  return id.replace(/-/g, '').toLowerCase();
+  return normalizeMediaBrowserId(id);
 }
 
 /** `<ServerId>:<UserId>`, the identity key shared by sign-in and the directory. */
@@ -179,16 +118,6 @@ export function buildJellyfinAuthHeader(options: {
 export function jellyfinDeviceId(username: string): string {
   const digest = createHash('sha256').update(username.toLowerCase()).digest('hex');
   return `homelobby-${digest.slice(0, 16)}`;
-}
-
-function toUser(dto: z.infer<typeof UserDtoSchema>): JellyfinUser {
-  return {
-    id: normalizeJellyfinId(dto.Id),
-    name: dto.Name,
-    isAdministrator: dto.Policy?.IsAdministrator ?? false,
-    isDisabled: dto.Policy?.IsDisabled ?? false,
-    isHidden: dto.Policy?.IsHidden ?? false,
-  };
 }
 
 export function createJellyfinClient(options: CreateJellyfinClientOptions): JellyfinClient {
@@ -250,14 +179,14 @@ export function createJellyfinClient(options: CreateJellyfinClientOptions): Jell
     if (!response.ok) {
       throw new Error(`Jellyfin responded with status ${response.status}`);
     }
-    const parsed = AuthenticationResultSchema.safeParse(await response.json());
+    const parsed = MediaBrowserAuthenticationResultSchema.safeParse(await response.json());
     if (!parsed.success) {
       throw new Error('Jellyfin returned an unexpected sign-in response');
     }
     return {
       status: 'ok',
       session: {
-        user: toUser(parsed.data.User),
+        user: toMediaBrowserUser(parsed.data.User),
         accessToken: parsed.data.AccessToken,
         serverId: normalizeJellyfinId(parsed.data.ServerId),
       },
@@ -309,24 +238,7 @@ export function createJellyfinClient(options: CreateJellyfinClientOptions): Jell
       if (!response.ok) {
         throw new Error(`Jellyfin responded with status ${response.status}`);
       }
-      const payload: unknown = await response.json();
-      if (!Array.isArray(payload)) {
-        throw new Error('Jellyfin returned an unexpected user list');
-      }
-      const users: JellyfinUser[] = [];
-      let skipped = 0;
-      for (const entry of payload) {
-        const parsed = UserDtoSchema.safeParse(entry);
-        if (parsed.success) {
-          users.push(toUser(parsed.data));
-        } else {
-          skipped += 1;
-        }
-      }
-      if (skipped > 0) {
-        logger?.warn({ skipped }, 'Skipped malformed Jellyfin user entries');
-      }
-      return users;
+      return parseMediaBrowserUserList(await response.json(), 'Jellyfin', logger);
     },
 
     async getSystemInfo() {
@@ -337,7 +249,7 @@ export function createJellyfinClient(options: CreateJellyfinClientOptions): Jell
       if (!response.ok) {
         throw new Error(`Jellyfin responded with status ${response.status}`);
       }
-      const parsed = SystemInfoSchema.safeParse(await response.json());
+      const parsed = MediaBrowserSystemInfoSchema.safeParse(await response.json());
       if (!parsed.success) {
         throw new Error('Jellyfin returned an unexpected system info response');
       }
@@ -393,9 +305,7 @@ export function createJellyfinClient(options: CreateJellyfinClientOptions): Jell
       if (!hasApiKey()) {
         throw new Error('Jellyfin library listing needs JELLYFIN_API_KEY');
       }
-      if (!Number.isSafeInteger(startIndex) || startIndex < 0 || !Number.isSafeInteger(limit) || limit < 1) {
-        throw new Error('Invalid Jellyfin library page window');
-      }
+      validatePageWindow(startIndex, limit, 'Jellyfin');
       const query = new URLSearchParams({
         recursive: 'true',
         includeItemTypes: types.join(','),
@@ -412,37 +322,7 @@ export function createJellyfinClient(options: CreateJellyfinClientOptions): Jell
       if (!response.ok) {
         throw new Error(`Jellyfin responded with status ${response.status}`);
       }
-      const page = LibraryPageSchema.safeParse(await response.json());
-      if (!page.success) {
-        throw new Error('Jellyfin returned an unexpected library page');
-      }
-      const items: JellyfinLibraryItem[] = [];
-      let skipped = 0;
-      for (const entry of page.data.Items) {
-        const parsed = LibraryItemSchema.safeParse(entry);
-        if (!parsed.success) {
-          skipped += 1;
-          continue;
-        }
-        const providerIds: Record<string, string> = {};
-        for (const [key, value] of Object.entries(parsed.data.ProviderIds ?? {})) {
-          const trimmed = value?.trim() ?? '';
-          if (trimmed.length > 0) providerIds[key.toLowerCase()] = trimmed;
-        }
-        const albumArtist = parsed.data.AlbumArtist?.trim() ?? '';
-        items.push({
-          id: normalizeJellyfinId(parsed.data.Id),
-          name: parsed.data.Name,
-          type: parsed.data.Type,
-          year: parsed.data.ProductionYear ?? null,
-          albumArtist: albumArtist.length > 0 ? albumArtist : null,
-          providerIds,
-        });
-      }
-      if (skipped > 0) {
-        logger?.warn({ skipped }, 'Skipped malformed Jellyfin library items');
-      }
-      return { items, totalRecordCount: page.data.TotalRecordCount };
+      return parseMediaBrowserLibraryPage(await response.json(), 'Jellyfin', logger);
     },
 
     async listItemsByIds(ids) {

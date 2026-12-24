@@ -5,8 +5,8 @@ Home Lobby is a self-hosted landing portal for your media server and companion s
 ## 1. Core Features
 
 1. **Sign-in & Access Control**
-   - Provider-neutral sign-in via a provider registry (`server/src/services/auth/`): Plex, Jellyfin, Jellyfin Quick Connect, and OIDC.
-   - Providers use one of three kinds: `redirect` (Plex PIN OAuth, OIDC), `credentials` (Jellyfin username/password), or `code` (Jellyfin Quick Connect).
+   - Provider-neutral sign-in via a provider registry (`server/src/services/auth/`): Plex, Jellyfin, Jellyfin Quick Connect, Emby, and OIDC.
+   - Providers use one of three kinds: `redirect` (Plex PIN OAuth, OIDC), `credentials` (Jellyfin and Emby username/password), or `code` (Jellyfin Quick Connect).
    - Generic auth endpoints in `server/src/routes/auth.ts` (`start`, `complete`, `credentials`, `callback`, plus `/api/auth/providers` and `/api/auth/me`) handle all providers uniformly.
    - Session creation runs after an optional TOTP authenticator step-up (`server/src/routes/totp.ts`, `server/src/security/`); providers that report their own second factor (such as OIDC with MFA) can skip Home Lobby's TOTP step when enabled by an admin.
    - Identity linking maps external accounts in `user_auth_identities` to a single `users` record with a stable `users.subject` (linking by verified email so one person keeps one account across providers).
@@ -75,8 +75,8 @@ Integrations declare capability registrations in `server/src/integrations/descri
 - `watchers`: Background pollers that watch for request fulfilment — `homelobby` (books).
 - `availabilityCheckers`: Direct checks for whether a requested book or audiobook is already in a library — `calibre-web`, `audiobookshelf`.
 - `availabilityListeners`: Listeners notified when a library item becomes available — `homelobby` (books).
-- `libraryTitleSources`: Sources that populate the local library title index — `jellyfin`, `calibre-web`, `audiobookshelf`.
-- `mediaAvailability`: Libraries that report which movies and shows they hold — `jellyfin`.
+- `libraryTitleSources`: Sources that populate the local library title index — `jellyfin`, `emby`, `calibre-web`, `audiobookshelf`.
+- `mediaAvailability`: Libraries that report which movies and shows they hold — `jellyfin`, `emby`.
 - `bookFulfilment`: Backends that fulfil book or audiobook requests — `audiobookrequest`.
 - `comicSources`: Comic and manga library sources — `komga`, `kavita`.
 - `musicLibrarySources`: Music library sources — `navidrome`.

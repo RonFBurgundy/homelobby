@@ -37,7 +37,7 @@ export function decodeOmbiRequestId(
 }
 
 export function ombiNotLinkedMessage(): string {
-  return 'Your account is not linked to Ombi. Ask an admin to import your Plex or Jellyfin account into Ombi; other sign-in methods cannot be linked.';
+  return 'Your account is not linked to Ombi. Ask an admin to import your Plex, Jellyfin or Emby account into Ombi; other sign-in methods cannot be linked.';
 }
 
 /**

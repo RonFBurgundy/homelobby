@@ -59,7 +59,8 @@ export interface AuthCredentialsContext {
 }
 
 export type AuthCredentialsResult =
-  | { readonly status: 'denied'; readonly reason: string }
+  /** `reason` is logged only; `message`, when set, is the safe text the person signing in sees instead of the generic one. */
+  | { readonly status: 'denied'; readonly reason: string; readonly message?: string }
   | { readonly status: 'ok'; readonly identity: AuthIdentity };
 
 export interface AuthProviderAdapter {

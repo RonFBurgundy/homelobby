@@ -266,7 +266,7 @@ export interface OmbiClient {
   listUsers(): Promise<OmbiUser[]>;
   /**
    * Maps a Home Lobby user to the Ombi user imported from the same media-server account: Plex by
-   * Plex id, Jellyfin by Jellyfin id. A name is never enough, so other sign-in methods are not linked.
+   * Plex id, Jellyfin by Jellyfin id, Emby by Emby id. A name is never enough, so other sign-in methods are not linked.
    */
   lookupUser(user: AuthUser): Promise<OmbiUserLookup>;
   discover(
@@ -350,6 +350,7 @@ function safeRefusal(message: string | null | undefined, fallback: string): stri
 }
 
 const OMBI_USER_TYPE_PLEX = 2;
+const OMBI_USER_TYPE_EMBY = 3;
 const OMBI_USER_TYPE_JELLYFIN = 5;
 
 function normalizeProviderId(id: string): string {
@@ -368,6 +369,11 @@ function ombiProviderIdentity(user: AuthUser): { readonly userType: number; read
     // Subject is `jellyfin:<serverId>:<userId>`.
     const id = user.subject.split(':')[2];
     if (id) return { userType: OMBI_USER_TYPE_JELLYFIN, id: normalizeProviderId(id) };
+  }
+  if (user.authProvider === 'emby' && user.subject) {
+    // Subject is `emby:<serverId>:<userId>`; Ombi's Emby importer stores the Emby user id as the provider id.
+    const id = user.subject.split(':')[2];
+    if (id) return { userType: OMBI_USER_TYPE_EMBY, id: normalizeProviderId(id) };
   }
   return null;
 }

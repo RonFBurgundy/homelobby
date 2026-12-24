@@ -5,6 +5,7 @@ import {
 import {
   createAudiobookshelfTitleSource,
   createCalibreWebTitleSource,
+  createEmbyTitleSources,
   createJellyfinTitleSources,
   JELLYFIN_REF_TMDB_MOVIE,
   JELLYFIN_REF_TMDB_TV,
@@ -23,6 +24,7 @@ import { createKavitaComicSource } from '../services/comics/kavita.js';
 import { createKomgaComicSource } from '../services/comics/komga.js';
 import { createNavidromeClient, type NavidromeClient } from '../providers/navidrome.js';
 import { createNavidromeMusicSource } from '../services/musicLibrary/navidrome.js';
+import { createEmbyClient, type EmbyClient } from '../providers/emby.js';
 import { createJellyfinClient, type JellyfinClient } from '../providers/jellyfin.js';
 import { APP_VERSION } from '../version.js';
 import { createSeerrClient } from '../providers/seerr.js';
@@ -163,6 +165,51 @@ export const jellyfinDescriptor: IntegrationDescriptor<JellyfinClient> = {
     return {
       provider:
         overrides.jellyfin ?? createJellyfinClient({ env, version: APP_VERSION, ...(logger ? { logger } : {}) }),
+    };
+  },
+};
+
+export const embyDescriptor: IntegrationDescriptor<EmbyClient> = {
+  slug: 'emby',
+  name: 'Emby',
+  description: 'Movies, TV shows, and music library; sign in with Emby',
+  categories: ['media'],
+  icon: 'tv',
+  blueprint: {
+    healthProbePath: '/System/Info/Public',
+    visibility: 'all_users',
+    sortOrder: 13,
+    actionLabel: 'Watch',
+    getUrl: (_config, env) => env.get('EMBY_URL'),
+  },
+  envKeys: ['EMBY_URL'],
+  optionalEnvKeys: ['EMBY_API_KEY'],
+  capabilities: [],
+  register: {
+    // Same shape as Jellyfin: the library is paged into the index, then movie/TV availability is answered
+    // from that index by TMDB id.
+    libraryTitleSources: (registry, { client, core }) => {
+      if (!client) return;
+      for (const source of createEmbyTitleSources(client, core.logger)) registry.register(source);
+    },
+    mediaAvailability: (registry, { client, core }) => {
+      if (!client) return;
+      registry.register(
+        createLibraryIndexMediaAvailabilitySource({
+          id: 'emby',
+          libraryIndex: core.libraryIndex,
+          formats: {
+            movie: { format: 'movie', scheme: JELLYFIN_REF_TMDB_MOVIE },
+            tv: { format: 'tv', scheme: JELLYFIN_REF_TMDB_TV },
+          },
+          isConfigured: () => client.isConfigured() && client.hasApiKey(),
+        }),
+      );
+    },
+  },
+  create({ env, logger, overrides }) {
+    return {
+      provider: overrides.emby ?? createEmbyClient({ env, version: APP_VERSION, ...(logger ? { logger } : {}) }),
     };
   },
 };
@@ -1006,6 +1053,7 @@ export function createDefaultIntegrationRegistry(): IntegrationRegistry {
   return createIntegrationRegistry([
     plexDescriptor,
     jellyfinDescriptor,
+    embyDescriptor,
     seerrDescriptor,
     ombiDescriptor,
     trackseerrDescriptor,

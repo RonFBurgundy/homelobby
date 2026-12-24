@@ -167,6 +167,14 @@ describe('first-admin bootstrap', () => {
     expect(hasAdminUser(db)).toBe(false);
   });
 
+  it('stays inactive when Emby is configured', async () => {
+    const server = await setup({
+      env: { EMBY_URL: 'http://192.168.1.21:8096', EMBY_API_KEY: 'k' },
+    });
+    expect(await roleAfterSignIn(server, 'fake-pw', 'member')).toBe('user');
+    expect(hasAdminUser(db)).toBe(false);
+  });
+
   it('stays inactive when an admin already exists', async () => {
     const server = await setup();
     db.prepare(

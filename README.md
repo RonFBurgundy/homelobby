@@ -13,7 +13,7 @@
 
 One place for your users to request movies, TV, music, and books, report problems, and check service status. They sign in once and only ever talk to Home Lobby. Your other apps stay on your private network. You choose which integrations to connect, and features you have not set up stay hidden.
 
-People can sign in with Plex, with a Jellyfin account, or through an OpenID Connect provider such as Authentik, Authelia, Keycloak, or Pocket ID. Authenticator app codes are optional. See [Choose how people sign in](docs/INSTALL.md#choose-how-people-sign-in).
+People can sign in with Plex, with a Jellyfin or Emby account, or through an OpenID Connect provider such as Authentik, Authelia, Keycloak, or Pocket ID. Authenticator app codes are optional. See [Choose how people sign in](docs/INSTALL.md#choose-how-people-sign-in).
 
 <details>
 <summary><strong>Screenshots</strong> (click to expand, click a picture to see it full size)</summary>
@@ -46,7 +46,7 @@ All pictures are in [docs/screenshots](docs/screenshots/).
 
 ## What it does
 
-- **Sign in your way.** Plex, Jellyfin (username and password), or any OpenID Connect provider. Accounts are linked only by a verified email, usernames are unique, and users can add an authenticator app with recovery codes. Admins can require one for admin accounts. See [Security](docs/SECURITY.md).
+- **Sign in your way.** Plex, Jellyfin or Emby (username and password), or any OpenID Connect provider. Accounts are linked only by a verified email, usernames are unique, and users can add an authenticator app with recovery codes. Admins can require one for admin accounts. See [Security](docs/SECURITY.md).
 - **Discover.** One scrolling home page with `All`, `Movies`, `TV`, `Music`, and `Books` views, a `Recently Requested` row, a personal recommendations row, live search across your connected services, and per-user row reordering and hiding. Titles already in your library show as available.
 - **Request.** Movies and TV through Seerr (Overseerr, Jellyseerr) or Ombi, music through TrackSeerr, ebooks through Shelfmark, and audiobooks through Shelfmark or AudioBookRequest. Each request is attributed to the signed-in user, and users can report issues on titles.
 - **Browse and download.** Ebooks from Calibre-Web, audiobooks and podcasts from Audiobookshelf, comics and manga from Komga or Kavita, and your own music from Navidrome. Files download through Home Lobby, and ebooks can be sent to a Kindle or Kobo by email. A library panel shows every format you own for a title.
@@ -105,7 +105,7 @@ Open `http://<host>:3001` and sign in with the Plex account that owns the server
 
 - [Install guide](docs/INSTALL.md): Docker Compose, Unraid, choosing how people sign in, reverse proxies, updating.
 - [Configuration reference](docs/CONFIGURATION.md): every environment variable, plus theming.
-- [Setting up integrations](docs/INTEGRATIONS_SETUP.md): sign-in (Plex, Jellyfin, OpenID Connect), Seerr, Ombi, TrackSeerr, Shelfmark, AudioBookRequest, Calibre-Web, Audiobookshelf, Komga, Kavita, Navidrome, Tautulli, Uptime Kuma, SMTP, Apprise.
+- [Setting up integrations](docs/INTEGRATIONS_SETUP.md): sign-in (Plex, Jellyfin, Emby, OpenID Connect), Seerr, Ombi, TrackSeerr, Shelfmark, AudioBookRequest, Calibre-Web, Audiobookshelf, Komga, Kavita, Navidrome, Tautulli, Uptime Kuma, SMTP, Apprise.
 - [Cloudflare Tunnel and forward-auth](docs/FORWARD_AUTH_GATE.md): expose Home Lobby, and protect standalone apps.
 - [External services](docs/EXTERNAL_SERVICES.md): everything Home Lobby talks to and when.
 - [Security](docs/SECURITY.md): the security model and how to report a vulnerability.

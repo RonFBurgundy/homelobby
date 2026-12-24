@@ -1,6 +1,6 @@
 # Exposing Home Lobby Safely (Cloudflare Tunnel & Optional Forward-Auth)
 
-Home Lobby is designed to be the **only internet-facing container** in your media stack. Users visit `https://yourdomain.com`, sign in once (with Plex, Jellyfin, or your OpenID Connect provider), and access everything natively while your backend apps stay completely private on your LAN or Docker network.
+Home Lobby is designed to be the **only internet-facing container** in your media stack. Users visit `https://yourdomain.com`, sign in once (with Plex, Jellyfin, Emby, or your OpenID Connect provider), and access everything natively while your backend apps stay completely private on your LAN or Docker network.
 
 ---
 
@@ -23,7 +23,7 @@ Internet
 ```
 
 ### What protects Home Lobby when exposed directly
-- **Sign-in checks:** Plex sign-in needs access to your Plex server, Jellyfin sign-in needs a valid enabled Jellyfin account, and OpenID Connect can be limited to allowed groups. Everyone else is turned away. Admins can also be required to use an authenticator app.
+- **Sign-in checks:** Plex sign-in needs access to your Plex server, Jellyfin and Emby sign-in need a valid enabled account, and OpenID Connect can be limited to allowed groups. Everyone else is turned away. Admins can also be required to use an authenticator app.
 - **Hardened Session & CSRF Protection:** Signed `HttpOnly` session cookies, CSRF tokens on all state-changing routes, and strict `Origin` header validation against `APP_ORIGIN`.
 - **Rate Limiting & Security Headers:** Per-IP rate limiting, strict Content Security Policy (CSP), `frame-ancestors 'none'`, HSTS, and automatic secret redaction in logs.
 - **Least-Privilege Backend Access:** No `*arr` apps, download clients, host management, or upstream admin approval actions are exposed.
@@ -97,7 +97,7 @@ Internet
    ```
    - **Valid session & allowed for `<slug>`:** returns `200 OK` with `Remote-User`, `Remote-Subject`, `Remote-Email`, `Remote-Role`, `X-Auth-User`, `X-Auth-Role`, and (for Plex users only) `X-Plex-User-Id` headers. `Remote-User` is the user's Home Lobby username, which is unique (case-insensitive); a name already taken by another account is stored as `<name>-<provider>`. `Remote-Subject` is the stable `<provider>:<id>` identity key, for apps that can key on it. `Remote-Email` is sent only when the sign-in provider verified the address. Non-ASCII characters in any value are percent-encoded as UTF-8. The proxy forwards the request to your app.
    - **Not signed in:** returns `302` to `APP_ORIGIN` (when `redirect=1`) or `401` (without `redirect=1`). **Not a single packet reaches the downstream app.**
-   - **Signed in, but blocked by service visibility (`admin_only` / `allowlist`):** returns `403 Forbidden`. An `allowlist` service is limited to the people an admin picked, stored by sign-in identity (`<provider>:<id>`), so Plex, Jellyfin and OpenID Connect users can all be listed.
+   - **Signed in, but blocked by service visibility (`admin_only` / `allowlist`):** returns `403 Forbidden`. An `allowlist` service is limited to the people an admin picked, stored by sign-in identity (`<provider>:<id>`), so Plex, Jellyfin, Emby and OpenID Connect users can all be listed.
    - **Admin who still owes an authenticator:** when **Settings > Sign-in > Security > Require authenticator codes for admins** is on, an admin without an authenticator app gets `403` (or a `302` to `APP_ORIGIN` with `redirect=1`) until they enrol, so they are never handed `Remote-Role: admin`. This is the same rule Home Lobby's own admin pages apply.
 
 > **Tip (Reverse Proxy Auto-Login):** For downstream apps that support header-based auth (such as Calibre-Web's **Allow Reverse Proxy Authentication**), set the Reverse Proxy Header Name to `Remote-User` so users signed into Home Lobby are logged in automatically.

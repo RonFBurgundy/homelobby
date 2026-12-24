@@ -588,9 +588,12 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
     return (await response.json()) as T;
   }
 
-  /** The Jellyfin user GUID from a `jellyfin:<ServerId>:<UserId>` subject, normalised; else null. */
+  /**
+   * The media-server user id from a `jellyfin:<ServerId>:<UserId>` or `emby:<ServerId>:<UserId>` subject,
+   * normalised; else null. Seerr keeps both Jellyfin and Emby user ids in `jellyfinUserId`.
+   */
   function jellyfinUserIdOf(user: AuthUser): string | null {
-    if (user.authProvider !== 'jellyfin' || !user.subject) {
+    if ((user.authProvider !== 'jellyfin' && user.authProvider !== 'emby') || !user.subject) {
       return null;
     }
     const id = user.subject.split(':')[2];

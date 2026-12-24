@@ -19,7 +19,7 @@ Home Lobby does not phone home, send telemetry, or check for updates in the back
 
 ## Self-hosted services on your network
 
-All of these are optional, but you need at least one sign-in method (Plex, Jellyfin, or OpenID Connect). Home Lobby only talks to the ones whose URL you set in environment variables. Every configured URL is checked by `server/src/security/ssrf.ts` (HTTP/HTTPS only, no embedded credentials, no cloud metadata IPs). All API keys and passwords stay on the server and are redacted from logs.
+All of these are optional, but you need at least one sign-in method (Plex, Jellyfin, Emby, or OpenID Connect). Home Lobby only talks to the ones whose URL you set in environment variables. Every configured URL is checked by `server/src/security/ssrf.ts` (HTTP/HTTPS only, no embedded credentials, no cloud metadata IPs). All API keys and passwords stay on the server and are redacted from logs.
 
 ### Plex Media Server (`PLEX_SERVER_URL`)
 - **Code:** `server/src/services/plexAuth.ts`

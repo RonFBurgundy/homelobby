@@ -12,12 +12,14 @@ These integrations are implemented in Home Lobby today:
 | --- | --- | --- |
 | **Sign-in** | **Plex** | PIN OAuth + server membership verification |
 | **Sign-in** | **Jellyfin** | Username and password checked against Jellyfin; Jellyfin administrators become admins |
+| **Sign-in** | **Emby** | Local Emby username and password; Emby administrators become admins; no Quick Connect |
 | **Sign-in** | **OpenID Connect** | Authentik, Authelia, Keycloak, Pocket ID. PKCE, groups claim, allowed and admin groups, provider-reported second factor |
 | **Sign-in** | **Authenticator app codes** | TOTP, recovery codes, admin reset, optional requirement for admins |
 | **Forward-auth** | **`/api/auth/verify`** | Gate for standalone apps; `Remote-User`, `Remote-Subject`, `Remote-Email` (verified only), per-service allowlists, admin authenticator policy |
 | **Movies & TV Requests** | **Seerr / Overseerr / Jellyseerr** | Unified v1 API adapter with per-user attribution and quotas |
 | **Movies & TV Requests** | **Ombi** | Requests made as the Ombi user linked by media-server account id |
 | **Library availability** | **Jellyfin** | "In library" on movies, TV and music, matched by TMDB or MusicBrainz id |
+| **Library availability** | **Emby** | Same as Jellyfin: "In library" on movies, TV and music, matched by TMDB or MusicBrainz id |
 | **Music Requests** | **TrackSeerr** | Discovery, requests, playlists, concerts, HMAC-SHA256 Gateway Assertions |
 | **Books & Audio Requests** | **Shelfmark** | Metadata search & eBook/Audiobook request forwarding (+ Hardcover / Open Library discovery) |
 | **Audiobook Requests** | **AudioBookRequest** | Audiobook requests under one service key, requester kept in Home Lobby |
@@ -37,11 +39,10 @@ These integrations are implemented in Home Lobby today:
 
 ### 1. Authentication & Identity
 
-Shipped: the sign-in provider registry (Plex, Jellyfin, generic OpenID Connect), verified-email account linking with unique usernames, authenticator app codes with recovery codes and an admin requirement, forward-auth that follows the same rules, and service allowlists by sign-in identity. Details are in [Setting up integrations](INTEGRATIONS_SETUP.md#plex).
+Shipped: the sign-in provider registry (Plex, Jellyfin, Emby, generic OpenID Connect), verified-email account linking with unique usernames, authenticator app codes with recovery codes and an admin requirement, forward-auth that follows the same rules, and service allowlists by sign-in identity. Details are in [Setting up integrations](INTEGRATIONS_SETUP.md#plex).
 
 Still to do:
 
-- **Emby.** Sign-in and library availability, written as one more adapter.
 - **Jellyfin Quick Connect.** Sign in with a code from another signed-in device.
 
 ### 2. Request Backends (Movies, TV, Music, Books)

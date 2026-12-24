@@ -165,6 +165,7 @@ describe('IntegrationRegistry rules', () => {
     expect(createDefaultIntegrationRegistry().list().map((d) => d.slug)).toEqual([
       'plex',
       'jellyfin',
+      'emby',
       'seerr',
       'ombi',
       'trackseerr',

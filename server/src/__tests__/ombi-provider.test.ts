@@ -57,6 +57,7 @@ const USERS = [
     providerUserId: 'AB12CD34-0000-1111-2222-333344445555',
     claims: [],
   },
+  { id: 'u-emby', userName: 'bob', emailAddress: null, userType: 3, providerUserId: 'EE11AA22BB33CC44DD55EE66FF778899', claims: [] },
   { id: 'u-plexbob', userName: 'bob', emailAddress: null, userType: 2, providerUserId: '4321', claims: [] },
   { id: 'u-local', userName: 'oidcdana', emailAddress: 'dana@example.com', userType: 1, providerUserId: null, claims: [] },
 ];
@@ -236,6 +237,32 @@ describe('Ombi provider', () => {
     // The Jellyfin id must not match a Plex-typed Ombi user with the same id.
     expect(
       await client.lookupUser(hlUser({ authProvider: 'jellyfin', subject: 'jellyfin:s:1234', username: 'alice' })),
+    ).toEqual({ kind: 'missing' });
+  });
+
+  it('links an Emby user by Emby id (type 3) and never across Emby, Jellyfin and Plex', async () => {
+    const { client } = setup(() => json(USERS));
+    const emby = await client.lookupUser(
+      hlUser({ authProvider: 'emby', subject: 'emby:server1:ee11aa22bb33cc44dd55ee66ff778899', username: 'someoneelse' }),
+    );
+    expect(emby).toMatchObject({ kind: 'linked', user: { id: 'u-emby' } });
+    // The same id as a Jellyfin or Plex sign-in must not match the Emby-typed Ombi user.
+    expect(
+      await client.lookupUser(
+        hlUser({ authProvider: 'jellyfin', subject: 'jellyfin:s:ee11aa22bb33cc44dd55ee66ff778899', username: 'bob' }),
+      ),
+    ).toEqual({ kind: 'missing' });
+    expect(
+      await client.lookupUser(hlUser({ authProvider: 'plex', plexUserId: 'ee11aa22bb33cc44dd55ee66ff778899', username: 'bob' })),
+    ).toEqual({ kind: 'missing' });
+    // An Emby id that only exists on a Jellyfin-typed Ombi user, and a same-named Emby user, do not match.
+    expect(
+      await client.lookupUser(
+        hlUser({ authProvider: 'emby', subject: 'emby:s:ab12cd34000011112222333344445555', username: 'bob' }),
+      ),
+    ).toEqual({ kind: 'missing' });
+    expect(
+      await client.lookupUser(hlUser({ authProvider: 'emby', subject: 'emby:s:00000000000000000000000000000000', username: 'bob' })),
     ).toEqual({ kind: 'missing' });
   });
 

@@ -111,6 +111,7 @@ describe('GET /api/admin/connections', () => {
     expect(items.map((i) => i.slug)).toEqual([
       'plex',
       'jellyfin',
+      'emby',
       'seerr',
       'ombi',
       'trackseerr',

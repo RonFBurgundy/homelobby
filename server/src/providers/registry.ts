@@ -10,6 +10,7 @@ import {
 } from '../integrations/descriptors.js';
 import type { IntegrationRegistry, IntegrationInstances } from '../integrations/registry.js';
 import type { AudiobookshelfClient } from './audiobookshelf.js';
+import type { EmbyClient } from './emby.js';
 import type { JellyfinClient } from './jellyfin.js';
 import type { BookDiscoverProvider } from './bookDiscover.js';
 import type {
@@ -38,6 +39,7 @@ export interface ProviderOverrides {
   readonly bookLibrary?: BookLibraryProvider;
   readonly audiobookshelf?: AudiobookshelfClient;
   readonly jellyfin?: JellyfinClient;
+  readonly emby?: EmbyClient;
   readonly mediaRequests?: MediaRequestProvider;
   readonly musicRequests?: MusicRequestProvider;
   readonly bookMetadata?: BookMetadataProvider;

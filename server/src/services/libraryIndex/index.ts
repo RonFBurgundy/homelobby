@@ -29,6 +29,7 @@ export {
   createAudiobookshelfTitleSource,
   createCalibreWebTitleSource,
   createComicTitleSource,
+  createEmbyTitleSources,
   createJellyfinTitleSources,
   createMusicLibraryTitleSource,
   createPodcastTitleSources,

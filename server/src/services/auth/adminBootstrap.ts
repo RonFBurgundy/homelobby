@@ -64,7 +64,7 @@ export function createAdminBootstrap(options: {
       if (providerCanGrantAdmin()) {
         logger.info(
           { event: 'admin_missing' },
-          'No admin yet: sign in as the Plex server owner or a Jellyfin administrator, or set OIDC admin groups',
+          'No admin yet: sign in as the Plex server owner, a Jellyfin administrator or an Emby administrator, or set OIDC admin groups',
         );
         return;
       }

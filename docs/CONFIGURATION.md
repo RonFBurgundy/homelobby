@@ -8,6 +8,7 @@ Variables are checked when the server starts. An invalid value (for example a po
 - [Sessions and cookies](#sessions-and-cookies)
 - [Plex](#plex)
 - [Jellyfin](#jellyfin)
+- [Emby](#emby)
 - [OpenID Connect](#openid-connect)
 - [Integrations](#integrations)
 - [Books and e-readers](#books-and-e-readers)
@@ -16,7 +17,7 @@ Variables are checked when the server starts. An invalid value (for example a po
 - [Status probes](#status-probes)
 - [Theming](#theming)
 
-"Required" below means Home Lobby will not start, or sign-in will not work, without it. Everything else can be left unset. You need at least one working sign-in method: [Plex](#plex), [Jellyfin](#jellyfin), or [OpenID Connect](#openid-connect).
+"Required" below means Home Lobby will not start, or sign-in will not work, without it. Everything else can be left unset. You need at least one working sign-in method: [Plex](#plex), [Jellyfin](#jellyfin), [Emby](#emby), or [OpenID Connect](#openid-connect).
 
 ## Server
 
@@ -60,6 +61,15 @@ Jellyfin is both a sign-in method and a library source. Set up steps are in [Jel
 |---|---|---|---|
 | `JELLYFIN_URL` | Yes, for Jellyfin sign-in | empty | Base URL of your Jellyfin server, for example `http://192.168.1.10:8096`. Setting it turns on username and password sign-in with Jellyfin accounts. |
 | `JELLYFIN_API_KEY` | No | empty | Jellyfin API key (Dashboard > API Keys). Turns on library availability ("In library" on Discover). Without it, sign-in still works. |
+
+## Emby
+
+Emby is both a sign-in method and a library source. Set up steps are in [Emby](INTEGRATIONS_SETUP.md#emby-sign-in-and-library-availability).
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `EMBY_URL` | Yes, for Emby sign-in | empty | Base URL of your Emby server, for example `http://192.168.1.11:8096`. Setting it turns on username and password sign-in with local Emby accounts. |
+| `EMBY_API_KEY` | No | empty | Emby API key (Dashboard > Advanced > API Keys). Turns on the Emby user list in Settings > Users and library availability ("In library" on Discover). Without it, sign-in still works. |
 
 ## OpenID Connect
 
