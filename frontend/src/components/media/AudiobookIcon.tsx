@@ -37,16 +37,16 @@ export const AudiobookIcon = forwardRef<SVGSVGElement, LucideProps>(function Aud
       {...rest}
     >
       {/* headband landing on the ear cups */}
-      <path d="M4.5 12v-1a7.5 7.5 0 0 1 15 0v1" />
+      <path d="M3.5 11.5v-1a8.5 8.5 0 0 1 17 0v1" />
       {/* ear cups */}
-      <rect x="3" y="12" width="3" height="6" rx="1.5" />
-      <rect x="18" y="12" width="3" height="6" rx="1.5" />
+      <rect x="1.75" y="11.5" width="3.5" height="8.5" rx="1.75" />
+      <rect x="18.75" y="11.5" width="3.5" height="8.5" rx="1.75" />
       {/* two touching upright books, right one shorter */}
-      <rect x="7.5" y="8" width="4.5" height="13" rx="1" />
-      <rect x="12" y="9.5" width="4.5" height="11.5" rx="1" />
+      <rect x="6.75" y="5.75" width="5.25" height="16.5" rx="1" />
+      <rect x="12" y="8" width="5.25" height="14.25" rx="1" />
       {/* subtle spine label bars at half weight */}
       <path
-        d="M8.75 11h2M8.75 18h2M13.25 12.5h2M13.25 18h2"
+        d="M8.125 9h2.5M8.125 19.5h2.5M13.375 11h2.5M13.375 19.5h2.5"
         strokeWidth={labelStrokeWidth}
         strokeLinecap="butt"
       />

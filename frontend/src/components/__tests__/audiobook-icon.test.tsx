@@ -16,10 +16,10 @@ describe('AudiobookIcon', () => {
     expect(html).toContain('aria-hidden="true"');
 
     // Headband path
-    expect(html).toContain('d="M4.5 12v-1a7.5 7.5 0 0 1 15 0v1"');
+    expect(html).toContain('d="M3.5 11.5v-1a8.5 8.5 0 0 1 17 0v1"');
     expect(html).toContain('<rect');
-    expect(html).toContain('d="M8.75 11h2M8.75 18h2M13.25 12.5h2M13.25 18h2"');
-    expect(html).toContain('x="7.5"');
+    expect(html).toContain('d="M8.125 9h2.5M8.125 19.5h2.5M13.375 11h2.5M13.375 19.5h2.5"');
+    expect(html).toContain('x="6.75"');
     expect(html).toContain('x="12"');
     expect(html).toContain('stroke-width="1"');
     expect(html.match(/stroke-width=/g)).toHaveLength(2);
