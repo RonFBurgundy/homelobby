@@ -15,6 +15,8 @@ export function createPlexAuthProvider(
     id: PLEX_PROVIDER_ID,
     label: 'Plex',
     kind: 'redirect',
+    // plex.tv account two-factor, which HomeLobby cannot see; only hides the authenticator suggestion.
+    accountSecondFactor: true,
     isConfigured,
     canGrantAdmin: isConfigured,
     signInPolicy: () => PLEX_POLICY,

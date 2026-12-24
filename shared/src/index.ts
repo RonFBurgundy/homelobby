@@ -278,6 +278,8 @@ export const GuidesConfigResponseSchema = z.object({
   senderEmail: z.string().nullable(),
   ereaderSendingEnabled: z.boolean(),
   maxAttachmentMb: z.number().int().positive(),
+  /** False when this viewer's sign-in already has a second step, so the authenticator guide is not promoted. */
+  authenticatorRecommended: z.boolean(),
 });
 export type GuidesConfigResponse = z.infer<typeof GuidesConfigResponseSchema>;
 

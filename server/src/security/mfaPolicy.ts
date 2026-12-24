@@ -44,3 +44,32 @@ export function adminMfaSetupRequired(
 ): boolean {
   return user.role === 'admin' && readMfaPolicy(db).requireAdminMfa && !userHasTotp(db, user.id);
 }
+
+export interface AuthenticatorRecommendationInput {
+  readonly user: { readonly id: number; readonly role: string; readonly authProvider: string };
+  readonly adapter: {
+    readonly providesSecondFactor?: boolean;
+    readonly accountSecondFactor?: boolean;
+  } | undefined;
+}
+
+/**
+ * Whether to suggest an authenticator app to this user: only where their sign-in has no second step of its
+ * own. Enrolled users and admins held to the admin policy always count; opting in stays possible for all.
+ */
+export function authenticatorRecommended(
+  db: Database.Database,
+  { user, adapter }: AuthenticatorRecommendationInput,
+): boolean {
+  const policy = readMfaPolicy(db);
+  if (userHasTotp(db, user.id)) {
+    return true;
+  }
+  if (user.role === 'admin' && policy.requireAdminMfa) {
+    return true;
+  }
+  if (adapter?.providesSecondFactor === true) {
+    return !policy.trustProviderMfa;
+  }
+  return adapter?.accountSecondFactor !== true;
+}

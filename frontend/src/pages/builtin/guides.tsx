@@ -47,12 +47,11 @@ function GuidesPage({ ctx }: { readonly ctx: PageContext }): JSX.Element {
     (config: GuidesConfigResponse) => guidesMemory.write(pageState, config),
     [pageState],
   );
-  const needsConfig = ctx.availableFeatures.has('ereader_delivery');
-  const state = useGuidesConfig(needsConfig, { initial: kept, onData });
+  const state = useGuidesConfig(true, { initial: kept, onData });
   const quickConnectOffered = useQuickConnectOffered();
   const guides = useMemo(
-    () => availableGuideIds(ctx.availableFeatures, quickConnectOffered),
-    [ctx.availableFeatures, quickConnectOffered],
+    () => availableGuideIds(ctx.availableFeatures, quickConnectOffered, state.config?.authenticatorRecommended ?? false),
+    [ctx.availableFeatures, quickConnectOffered, state.config?.authenticatorRecommended],
   );
   return (
     <GuidesView

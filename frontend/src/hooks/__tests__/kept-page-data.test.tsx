@@ -95,7 +95,7 @@ describe('books keep their data', () => {
 
 describe('stats, guides and upgrades keep their data', () => {
   const STATS: UserStatsResponse = { configured: false, reason: 'kept' };
-  const GUIDES: GuidesConfigResponse = { senderEmail: 'a@b.c', ereaderSendingEnabled: true, maxAttachmentMb: 20 };
+  const GUIDES: GuidesConfigResponse = { senderEmail: 'a@b.c', ereaderSendingEnabled: true, maxAttachmentMb: 20, authenticatorRecommended: true };
 
   it('stats show kept data at once and are not loading', () => {
     const state: UseStatsResult = probe(() => useStats(true, 1, { initial: STATS }));

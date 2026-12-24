@@ -62,19 +62,22 @@ describe('Discover onboarding placements', () => {
 });
 
 describe('availableGuideIds', () => {
-  it('offers feature guides only with their feature, Quick Connect only when offered, and the authenticator always', () => {
-    expect(availableGuideIds(new Set(), false)).toEqual(['authenticator']);
-    expect(availableGuideIds(new Set(['ereader_delivery']), false)).toEqual(['kindle', 'kobo', 'authenticator']);
-    expect(availableGuideIds(new Set(['podcasts']), false)).toEqual(['audio-players', 'authenticator']);
-    expect(availableGuideIds(new Set(['audiobooks']), false)).toContain('audio-players');
-    expect(availableGuideIds(new Set(['comics']), false)).toContain('comic-readers');
-    expect(availableGuideIds(new Set(['music_library']), false)).toContain('subsonic-apps');
-    expect(availableGuideIds(new Set(), true)).toEqual(['authenticator', 'quick-connect']);
+  it('offers feature guides only with their feature, Quick Connect only when offered, and the authenticator only when recommended', () => {
+    expect(availableGuideIds(new Set(), false, true)).toEqual(['authenticator']);
+    expect(availableGuideIds(new Set(), false, false)).toEqual([]);
+    expect(availableGuideIds(new Set(['ereader_delivery']), false, true)).toEqual(['kindle', 'kobo', 'authenticator']);
+    expect(availableGuideIds(new Set(['podcasts']), false, true)).toEqual(['audio-players', 'authenticator']);
+    expect(availableGuideIds(new Set(['podcasts']), false, false)).toEqual(['audio-players']);
+    expect(availableGuideIds(new Set(['audiobooks']), false, false)).toContain('audio-players');
+    expect(availableGuideIds(new Set(['comics']), false, false)).toContain('comic-readers');
+    expect(availableGuideIds(new Set(['music_library']), false, false)).toContain('subsonic-apps');
+    expect(availableGuideIds(new Set(), true, true)).toEqual(['authenticator', 'quick-connect']);
+    expect(availableGuideIds(new Set(), true, false)).toEqual(['quick-connect']);
   });
 });
 
 describe('static guides', () => {
-  const config = { senderEmail: null, ereaderSendingEnabled: false, maxAttachmentMb: 50 };
+  const config = { senderEmail: null, ereaderSendingEnabled: false, maxAttachmentMb: 50, authenticatorRecommended: true };
 
   it.each(STATIC_GUIDES)('%s has steps with unique ids and https links only', (guide) => {
     const steps = buildGuideSteps(guide, config);
@@ -177,5 +180,8 @@ describe('Security tab setup help', () => {
     );
     expect(on).not.toContain('How do I set this up?');
     expect(renderToStaticMarkup(<AuthenticatorHelp />)).toContain('If you lose your phone');
+    const hidden = renderToStaticMarkup(<SecurityPanel view={{ kind: 'off' }} showHelp={false} {...props} />);
+    expect(hidden).not.toContain('How do I set this up?');
+    expect(hidden).toContain('Set up authenticator app');
   });
 });

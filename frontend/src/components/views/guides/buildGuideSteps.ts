@@ -67,13 +67,18 @@ export function isGuideId(value: string | null | undefined): value is GuideId {
 
 /**
  * The guides this viewer should see: those tied to a feature when one of its features is available,
- * and Quick Connect only while the server offers it.
+ * Quick Connect only while the server offers it, and the authenticator guide only where the server
+ * says this viewer's sign-in lacks a second step.
  */
 export function availableGuideIds(
   features: ReadonlySet<string>,
   quickConnectOffered: boolean,
+  authenticatorRecommended: boolean,
 ): GuideId[] {
   return GUIDE_IDS.filter((id) => {
+    if (id === 'authenticator') {
+      return authenticatorRecommended;
+    }
     if (id === 'quick-connect') {
       return quickConnectOffered;
     }

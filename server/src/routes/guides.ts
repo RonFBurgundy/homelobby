@@ -2,6 +2,8 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { GuidesConfigResponseSchema } from '@homelobby/shared';
 import { createAuthPreHandlers } from '../security/sessions.js';
+import { authenticatorRecommended } from '../security/mfaPolicy.js';
+import type { AuthProviderRegistry } from '../services/auth/types.js';
 import { MAX_ATTACHMENT_BYTES, type SmtpMailer } from '../services/smtpClient.js';
 
 export interface GuidesRoutesOptions {
@@ -9,6 +11,7 @@ export interface GuidesRoutesOptions {
   readonly smtpMailer?: SmtpMailer;
   readonly smtpFrom: string;
   readonly sessionSecret?: string;
+  readonly authProviders?: AuthProviderRegistry;
 }
 
 /**
@@ -31,11 +34,15 @@ export async function registerGuidesRoutes(
 ): Promise<void> {
   const { requireAuth } = createAuthPreHandlers(opts.db, opts.sessionSecret);
 
-  app.get('/api/guides/config', { preHandler: [requireAuth] }, async () => {
+  app.get('/api/guides/config', { preHandler: [requireAuth] }, async (request) => {
+    const user = request.authSession?.user;
     return GuidesConfigResponseSchema.parse({
       senderEmail: extractSenderAddress(opts.smtpFrom),
       ereaderSendingEnabled: Boolean(opts.smtpMailer?.isConfigured),
       maxAttachmentMb: Math.floor(MAX_ATTACHMENT_BYTES / (1024 * 1024)),
+      authenticatorRecommended: user
+        ? authenticatorRecommended(opts.db, { user, adapter: opts.authProviders?.get(user.authProvider) })
+        : true,
     });
   });
 }

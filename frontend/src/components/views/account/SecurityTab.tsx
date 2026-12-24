@@ -6,6 +6,7 @@ import {
   confirmTotpSetup,
   copyText,
   disableTotp,
+  fetchGuidesConfig,
   fetchTotpStatus,
   regenerateRecoveryCodes,
   startTotpSetup,
@@ -34,6 +35,8 @@ export interface SecurityPanelProps {
   readonly onSignOut?: () => void;
   /** Shown above everything when an admin must set this up before using the app. */
   readonly required?: boolean;
+  /** Show the inline "How do I set this up?" help; off where the sign-in already has a second step. */
+  readonly showHelp?: boolean;
   /** Renders the QR code for a setup URI; injected so the panel stays pure for tests. */
   readonly renderQr?: (uri: string) => JSX.Element;
   readonly onBegin: () => void;
@@ -105,6 +108,7 @@ export function SecurityPanel({
   reauthRequired = false,
   onSignOut,
   required = false,
+  showHelp = true,
   renderQr,
   onBegin,
   onConfirm,
@@ -167,7 +171,7 @@ export function SecurityPanel({
               each time you sign in. Sign-ins through a provider that already asks for its own second step skip this
               when your admin allows it.
             </p>
-            <AuthenticatorHelp />
+            {showHelp ? <AuthenticatorHelp /> : null}
             {errorBlock}
             <button
               type="button"
@@ -365,6 +369,7 @@ export function ConnectedSecurityTab({
   const [pending, setPending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [reauthRequired, setReauthRequired] = useState<boolean>(false);
+  const [showHelp, setShowHelp] = useState<boolean>(required === true);
   const mountedRef = useRef<boolean>(true);
 
   useEffect(() => {
@@ -390,6 +395,17 @@ export function ConnectedSecurityTab({
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    fetchGuidesConfig()
+      .then((config) => {
+        if (mountedRef.current) setShowHelp(required === true || config.authenticatorRecommended);
+      })
+      .catch((err: unknown) => {
+        console.warn('Unable to check whether to suggest an authenticator app', err);
+        if (mountedRef.current) setShowHelp(true);
+      });
+  }, [required]);
 
   const run = useCallback(
     async (work: () => Promise<void>, failure: string): Promise<void> => {
@@ -422,6 +438,7 @@ export function ConnectedSecurityTab({
       reauthRequired={reauthRequired}
       {...(onSignOut !== undefined ? { onSignOut } : {})}
       {...(required !== undefined ? { required } : {})}
+      showHelp={showHelp}
       renderQr={(uri) => <QrImage uri={uri} />}
       onBegin={() =>
         void run(async () => {

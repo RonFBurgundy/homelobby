@@ -927,6 +927,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     smtpMailer,
     smtpFrom: config.smtpFrom,
     sessionSecret: config.sessionSecret,
+    authProviders,
   });
   const itemResolvers = createLibraryItemResolverRegistry();
   if (providers.bookLibrary) {

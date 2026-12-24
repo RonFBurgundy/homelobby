@@ -80,6 +80,13 @@ export interface AuthProviderAdapter {
    * (e.g. the ID token's `amr` lists a multi-factor method). Without it, `providesSecondFactor` is enough.
    */
   secondFactorReported?(identity: AuthIdentity): boolean;
+  /**
+   * True when the upstream account has its own two-factor sign-in that HomeLobby cannot verify (Plex:
+   * plex.tv account 2FA). Only used to decide whether to suggest an authenticator app. It does NOT skip
+   * HomeLobby's TOTP step-up: a user who enrolled still gets asked for a code. Use `providesSecondFactor`
+   * for providers whose second step HomeLobby may trust.
+   */
+  readonly accountSecondFactor?: boolean;
   isConfigured(): boolean;
   /**
    * True when this provider, as configured, can hand out the admin role on its own (Plex server owner,

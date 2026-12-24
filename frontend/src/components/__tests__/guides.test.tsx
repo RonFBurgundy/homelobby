@@ -9,6 +9,7 @@ const config: GuidesConfigResponse = {
   senderEmail: 'books@example.com',
   ereaderSendingEnabled: true,
   maxAttachmentMb: 50,
+  authenticatorRecommended: true,
 };
 
 function allText(guide: 'kindle' | 'kobo', cfg: GuidesConfigResponse): string {
@@ -77,7 +78,7 @@ describe('GuidesView', () => {
   it('shows the not-configured callout and hides the copy box when sending is off', () => {
     const html = renderToStaticMarkup(
       <GuidesView
-        config={{ senderEmail: null, ereaderSendingEnabled: false, maxAttachmentMb: 50 }}
+        config={{ senderEmail: null, ereaderSendingEnabled: false, maxAttachmentMb: 50, authenticatorRecommended: true }}
         loading={false}
         error={null}
         onOpenAccountSection={vi.fn()}
