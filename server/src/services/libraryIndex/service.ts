@@ -211,6 +211,15 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
     try {
       // Fully read before touching the DB so a mid-way failure keeps the previous rows.
       const collected = await collect(source);
+      if (collected.length === 0 && store.sourceRowCount(source.id) > 0) {
+        // An empty sweep over a source that had rows is far more likely a broken feed than a
+        // library that was emptied; never wipe the index for it.
+        logger.warn(
+          { source: source.id, format: source.format },
+          'Library index sweep returned no items; keeping previous rows',
+        );
+        return;
+      }
       const titles = await enrichSeriesMetadata(source, collected);
       const count = store.replaceSource(source.id, source.format, titles, now().toISOString());
       logger.info(

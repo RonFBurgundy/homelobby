@@ -196,6 +196,39 @@ describe('library index service', () => {
     db.close();
   });
 
+  it('refuses to wipe a populated source on an empty sweep, but indexes an empty library', async () => {
+    const db = openDatabase(':memory:');
+    let titles = [t('1', 'Kept Book')];
+    const warn = vi.fn();
+    const source = fakeSource('calibre-web', 'ebook', () => titles);
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([source]),
+      logger: { info: vi.fn(), warn },
+    });
+    await service.refresh();
+    const stamp = service.lookup(['Kept Book']).indexedAt['ebook'];
+    titles = [];
+    await service.refresh();
+    expect(service.lookup(['Kept Book']).results['Kept Book']).toEqual(['ebook']);
+    expect(service.lookup(['Kept Book']).indexedAt['ebook']).toBe(stamp);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'calibre-web' }),
+      'Library index sweep returned no items; keeping previous rows',
+    );
+
+    const emptyDb = openDatabase(':memory:');
+    const emptyService = createLibraryIndexService({
+      db: emptyDb,
+      sources: createLibraryTitleSourceRegistry([fakeSource('calibre-web', 'ebook', () => [])]),
+      logger: silent,
+    });
+    await emptyService.refresh();
+    expect(emptyService.lookup(['x']).indexedAt['ebook']).not.toBeNull();
+    db.close();
+    emptyDb.close();
+  });
+
   it('replaces a source wholesale on success and clears it when unconfigured', async () => {
     const db = openDatabase(':memory:');
     let titles = [t('1', 'Gone Soon'), t('2', 'Stays')];

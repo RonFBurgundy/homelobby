@@ -394,7 +394,8 @@ export function createCalibreWebClient(
     } else if (params.feed === 'hot') {
       pathname = '/opds/hot';
     } else if (params.feed === 'all') {
-      pathname = '/opds/books';
+      // '/opds/books' is the letter navigation feed (no books); '/letter/00' is every book.
+      pathname = '/opds/books/letter/00';
     } else {
       pathname = '/opds/new';
     }

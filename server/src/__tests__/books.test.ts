@@ -54,6 +54,40 @@ describe('Calibre-Web OPDS parser and client', () => {
     });
   });
 
+  it('lists every book from the letter/00 acquisition feed and follows rel=next offsets', async () => {
+    const page = (next: string | null) => `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Books</title>
+  <link rel="start" href="/opds" type="application/atom+xml"/>
+  ${next ? `<link rel="next" href="${next}" type="application/atom+xml;profile=opds-catalog"/>` : ''}
+  <entry>
+    <title>Book One</title>
+    <author><name>Ann Author</name></author>
+    <link rel="http://opds-spec.org/acquisition" href="/opds/download/7/epub/" type="application/epub+zip"/>
+  </entry>
+</feed>`;
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      CALIBRE_WEB_URL: 'http://192.168.1.10:8083',
+    });
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(page('/opds/books/letter/00?offset=60'), { status: 200 }))
+      .mockResolvedValueOnce(new Response(page(null), { status: 200 }));
+    const client = createCalibreWebClient({ config, fetchImpl: mockFetch });
+    const first = await client.listBooks({ feed: 'all' });
+    expect(new URL(String(mockFetch.mock.calls[0]?.[0])).pathname).toBe('/opds/books/letter/00');
+    expect(first.books).toHaveLength(1);
+    expect(first.nextOffset).toBe(60);
+    expect(first.hasMore).toBe(true);
+    const last = await client.listBooks({ feed: 'all', offset: 60 });
+    const lastUrl = new URL(String(mockFetch.mock.calls[1]?.[0]));
+    expect(lastUrl.pathname).toBe('/opds/books/letter/00');
+    expect(lastUrl.searchParams.get('offset')).toBe('60');
+    expect(last.nextOffset).toBeNull();
+    expect(last.hasMore).toBe(false);
+  });
+
   it('returns configured:false when CALIBRE_WEB_URL is empty', async () => {
     const config = loadConfig({ NODE_ENV: 'test', CALIBRE_WEB_URL: '' });
     const client = createCalibreWebClient({ config });

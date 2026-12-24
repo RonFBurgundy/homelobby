@@ -80,6 +80,8 @@ export interface LibraryIndexStore {
   /** Atomically swaps every row of one source for `titles` and stamps its state. */
   replaceSource(sourceId: string, format: string, titles: readonly LibraryTitle[], now: string): number;
   clearSource(sourceId: string): void;
+  /** Number of title rows currently indexed for a source. */
+  sourceRowCount(sourceId: string): number;
   /**
    * Formats holding each (title, author) pair, aligned with the input. An empty author on either
    * side matches on title alone; otherwise the normalised authors must be equal.
@@ -125,6 +127,9 @@ export function createLibraryIndexStore(
      JOIN library_title_index t ON t.source_id = r.source_id AND t.external_id = r.external_id
      WHERE r.scheme = ? AND r.value = ?
      ORDER BY t.format, t.source_id, t.external_id`,
+  );
+  const countRows = db.prepare<[string], { n: number }>(
+    'SELECT COUNT(*) AS n FROM library_title_index WHERE source_id = ?',
   );
   const deleteRows = db.prepare('DELETE FROM library_title_index WHERE source_id = ?');
   const deleteGenreRows = db.prepare('DELETE FROM library_genre_index WHERE source_id = ?');
@@ -305,6 +310,7 @@ export function createLibraryIndexStore(
   return {
     replaceSource: (sourceId, format, titles, now) => replace(sourceId, format, titles, now),
     clearSource: (sourceId) => clear(sourceId),
+    sourceRowCount: (sourceId) => countRows.get(sourceId)?.n ?? 0,
     formatsForEntries: (entries) =>
       entries.map((entry) => [...new Set(matchesForEntry(entry).map((m) => m.format))]),
     matchesForEntries: (entries) => entries.map((entry) => matchesForEntry(entry)),
