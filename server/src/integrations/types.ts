@@ -44,7 +44,7 @@ import type { NativeQuotaRegistry } from '../services/quotas/native.js';
 import type { QuotaService } from '../services/quotas/index.js';
 import type { QuotaRegistry } from '../services/quotas/types.js';
 import type { RequestSourceRegistry } from '../services/requests/types.js';
-import type { UserStatProviderRegistry } from '../services/stats/types.js';
+import type { PersonalStatsSourceRegistry, UserStatProviderRegistry } from '../services/stats/types.js';
 import type {
   CandidateSourceRegistry,
   TasteSourceRegistry,
@@ -109,6 +109,8 @@ export interface CapabilityRegistries {
   readonly onboarding: OnboardingRegistry;
   readonly webhookAdapters: WebhookAdapterRegistry;
   readonly userStats: UserStatProviderRegistry;
+  /** Who answers a user's own stats page and watch history (Tautulli for Plex, Jellystat for Jellyfin). */
+  readonly personalStats: PersonalStatsSourceRegistry;
   readonly tasteSources: TasteSourceRegistry;
   readonly candidateSources: CandidateSourceRegistry;
   readonly availabilityListeners: AvailabilityListenerRegistry;

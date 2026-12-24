@@ -7,12 +7,12 @@ import {
   WatchHistoryResponseSchema,
 } from '@homelobby/shared';
 import { createAuthPreHandlers } from '../security/sessions.js';
-import type { StatsProvider } from '../providers/index.js';
-import type { UserStatsService } from '../services/stats/index.js';
+import type { PersonalStatsProvider, UserStatsService } from '../services/stats/index.js';
 
 export interface StatsRoutesOptions {
   readonly db: Database.Database;
-  readonly tautulli: StatsProvider;
+  /** Answers per user through the personal stats source registry (Tautulli, Jellystat, ...). */
+  readonly stats: PersonalStatsProvider;
   readonly userStats: UserStatsService;
   readonly sessionSecret?: string;
 }
@@ -47,12 +47,12 @@ export async function registerStatsRoutes(
       const bypassCache = parsedQuery.success && parsedQuery.data.refresh === '1';
 
       try {
-        const result = await opts.tautulli.getStatsForUser(authSession.user, { bypassCache });
+        const result = await opts.stats.getStatsForUser(authSession.user, { bypassCache });
         return UserStatsResponseSchema.parse(result);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
-        request.log.warn({ errMessage: message }, 'Failed to fetch Tautulli stats');
-        return reply.code(502).send({ error: 'Unable to fetch stats from Tautulli' });
+        request.log.warn({ errMessage: message }, 'Failed to fetch watch stats');
+        return reply.code(502).send({ error: 'Unable to fetch stats' });
       }
     },
   );
@@ -68,19 +68,19 @@ export async function registerStatsRoutes(
         return reply.code(401).send({ error: 'Authentication required' });
       }
 
-      // Only start/length are read from the client; the Tautulli user is always the session user.
+      // Only start/length are read from the client; the upstream user is always the session user.
       const parsedQuery = HistoryQuerySchema.safeParse(request.query);
       if (!parsedQuery.success) {
         return reply.code(400).send({ error: 'Invalid history paging parameters' });
       }
 
       try {
-        const result = await opts.tautulli.getHistoryForUser(authSession.user, parsedQuery.data);
+        const result = await opts.stats.getHistoryForUser(authSession.user, parsedQuery.data);
         return WatchHistoryResponseSchema.parse(result);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
-        request.log.warn({ errMessage: message }, 'Failed to fetch Tautulli watch history');
-        return reply.code(502).send({ error: 'Unable to fetch watch history from Tautulli' });
+        request.log.warn({ errMessage: message }, 'Failed to fetch watch history');
+        return reply.code(502).send({ error: 'Unable to fetch watch history' });
       }
     },
   );

@@ -27,7 +27,7 @@ These integrations are implemented in Home Lobby today:
 | **Comics** | **Komga, Kavita** | Comics page, per-book downloads, `comic` library format |
 | **Music Library** | **Navidrome / OpenSubsonic** | Music Library page and "In Library" badges, browse only |
 | **Notifications** | **Apprise** | Delivery channel using tags from the admin's config key |
-| **Watch Stats** | **Tautulli** | Per-user watch stats scoped strictly to the signed-in user |
+| **Watch Stats** | **Tautulli, Jellystat** | Per-user watch stats scoped strictly to the signed-in user: Tautulli for Plex accounts, Jellystat v2 for Jellyfin accounts |
 | **Status & Launchpad** | **Uptime Kuma + Service Launchpad** | Built-in SSRF-guarded health probes, Uptime Kuma status pages and incident banners, visibility-scoped app cards, native-app links, announcements |
 | **Discover** | **Recommendations and library formats** | Personal recommendations row and a unified formats panel per title |
 
@@ -74,8 +74,10 @@ Read-only, non-admin adapters so off-site users can browse libraries and grab fi
 
 ### 4. Stats & Quality of Life
 
-- **Jellystat / Streamystats (High Priority alongside Jellyfin):**
-  - The Tautulli equivalent for Jellyfin — provides per-user personal watch stats for non-Plex servers.
+- **Jellystat (Supported, v2):**
+  - The Tautulli equivalent for Jellyfin: the Stats page, watch history, Discover footer and the "Because you watched" row for Jellyfin accounts, through a generic personal stats source registry (`personalStats`) with Tautulli and Jellystat as the two adapters. Built against Jellystat v2 (`JellyStat/Jellystat`, API core `JellyStat-API-Core`); the abandoned v1 is not supported.
+- **Streamystats (Not planned):**
+  - Its public API has no stats endpoints and authenticates with each user's own Jellyfin token, which Home Lobby does not hold. Revisit if upstream ships a documented stats API and a service key.
 - **Mobile Deep Links on Launchpad Cards (Supported):**
   - Native app URI schemes (`plex:`, `plexamp:`, `jellyfin:`, and others) and app-store links on launchpad cards, up to four per card, without exposing LAN URLs.
 - **Server Announcements & Maintenance Banners (Supported):**

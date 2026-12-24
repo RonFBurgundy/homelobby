@@ -101,6 +101,7 @@ Each integration is optional. Leave its variables empty to turn it off. URLs sho
 | `AUDIOBOOKREQUEST_URL`, `AUDIOBOOKREQUEST_API_KEY` | empty | AudioBookRequest for audiobook requests. Set both to route audiobook requests there instead of Shelfmark. See [Integrations setup](INTEGRATIONS_SETUP.md). |
 | `HARDCOVER_API_TOKEN` | empty | Hardcover token for book discovery rows. When unset, Home Lobby falls back to Open Library. |
 | `TAUTULLI_URL`, `TAUTULLI_API_KEY` | empty | Tautulli for per-user watch stats. |
+| `JELLYSTAT_URL`, `JELLYSTAT_API_KEY` | empty | Jellystat v2 for per-user watch stats of Jellyfin accounts (the Tautulli equivalent). The "Because you watched" row also needs `JELLYFIN_API_KEY`. See [Integrations setup](INTEGRATIONS_SETUP.md). |
 | `TAUTULLI_CACHE_TTL_MS` | `120000` | How long each user's Tautulli response is cached, 5000-600000 ms. |
 | `UPTIME_KUMA_URL`, `UPTIME_KUMA_SLUG` | empty | Uptime Kuma status page. |
 

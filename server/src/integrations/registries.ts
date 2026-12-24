@@ -24,6 +24,7 @@ import {
 } from '../services/recommendations/registry.js';
 import { createRequestSourceRegistry } from '../services/requests/registry.js';
 import { createRequestStatsProvider } from '../services/stats/sources/requests.js';
+import { createPersonalStatsSourceRegistry } from '../services/stats/personal.js';
 import { createUserStatProviderRegistry } from '../services/stats/registry.js';
 import { createWebhookAdapterRegistry } from '../services/webhooks/registry.js';
 import { registerCapability } from './capabilities.js';
@@ -122,6 +123,7 @@ const fillers: Fillers = {
     registerCapability(d, 'userStats', r, s);
     registerCoreUserStats(r, s);
   },
+  personalStats: (r, d, s) => registerCapability(d, 'personalStats', r, s),
   tasteSources: (r, d, s) => registerCapability(d, 'tasteSources', r, s),
   candidateSources: (r, d, s) => registerCapability(d, 'candidateSources', r, s),
   availabilityListeners: (r, d, s) => registerCapability(d, 'availabilityListeners', r, s),
@@ -172,6 +174,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     onboarding: provided.onboarding ?? createOnboardingRegistryFor(onboardingOptions),
     webhookAdapters: provided.webhookAdapters ?? createWebhookAdapterRegistry(),
     userStats: provided.userStats ?? createUserStatProviderRegistry(),
+    personalStats: provided.personalStats ?? createPersonalStatsSourceRegistry(),
     tasteSources: provided.tasteSources ?? createTasteSourceRegistry(),
     candidateSources: provided.candidateSources ?? createCandidateSourceRegistry(),
     availabilityListeners: provided.availabilityListeners ?? createAvailabilityListenerRegistry(),
@@ -205,6 +208,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
       if (!provided.onboarding) fillers.onboarding(registries.onboarding, descriptors, shared, o);
       if (!provided.webhookAdapters) fillers.webhookAdapters(registries.webhookAdapters, descriptors, shared, o);
       if (!provided.userStats) fillers.userStats(registries.userStats, descriptors, shared, o);
+      if (!provided.personalStats) fillers.personalStats(registries.personalStats, descriptors, shared, o);
       if (!provided.tasteSources) fillers.tasteSources(registries.tasteSources, descriptors, shared, o);
       if (!provided.candidateSources) {
         fillers.candidateSources(registries.candidateSources, descriptors, shared, o);

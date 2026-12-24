@@ -26,6 +26,7 @@ import { createNavidromeMusicSource } from '../services/musicLibrary/navidrome.j
 import { createJellyfinClient, type JellyfinClient } from '../providers/jellyfin.js';
 import { APP_VERSION } from '../version.js';
 import { createSeerrClient } from '../providers/seerr.js';
+import { createJellystatClient, jellyfinUserIdOf, type JellystatClient } from '../providers/jellystat.js';
 import { createTautulliClient } from '../providers/tautulli.js';
 import { createTrackseerrClient } from '../providers/trackseerr.js';
 import type {
@@ -77,7 +78,9 @@ import { createBooksRequestSource } from '../services/requests/sources/books.js'
 import { createSeerrRequestSource } from '../services/requests/sources/seerr.js';
 import { createTrackseerrRequestSource } from '../services/requests/sources/trackseerr.js';
 import { createSeerrCandidateSource } from '../services/recommendations/sources/seerr.js';
+import { createJellystatTasteSource } from '../services/recommendations/sources/jellystat.js';
 import { createTautulliTasteSource } from '../services/recommendations/sources/tautulli.js';
+import { createJellystatStatProvider } from '../services/stats/sources/jellystat.js';
 import { createTautulliStatProvider } from '../services/stats/sources/tautulli.js';
 import { createTrackseerrStatProvider } from '../services/stats/sources/trackseerr.js';
 import { createSeerrAccountDataProvider } from './seerr/accountData.js';
@@ -814,6 +817,20 @@ export const tautulliDescriptor: IntegrationDescriptor<StatsProvider> = {
         );
       }
     },
+    personalStats: (registry, { client, core }) => {
+      if (client) {
+        registry.register({
+          id: 'tautulli',
+          serviceSlug: 'tautulli',
+          featureIds: ['stats'],
+          isConfigured: () =>
+            core.config.tautulliUrl.trim().length > 0 && core.config.tautulliApiKey.trim().length > 0,
+          // Tautulli keys everything on the Plex user id; an unlinked account gets its own reason.
+          handles: (user) => user.plexUserId !== null,
+          provider: client,
+        });
+      }
+    },
     userStats: (registry, { client, core }) => {
       if (client) {
         registry.register(
@@ -845,6 +862,72 @@ export const tautulliDescriptor: IntegrationDescriptor<StatsProvider> = {
       provider,
       summaries: () => [{ id: 'tautulli', name: 'Tautulli', capability: 'stats', configured }],
     };
+  },
+};
+
+/**
+ * Jellystat v2 (the Tautulli equivalent for Jellyfin): a Jellyfin user's own watch stats, history
+ * and "Because you watched" taste. The API key is server-wide, so every call filters to the
+ * signed-in user; see `providers/jellystat.ts`.
+ */
+export const jellystatDescriptor: IntegrationDescriptor<JellystatClient> = {
+  slug: 'jellystat',
+  name: 'Jellystat',
+  description: 'Watch statistics for Jellyfin users',
+  categories: ['utilities'],
+  icon: 'server',
+  blueprint: {
+    healthProbePath: '/health',
+    visibility: 'admin_only',
+    sortOrder: 81,
+    actionLabel: 'Open',
+    getUrl: (_config, env) => parseUrlEnv(env, 'JELLYSTAT_URL'),
+  },
+  envKeys: ['JELLYSTAT_URL', 'JELLYSTAT_API_KEY'],
+  capabilities: [],
+  register: {
+    personalStats: (registry, { client }) => {
+      if (client) {
+        registry.register({
+          id: 'jellystat',
+          serviceSlug: 'jellystat',
+          featureIds: ['stats'],
+          isConfigured: () => client.isConfigured(),
+          handles: (user) => jellyfinUserIdOf(user) !== null,
+          provider: client,
+        });
+      }
+    },
+    userStats: (registry, { client, core }) => {
+      if (client) {
+        registry.register(
+          createJellystatStatProvider({
+            stats: client,
+            configured: client.isConfigured(),
+            ...(core.now ? { now: core.now } : {}),
+          }),
+        );
+      }
+    },
+    tasteSources: (registry, { client, clients, core }) => {
+      const jellyfin = clients.get(jellyfinDescriptor);
+      if (client && jellyfin) {
+        registry.register(createJellystatTasteSource({ jellystat: client, jellyfin, logger: core.logger }));
+      }
+    },
+  },
+  // Asked before Tautulli so a Jellyfin account is looked up in Jellystat first.
+  registrationOrder: { personalStats: -1 },
+  features: [
+    {
+      id: 'stats',
+      label: 'Watch stats',
+      description: 'Personal viewing statistics and watch history.',
+      isConfigured: ({ client }) => client?.isConfigured() === true,
+    },
+  ],
+  create({ env, logger }) {
+    return { provider: createJellystatClient({ env, ...(logger ? { logger } : {}) }) };
   },
 };
 
@@ -934,6 +1017,7 @@ export function createDefaultIntegrationRegistry(): IntegrationRegistry {
     kavitaDescriptor,
     navidromeDescriptor,
     tautulliDescriptor,
+    jellystatDescriptor,
     uptimeKumaDescriptor,
     appriseDescriptor,
     homelobbyDescriptor,

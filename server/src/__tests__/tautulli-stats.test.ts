@@ -371,6 +371,6 @@ describe('Tautulli stats service and /api/stats/me route', () => {
 
     expect(res.statusCode).toBe(502);
     expect(res.body).not.toContain(SECRET_API_KEY);
-    expect(res.json()).toEqual({ error: 'Unable to fetch stats from Tautulli' });
+    expect(res.json()).toEqual({ error: 'Unable to fetch stats' });
   });
 });

@@ -22,4 +22,5 @@ export {
   type RecommendationsService,
 } from './service.js';
 export { createTautulliTasteSource } from './sources/tautulli.js';
+export { createJellystatTasteSource } from './sources/jellystat.js';
 export { createSeerrCandidateSource } from './sources/seerr.js';

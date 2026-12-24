@@ -11,7 +11,7 @@ Contents:
 - Movies and TV: [Seerr](#seerr--overseerr--jellyseerr-requests--movies--tv), [Ombi](#ombi-requests--movies--tv)
 - Music: [TrackSeerr](#trackseerr-requests--music), [Navidrome](#navidrome-music-library)
 - Books and more: [Shelfmark and AudioBookRequest](#books--audiobooks-request-gate--shelfmark-requests--books--audio), [Komga](#komga-comics-and-manga), [Kavita](#kavita-comics-manga-and-ebooks), [Calibre-Web](#calibre-web-books-tab), [Audiobookshelf](#audiobookshelf-audiobooks-and-podcasts), [SMTP e-reader delivery](#smtp-e-reader-delivery-send-to-kindle--kobo), [Hardcover](#hardcover-books--audiobooks-discovery), [request quotas](#request-quotas-home-lobby-enforced)
-- [Tautulli](#tautulli-stats-tab) and [Uptime Kuma](#uptime-kuma-status-tab)
+- [Tautulli](#tautulli-stats-tab), [Jellystat](#jellystat-stats-for-jellyfin-users) and [Uptime Kuma](#uptime-kuma-status-tab)
 - [Apprise](#apprise-notification-delivery)
 - [Launchpad, announcements and other features without variables](#launchpad-announcements-and-other-features-without-variables)
 
@@ -442,6 +442,26 @@ TAUTULLI_URL=http://192.168.1.10:8181
 TAUTULLI_API_KEY=your-tautulli-api-key
 TAUTULLI_CACHE_TTL_MS=120000
 ```
+
+---
+
+## Jellystat (stats for Jellyfin users)
+
+Shows each signed-in Jellyfin user their own watch time, recent plays, top players and watch history, fills the Discover footer, and feeds the "Because you watched" row. Plex users keep Tautulli; both can run side by side.
+
+Home Lobby supports **Jellystat v2** (the .NET rewrite, image `ghcr.io/jellystat/jellystat-api-core`). The older v1 (`cyfershepard/jellystat`) is no longer developed and is not supported.
+
+1. In Jellystat, create an API key (read-only is enough, `CanView`) for your Jellyfin server.
+2. Add these variables to Home Lobby:
+
+```env
+JELLYSTAT_URL=http://192.168.1.10:8080
+JELLYSTAT_API_KEY=your-jellystat-api-key
+```
+
+A Jellystat key sees every user on the server, so Home Lobby asks for the signed-in user only and drops any other user's row it receives. The key is sent in the `x-api-token` header and never returned to the browser or logged. A Jellyfin account is matched to Jellystat by its Jellyfin user id.
+
+For the "Because you watched" row, Jellystat only knows Jellyfin item ids, so Home Lobby also needs `JELLYFIN_API_KEY` to read each item's TMDB id from Jellyfin. Without it the stats pages still work and the row stays hidden for Jellyfin users.
 
 ---
 

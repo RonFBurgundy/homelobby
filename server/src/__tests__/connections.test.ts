@@ -122,6 +122,7 @@ describe('GET /api/admin/connections', () => {
       'kavita',
       'navidrome',
       'tautulli',
+      'jellystat',
       'uptime-kuma',
       'apprise',
     ]);

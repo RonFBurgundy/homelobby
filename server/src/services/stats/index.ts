@@ -1,4 +1,7 @@
 export type {
+  PersonalStatsProvider,
+  PersonalStatsSource,
+  PersonalStatsSourceRegistry,
   UserStatLogger,
   UserStatProvider,
   UserStatProviderRegistry,
@@ -16,3 +19,5 @@ export {
 export { createTautulliStatProvider } from './sources/tautulli.js';
 export { createTrackseerrStatProvider, MAX_LISTEN_PAGES } from './sources/trackseerr.js';
 export { createRequestStatsProvider, STATS_REQUEST_FETCH_LIMIT } from './sources/requests.js';
+export { createPersonalStatsProvider, createPersonalStatsSourceRegistry } from './personal.js';
+export { createJellystatStatProvider } from './sources/jellystat.js';

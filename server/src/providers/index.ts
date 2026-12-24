@@ -45,6 +45,13 @@ export {
   type TautulliStatsClient,
 } from './tautulli.js';
 export {
+  createJellystatClient,
+  jellyfinUserIdOf,
+  type CreateJellystatClientOptions,
+  type JellystatClient,
+  type JellystatWatchedItem,
+} from './jellystat.js';
+export {
   createTrackseerrClient,
   type CreateTrackseerrClientOptions,
   type TrackseerrClient,

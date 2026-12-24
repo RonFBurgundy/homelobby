@@ -67,6 +67,12 @@ All of these are optional, but you need at least one sign-in method (Plex, Jelly
 - **When:** Only when a signed-in user opens the **Stats** tab (cached per user for `TAUTULLI_CACHE_TTL_MS`, 2 minutes by default).
 - **Credentials:** `TAUTULLI_API_KEY`. Regular users only ever receive their own stats.
 
+### Jellystat (`JELLYSTAT_URL`)
+- **Code:** `server/src/providers/jellystat.ts`
+- **Requests:** `GET /History/Activity` and `GET /Stats/UserStats` (Gridify `page`, `pageSize`, `orderBy`, `filter`), `GET /health` for the connection check. A Jellyfin item lookup (`GET /Items?ids=`) on Jellyfin resolves TMDB ids for recommendations.
+- **When:** Only when a signed-in Jellyfin user opens the **Stats** tab, the Discover footer or recommendations (stats cached per user for 2 minutes).
+- **Credentials:** `JELLYSTAT_API_KEY` in the `x-api-token` header. The key is server-wide, so Home Lobby filters to the signed-in user and drops every other user's row.
+
 ### Uptime Kuma (`UPTIME_KUMA_URL`) and Service Health Probes
 - **Code:** `server/src/services/statusEngine.ts`
 - **Requests:**

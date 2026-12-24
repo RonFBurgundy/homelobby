@@ -119,7 +119,12 @@ import {
   type CandidateSourceRegistry,
   type TasteSourceRegistry,
 } from './services/recommendations/index.js';
-import { createUserStatsService, type UserStatProviderRegistry } from './services/stats/index.js';
+import {
+  createPersonalStatsProvider,
+  createUserStatsService,
+  type PersonalStatsSourceRegistry,
+  type UserStatProviderRegistry,
+} from './services/stats/index.js';
 import { registerBannerRoutes } from './routes/banners.js';
 import {
   createAnnouncementBannerSource,
@@ -237,6 +242,8 @@ export interface BuildAppOptions {
   readonly requestSources?: RequestSourceRegistry;
   /** Override the Discover footer stat providers (tests register extra integrations). */
   readonly userStatProviders?: UserStatProviderRegistry;
+  /** Override the personal stats source registry (tests register extra integrations). */
+  readonly personalStatsSources?: PersonalStatsSourceRegistry;
   /** Per-provider timeout for the footer stats (tests). */
   readonly userStatsTimeoutMs?: number;
   /** Override the recommendation taste/candidate source registries (tests register extra sources). */
@@ -570,6 +577,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       libraryTitleSources: options.libraryTitleSources,
       requestSources: options.requestSources,
       userStats: options.userStatProviders,
+      personalStats: options.personalStatsSources,
       tasteSources: options.tasteSources,
       candidateSources: options.candidateSources,
       issueProviders: options.issueProviders,
@@ -790,7 +798,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   await registerStatsRoutes(app, {
     db,
-    tautulli: providers.stats,
+    stats: createPersonalStatsProvider(registries.personalStats),
     userStats,
     sessionSecret: config.sessionSecret,
   });

@@ -23,6 +23,7 @@ Home Lobby is a self-hosted landing portal for your media server and companion s
 4. **Per-User Stats (Tautulli)**
    - Connects server-side to Tautulli (`get_user_watch_time_stats`, `get_user_player_stats`, `get_history`, `get_recently_added`) mapped by the signed-in user's verified Plex user ID / email.
    - Regular users see only their own stats (plus optional anonymized server-wide totals); admins can view server-wide breakdown.
+   - Jellyfin accounts are served by Jellystat v2 instead (`/History/Activity`, `/Stats/UserStats`), filtered to the signed-in user's Jellyfin id; both sit behind the `personalStats` registry.
 5. **Server Upgrades & Donations**
    - Admin-managed hardware / storage / server upgrade goals (title, target amount, current funded amount, status: `planned` | `funding` | `ordered` | `installed`, description, priority).
    - Configured external donation links (Ko-fi, Buy Me a Coffee, Stripe Payment Link, Venmo, CashApp, etc.) rendered as clear outbound cards.
@@ -82,8 +83,9 @@ Integrations declare capability registrations in `server/src/integrations/descri
 - `collectionGaps`: Services that report missing volumes in library series — `shelfmark`.
 - `onboarding`: Client setup templates shown to users — `plex`, `trackseerr`, `calibre-web`.
 - `webhookAdapters`: Inbound webhook handlers for external services — `seerr`.
-- `userStats`: Per-user watch and listen statistics providers — `trackseerr`, `tautulli`.
-- `tasteSources`: User taste profile sources for recommendations — `tautulli`.
+- `userStats`: Per-user watch and listen statistics providers — `trackseerr`, `tautulli`, `jellystat`.
+- `personalStats`: Who serves a user's own Stats page and watch history, first configured source that handles the account wins — `jellystat` (Jellyfin accounts), `tautulli` (Plex accounts, and the default).
+- `tasteSources`: User taste profile sources for recommendations — `tautulli`, `jellystat`.
 - `candidateSources`: Recommendation candidate sources — `seerr`.
 - `accountData`: Per-user account data and linking helpers — `seerr`, `trackseerr`.
 

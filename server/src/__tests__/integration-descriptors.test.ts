@@ -176,6 +176,7 @@ describe('IntegrationRegistry rules', () => {
       'kavita',
       'navidrome',
       'tautulli',
+      'jellystat',
       'uptime-kuma',
       'apprise',
       'homelobby',
@@ -304,7 +305,7 @@ describe('default capability registries keep their pre-descriptor registration o
       createDefaultUserStatProviderRegistry(createTestShared())
         .list()
         .map((p) => p.id),
-    ).toEqual(['trackseerr', 'tautulli', 'homelobby-requests']);
+    ).toEqual(['trackseerr', 'tautulli', 'jellystat', 'homelobby-requests']);
   });
 });
 
