@@ -16,7 +16,7 @@ Home Lobby runs as one container. This guide covers Docker Compose and Unraid. A
 
 You need:
 
-- A way for people to sign in: a Plex server and its `X-Plex-Token` ([Plex setup](INTEGRATIONS_SETUP.md#plex)), a Jellyfin server, or an OpenID Connect provider. See [Choose how people sign in](#choose-how-people-sign-in).
+- A way for people to sign in: a Plex server and its `X-Plex-Token` ([Plex setup](INTEGRATIONS_SETUP.md#plex)), a Jellyfin or Emby server, or an OpenID Connect provider. See [Choose how people sign in](#choose-how-people-sign-in).
 - The public URL users will visit, for example `https://home.example.com`. It must match `APP_ORIGIN` exactly.
 - A random secret for signing sessions: `openssl rand -hex 32`. Keep it; see the warning below.
 
@@ -105,7 +105,7 @@ More detail, including `TRUST_PROXY` values for common proxy layouts, is in the 
 You can enable more than one method. Each person has one account, even if they use several methods.
 
 - **Plex.** Set `PLEX_SERVER_URL` and `PLEX_SERVER_TOKEN`. Only people with access to your Plex server can sign in, and the server owner becomes admin. See [Plex](INTEGRATIONS_SETUP.md#plex).
-- **Jellyfin.** Set `JELLYFIN_URL`. People sign in with their Jellyfin username and password, and Jellyfin administrators become admins. Add `JELLYFIN_API_KEY` for library availability. See [Jellyfin](INTEGRATIONS_SETUP.md#jellyfin-sign-in-and-library-availability).
+- **Jellyfin.** Set `JELLYFIN_URL`. People sign in with their Jellyfin username and password, or with a Quick Connect code from a Jellyfin app they are already signed in to, and Jellyfin administrators become admins. Add `JELLYFIN_API_KEY` for library availability. See [Jellyfin](INTEGRATIONS_SETUP.md#jellyfin-sign-in-and-library-availability).
 - **Emby.** Set `EMBY_URL`. People sign in with their local Emby username and password, and Emby administrators become admins. Add `EMBY_API_KEY` for the user list and library availability. See [Emby](INTEGRATIONS_SETUP.md#emby-sign-in-and-library-availability).
 - **OpenID Connect.** Works with Authentik, Authelia, Keycloak, Pocket ID, and similar providers. Configure it in **Settings > Sign-in** or with the `OIDC_*` variables. The redirect URI is `<APP_ORIGIN>/api/auth/oidc/callback`. See [OpenID Connect](INTEGRATIONS_SETUP.md#openid-connect-sign-in).
 - **Authenticator app codes (optional).** Each person can add a time-based code (TOTP) app and gets recovery codes in **Account**. Admins can require it for admin accounts in **Settings > Sign-in**, and can reset someone's enrolment in **Settings > Users**. See [Security](SECURITY.md).

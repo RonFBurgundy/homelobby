@@ -39,11 +39,9 @@ These integrations are implemented in Home Lobby today:
 
 ### 1. Authentication & Identity
 
-Shipped: the sign-in provider registry (Plex, Jellyfin, Emby, generic OpenID Connect), verified-email account linking with unique usernames, authenticator app codes with recovery codes and an admin requirement, forward-auth that follows the same rules, and service allowlists by sign-in identity. Details are in [Setting up integrations](INTEGRATIONS_SETUP.md#plex).
+Shipped: the sign-in provider registry (Plex, Jellyfin with Quick Connect, Emby, generic OpenID Connect), verified-email account linking with unique usernames, authenticator app codes with recovery codes and an admin requirement, forward-auth that follows the same rules, and service allowlists by sign-in identity. Details are in [Setting up integrations](INTEGRATIONS_SETUP.md#plex).
 
-Still to do:
-
-- **Jellyfin Quick Connect.** Sign in with a code from another signed-in device.
+Also shipped: Jellyfin Quick Connect (sign in with a code from another signed-in Jellyfin app) and first-admin setup for installs with no Plex, Jellyfin, Emby, or identity-provider admin.
 
 ### 2. Request Backends (Movies, TV, Music, Books)
 

@@ -42,6 +42,10 @@ JELLYFIN_URL=http://192.168.1.10:8096
 JELLYFIN_API_KEY=
 ```
 
+### Quick Connect
+
+When Quick Connect is turned on in Jellyfin (Dashboard > General, on by default), the sign-in page also shows **Use Jellyfin Quick Connect**. Home Lobby shows a six-digit code; the person opens a Jellyfin app they are already signed in to, goes to Settings > Quick Connect, and enters the code. The code expires after five minutes. The resulting account is the same one a password sign-in creates, and authenticator codes still apply.
+
 ### Library availability
 
 With `JELLYFIN_API_KEY` set next to `JELLYFIN_URL`, Home Lobby pages your Jellyfin library every six hours (and shortly after startup) and indexes each movie, show and album by its provider ids. Create the key in Jellyfin under Dashboard > API Keys; Home Lobby only reads item names and ids with it, never file paths.
