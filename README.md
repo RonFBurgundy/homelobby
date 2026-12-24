@@ -25,8 +25,8 @@ Desktop
   <a href="docs/screenshots/discover-movies.png"><img src="docs/screenshots/discover-movies.png" width="260" alt="Discover movies" title="Discover movies"></a>
   <a href="docs/screenshots/discover-music.png"><img src="docs/screenshots/discover-music.png" width="260" alt="Discover music" title="Discover music"></a>
   <a href="docs/screenshots/request-detail.png"><img src="docs/screenshots/request-detail.png" width="260" alt="Request detail" title="Request detail"></a>
-  <a href="docs/screenshots/my-requests.png"><img src="docs/screenshots/my-requests.png" width="260" alt="My requests" title="My requests"></a>
   <a href="docs/screenshots/books.png"><img src="docs/screenshots/books.png" width="260" alt="Books" title="Books"></a>
+  <a href="docs/screenshots/audiobooks.png"><img src="docs/screenshots/audiobooks.png" width="260" alt="Audiobooks" title="Audiobooks"></a>
   <a href="docs/screenshots/services.png"><img src="docs/screenshots/services.png" width="260" alt="Services" title="Services"></a>
   <a href="docs/screenshots/admin-theme.png"><img src="docs/screenshots/admin-theme.png" width="260" alt="Admin theme editor" title="Admin theme editor"></a>
 </p>
@@ -35,9 +35,8 @@ Phone
 
 <p>
   <a href="docs/screenshots/mobile-discover.png"><img src="docs/screenshots/mobile-discover.png" width="140" alt="Discover" title="Discover"></a>
-  <a href="docs/screenshots/mobile-request-detail.png"><img src="docs/screenshots/mobile-request-detail.png" width="140" alt="Request detail" title="Request detail"></a>
-  <a href="docs/screenshots/mobile-my-requests.png"><img src="docs/screenshots/mobile-my-requests.png" width="140" alt="My requests" title="My requests"></a>
   <a href="docs/screenshots/mobile-books.png"><img src="docs/screenshots/mobile-books.png" width="140" alt="Books" title="Books"></a>
+  <a href="docs/screenshots/mobile-audiobooks.png"><img src="docs/screenshots/mobile-audiobooks.png" width="140" alt="Audiobooks" title="Audiobooks"></a>
 </p>
 
 All pictures are in [docs/screenshots](docs/screenshots/).
