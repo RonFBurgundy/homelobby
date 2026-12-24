@@ -12,6 +12,17 @@ import {
 } from '../services/libraryIndex/sources.js';
 import { createLibraryIndexMediaAvailabilitySource } from '../services/mediaAvailability/libraryIndexSource.js';
 import { createBookDiscoverClient, type BookDiscoverProvider } from '../providers/bookDiscover.js';
+import {
+  testAudiobookshelf,
+  testAudioBookRequest,
+  testJellystat,
+  testKavita,
+  testKomga,
+  testOmbi,
+  testPlex,
+  testSeerr,
+  testTautulli,
+} from './connectionTests.js';
 import { createBookMetadataClient } from '../providers/bookMetadata.js';
 import {
   createAudiobookRequestClient,
@@ -122,7 +133,9 @@ export const plexDescriptor: IntegrationDescriptor = {
     getUrl: (config) => config.plexServerUrl,
   },
   envKeys: ['PLEX_SERVER_URL', 'PLEX_SERVER_TOKEN'],
+  testConnection: testPlex,
   optionalEnvKeys: ['PLEX_MACHINE_ID'],
+  envKinds: { PLEX_MACHINE_ID: 'text' },
   capabilities: [],
   register: {
     onboarding: (registry) => registry.register(plexPlexampTemplate),
@@ -237,6 +250,7 @@ export const seerrDescriptor: IntegrationDescriptor<MediaRequestProvider> = {
     getUrl: (config) => config.seerrUrl,
   },
   envKeys: ['SEERR_URL', 'SEERR_API_KEY'],
+  testConnection: testSeerr,
   capabilities: ['media_requests'],
   summaryOrder: 2,
   register: {
@@ -426,6 +440,7 @@ export const audiobookshelfDescriptor: IntegrationDescriptor<AudiobookshelfClien
     getUrl: (config) => config.audiobookshelfUrl,
   },
   envKeys: ['AUDIOBOOKSHELF_URL', 'AUDIOBOOKSHELF_API_KEY'],
+  testConnection: testAudiobookshelf,
   capabilities: [],
   register: {
     availabilityCheckers: (registry, { client }) => {
@@ -539,6 +554,7 @@ export function createAudiobookRequestDescriptor(
       getUrl: (_config, env) => parseUrlEnv(env, 'AUDIOBOOKREQUEST_URL'),
     },
     envKeys: ['AUDIOBOOKREQUEST_URL', 'AUDIOBOOKREQUEST_API_KEY'],
+    testConnection: testAudioBookRequest,
     capabilities: ['book_requests'],
     register: {
       bookFulfilment: (registry, { client }) => {
@@ -594,6 +610,7 @@ export function createKomgaDescriptor(
       getUrl: (_config, env) => parseUrlEnv(env, 'KOMGA_URL'),
     },
     envKeys: ['KOMGA_URL', 'KOMGA_API_KEY'],
+    testConnection: testKomga,
     capabilities: [],
     register: {
       comicSources: (registry, { client }) => {
@@ -650,6 +667,7 @@ export function createKavitaDescriptor(
       getUrl: (_config, env) => parseUrlEnv(env, 'KAVITA_URL'),
     },
     envKeys: ['KAVITA_URL', 'KAVITA_API_KEY'],
+    testConnection: testKavita,
     capabilities: [],
     register: {
       comicSources: (registry, { client }) => {
@@ -709,6 +727,7 @@ export function createOmbiDescriptor(
       getUrl: (_config, env) => parseUrlEnv(env, 'OMBI_URL'),
     },
     envKeys: ['OMBI_URL', 'OMBI_API_KEY'],
+    testConnection: testOmbi,
     optionalEnvKeys: ['OMBI_PREFERRED'],
     capabilities: ['media_requests'],
     register: {
@@ -860,6 +879,7 @@ export const tautulliDescriptor: IntegrationDescriptor<StatsProvider> = {
     getUrl: (config) => config.tautulliUrl,
   },
   envKeys: ['TAUTULLI_URL', 'TAUTULLI_API_KEY'],
+  testConnection: testTautulli,
   capabilities: ['stats'],
   summaryOrder: 5,
   register: {
@@ -941,6 +961,7 @@ export const jellystatDescriptor: IntegrationDescriptor<JellystatClient> = {
     getUrl: (_config, env) => parseUrlEnv(env, 'JELLYSTAT_URL'),
   },
   envKeys: ['JELLYSTAT_URL', 'JELLYSTAT_API_KEY'],
+  testConnection: testJellystat,
   capabilities: [],
   register: {
     personalStats: (registry, { client }) => {
@@ -1002,6 +1023,7 @@ export const uptimeKumaDescriptor: IntegrationDescriptor = {
     getUrl: (config) => config.uptimeKumaUrl,
   },
   envKeys: ['UPTIME_KUMA_URL', 'UPTIME_KUMA_SLUG'],
+  envKinds: { UPTIME_KUMA_URL: 'url', UPTIME_KUMA_SLUG: 'text' },
   capabilities: [],
   create: () => ({}),
 };

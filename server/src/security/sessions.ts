@@ -1,6 +1,8 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
+
+import { requestCookieSecurity } from './cookieOptions.js';
 import type { AuthUser, UserRole } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import { MFA_SETUP_REQUIRED_CODE } from '@homelobby/shared';
@@ -242,24 +244,35 @@ export function verifyCsrfToken(expected: string, provided: string | undefined):
   return timingSafeEqual(expectedBuf, providedBuf);
 }
 
-export function setSessionCookie(reply: FastifyReply, rawToken: string, config: AppConfig): void {
+export function setSessionCookie(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  rawToken: string,
+  config: AppConfig,
+): void {
+  const { secure, domain } = requestCookieSecurity(request, config);
   reply.setCookie(SESSION_COOKIE_NAME, rawToken, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: config.cookieSecure,
+    secure,
     path: '/',
-    ...(config.cookieDomain ? { domain: config.cookieDomain } : {}),
+    ...(domain ? { domain } : {}),
     maxAge: config.sessionTtlDays * 86_400,
   });
 }
 
-export function clearSessionCookie(reply: FastifyReply, config: AppConfig): void {
+export function clearSessionCookie(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  config: AppConfig,
+): void {
+  const { secure, domain } = requestCookieSecurity(request, config);
   reply.clearCookie(SESSION_COOKIE_NAME, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: config.cookieSecure,
+    secure,
     path: '/',
-    ...(config.cookieDomain ? { domain: config.cookieDomain } : {}),
+    ...(domain ? { domain } : {}),
   });
 }
 

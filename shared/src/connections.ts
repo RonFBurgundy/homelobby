@@ -14,11 +14,16 @@ export const ConnectionStateSchema = z.enum([
 ]);
 export type ConnectionState = z.infer<typeof ConnectionStateSchema>;
 
+export const ConnectionEnvKindSchema = z.enum(['url', 'secret', 'text']);
+export type ConnectionEnvKind = z.infer<typeof ConnectionEnvKindSchema>;
+
 /** An environment variable NAME and whether it is set. Never its value. */
 export const ConnectionEnvVarSchema = z.object({
   name: z.string().min(1),
   required: z.boolean(),
   set: z.boolean(),
+  /** What the value is, so a setup form can pick an input type: `secret` values are masked. */
+  kind: ConnectionEnvKindSchema,
 });
 export type ConnectionEnvVar = z.infer<typeof ConnectionEnvVarSchema>;
 
@@ -40,6 +45,8 @@ export const ConnectionItemSchema = z.object({
   /** Feature ids this integration provides. */
   features: z.array(z.string()),
   checkedAt: z.string().nullable(),
+  /** True when a typed-value connection test can at least check that the address answers. */
+  testable: z.boolean(),
   /** Extra health facts read from the service's health response; absent when it reports none. */
   details: z.array(ConnectionDetailSchema).optional(),
 });
@@ -49,3 +56,29 @@ export const ConnectionsResponseSchema = z.object({
   connections: z.array(ConnectionItemSchema),
 });
 export type ConnectionsResponse = z.infer<typeof ConnectionsResponseSchema>;
+
+/** Values the admin typed into the setup form. Used once for the test, never stored or echoed. */
+export const ConnectionTestRequestSchema = z.object({
+  values: z
+    .record(z.string().max(512))
+    .refine((o) => Object.keys(o).length <= 10, { message: 'Too many values' }),
+});
+export type ConnectionTestRequest = z.infer<typeof ConnectionTestRequestSchema>;
+
+/**
+ * `reachable` means the address answered but this integration cannot verify credentials from here.
+ * `message` is a fixed server-side sentence; it never carries upstream text.
+ */
+export const ConnectionTestResponseSchema = z.object({
+  result: z.enum([
+    'ok',
+    'reachable',
+    'auth_failed',
+    'unreachable',
+    'unexpected_response',
+    'blocked',
+    'incomplete',
+  ]),
+  message: z.string(),
+});
+export type ConnectionTestResponse = z.infer<typeof ConnectionTestResponseSchema>;

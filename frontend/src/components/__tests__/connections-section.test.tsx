@@ -13,6 +13,7 @@ function item(overrides: Partial<ConnectionItem> = {}): ConnectionItem {
     env: [],
     features: [],
     checkedAt: null,
+    testable: false,
     ...overrides,
   };
 }
@@ -37,10 +38,10 @@ describe('ConnectionsList', () => {
       item({
         state: 'incomplete',
         env: [
-          { name: 'ALPHA_URL', required: true, set: true },
-          { name: 'ALPHA_KEY', required: true, set: false },
-          { name: 'ALPHA_EXTRA', required: false, set: false },
-          { name: 'ALPHA_OTHER', required: false, set: true },
+          { name: 'ALPHA_URL', required: true, set: true, kind: 'url' },
+          { name: 'ALPHA_KEY', required: true, set: false, kind: 'secret' },
+          { name: 'ALPHA_EXTRA', required: false, set: false, kind: 'text' },
+          { name: 'ALPHA_OTHER', required: false, set: true, kind: 'text' },
         ],
       }),
     ]);
@@ -55,7 +56,7 @@ describe('ConnectionsList', () => {
 
   it('shows no variable names for rows that are set up', () => {
     const html = render([
-      item({ state: 'reachable', env: [{ name: 'ALPHA_KEY', required: true, set: false }] }),
+      item({ state: 'reachable', env: [{ name: 'ALPHA_KEY', required: true, set: false, kind: 'secret' }] }),
     ]);
     expect(html).not.toContain('ALPHA_KEY');
     expect(html).not.toContain('Copy names');
@@ -85,7 +86,7 @@ describe('ConnectionsList', () => {
   it('adds the reachable caveat and renders no URL, link or input', () => {
     const html = render([
       item({ description: 'Plain description.' }),
-      item({ slug: 'b', name: 'Beta', state: 'not_configured', env: [{ name: 'BETA_URL', required: true, set: false }] }),
+      item({ slug: 'b', name: 'Beta', state: 'not_configured', env: [{ name: 'BETA_URL', required: true, set: false, kind: 'url' }] }),
     ]);
     expect(html).toContain('Reachable means the service answered. It does not check the key.');
     expect(html.replace(/<svg[\s\S]*?<\/svg>/g, '')).not.toMatch(/https?:\/\//);

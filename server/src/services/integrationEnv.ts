@@ -1,4 +1,5 @@
 import { inspect } from 'node:util';
+import type { ConnectionEnvKind } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import type { IntegrationDescriptor } from '../integrations/types.js';
 
@@ -17,6 +18,21 @@ export interface IntegrationEnv {
 
 export function declaredNames(descriptor: IntegrationDescriptor): readonly string[] {
   return [...descriptor.envKeys, ...(descriptor.optionalEnvKeys ?? [])];
+}
+
+const SECRET_NAME = /(_API_KEY|_TOKEN|_PASSWORD|_PASS|_SECRET)$/;
+
+/**
+ * What a declared variable holds: an explicit `envKinds` entry wins, then the name decides
+ * (`*_URL` is a url; `*_API_KEY`, `*_TOKEN`, `*_PASSWORD`, `*_PASS`, `*_SECRET` are secrets),
+ * everything else is plain text.
+ */
+export function envKindOf(descriptor: IntegrationDescriptor, name: string): ConnectionEnvKind {
+  const explicit = descriptor.envKinds?.[name];
+  if (explicit) return explicit;
+  if (name.endsWith('_URL')) return 'url';
+  if (SECRET_NAME.test(name)) return 'secret';
+  return 'text';
 }
 
 export function createIntegrationEnv(

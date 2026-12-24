@@ -9,7 +9,8 @@ import fastifyStatic from '@fastify/static';
 import type Database from 'better-sqlite3';
 import { createUntrustedProxyWarner } from './security/proxyWarning.js';
 import { checkSealedSecrets } from './security/secretHealth.js';
-import Fastify, { type FastifyInstance } from 'fastify';
+import { isPublicHostRequest, requestCookieSecurity } from './security/cookieOptions.js';
+import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import {
   FEATURE_IDS,
   HealthResponseSchema,
@@ -18,6 +19,9 @@ import {
 } from '@homelobby/shared';
 import { appriseDescriptor, createAppriseSetup } from './integrations/apprise.js';
 import { integrationEnvFor } from './integrations/env.js';
+import { createPrettyStream } from './logging/prettyStream.js';
+import { registerRequestLog } from './logging/requestLog.js';
+import { buildStartupReport, type StartupReport } from './services/startupReport.js';
 import type { AppConfig } from './config.js';
 import { createRateLimitOptions } from './security/rateLimit.js';
 import { getUserPreferences, openDatabase } from './db/index.js';
@@ -96,6 +100,7 @@ import { registerGeneralSettingsRoutes } from './routes/generalSettings.js';
 import { createGeneralSettings } from './services/generalSettings.js';
 import { registerConnectionsRoutes } from './routes/connections.js';
 import { createConnectionService } from './services/connections.js';
+import { createConnectionTester } from './services/connectionTest.js';
 import {
   createFeatureService,
   type ExtraFeature,
@@ -192,12 +197,16 @@ const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  *  - POST /api/auth/logout and /api/auth/logout-all end the caller's own session in the cloned
  *    database; they call no upstream.
  *  - POST /api/library/formats is a lookup carried in a POST body; it only reads the local index.
+ *  - POST /api/admin/connections/:slug/test tries typed values against an upstream and stores nothing.
  */
 const READ_ONLY_ALLOWED_POSTS: ReadonlySet<string> = new Set([
   '/api/auth/logout',
   '/api/auth/logout-all',
   '/api/library/formats',
 ]);
+
+/** The admin connection test sends typed values to an upstream once and writes nothing. */
+const CONNECTION_TEST_PATH = /^\/api\/admin\/connections\/[a-z0-9-]+\/test$/;
 
 export function isRefusedInReadOnly(method: string, url: string): boolean {
   const upper = method.toUpperCase();
@@ -206,12 +215,15 @@ export function isRefusedInReadOnly(method: string, url: string): boolean {
   // The browser return from an external identity provider is a GET that mints a session.
   if (upper === 'GET' && /^\/api\/auth\/[^/]+\/callback$/.test(path)) return true;
   if (!STATE_CHANGING_METHODS.has(upper)) return false;
+  if (upper === 'POST' && CONNECTION_TEST_PATH.test(path)) return false;
   return !(upper === 'POST' && READ_ONLY_ALLOWED_POSTS.has(path));
 }
 
 export interface BuildAppOptions {
   readonly config: AppConfig;
   readonly logger?: boolean;
+  /** Receives the log lines instead of stdout (tests capture them); ignored when `logger` is false. */
+  readonly logStream?: { write(line: string): void };
   readonly db?: Database.Database;
   readonly plexAuth?: PlexAuthClient;
   /** Extra sign-in provider adapters (tests register fakes); Plex is always registered first. */
@@ -299,17 +311,33 @@ export interface BuildAppOptions {
   readonly bannerFetch?: typeof fetch;
 }
 
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** Read-only summary of configured integrations and risky settings, printed at startup. */
+    readonly startupReport: StartupReport;
+  }
+}
+
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
   const { config } = options;
-  const allowedOrigin = new URL(config.appOrigin).origin;
+  const allowedOrigins = new Set<string>([
+    new URL(config.appOrigin).origin,
+    ...config.additionalOrigins,
+  ]);
 
   const app = Fastify({
     trustProxy: config.trustProxy,
+    logController: new LogController({ disableRequestLogging: true }),
     logger:
       options.logger === false
         ? false
         : {
-            level: config.nodeEnv === 'production' ? 'info' : 'debug',
+            level: config.logLevel,
+            ...(options.logStream
+              ? { stream: options.logStream }
+              : config.logFormat === 'pretty'
+                ? { stream: createPrettyStream({ logLevel: config.logLevel }) }
+                : {}),
             redact: {
               paths: [
                 'req.headers.cookie',
@@ -354,13 +382,18 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     },
     // Plex sign-in uses a same-tab redirect, so no popup needs an opener handle.
     crossOriginOpenerPolicy: { policy: 'same-origin' },
-    hsts: config.cookieSecure ? undefined : false,
+    // HSTS is sent per request (public host only) by the onSend hook below.
+    hsts: false,
     frameguard: { action: 'deny' },
     referrerPolicy: { policy: 'no-referrer' },
   });
 
-  app.addHook('onSend', async (_request, reply, payload) => {
+  app.addHook('onSend', async (request, reply, payload) => {
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    // Never pin HSTS on a LAN/additional-origin response: that would force https on a host with no TLS.
+    if (isPublicHostRequest(request, config) && requestCookieSecurity(request, config).secure) {
+      reply.header('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+    }
     return payload;
   });
 
@@ -387,7 +420,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     }
     const originHeader = request.headers.origin;
     if (originHeader !== undefined) {
-      if (typeof originHeader !== 'string' || originHeader !== allowedOrigin) {
+      if (typeof originHeader !== 'string' || !allowedOrigins.has(originHeader)) {
         return reply.code(403).send({ error: 'Cross-origin request blocked' });
       }
     }
@@ -420,6 +453,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const integrations = options.integrations ?? createDefaultIntegrationRegistry();
   const descriptors = integrations.list();
   validateDeclaredEnv(descriptors);
+  app.decorate('startupReport', buildStartupReport(config, descriptors));
+  registerRequestLog(app);
 
   // Filled once the provider clients exist; the `podcasts` feature reads it lazily.
   const podcastSources = createPodcastSourceRegistry();
@@ -778,9 +813,6 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // A read-only copy never runs background jobs, whatever the caller asked for.
   const shouldStartWorkers =
     !config.readOnly && (options.startBackgroundWorkers ?? config.nodeEnv !== 'test');
-  if (config.readOnly) {
-    app.log.warn('READ_ONLY: background jobs off, write requests refused');
-  }
   let pruneTimer: NodeJS.Timeout | null = null;
   let podcastProbeTimer: NodeJS.Timeout | null = null;
   if (shouldStartWorkers) {
@@ -915,6 +947,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerConnectionsRoutes(app, {
     db,
     connections: createConnectionService({
+      descriptors,
+      config,
+      ...(options.connectionFetch ? { fetchImpl: options.connectionFetch } : {}),
+      logger: app.log,
+    }),
+    tester: createConnectionTester({
       descriptors,
       config,
       ...(options.connectionFetch ? { fetchImpl: options.connectionFetch } : {}),

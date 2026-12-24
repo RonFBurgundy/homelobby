@@ -323,13 +323,13 @@ describe('db and sessions', () => {
       mutated: true,
     }));
 
-    app.post('/login-cookie', async (_req, reply) => {
-      setSessionCookie(reply, regularSession.rawToken, config);
+    app.post('/login-cookie', async (req, reply) => {
+      setSessionCookie(req, reply, regularSession.rawToken, config);
       return { ok: true };
     });
 
-    app.post('/logout-cookie', async (_req, reply) => {
-      clearSessionCookie(reply, config);
+    app.post('/logout-cookie', async (req, reply) => {
+      clearSessionCookie(req, reply, config);
       return { ok: true };
     });
 

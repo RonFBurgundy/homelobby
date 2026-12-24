@@ -36,7 +36,53 @@ export const EnvSchema = z.object({
       )
       .optional(),
   ),
+  LOG_LEVEL: z.preprocess(
+    emptyToUndefined,
+    z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).optional(),
+  ),
+  LOG_FORMAT: z.preprocess(emptyToUndefined, z.enum(['pretty', 'json']).default('pretty')),
   APP_ORIGIN: z.string().url().default('http://localhost:5173'),
+  ADDITIONAL_ORIGINS: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .optional()
+      .transform((value, ctx): string[] => {
+        const origins: string[] = [];
+        for (const entry of (value ?? '').split(',')) {
+          const trimmed = entry.trim();
+          if (trimmed.length === 0) {
+            continue;
+          }
+          let url: URL;
+          try {
+            url = new URL(trimmed);
+          } catch {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: `ADDITIONAL_ORIGINS entry is not a valid URL: ${trimmed}`,
+            });
+            continue;
+          }
+          const bare =
+            (url.protocol === 'http:' || url.protocol === 'https:') &&
+            url.username.length === 0 &&
+            url.password.length === 0 &&
+            url.pathname === '/' &&
+            url.search.length === 0 &&
+            url.hash.length === 0;
+          if (!bare) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: `ADDITIONAL_ORIGINS entries must be bare http(s) origins (no credentials, path, query or fragment): ${trimmed}`,
+            });
+            continue;
+          }
+          origins.push(url.origin);
+        }
+        return origins;
+      }),
+  ),
   COOKIE_DOMAIN: z.preprocess(
     emptyToUndefined,
     z
@@ -147,7 +193,14 @@ export interface AppConfig {
   readonly appLogoUrl: string | undefined;
   readonly appOrigin: string;
   readonly cookieDomain: string | undefined;
-  readonly cookieSecure: boolean;
+  /** Minimum severity written to the log. */
+  readonly logLevel: LogLevel;
+  /** `pretty` writes one readable line per event; `json` is for log collectors. */
+  readonly logFormat: LogFormat;
+  /** Extra origins (normalized, deduped, excluding APP_ORIGIN) allowed to use the UI, e.g. a LAN address. */
+  readonly additionalOrigins: readonly string[];
+  /** Explicit COOKIE_SECURE value; undefined means decide per request (see requestCookieSecurity). */
+  readonly cookieSecureOverride: boolean | undefined;
   /** Development copy: no background jobs, no outbound notifications, write requests refused. */
   readonly readOnly: boolean;
   readonly dataDir: string;
@@ -197,6 +250,19 @@ export interface AppConfig {
   readonly readEnv: (name: string) => string;
 }
 
+export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
+export type LogFormat = 'pretty' | 'json';
+
+/** A startup configuration problem, worded for the person running the container. */
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
+const CONFIG_ERROR_HEADER = 'Home Lobby cannot start: fix these environment variables:';
+
 function parseTrustProxy(raw: string): boolean | string {
   const trimmed = raw.trim();
   if (trimmed === '' || trimmed === 'false') {
@@ -208,11 +274,35 @@ function parseTrustProxy(raw: string): boolean | string {
   return trimmed;
 }
 
+function issueMessage(issue: z.ZodIssue): string {
+  // Zod's enum message ends with `received '<value>'`; list the allowed values instead.
+  if (issue.code === 'invalid_enum_value') {
+    return `must be one of: ${issue.options.map(String).join(', ')}`;
+  }
+  if (issue.code === 'invalid_literal') {
+    return 'has an unsupported value';
+  }
+  return issue.message;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const parsed = EnvSchema.parse(env);
+  const result = EnvSchema.safeParse(env);
+  if (!result.success) {
+    // Messages only: the offending value may be a secret, so it is never echoed.
+    const lines = result.error.issues.map((issue) => {
+      const name = issue.path.length > 0 ? issue.path.join('.') : 'environment';
+      return `  - ${name}: ${issueMessage(issue)}`;
+    });
+    throw new ConfigError([CONFIG_ERROR_HEADER, ...lines].join('\n'));
+  }
+  const parsed = result.data;
 
   if (parsed.NODE_ENV === 'production' && !parsed.SESSION_SECRET) {
-    throw new Error('SESSION_SECRET (at least 16 chars) is required in production');
+    throw new ConfigError(
+      [CONFIG_ERROR_HEADER, '  - SESSION_SECRET: required in production (at least 16 characters)'].join(
+        '\n',
+      ),
+    );
   }
 
   const readEnv = (name: string): string => {
@@ -228,7 +318,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     appLogoUrl: parsed.APP_LOGO_URL,
     appOrigin: parsed.APP_ORIGIN,
     cookieDomain: parsed.COOKIE_DOMAIN,
-    cookieSecure: parsed.COOKIE_SECURE ?? parsed.NODE_ENV === 'production',
+    logLevel: parsed.LOG_LEVEL ?? (parsed.NODE_ENV === 'production' ? 'info' : 'debug'),
+    logFormat: parsed.LOG_FORMAT,
+    additionalOrigins: [...new Set(parsed.ADDITIONAL_ORIGINS)].filter(
+      (origin) => origin !== new URL(parsed.APP_ORIGIN).origin,
+    ),
+    cookieSecureOverride: parsed.COOKIE_SECURE,
     readOnly: parsed.READ_ONLY,
     dataDir: parsed.DATA_DIR,
     sessionSecret: parsed.SESSION_SECRET ?? 'dev-only-insecure-session-secret',

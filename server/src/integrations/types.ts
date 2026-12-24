@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import type {
   ConnectionDetail,
+  ConnectionEnvKind,
   ServiceCategory,
   ServiceIcon,
   ServiceVisibility,
@@ -231,6 +232,17 @@ export interface FeatureContribution<P = unknown> {
   isConfigured: FeatureConfiguredCheck<P>;
 }
 
+export type ConnectionTestVerdict = 'ok' | 'auth_failed' | 'unreachable' | 'unexpected_response';
+
+export interface ConnectionTestInput {
+  /** Validated typed address without a trailing slash. */
+  readonly baseUrl: string;
+  /** Typed values for the descriptor's declared variables only, keyed by variable name. */
+  readonly values: Readonly<Record<string, string>>;
+  readonly fetchImpl: typeof fetch;
+  readonly timeoutMs: number;
+}
+
 /** One optional hook per registry; a descriptor implements only the capabilities it has. */
 export type CapabilityRegistrations<P = unknown> = {
   readonly [K in keyof CapabilityRegistries]?: RegisterHook<CapabilityRegistries[K], P>;
@@ -253,6 +265,18 @@ export interface IntegrationDescriptor<P = unknown> {
   readonly envKeys: readonly string[];
   /** Variables that refine behaviour but never make the integration incomplete when unset. */
   readonly optionalEnvKeys?: readonly string[];
+  /**
+   * Kind of a declared variable where the name alone would be misread (see `envKindOf`): `url`
+   * fields are validated, `secret` fields are masked in the setup form.
+   */
+  readonly envKinds?: Readonly<Record<string, ConnectionEnvKind>>;
+  /**
+   * Optional one-shot check of values an admin typed (never the stored configuration): make an
+   * authenticated, read-only request the integration's own client already makes, and return a
+   * coarse verdict. Omit it and the admin test falls back to reachability. It must not log, return
+   * or throw anything containing the URL, a value, or upstream text.
+   */
+  readonly testConnection?: (input: ConnectionTestInput) => Promise<ConnectionTestVerdict>;
   readonly capabilities: readonly ProviderCapability[];
   /** Position of this integration's summaries in `listSummaries()`; unset sorts last. */
   readonly summaryOrder?: number;

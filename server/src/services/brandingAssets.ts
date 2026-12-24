@@ -49,7 +49,9 @@ export interface CreateBrandingAssetsOptions {
   readonly dataDir: string;
   readonly fallbackLogoUrl: string | undefined;
   readonly db?: Database.Database;
-  readonly logger?: { warn(obj: object, msg: string): void };
+  readonly logger?: {
+    warn(obj: object, msg: string): void;
+  };
 }
 
 const ALLOWED_SVG_ELEMENTS = new Set([
@@ -430,10 +432,12 @@ export function createBrandingAssets(opts: CreateBrandingAssetsOptions): Brandin
   const { dataDir, fallbackLogoUrl, db, logger } = opts;
   const brandingDir = path.resolve(dataDir, 'branding');
   fs.mkdirSync(brandingDir, { recursive: true });
+  // Files already reported missing: one warning each per process, not one per page load.
+  const warnedMissing = new Set<string>();
 
   const loaded = db
     ? readSetting(db, BRANDING_SETTINGS_KEY, StoredSchema, (err) => {
-        logger?.warn({ key: BRANDING_SETTINGS_KEY, err: err.message }, 'Ignoring unreadable branding settings');
+        logger?.warn({ component: 'branding', key: BRANDING_SETTINGS_KEY, err: err.message }, 'Ignoring unreadable branding settings');
       })
     : null;
   let state: Stored = loaded
@@ -470,7 +474,7 @@ export function createBrandingAssets(opts: CreateBrandingAssetsOptions): Brandin
       const code = (err as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT') {
         logger?.warn(
-          { file, err: err instanceof Error ? err.message : 'Unknown error' },
+          { component: 'branding', file, err: err instanceof Error ? err.message : 'Unknown error' },
           'Failed to remove previous branding asset',
         );
       }
@@ -544,10 +548,22 @@ export function createBrandingAssets(opts: CreateBrandingAssetsOptions): Brandin
         const buffer = fs.readFileSync(resolved);
         return { buffer, mime: match.mime };
       } catch (err) {
-        logger?.warn(
-          { file, err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to read branding asset from disk',
-        );
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT') {
+          if (!warnedMissing.has(file)) {
+            warnedMissing.add(file);
+            logger?.warn(
+              { component: 'branding', file },
+              'Branding file is missing from the data volume; re-upload it in Settings > Branding',
+            );
+          }
+        } else {
+          logger?.warn(
+            { component: 'branding', file, code, err: message },
+            'Failed to read branding asset from disk',
+          );
+        }
         return null;
       }
     },

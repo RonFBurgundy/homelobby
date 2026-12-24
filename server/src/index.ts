@@ -1,5 +1,7 @@
 import { buildApp } from './app.js';
-import { loadConfig } from './config.js';
+import { ConfigError, loadConfig } from './config.js';
+import { startupSummaryLines } from './services/startupReport.js';
+import { APP_VERSION } from './version.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -32,9 +34,20 @@ async function main(): Promise<void> {
   });
 
   await app.listen({ port: config.port, host: config.host });
+
+  const startup = { component: 'startup' };
+  app.log.info(startup, `Home Lobby ${APP_VERSION} listening on ${config.host}:${config.port}`);
+  app.log.info(startup, `Public address: ${config.appOrigin}`);
+  for (const line of startupSummaryLines(app.startupReport)) {
+    app.log[line.level](startup, line.message);
+  }
 }
 
 main().catch((err: unknown) => {
-  console.error('Fatal startup error:', err);
+  if (err instanceof ConfigError) {
+    console.error(err.message);
+  } else {
+    console.error('Fatal startup error:', err);
+  }
   process.exit(1);
 });

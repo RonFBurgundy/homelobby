@@ -17,3 +17,5 @@ export {
   getDefaultSettingsSections,
   createSettingsSectionRegistry,
 } from './registry';
+export { ConnectionSetupPanel, ConnectionSetupView } from './ConnectionSetupPanel';
+export { toComposeEnvironment, toDotEnv } from './envSnippet';

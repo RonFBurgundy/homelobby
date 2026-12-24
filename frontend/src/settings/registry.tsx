@@ -90,7 +90,7 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
     description: 'Which services are set up and which settings are missing.',
     icon: Plug,
     order: 10,
-    render: () => <ConnectionsSection />,
+    render: ({ csrfToken }) => <ConnectionsSection csrfToken={csrfToken} />,
   });
   registry.register({
     id: SETTINGS_SECTION_FEATURES,

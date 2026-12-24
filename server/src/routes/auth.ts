@@ -28,6 +28,7 @@ import {
   SESSION_COOKIE_NAME,
   setSessionCookie,
 } from '../security/sessions.js';
+import { requestCookieSecurity } from '../security/cookieOptions.js';
 import {
   type AuthIdentity,
   type AuthProviderAdapter,
@@ -119,6 +120,9 @@ function validateForwardUrl(
     if (configured) {
       allowedOrigins.add(configured);
     }
+  }
+  for (const extra of config.additionalOrigins) {
+    allowedOrigins.add(extra);
   }
   const hostHeader = typeof request.headers.host === 'string' ? request.headers.host : '';
   if (hostHeader.length > 0) {
@@ -299,21 +303,21 @@ export async function registerAuthRoutes(
     },
   );
 
-  function setPendingCookie(reply: FastifyReply, providerId: string, nonce: string): void {
+  function setPendingCookie(request: FastifyRequest, reply: FastifyReply, providerId: string, nonce: string): void {
     reply.setCookie(pendingCookieName(providerId), nonce, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: opts.config.cookieSecure,
+      secure: requestCookieSecurity(request, opts.config).secure,
       path: pendingCookiePath(providerId),
       maxAge: PENDING_COOKIE_MAX_AGE_SECONDS,
     });
   }
 
-  function clearPendingCookie(reply: FastifyReply, providerId: string): void {
+  function clearPendingCookie(request: FastifyRequest, reply: FastifyReply, providerId: string): void {
     reply.clearCookie(pendingCookieName(providerId), {
       httpOnly: true,
       sameSite: 'lax',
-      secure: opts.config.cookieSecure,
+      secure: requestCookieSecurity(request, opts.config).secure,
       path: pendingCookiePath(providerId),
     });
   }
@@ -356,7 +360,7 @@ export async function registerAuthRoutes(
         {
           httpOnly: true,
           sameSite: 'lax',
-          secure: opts.config.cookieSecure,
+          secure: requestCookieSecurity(request, opts.config).secure,
           path: MFA_TICKET_COOKIE_PATH,
           maxAge: MFA_TICKET_COOKIE_MAX_AGE_SECONDS,
         },
@@ -381,7 +385,7 @@ export async function registerAuthRoutes(
         {
           httpOnly: true,
           sameSite: 'lax',
-          secure: opts.config.cookieSecure,
+          secure: requestCookieSecurity(request, opts.config).secure,
           path: MFA_TICKET_COOKIE_PATH,
           maxAge: MFA_TICKET_COOKIE_MAX_AGE_SECONDS,
         },
@@ -420,7 +424,7 @@ export async function registerAuthRoutes(
       }
     }
 
-    setSessionCookie(reply, session.rawToken, opts.config);
+    setSessionCookie(request, reply, session.rawToken, opts.config);
     return { status: 'authenticated', user, csrfToken: session.csrfToken };
   }
 
@@ -457,7 +461,7 @@ export async function registerAuthRoutes(
         return null;
       }
       const nonce = pendingStore.put(adapter.id, started.clientRef, started.secret, request.ip);
-      setPendingCookie(reply, adapter.id, nonce);
+      setPendingCookie(request, reply, adapter.id, nonce);
       return {
         clientRef: started.clientRef,
         authUrl: started.authUrl,
@@ -524,7 +528,7 @@ export async function registerAuthRoutes(
     if (!response) {
       return reply.code(403).send({ error: NOT_REGISTERED_MESSAGE });
     }
-    clearPendingCookie(reply, adapter.id);
+    clearPendingCookie(request, reply, adapter.id);
     return AuthCompleteResponseSchema.parse(response);
   }
 
@@ -542,7 +546,7 @@ export async function registerAuthRoutes(
   ): Promise<unknown> {
     const fail = (code: string, clearCookie = true): FastifyReply => {
       if (clearCookie) {
-        clearPendingCookie(reply, adapter.id);
+        clearPendingCookie(request, reply, adapter.id);
       }
       return reply
         .header('Cache-Control', 'no-store')
@@ -598,7 +602,7 @@ export async function registerAuthRoutes(
     if (!response) {
       return fail('no_account');
     }
-    clearPendingCookie(reply, adapter.id);
+    clearPendingCookie(request, reply, adapter.id);
     // A second factor is still owed: no session yet, so land on the app's code screen (the ticket rides the cookie).
     const location = response.status === 'mfa_required' ? '/?mfa=1' : '/';
     return reply.header('Cache-Control', 'no-store').code(302).header('Location', location).send();
@@ -788,7 +792,7 @@ export async function registerAuthRoutes(
         reply.clearCookie(MFA_TICKET_COOKIE_NAME, {
           httpOnly: true,
           sameSite: 'lax',
-          secure: opts.config.cookieSecure,
+          secure: requestCookieSecurity(request, opts.config).secure,
           path: MFA_TICKET_COOKIE_PATH,
         });
       };
@@ -925,7 +929,7 @@ export async function registerAuthRoutes(
       }
 
       revokeSession(opts.db, authSession.rawToken, opts.config.sessionSecret);
-      clearSessionCookie(reply, opts.config);
+      clearSessionCookie(request, reply, opts.config);
       return { ok: true };
     },
   );
@@ -942,7 +946,7 @@ export async function registerAuthRoutes(
       }
 
       const revokedCount = revokeAllUserSessions(opts.db, authSession.user.id);
-      clearSessionCookie(reply, opts.config);
+      clearSessionCookie(request, reply, opts.config);
       return { ok: true, revokedCount };
     },
   );

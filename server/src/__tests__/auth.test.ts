@@ -766,6 +766,7 @@ describe('/api/auth routes', () => {
       method: 'POST',
       url: '/api/auth/plex/poll',
       payload: { pinId },
+      headers: { host: 'home.example.com' },
       cookies: { [PLEX_PIN_COOKIE_NAME]: pinCookie },
     });
     expect(pollRes.statusCode).toBe(200);

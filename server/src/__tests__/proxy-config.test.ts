@@ -93,7 +93,7 @@ describe('TRUST_PROXY config and Fastify trustProxy', () => {
       TAUTULLI_CACHE_TTL_MS: '',
     });
 
-    expect(config.cookieSecure).toBe(false);
+    expect(config.cookieSecureOverride).toBeUndefined();
     expect(config.sessionTtlDays).toBe(14);
     expect(config.plexClientIdentifier).toBe('homelobby');
     expect(config.statusProbeIntervalMs).toBe(60000);

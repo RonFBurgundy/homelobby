@@ -22,6 +22,14 @@ export const appriseDescriptor: IntegrationDescriptor = {
   icon: 'radio',
   envKeys: ['APPRISE_URL', 'APPRISE_CONFIG_KEY'],
   optionalEnvKeys: ['APPRISE_TAGS', 'APPRISE_ADMIN_TAGS', 'APPRISE_USERNAME', 'APPRISE_PASSWORD'],
+  envKinds: {
+    APPRISE_URL: 'url',
+    APPRISE_CONFIG_KEY: 'text',
+    APPRISE_TAGS: 'text',
+    APPRISE_ADMIN_TAGS: 'text',
+    APPRISE_USERNAME: 'text',
+    APPRISE_PASSWORD: 'secret',
+  },
   capabilities: [],
   create: () => ({}),
 };

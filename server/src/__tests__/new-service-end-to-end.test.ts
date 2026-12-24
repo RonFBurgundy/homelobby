@@ -234,9 +234,9 @@ describe('a new service that is not set up', () => {
     const panelarr = connections.find((c) => c.slug === 'panelarr');
     expect(panelarr).toMatchObject({ name: 'Panelarr', state: 'not_configured', features: ['panelarr'], checkedAt: null });
     expect(panelarr?.env).toEqual([
-      { name: 'PANELARR_URL', required: true, set: false },
-      { name: 'PANELARR_API_KEY', required: true, set: false },
-      { name: 'PANELARR_REGION', required: false, set: false },
+      { name: 'PANELARR_URL', required: true, set: false, kind: 'url' },
+      { name: 'PANELARR_API_KEY', required: true, set: false, kind: 'secret' },
+      { name: 'PANELARR_REGION', required: false, set: false, kind: 'text' },
     ]);
 
     const services = ServicesListResponseSchema.parse((await h.get('/api/services', h.alice)).json).services;
@@ -279,9 +279,9 @@ describe('a new service that is set up', () => {
     expect(connections.find((c) => c.slug === 'panelarr')).toMatchObject({
       state: 'reachable',
       env: [
-        { name: 'PANELARR_URL', required: true, set: true },
-        { name: 'PANELARR_API_KEY', required: true, set: true },
-        { name: 'PANELARR_REGION', required: false, set: true },
+        { name: 'PANELARR_URL', required: true, set: true, kind: 'url' },
+        { name: 'PANELARR_API_KEY', required: true, set: true, kind: 'secret' },
+        { name: 'PANELARR_REGION', required: false, set: true, kind: 'text' },
       ],
     });
 

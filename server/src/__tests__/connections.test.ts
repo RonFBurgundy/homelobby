@@ -140,9 +140,9 @@ describe('GET /api/admin/connections', () => {
     const plex = (await fetchList(server, admin)).find((i) => i.slug === 'plex');
     expect(plex?.state).toBe('incomplete');
     expect(plex?.env).toEqual([
-      { name: 'PLEX_SERVER_URL', required: true, set: true },
-      { name: 'PLEX_SERVER_TOKEN', required: true, set: false },
-      { name: 'PLEX_MACHINE_ID', required: false, set: false },
+      { name: 'PLEX_SERVER_URL', required: true, set: true, kind: 'url' },
+      { name: 'PLEX_SERVER_TOKEN', required: true, set: false, kind: 'secret' },
+      { name: 'PLEX_MACHINE_ID', required: false, set: false, kind: 'text' },
     ]);
     expect(plex?.features).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -353,7 +353,7 @@ describe('GET /api/admin/connections', () => {
     expect(warn?.details).toEqual([
       { label: 'Hardcover sync scheduler', value: 'Stale or failing (last cycle 25h ago)', tone: 'warn' },
     ]);
-    expect(JSON.stringify(warn)).not.toContain('secret');
+    expect(JSON.stringify(warn?.details)).not.toContain('secret');
     await app?.close();
     const old = await setup(env, bodyFor({ status: 'ok', coordinator: 'running' }));
     const plain = (await fetchList(old.server, old.admin)).find((i) => i.slug === 'shelfmark');

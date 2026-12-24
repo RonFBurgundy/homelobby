@@ -19,6 +19,7 @@ import { copyText, type CopyOutcome } from '../services/clipboard';
 import { fetchConnections } from '../services/connectionsApi';
 import { AudiobookIcon } from '../components/media';
 import { ListRow, StatusChip, type StatusTone } from '../components/ui';
+import { ConnectionSetupPanel } from './ConnectionSetupPanel';
 
 const ICONS: Record<ServiceIcon, typeof Tv> = {
   tv: Tv,
@@ -95,7 +96,14 @@ function NameList({ label, names }: { readonly label: string; readonly names: re
   );
 }
 
-function ConnectionRow({ item }: { readonly item: ConnectionItem }): JSX.Element {
+function ConnectionRow({
+  item,
+  csrfToken,
+}: {
+  readonly item: ConnectionItem;
+  readonly csrfToken: string | null;
+}): JSX.Element {
+  const [setupOpen, setSetupOpen] = useState<boolean>(false);
   const Icon = ICONS[item.icon];
   const chip = STATE_CHIP[item.state];
   const showMissing = item.state === 'incomplete' || item.state === 'not_configured';
@@ -127,16 +135,31 @@ function ConnectionRow({ item }: { readonly item: ConnectionItem }): JSX.Element
           <CopyNamesButton names={[...missingRequired, ...unsetOptional]} />
         </div>
       ) : null}
+      {item.env.length > 0 ? (
+        <div className="mt-1 border-t border-line-subtle pt-2">
+          <button
+            type="button"
+            onClick={() => setSetupOpen((open) => !open)}
+            aria-expanded={setupOpen}
+            aria-label={`${setupOpen ? 'Close' : 'Open'} ${item.testable ? 'check values' : 'set up'} for ${item.name}`}
+            className="tape-deck-btn inline-flex h-7 items-center px-2 text-micro text-ink-secondary"
+          >
+            {item.testable ? 'Check values' : 'Set up'}
+          </button>
+        </div>
+      ) : null}
+      {setupOpen ? <ConnectionSetupPanel item={item} csrfToken={csrfToken} /> : null}
     </ListRow>
   );
 }
 
 export interface ConnectionsListProps {
   readonly connections: readonly ConnectionItem[];
+  readonly csrfToken?: string | null;
 }
 
 /** Pure presentation of connection status; no fetching. */
-export function ConnectionsList({ connections }: ConnectionsListProps): JSX.Element {
+export function ConnectionsList({ connections, csrfToken = null }: ConnectionsListProps): JSX.Element {
   if (connections.length === 0) {
     return (
       <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
@@ -151,7 +174,7 @@ export function ConnectionsList({ connections }: ConnectionsListProps): JSX.Elem
       {setUp.length > 0 ? (
         <ul className="space-y-2" aria-label="Set up services">
           {setUp.map((item) => (
-            <ConnectionRow key={item.slug} item={item} />
+            <ConnectionRow key={item.slug} item={item} csrfToken={csrfToken} />
           ))}
         </ul>
       ) : null}
@@ -165,7 +188,7 @@ export function ConnectionsList({ connections }: ConnectionsListProps): JSX.Elem
           </h3>
           <ul className="space-y-2">
             {notSetUp.map((item) => (
-              <ConnectionRow key={item.slug} item={item} />
+              <ConnectionRow key={item.slug} item={item} csrfToken={csrfToken} />
             ))}
           </ul>
         </section>
@@ -175,8 +198,12 @@ export function ConnectionsList({ connections }: ConnectionsListProps): JSX.Elem
   );
 }
 
-/** Admin read-only view of which integrations are set up and which variables are missing. */
-export function ConnectionsSection(): JSX.Element {
+export interface ConnectionsSectionProps {
+  readonly csrfToken: string | null;
+}
+
+/** Admin view of which integrations are set up, with a per-row helper to check values and write env lines. */
+export function ConnectionsSection({ csrfToken }: ConnectionsSectionProps): JSX.Element {
   const [connections, setConnections] = useState<readonly ConnectionItem[] | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -233,7 +260,7 @@ export function ConnectionsSection(): JSX.Element {
           </div>
         ) : null
       ) : (
-        <ConnectionsList connections={connections} />
+        <ConnectionsList connections={connections} csrfToken={csrfToken} />
       )}
     </div>
   );

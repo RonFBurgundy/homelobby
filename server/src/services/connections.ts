@@ -1,7 +1,7 @@
 import type { ConnectionDetail, ConnectionEnvVar, ConnectionItem, ConnectionState } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import type { IntegrationDescriptor } from '../integrations/types.js';
-import { integrationEnvFor } from './integrationEnv.js';
+import { envKindOf, integrationEnvFor } from './integrationEnv.js';
 import { probeUrl } from './probe.js';
 
 /** Results are reused for this long so repeated calls cannot be used to hammer upstream services. */
@@ -23,6 +23,16 @@ interface ProbeOutcome {
   readonly state: ConnectionState;
   readonly checkedAt: string;
   readonly details: readonly ConnectionDetail[];
+}
+
+/** A blueprint plus a required url-kind variable: a test can at least check the address answers. */
+export function urlKeyOf(descriptor: IntegrationDescriptor): string | undefined {
+  if (!descriptor.blueprint) return undefined;
+  return descriptor.envKeys.find((name) => envKindOf(descriptor, name) === 'url');
+}
+
+function isTestable(descriptor: IntegrationDescriptor): boolean {
+  return urlKeyOf(descriptor) !== undefined;
 }
 
 function hasRequirements(descriptor: IntegrationDescriptor): boolean {
@@ -51,11 +61,13 @@ export function createConnectionService(options: CreateConnectionServiceOptions)
       name,
       required: true,
       set: env.isSet(name),
+      kind: envKindOf(descriptor, name),
     }));
     const optional = (descriptor.optionalEnvKeys ?? []).map((name) => ({
       name,
       required: false,
       set: env.isSet(name),
+      kind: envKindOf(descriptor, name),
     }));
     return [...required, ...optional];
   }
@@ -123,6 +135,7 @@ export function createConnectionService(options: CreateConnectionServiceOptions)
           env,
           features: (descriptor.features ?? []).map((f) => f.id),
           checkedAt,
+          testable: isTestable(descriptor),
           ...(details.length > 0 ? { details: [...details] } : {}),
         };
       }),
