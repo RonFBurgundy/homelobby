@@ -79,6 +79,18 @@ describe('normalizeCrossFormatTitle', () => {
     expect(k("Ender's Game")).toBe(k('Enders Game'));
   });
 
+  it('strips every trailing edition note, not just the last one', () => {
+    const k = normalizeCrossFormatTitle;
+    const plain = k('Harry Potter and the Deathly Hallows');
+    expect(k('Harry Potter and the Deathly Hallows (Full-Cast Edition) (Unabridged)')).toBe(plain);
+    expect(k('Harry Potter and the Deathly Hallows [Dramatized Adaptation] (Unabridged)')).toBe(
+      plain,
+    );
+    expect(k('Dungeon Crawler Carl (Book 2) (Unabridged)')).toBe(k('Dungeon Crawler Carl (Book 2)'));
+    expect(k('Dungeon Crawler Carl (Book 2) (Unabridged)')).not.toBe(k('Dungeon Crawler Carl'));
+    expect(k('(Untitled) (Unabridged)')).toBe('untitled unabridged');
+  });
+
   it('never collapses a title to nothing', () => {
     expect(normalizeCrossFormatTitle('(Untitled)')).toBe('untitled');
     expect(normalizeCrossFormatTitle('1984')).toBe('1984');

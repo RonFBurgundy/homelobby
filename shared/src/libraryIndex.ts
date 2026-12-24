@@ -27,12 +27,17 @@ function squash(value: string): string {
 
 /**
  * Canonical key for "is this the same book in another format". The server index and the browser
- * both use this one function so their answers can never disagree. Drops subtitles and digit-free
- * bracketed notes, then flattens punctuation and diacritics. Volume numbers are kept.
+ * both use this one function so their answers can never disagree. Drops subtitles and every trailing digit-free
+ * bracketed note, then flattens punctuation and diacritics. Volume numbers are kept.
  */
 export function normalizeCrossFormatTitle(title: string): string {
   const withoutSubtitle = title.split(SUBTITLE_SEPARATOR)[0] ?? title;
-  const withoutBrackets = withoutSubtitle.replace(BRACKETED_SUFFIX, '');
+  let withoutBrackets = withoutSubtitle;
+  for (;;) {
+    const stripped = withoutBrackets.replace(BRACKETED_SUFFIX, '');
+    if (stripped === withoutBrackets) break;
+    withoutBrackets = stripped;
+  }
   const cleaned = squash(withoutBrackets);
   return cleaned.length > 0 ? cleaned : squash(withoutSubtitle);
 }
