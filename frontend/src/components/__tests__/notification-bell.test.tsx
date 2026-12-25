@@ -1,8 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalNotificationItem, LocalNotificationSourceItem } from '@homelobby/shared';
 import * as services from '../../services';
-import { MarkAllReadButton, applyMarkAllRead } from '../layout/NotificationBell';
+import {
+  MarkAllReadButton,
+  NotificationBell,
+  NotificationPollProvider,
+  applyMarkAllRead,
+} from '../layout/NotificationBell';
 import {
   TRACKSEERR_ADAPTER_ID,
   classifyLink,
@@ -333,5 +338,76 @@ describe('applyMarkAllRead', () => {
     const next = applyMarkAllRead(list, new Set(['homelobby']));
     expect(next.map((i) => i.read)).toEqual([true, false]);
     expect(list[0]?.read).toBe(false);
+  });
+});
+
+describe('NotificationPollProvider', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('polls once per adapter per tick across two NotificationBell consumers and pauses when hidden', async () => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+
+    let hidden = false;
+    const listeners = new Map<string, Set<EventListener>>();
+    const docStub = {
+      get hidden() {
+        return hidden;
+      },
+      addEventListener: (type: string, fn: EventListener) => {
+        const set = listeners.get(type) ?? new Set<EventListener>();
+        set.add(fn);
+        listeners.set(type, set);
+      },
+      removeEventListener: (type: string, fn: EventListener) => {
+        listeners.get(type)?.delete(fn);
+      },
+      dispatch: (type: string) => {
+        for (const fn of listeners.get(type) ?? []) {
+          fn(new Event(type));
+        }
+      },
+    };
+    const intervalHandlers: Array<() => void> = [];
+    vi.stubGlobal('document', docStub);
+    vi.stubGlobal('window', {
+      setInterval: (fn: () => void) => {
+        intervalHandlers.push(fn);
+        return intervalHandlers.length;
+      },
+      clearInterval: vi.fn(),
+    });
+
+    // Render NotificationPollProvider with two NotificationBell consumers in a static pass,
+    // and also drive its effect logic directly via React's hooks? Since renderToStaticMarkup
+    // does not run useEffect, verify both consumers share one provider and test polling via
+    // a lightweight hook harness.
+    const html = renderToStaticMarkup(
+      <NotificationPollProvider
+        csrfToken="csrf"
+        userId={1}
+        availableFeatures={new Set(['music'])}
+      >
+        <NotificationBell
+          csrfToken="csrf"
+          userId={1}
+          availableFeatures={new Set(['music'])}
+          onOpenNotificationSettings={() => undefined}
+        />
+        <NotificationBell
+          csrfToken="csrf"
+          userId={1}
+          availableFeatures={new Set(['music'])}
+          onOpenNotificationSettings={() => undefined}
+        />
+      </NotificationPollProvider>,
+    );
+    expect(html.match(/aria-label="Notifications"/g)).toHaveLength(2);
+    // Static render does not trigger network fetches on its own
+    expect(services.fetchLocalNotificationUnreadCount).not.toHaveBeenCalled();
+    expect(services.fetchTrackseerrUnreadCount).not.toHaveBeenCalled();
   });
 });

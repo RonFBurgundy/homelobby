@@ -64,6 +64,7 @@ export interface AudiobookCoverCardProps {
   readonly saved?: boolean;
   readonly onToggleSaved?: (item: AudiobookItem) => void;
   readonly saveDisabled?: boolean;
+  readonly priority?: boolean;
   readonly className?: string;
 }
 
@@ -76,6 +77,7 @@ export function AudiobookCoverCard({
   saved = false,
   onToggleSaved,
   saveDisabled = false,
+  priority = false,
   className = '',
 }: AudiobookCoverCardProps): JSX.Element {
   const durationLabel = formatAudiobookDuration(item.durationSeconds);
@@ -88,6 +90,7 @@ export function AudiobookCoverCard({
       placeholderIcon={<AudiobookIcon className="h-10 w-10 text-amber/60" aria-hidden="true" />}
       title={item.title}
       subtitle={item.authors.join(', ') || 'Unknown author'}
+      priority={priority}
       tag={<StatusChip tone="neutral" label="AUDIOBOOK" />}
       meta={
         <>

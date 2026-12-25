@@ -384,7 +384,7 @@ export function SavedComicsGrid({
 
   return (
     <div className={cardGridClass(density, 'poster')}>
-      {items.map((item) => (
+      {items.map((item, index) => (
         <ArtCard
           key={item.itemId}
           aspect="book"
@@ -393,6 +393,7 @@ export function SavedComicsGrid({
           placeholderIcon={<BookOpenText className="h-10 w-10 text-amber/60" aria-hidden="true" />}
           title={item.title}
           subtitle={item.authors.join(', ') || 'Unknown creator'}
+          priority={index < 6}
           tag={<StatusChip tone="neutral" label="COMIC" />}
           tools={
             <ToolButton

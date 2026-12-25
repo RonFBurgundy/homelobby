@@ -15,6 +15,7 @@ export interface ComicSeriesCardProps {
   readonly saved?: boolean;
   readonly onToggleSaved?: (series: ComicSeries) => void;
   readonly saveDisabled?: boolean;
+  readonly priority?: boolean;
 }
 
 export function ComicSeriesCard({
@@ -23,6 +24,7 @@ export function ComicSeriesCard({
   saved = false,
   onToggleSaved,
   saveDisabled = false,
+  priority = false,
 }: ComicSeriesCardProps): JSX.Element {
   return (
     <ArtCard
@@ -32,6 +34,7 @@ export function ComicSeriesCard({
       placeholderIcon={<BookOpenText className="h-10 w-10 text-amber/60" aria-hidden="true" />}
       title={series.title}
       subtitle={series.authors[0] ?? series.publisher ?? 'Unknown creator'}
+      priority={priority}
       tag={<StatusChip tone="neutral" label="COMIC" />}
       meta={
         series.bookCount > 0 ? (
@@ -77,7 +80,7 @@ export function ComicSeriesGrid({
 }: ComicSeriesGridProps): JSX.Element {
   return (
     <div className={gridClass}>
-      {series.map((entry) => {
+      {series.map((entry, index) => {
         const key = comicSavedId(entry);
         return (
           <ComicSeriesCard
@@ -87,6 +90,7 @@ export function ComicSeriesGrid({
             saved={savedIds?.has(key) ?? false}
             onToggleSaved={onToggleSaved}
             saveDisabled={saveDisabled}
+            priority={index < 6}
           />
         );
       })}

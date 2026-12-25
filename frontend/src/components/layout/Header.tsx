@@ -4,7 +4,7 @@ import type { AccountSection } from '../views/AccountView';
 import type { HealthResponse } from '@homelobby/shared';
 import type { PageDef, PageGroup } from '../../pages/types';
 import { prefetchPage } from '../../pages/lazy';
-import { NotificationBell } from './NotificationBell';
+import { NotificationBell, NotificationPollProvider } from './NotificationBell';
 
 /** A registered page id. */
 export type NavTab = string;
@@ -103,7 +103,12 @@ export function Header({
     );
 
   return (
-    <header className="sticky top-0 z-40 w-full shrink-0 border-b border-line-subtle bg-obsidian/95 backdrop-blur-md pt-safe">
+    <NotificationPollProvider
+      csrfToken={csrfToken}
+      userId={userId}
+      availableFeatures={availableFeatures}
+    >
+      <header className="sticky top-0 z-40 w-full shrink-0 border-b border-line-subtle bg-obsidian/95 backdrop-blur-md pt-safe">
       <div className="mx-auto flex h-[52px] max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 md:h-16">
         {/* Desktop Brand */}
         <button
@@ -306,6 +311,7 @@ export function Header({
           </button>
         </div>
       </div>
-    </header>
+      </header>
+    </NotificationPollProvider>
   );
 }

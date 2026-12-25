@@ -381,13 +381,14 @@ export function SeerrRequestsPanel({
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-                    {state.searchResults.map((item) => (
+                    {state.searchResults.map((item, index) => (
                       <MediaPosterCard
                         key={`${item.mediaType}-${item.id}`}
                         item={item}
                         onOpen={handleOpenItem}
                         onQuickRequest={handleQuickMovieRequest}
                         quickRequestDisabled={state.submittingRequest}
+                        priority={index < 6}
                       />
                     ))}
                   </div>
@@ -441,13 +442,14 @@ export function SeerrRequestsPanel({
                 ) : (
                   <>
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-                      {state.genreResults.map((item) => (
+                      {state.genreResults.map((item, index) => (
                         <MediaPosterCard
                           key={`${item.mediaType}-${item.id}`}
                           item={item}
                           onOpen={handleOpenItem}
                           onQuickRequest={handleQuickMovieRequest}
                           quickRequestDisabled={state.submittingRequest}
+                          priority={index < 6}
                         />
                       ))}
                     </div>
@@ -481,7 +483,7 @@ export function SeerrRequestsPanel({
                   ? skeletonRails.map((row, idx) =>
                       renderSeerrSkeletonRail(row, idx === 0 && !leadingRows, compact),
                     )
-                  : visibleRows.map((row) =>
+                  : visibleRows.map((row, rowIndex) =>
                       row.items.length === 0 ? (
                         <section key={row.key} aria-label={row.title} className="space-y-2.5">
                           <div className="flex items-center justify-between">
@@ -506,11 +508,12 @@ export function SeerrRequestsPanel({
                           cardDensity="poster"
                           fullWidth
                         >
-                          {row.items.map((item) => (
+                          {row.items.map((item, index) => (
                             <MediaPosterCard
                               key={`${row.key}-${item.mediaType}-${item.id}`}
                               item={item}
                               onOpen={handleOpenItem}
+                              priority={rowIndex === 0 && !leadingRows && index < 6}
                             />
                           ))}
                         </FeedRowFrame>

@@ -98,3 +98,7 @@ export {
   type UseSavedItemsOptions,
   type UseSavedItemsResult,
 } from './useSavedItems';
+export {
+  useInViewOnce,
+  type UseInViewOnceOptions,
+} from './useInViewOnce';

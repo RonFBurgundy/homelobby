@@ -1,4 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import { Bell, Check, CheckCheck, Settings, Trash2 } from 'lucide-react';
 import { navigate, parseRoute } from '../../navigation';
 import {
@@ -9,6 +20,7 @@ import {
   mergeSettled,
   routeAction,
   sumSettledUnread,
+  type InboxRegistry,
   type UnifiedInboxItem,
 } from '../../notifications';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
@@ -67,22 +79,33 @@ export function applyMarkAllRead(
   );
 }
 
-export function NotificationBell({
+interface NotificationPollContextValue {
+  readonly unread: number;
+  readonly setUnread: Dispatch<SetStateAction<number>>;
+  readonly registry: InboxRegistry;
+}
+
+const NotificationPollContext = createContext<NotificationPollContextValue | null>(null);
+
+export interface NotificationPollProviderProps {
+  readonly csrfToken: string | null;
+  readonly userId: number | null;
+  /** Only inbox sources whose feature is available are fetched or polled. */
+  readonly availableFeatures: ReadonlySet<string>;
+  readonly children: ReactNode;
+}
+
+/**
+ * Shares one unread-count poller and inbox registry across all NotificationBell mounts
+ * (e.g. desktop + mobile header slots), pausing while the document is hidden.
+ */
+export function NotificationPollProvider({
   csrfToken,
   userId,
   availableFeatures,
-  onOpenNotificationSettings,
-}: NotificationBellProps): JSX.Element {
-  const [open, setOpen] = useState(false);
-  useHistoryLayer(open, () => setOpen(false));
+  children,
+}: NotificationPollProviderProps): JSX.Element {
   const [unread, setUnread] = useState(0);
-  const [items, setItems] = useState<UnifiedInboxItem[]>([]);
-  const [failedSources, setFailedSources] = useState<string[]>([]);
-  const [loadingInbox, setLoadingInbox] = useState(false);
-  const [mutating, setMutating] = useState(false);
-  const toast = useToast();
-
-  const containerRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(true);
   const csrfRef = useRef<string | null>(csrfToken);
   csrfRef.current = csrfToken;
@@ -103,14 +126,12 @@ export function NotificationBell({
   }, []);
 
   useEffect(() => {
-    setOpen(false);
     setUnread(0);
-    setItems([]);
-    setFailedSources([]);
   }, [userId]);
 
   const pollUnread = useCallback(async (): Promise<void> => {
     if (userId === null) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
     const results = await Promise.allSettled(registry.list().map((a) => a.fetchUnread()));
     if (!mountedRef.current) return;
     setUnread(sumSettledUnread(results));
@@ -118,10 +139,74 @@ export function NotificationBell({
 
   useEffect(() => {
     if (userId === null) return;
-    void pollUnread();
-    const timerId = window.setInterval(() => void pollUnread(), POLL_INTERVAL_MS);
-    return () => window.clearInterval(timerId);
+    if (typeof document === 'undefined' || !document.hidden) {
+      void pollUnread();
+    }
+    const timerId = window.setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        void pollUnread();
+      }
+    }, POLL_INTERVAL_MS);
+    const handleVisibilityChange = (): void => {
+      if (!document.hidden) {
+        void pollUnread();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+    return () => {
+      window.clearInterval(timerId);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+    };
   }, [userId, pollUnread]);
+
+  const value = useMemo<NotificationPollContextValue>(
+    () => ({ unread, setUnread, registry }),
+    [unread, registry],
+  );
+
+  return (
+    <NotificationPollContext.Provider value={value}>
+      {children}
+    </NotificationPollContext.Provider>
+  );
+}
+
+function NotificationBellInner({
+  csrfToken,
+  userId,
+  onOpenNotificationSettings,
+  poll,
+}: Omit<NotificationBellProps, 'availableFeatures'> & {
+  readonly poll: NotificationPollContextValue;
+}): JSX.Element {
+  const { unread, setUnread, registry } = poll;
+  const [open, setOpen] = useState(false);
+  useHistoryLayer(open, () => setOpen(false));
+  const [items, setItems] = useState<UnifiedInboxItem[]>([]);
+  const [failedSources, setFailedSources] = useState<string[]>([]);
+  const [loadingInbox, setLoadingInbox] = useState(false);
+  const [mutating, setMutating] = useState(false);
+  const toast = useToast();
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setOpen(false);
+    setItems([]);
+    setFailedSources([]);
+  }, [userId]);
 
   const loadInbox = useCallback(async (): Promise<void> => {
     if (userId === null) return;
@@ -397,5 +482,56 @@ export function NotificationBell({
         </div>
       )}
     </div>
+  );
+}
+
+export function NotificationBell({
+  csrfToken,
+  userId,
+  availableFeatures,
+  onOpenNotificationSettings,
+}: NotificationBellProps): JSX.Element {
+  const shared = useContext(NotificationPollContext);
+  if (shared) {
+    return (
+      <NotificationBellInner
+        csrfToken={csrfToken}
+        userId={userId}
+        onOpenNotificationSettings={onOpenNotificationSettings}
+        poll={shared}
+      />
+    );
+  }
+  return (
+    <NotificationPollProvider
+      csrfToken={csrfToken}
+      userId={userId}
+      availableFeatures={availableFeatures}
+    >
+      <NotificationBellStandalone
+        csrfToken={csrfToken}
+        userId={userId}
+        onOpenNotificationSettings={onOpenNotificationSettings}
+      />
+    </NotificationPollProvider>
+  );
+}
+
+function NotificationBellStandalone({
+  csrfToken,
+  userId,
+  onOpenNotificationSettings,
+}: Omit<NotificationBellProps, 'availableFeatures'>): JSX.Element {
+  const poll = useContext(NotificationPollContext);
+  if (!poll) {
+    throw new Error('NotificationBellStandalone must be rendered inside NotificationPollProvider');
+  }
+  return (
+    <NotificationBellInner
+      csrfToken={csrfToken}
+      userId={userId}
+      onOpenNotificationSettings={onOpenNotificationSettings}
+      poll={poll}
+    />
   );
 }

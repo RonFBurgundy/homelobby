@@ -9,6 +9,7 @@ import {
 } from '@homelobby/shared';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
+import { COVER_CACHE_CONTROL } from '../routes/shared.js';
 import { openDatabase, upsertUser } from '../db/index.js';
 import {
   createBookMetadataClient,
@@ -262,11 +263,24 @@ describe('Shelfmark book metadata, cover proxy, and status routes', () => {
     });
     expect(okRes.statusCode).toBe(200);
     expect(okRes.headers['content-type']).toBe('image/jpeg');
-    expect(okRes.headers['cache-control']).toBe('private, max-age=3600');
+    expect(okRes.headers['cache-control']).toBe(COVER_CACHE_CONTROL);
+    expect(okRes.headers['etag']).toBeDefined();
     expect(okRes.headers['x-content-type-options']).toBe('nosniff');
     expect(okRes.rawPayload).toEqual(fakeImageBytes);
     expect(upstreamRequests).toHaveLength(1);
     expect(upstreamRequests[0]?.apiKey).toBe('shelfmark-secret-key');
+
+    const revalidated = await server.inject({
+      method: 'GET',
+      url: `/api/requests/books/cover?path=${encodeURIComponent(validPath)}`,
+      headers: {
+        cookie: cookieHeader,
+        'if-none-match': String(okRes.headers['etag']),
+      },
+    });
+    expect(revalidated.statusCode).toBe(304);
+    expect(revalidated.rawPayload.byteLength).toBe(0);
+    expect(revalidated.headers['cache-control']).toBe(COVER_CACHE_CONTROL);
 
     // Rejected paths must NOT hit upstream
     const badPaths = [
@@ -286,7 +300,7 @@ describe('Shelfmark book metadata, cover proxy, and status routes', () => {
       });
       expect(badRes.statusCode).toBe(404);
     }
-    expect(upstreamRequests).toHaveLength(1);
+    expect(upstreamRequests).toHaveLength(2);
   });
 
   it('normalizes Shelfmark live queue status and handles upstream failures cleanly', async () => {

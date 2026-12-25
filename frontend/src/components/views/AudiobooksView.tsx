@@ -799,7 +799,7 @@ function AudiobookCollectionView({
         </div>
       ) : (
         <div className={cardGridClass(density, 'poster')}>
-          {collection.items.map((item) => (
+          {collection.items.map((item, index) => (
             <AudiobookCoverCard
               key={item.id}
               item={item}
@@ -807,6 +807,7 @@ function AudiobookCollectionView({
               onToggleSaved={onToggleSaved}
               saveDisabled={saveDisabled}
               onOpen={onOpen}
+              priority={index < 6}
             />
           ))}
         </div>
@@ -841,7 +842,7 @@ export function SavedAudiobooksGrid({
 
   return (
     <div className={cardGridClass(density, 'poster')}>
-      {items.map((item) => (
+      {items.map((item, index) => (
         <ArtCard
           key={item.itemId}
           aspect="square"
@@ -850,6 +851,7 @@ export function SavedAudiobooksGrid({
           placeholderIcon={<AudiobookIcon className="h-10 w-10 text-amber/60" aria-hidden="true" />}
           title={item.title}
           subtitle={item.authors.join(', ') || 'Unknown author'}
+          priority={index < 6}
           tag={<StatusChip tone="neutral" label="AUDIOBOOK" />}
           tools={
             <ToolButton
@@ -929,7 +931,7 @@ function AudiobooksGridSection({
         </div>
       ) : (
         <div className={cardGridClass(density, 'poster')}>
-          {items.map((item) => (
+          {items.map((item, index) => (
             <AudiobookCoverCard
               key={item.id}
               item={item}
@@ -937,6 +939,7 @@ function AudiobooksGridSection({
               onToggleSaved={onToggleSaved}
               saveDisabled={saveDisabled}
               onOpen={onOpen}
+              priority={index < 6}
             />
           ))}
         </div>

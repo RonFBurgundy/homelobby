@@ -7,6 +7,7 @@ export interface MediaPosterCardProps {
   readonly onOpen: (item: SeerrMediaItem) => void;
   readonly onQuickRequest?: (item: SeerrMediaItem) => void;
   readonly quickRequestDisabled?: boolean;
+  readonly priority?: boolean;
   readonly className?: string;
 }
 
@@ -45,6 +46,7 @@ export function MediaPosterCard({
   onOpen,
   onQuickRequest,
   quickRequestDisabled = false,
+  priority = false,
   className = '',
 }: MediaPosterCardProps): JSX.Element {
   const year = releaseYear(item.releaseDate);
@@ -57,6 +59,7 @@ export function MediaPosterCard({
       aspect="poster"
       imageUrl={item.posterUrl}
       imageAlt={item.title}
+      priority={priority}
       placeholderIcon={
         item.mediaType === 'tv' ? (
           <Tv className="h-8 w-8" aria-hidden="true" />

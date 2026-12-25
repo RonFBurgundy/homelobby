@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Bookmark, BookOpen } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
+import { useInViewOnce } from '../../hooks';
 import { getBookCoverUrl, type BookCoverSize } from '../../services';
 import { ArtCard, StatusChip, ToolButton } from '../ui';
 
@@ -22,10 +23,13 @@ export function BookCover({
   className = '',
 }: BookCoverProps): JSX.Element {
   const [failed, setFailed] = useState<boolean>(false);
+  const [coverRef, inView] = useInViewOnce<HTMLDivElement>({ disabled: priority });
+  const shouldLoad = priority || inView;
 
-  if (!hasCover || failed) {
+  if (!hasCover || failed || !shouldLoad) {
     return (
       <div
+        ref={coverRef}
         className={`flex h-full w-full items-center justify-center bg-elevated text-ink-muted ${className}`}
       >
         <BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />

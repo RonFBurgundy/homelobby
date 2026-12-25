@@ -38,6 +38,7 @@ import {
   parseDigits,
   parseRequestIdParam,
   requireSession,
+  sendCoverResponse,
 } from '../../routes/shared.js';
 import type { BookDiscoverProvider, BookMetadataProvider } from '../../providers/index.js';
 import {
@@ -166,12 +167,8 @@ export async function registerHomelobbyRoutes(
         if (!cover) {
           return reply.code(404).send({ error: 'Cover not found' });
         }
-        return reply
-          .code(200)
-          .header('Content-Type', cover.contentType)
-          .header('Cache-Control', 'private, max-age=3600')
-          .header('X-Content-Type-Options', 'nosniff')
-          .send(cover.buffer);
+        reply.header('X-Content-Type-Options', 'nosniff');
+        return sendCoverResponse(request, reply, cover);
       } catch (err) {
         request.log.warn(
           { err: errorMessage(err) },

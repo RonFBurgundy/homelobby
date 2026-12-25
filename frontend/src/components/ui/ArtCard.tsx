@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode, Ref } from 'react';
+import { useInViewOnce } from '../../hooks';
 import { useDensity } from './density';
 import { ToolTray } from './ToolButton';
 
@@ -64,15 +65,17 @@ export function ArtCard({
 }: ArtCardProps): JSX.Element {
   const compact = useDensity() === 'compact';
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [artRef, inView] = useInViewOnce<HTMLDivElement>({ disabled: priority });
   const showImage = imageUrl !== null && imageUrl !== '' && failedUrl !== imageUrl;
+  const shouldLoad = priority || inView;
 
   return (
     <div
       ref={cardRef}
       className={`group relative snap-start flex flex-col overflow-hidden rounded-card border border-line-subtle bg-card transition-colors hover:border-amber/45 hover:bg-card-hover ${className}`}
     >
-      <div className={`relative w-full overflow-hidden bg-obsidian ${ASPECT_CLASSES[aspect]}`}>
-        {showImage ? (
+      <div ref={artRef} className={`relative w-full overflow-hidden bg-obsidian ${ASPECT_CLASSES[aspect]}`}>
+        {showImage && shouldLoad ? (
           <img
             src={imageUrl}
             alt={imageAlt}
