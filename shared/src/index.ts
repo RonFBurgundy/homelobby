@@ -17,6 +17,7 @@ export * from './musicLibrary.js';
 export * from './quotaSettings.js';
 export * from './bookRouting.js';
 export * from './musicTaste.js';
+export * from './musicArtistProfile.js';
 export * from './generalSettings.js';
 export * from './mfa.js';
 export * from './notificationDefaults.js';

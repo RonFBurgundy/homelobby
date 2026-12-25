@@ -473,6 +473,9 @@ export function DiscoverView({
     footer,
   };
 
+  const filterFooter = filter !== 'all' ? activeFilter?.footer?.(filterCtx) : null;
+  const activeFooter = filterFooter ?? footer;
+
   const browseSource = browse ? getBrowseSource(browse.sourceId) : undefined;
   const browseHost: BrowseHost = {
     openDetail,
@@ -527,6 +530,7 @@ export function DiscoverView({
         }
         right={
           <>
+            {!search.active && activeFilter?.toolbar?.(filterCtx)}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -608,6 +612,11 @@ export function DiscoverView({
             canRequest={csrfToken !== null}
           />
         </div>
+      ) : filter !== 'all' && activeFilter?.fillsView?.(filterCtx) ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {activeFilter.render(filterCtx)}
+          {activeFooter}
+        </div>
       ) : (
         <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto pt-4 pr-1">
           {loading && !anyConfigured ? (
@@ -662,7 +671,7 @@ export function DiscoverView({
           ) : (
             activeFilter?.render(filterCtx)
           )}
-          {footer}
+          {activeFooter}
         </div>
       )}
       </>

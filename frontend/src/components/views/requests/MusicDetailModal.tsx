@@ -13,6 +13,7 @@ import { buildMusicDetailReport, toCreateRequest } from '../issues/issuesRegistr
 import { ArtistShowsSection, StoreLinksSection, releaseGroupMbidFromAlbumId } from './MusicShowsAndStores';
 import { useHistoryLayer } from '../../../hooks/useHistoryLayer';
 import { useFeatureAvailable } from '../../../features/FeaturesContext';
+import { MusicArtistProfile, useMusicArtistProfile } from '../../music/artistProfile';
 
 export type MusicDetailData = MusicDetailResponse & {
   readonly artistDiscoveryId?: string | null;
@@ -116,6 +117,9 @@ export function MusicDetailModal({
   const issuesAvailable = useFeatureAvailable('issues');
   const issueTypeId = useId();
   const issueMessageId = useId();
+  const profileState = useMusicArtistProfile(
+    open && !loading && detail?.kind === 'artist' ? detail.id : null,
+  );
   const [requestedTrackIds, setRequestedTrackIds] = useState<ReadonlySet<string>>(new Set());
   const [albumRequestedLocally, setAlbumRequestedLocally] = useState<boolean>(false);
   const [issueOpen, setIssueOpen] = useState<boolean>(false);
@@ -157,6 +161,8 @@ export function MusicDetailModal({
     ? resolveStatusBadge(albumRequestedLocally ? 'requested' : detail.status)
     : null;
   const year = detail ? releaseYear(detail.releaseDate) : null;
+  const artistProfile = detail?.kind === 'artist' ? profileState.profile : null;
+  const artistProfileLoading = detail?.kind === 'artist' && profileState.loading;
 
   const handleRequestAlbum = async (): Promise<void> => {
     if (!detail) {
@@ -286,6 +292,14 @@ export function MusicDetailModal({
             </div>
           ) : detail ? (
             <div className="space-y-5">
+              {artistProfile ? (
+                <MusicArtistProfile
+                  profile={artistProfile}
+                  onOpenAlbum={onOpenAlbum}
+                  onRequestCustom={onRequestCustom}
+                  onChanged={profileState.refetch}
+                />
+              ) : (
               <div className="flex flex-col gap-4 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-3 sm:flex-row sm:items-center">
                 <div className="aspect-square w-28 shrink-0 overflow-hidden rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] sm:w-32">
                   {detail.coverUrl ? (
@@ -380,6 +394,7 @@ export function MusicDetailModal({
                   )}
                 </div>
               </div>
+              )}
 
               {detail.kind === 'album' && (
                 <section aria-label="Album tracklist" className="space-y-2">
@@ -450,7 +465,13 @@ export function MusicDetailModal({
                 </section>
               )}
 
-              {detail.kind === 'artist' && (
+              {detail.kind === 'artist' && artistProfileLoading && (
+                <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4 text-center text-xs text-[var(--text-secondary)]">
+                  Loading artist profile...
+                </div>
+              )}
+
+              {detail.kind === 'artist' && !artistProfile && !artistProfileLoading && (
                 <section aria-label="Artist discography" className="space-y-2">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                     Discography ({detail.albums.length})

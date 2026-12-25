@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   TasteFeedbackKind,
   TasteMap,
@@ -7,7 +7,7 @@ import type {
   TasteMapWindow,
 } from '@homelobby/shared';
 import { fetchTasteMap, sendTasteFeedback } from '../services/musicTasteApi';
-import { loadTasteMapUntilReady } from '../components/music/tasteMap/tasteMapLoader';
+import { tasteMapCache } from '../components/music/tasteMap/tasteMapCache';
 
 /** What the card under the map is showing. */
 export type TasteMapSelection =
@@ -42,10 +42,11 @@ export interface UseTasteMapReturn {
 
 const normalizeName = (name: string): string => name.trim().toLowerCase();
 
-/** Loads the taste map for Discover's Map view (one request per window, cached for the session) and holds the selection. */
+/** Loads the taste map for Discover's Map view (one request per window, kept in a session cache that outlives this hook) and holds the selection. */
 export function useTasteMap(
   enabled: boolean,
   csrfToken: string | null,
+  userId: number | null = null,
   fetchMap: (window: TasteMapWindow) => Promise<TasteMap> = fetchTasteMap,
 ): UseTasteMapReturn {
   const [window, setWindowState] = useState<TasteMapWindow>('365d');
@@ -57,29 +58,38 @@ export function useTasteMap(
   const [hiddenArtists, setHiddenArtists] = useState<ReadonlySet<string>>(new Set());
   const [hiddenGenres, setHiddenGenres] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<TasteMapNotice | null>(null);
-  const cacheRef = useRef<Map<TasteMapWindow, TasteMap>>(new Map());
 
   useEffect(() => {
     if (!enabled) return;
-    const cached = cacheRef.current.get(window);
+    const cached = tasteMapCache.peek(userId, window);
+    let cancelled = false;
     if (cached) {
-      setData(cached);
+      setData(cached.map);
       setError(null);
       setIsLoading(false);
-      return;
+      if (tasteMapCache.isStale(cached)) {
+        // Show the cached map now and refresh it quietly; a failed refresh keeps what is on screen.
+        tasteMapCache
+          .load(userId, window, fetchMap)
+          .then((map) => {
+            if (!cancelled) setData(map);
+          })
+          .catch((err: unknown) => {
+            console.warn('Could not refresh the taste map', { window, err: err instanceof Error ? err.message : 'Unknown error' });
+          });
+      }
+      return () => {
+        cancelled = true;
+      };
     }
-    let cancelled = false;
     setIsLoading(true);
     setError(null);
-    loadTasteMapUntilReady({
-      fetchMap,
-      window,
-      isCancelled: () => cancelled,
-      onBuilding: (map) => setData(map),
-    })
+    tasteMapCache
+      .load(userId, window, fetchMap, (map) => {
+        if (!cancelled) setData(map);
+      })
       .then((map) => {
-        if (cancelled || !map) return;
-        cacheRef.current.set(window, map);
+        if (cancelled) return;
         setData(map);
       })
       .catch((err: unknown) => {
@@ -94,13 +104,13 @@ export function useTasteMap(
     return () => {
       cancelled = true;
     };
-  }, [enabled, window, reloadNonce, fetchMap]);
+  }, [enabled, window, reloadNonce, fetchMap, userId]);
 
   const setWindow = useCallback((next: TasteMapWindow): void => setWindowState(next), []);
   const reload = useCallback((): void => {
-    cacheRef.current.delete(window);
+    tasteMapCache.invalidate(userId, window);
     setReloadNonce((n) => n + 1);
-  }, [window]);
+  }, [window, userId]);
 
   const isBuilding = data?.status === 'building' && data.window === window;
 
@@ -121,7 +131,7 @@ export function useTasteMap(
       }
       try {
         await sendTasteFeedback({ kind, name }, csrfToken);
-        cacheRef.current.clear();
+        tasteMapCache.invalidate(userId);
         if (kind === 'hide_artist') setHiddenArtists((prev) => new Set(prev).add(normalizeName(name)));
         if (kind === 'hide_genre') setHiddenGenres((prev) => new Set(prev).add(normalizeName(name)));
         setNotice({
@@ -137,7 +147,7 @@ export function useTasteMap(
         setNotice({ tone: 'error', message: err instanceof Error ? err.message : 'Could not save that' });
       }
     },
-    [csrfToken],
+    [csrfToken, userId],
   );
 
   return {

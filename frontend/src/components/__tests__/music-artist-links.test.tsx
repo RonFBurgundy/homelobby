@@ -2,9 +2,19 @@ import { isValidElement, type MouseEvent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { MusicDiscoveryItem } from '@homelobby/shared';
+import type { MusicArtistProfile } from '@homelobby/shared';
+import type { UseMusicArtistProfileReturn } from '../music/artistProfile';
 import { MusicCoverCard, resolveMusicDetailTarget } from '../media';
 import { MusicDetailModal, type MusicDetailData } from '../views/requests/MusicDetailModal';
 import { buildMusicRows } from '../../discover/providers/music';
+
+const profileMock = vi.hoisted(() => ({
+  state: { profile: null, loading: false, failed: true, refetch: async () => undefined } as UseMusicArtistProfileReturn,
+}));
+
+vi.mock('../music/artistProfile/useMusicArtistProfile', () => ({
+  useMusicArtistProfile: () => profileMock.state,
+}));
 
 function makeAlbumItem(overrides: Partial<MusicDiscoveryItem> = {}): MusicDiscoveryItem {
   return {
@@ -117,7 +127,7 @@ describe('music artist-album text-link navigation', () => {
       expect(html).not.toContain('aria-label="View artist"');
     });
 
-    it('renders a clickable album title link per discography album in artist view', () => {
+    it('renders a clickable album title link per discography album in artist view (profile unavailable fallback)', () => {
       const onOpenAlbum = vi.fn();
       const html = renderToStaticMarkup(
         <MusicDetailModal
@@ -137,6 +147,69 @@ describe('music artist-album text-link navigation', () => {
       expect(html).toMatch(/<button[^>]*aria-label="View album Discovery"[^>]*>Discovery<\/button>/);
       expect(html).toMatch(/<button[^>]*aria-label="View album Homework"[^>]*>Homework<\/button>/);
       expect(html).not.toContain('aria-label="View artist"');
+    });
+  });
+
+  describe('MusicDetailModal artist profile', () => {
+    const profile: MusicArtistProfile = {
+      artist: { name: 'Daft Punk', imageUrl: null, imageCredit: null, discoveryId: 'art-1' },
+      topTracks: [
+        { id: 't1', title: 'One More Time', album: 'Discovery', durationSeconds: 320, status: 'none', requestId: null, requestStatus: null },
+      ],
+      discography: {
+        albums: [
+          { id: 'alb-1', title: 'Discovery', artist: 'Daft Punk', coverUrl: null, releaseDate: '2001-03-12', recordType: 'album', status: 'in_library', requestId: null, requestStatus: null, haveTracks: null, totalTracks: null, artistDiscoveryId: 'art-1' },
+        ],
+        singlesEps: [],
+        compilations: [],
+        libraryOnly: [],
+      },
+    };
+
+    it('shows a visible Wikimedia credit caption under the artist photo', () => {
+      profileMock.state = {
+        profile: { ...profile, artist: { ...profile.artist, imageUrl: 'https://upload.wikimedia.org/x.jpg', imageCredit: 'Photo: Wikimedia Commons' } },
+        loading: false,
+        failed: false,
+        refetch: async () => undefined,
+      };
+      try {
+        const html = renderToStaticMarkup(
+          <MusicDetailModal open detail={makeArtistDetail()} loading={false} error={null} requestingId={null} onClose={vi.fn()} onOpenAlbum={vi.fn()} onOpenArtist={vi.fn()} onRequestDiscoveryItem={vi.fn()} onRequestCustom={vi.fn()} />,
+        );
+        expect(html).toContain('>Photo: Wikimedia Commons</span>');
+      } finally {
+        profileMock.state = { profile: null, loading: false, failed: true, refetch: async () => undefined };
+      }
+    });
+
+    it('renders top tracks and the grouped discography instead of the plain album grid', () => {
+      profileMock.state = { profile, loading: false, failed: false, refetch: async () => undefined };
+      try {
+        const html = renderToStaticMarkup(
+          <MusicDetailModal
+            open
+            detail={makeArtistDetail()}
+            loading={false}
+            error={null}
+            requestingId={null}
+            onClose={vi.fn()}
+            onOpenAlbum={vi.fn()}
+            onOpenArtist={vi.fn()}
+            onRequestDiscoveryItem={vi.fn()}
+            onRequestCustom={vi.fn()}
+          />,
+        );
+        expect(html).toContain('aria-label="Top tracks"');
+        expect(html).toContain('One More Time');
+        expect(html).toContain('aria-label="Request track One More Time"');
+        expect(html).toContain('aria-label="Albums"');
+        expect(html).toContain('aria-label="View album Discovery"');
+        expect(html).toContain('In Library');
+        expect(html).not.toContain('aria-label="Artist discography"');
+      } finally {
+        profileMock.state = { profile: null, loading: false, failed: true, refetch: async () => undefined };
+      }
     });
   });
 

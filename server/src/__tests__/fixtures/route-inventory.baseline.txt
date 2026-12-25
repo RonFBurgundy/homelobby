@@ -125,6 +125,7 @@ GET /api/requests/media/studios
 GET /api/requests/media/watchlist
 GET /api/requests/music
 GET /api/requests/music/account
+GET /api/requests/music/artist-profile
 GET /api/requests/music/concerts/:eventId/calendar.ics
 GET /api/requests/music/concerts/artist
 GET /api/requests/music/concerts/near-me

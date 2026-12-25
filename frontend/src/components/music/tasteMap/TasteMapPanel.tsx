@@ -2,7 +2,6 @@ import { useMemo, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { TasteMapArtist, TasteMapWindow } from '@homelobby/shared';
 import type { UseTasteMapReturn } from '../../../hooks/useTasteMap';
-import { AMBER, HOT, WHITE } from './tasteMapRender';
 import { TasteMapCanvas } from './TasteMapCanvas';
 
 const WINDOW_OPTIONS: ReadonlyArray<{ id: TasteMapWindow; label: string }> = [
@@ -44,7 +43,7 @@ function MapButton({
   );
 }
 
-/** Music Discover's Map view: window switch, legend, the canvas, and the card for what you tapped. */
+/** Music Discover's Map view: window switch, the canvas, and the card for what you tapped. */
 export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.Element {
   const { data, selection, setSelection, selectedArtist, selectedGenre, hiddenArtists, hiddenGenres } = taste;
 
@@ -105,7 +104,7 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
           </button>
         ))}
       </div>
-      <div className="relative h-[60dvh] min-h-[320px] overflow-hidden rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+      <div className="relative min-h-[320px] flex-1 overflow-hidden rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
         {data !== null && !isBuilding && !isEmpty && (
           <TasteMapCanvas
             genres={genres}
@@ -200,30 +199,6 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
           {taste.notice.message}
         </p>
       )}
-      <footer
-        aria-label="Map legend"
-        className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 font-mono"
-      >
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro uppercase tracking-wider text-[var(--text-muted)]">
-          <span>Legend</span>
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: `rgb(${AMBER})` }} />
-            your music
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: `rgb(${HOT})`, boxShadow: `0 0 4px rgb(${HOT})` }}
-            />
-            liked
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: `rgb(${WHITE})` }} />
-            to discover
-          </span>
-        </p>
-      </footer>
     </section>
   );
 }

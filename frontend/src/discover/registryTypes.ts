@@ -120,6 +120,12 @@ export interface DiscoverFilterDescriptor extends FeatureRequirement {
   readonly ownsSearch?: boolean;
   /** The server serves onboarding cards for placement `discover:<id>`. */
   readonly hasOnboarding?: boolean;
+  /** Extra toolbar controls, shown before the search box while this filter is active and no search is typed. */
+  toolbar?(ctx: DiscoverFilterContext): ReactNode;
+  /** True when the body should fill the view and own its scrolling instead of the shared scroll area. */
+  fillsView?(ctx: DiscoverFilterContext): boolean;
+  /** Replaces the default Discover footer while this filter is active. Return null/undefined to keep the default. */
+  footer?(ctx: DiscoverFilterContext): ReactNode;
 }
 
 /**

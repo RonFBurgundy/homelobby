@@ -235,6 +235,7 @@ describe('users without a Plex identity', () => {
     '/api/requests/music/for-me/rows/new-releases',
     '/api/requests/music/for-me/layout',
     '/api/requests/music/detail/album/abc123',
+    '/api/requests/music/artist-profile?discoveryId=abc123',
     '/api/requests/music/requests',
     '/api/requests/music/playlists',
     '/api/requests/music/playlists/p1/tracks',

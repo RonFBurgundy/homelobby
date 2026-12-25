@@ -38,6 +38,7 @@ import type {
   SeerrMediaItem,
   MusicAccountResponse,
   MusicDetailResponse,
+  MusicArtistProfile,
   MusicDiscoverResponse,
   MusicFeed,
   MusicForMeResponse,
@@ -94,6 +95,11 @@ import type {
 } from '@homelobby/shared';
 
 export type AccountLinkStatus = 'linked' | 'created' | 'missing' | 'unavailable' | 'failed';
+
+/** Which artist to profile: the catalogue (discovery) id or the user's library artist id. */
+export type MusicArtistProfileTarget =
+  | { readonly discoveryId: string }
+  | { readonly libraryArtistId: string };
 
 export interface AccountLinkResult {
   readonly service: string;
@@ -276,6 +282,7 @@ export interface MusicRequestProvider {
     limit: number,
   ): Promise<MusicForMeRowPage>;
   getDetail(user: AuthUser, kind: 'album' | 'artist', id: string): Promise<MusicDetailResponse | null>;
+  getArtistProfile(user: AuthUser, target: MusicArtistProfileTarget): Promise<MusicArtistProfile | null>;
   listRequests(
     user: AuthUser,
     params?: {

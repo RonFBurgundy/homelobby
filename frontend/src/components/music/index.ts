@@ -50,8 +50,17 @@ export {
   type ArtistPick,
 } from './artistPicks';
 export {
-  MusicTasteMapSection,
+  MusicTasteMapView,
+  MusicViewToggle,
+  TasteMapLegend,
   TasteMapPanel,
-  type MusicTasteMapSectionProps,
+  readMusicViewPreference,
+  resolveMusicViewMode,
+  shouldShowMusicViewToggle,
+  writeMusicViewPreference,
+  type MusicTasteMapViewProps,
+  type MusicViewMode,
+  type MusicViewToggleProps,
   type TasteMapPanelProps,
 } from './tasteMap';
+export * from './artistProfile';

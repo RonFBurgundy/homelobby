@@ -7,7 +7,13 @@ import type {
   MusicForMeSetup,
 } from '@homelobby/shared';
 import { FeedRowFrame } from '../../components/ui';
-import { MusicTasteMapSection } from '../../components/music';
+import {
+  MusicTasteMapView,
+  readMusicViewPreference,
+  resolveMusicViewMode,
+  writeMusicViewPreference,
+  type MusicViewMode,
+} from '../../components/music';
 import { MusicCoverCard, SeeMoreCard, capitalizeGenre, resolveMusicDetailTarget } from '../../components/media';
 import {
   appendRowPage,
@@ -15,7 +21,8 @@ import {
   type MusicRowPagingState,
 } from '../../components/views/musicRowPaging';
 import { fetchFavoriteArtists, skipMusicOnboarding } from '../../services/accountApi';
-import { sendTasteFeedback, undoTasteFeedback } from '../../services/musicTasteApi';
+import { fetchTasteMap, sendTasteFeedback, undoTasteFeedback } from '../../services/musicTasteApi';
+import { runWhenIdle, tasteMapCache } from '../../components/music/tasteMap/tasteMapCache';
 import { useDiscoverEvents } from '../../hooks/useDiscoverEvents';
 import { useTasteSources } from '../../hooks/useTasteSources';
 import { PickArtistsBanner } from '../../components/music/PickArtistsBanner';
@@ -48,6 +55,9 @@ import type {
 } from './types';
 
 type MusicForMeResult = Awaited<ReturnType<typeof fetchMusicForMe>>;
+
+/** The window a prefetch warms: the map's default. */
+const TASTE_MAP_PREFETCH_WINDOW = '365d' as const;
 
 /** Format id the server index reports for connected music libraries. */
 export const MUSIC_FORMAT = 'music';
@@ -169,9 +179,18 @@ export interface MusicDiscoverState {
   readonly taste: MusicCardTaste | null;
   /** Setup banner and feedback notice for the top of the feed; null when there is nothing to show. */
   readonly feedBanner: JSX.Element | null;
+  /** Number of taste sources; the Rows/Map switch needs at least one. */
+  readonly tasteSourceCount: number;
+  /** Rows, or Map when the saved choice is Map and a taste source exists. */
+  readonly viewMode: MusicViewMode;
+  readonly setViewMode: (mode: MusicViewMode) => void;
 }
 
-export function useMusicDiscover(csrfToken: string | null, userId: number | null = null): MusicDiscoverState {
+export function useMusicDiscover(
+  csrfToken: string | null,
+  userId: number | null = null,
+  musicFilterActive: boolean = false,
+): MusicDiscoverState {
   const [musicConfigured, setMusicConfigured] = useState<boolean>(false);
   const [musicRows, setMusicRows] = useState<MusicDiscoveryRow[]>([]);
   const musicRowsRef = useRef<MusicDiscoveryRow[]>([]);
@@ -196,6 +215,19 @@ export function useMusicDiscover(csrfToken: string | null, userId: number | null
   const [notice, setNotice] = useState<MusicNotice | null>(null);
   const tasteSources = useTasteSources();
   const tasteAvailable = tasteSources.sourceId !== null;
+  const [preferredView, setPreferredView] = useState<MusicViewMode>(readMusicViewPreference);
+  const viewMode = resolveMusicViewMode(tasteSources.sources.length, preferredView, tasteSources.ready);
+  const setViewMode = useCallback((mode: MusicViewMode): void => {
+    setPreferredView(mode);
+    writeMusicViewPreference(mode);
+  }, []);
+  const tasteSourceCount = tasteSources.sources.length;
+  // Warm the map while the Music tab is open so the first Map tap is instant.
+  useEffect(() => {
+    if (!musicFilterActive || tasteSourceCount === 0 || userId === null) return undefined;
+    if (tasteMapCache.peek(userId, TASTE_MAP_PREFETCH_WINDOW)) return undefined;
+    return runWhenIdle(() => tasteMapCache.prefetch(userId, TASTE_MAP_PREFETCH_WINDOW, fetchTasteMap));
+  }, [musicFilterActive, tasteSourceCount, userId]);
   const events = useDiscoverEvents(tasteSources.sourceId, csrfToken);
 
   const load = useMemo<DiscoverLoadStep<MusicForMeResult>>(
@@ -564,12 +596,16 @@ export function useMusicDiscover(csrfToken: string | null, userId: number | null
     libraryFormats,
     taste,
     feedBanner,
+    tasteSourceCount: tasteSources.sources.length,
+    viewMode,
+    setViewMode,
   };
 }
 
 export interface MusicFilterViewArgs extends FilterViewContext {
   readonly music: MusicDiscoverState;
   readonly csrfToken: string | null;
+  readonly userId: number | null;
   readonly openMusicDetail: (kind: 'album' | 'artist', id: string) => void;
 }
 
@@ -577,6 +613,7 @@ export interface MusicFilterViewArgs extends FilterViewContext {
 export function renderMusicFilterView({
   music,
   csrfToken,
+  userId,
   openMusicDetail,
   focusedKey,
   registerRowRef,
@@ -595,7 +632,11 @@ export function renderMusicFilterView({
     libraryFormats,
     taste,
     feedBanner,
+    viewMode,
   } = music;
+  if (musicConfigured && viewMode === 'map') {
+    return <MusicTasteMapView csrfToken={csrfToken} userId={userId} openMusicDetail={openMusicDetail} />;
+  }
   return (
     !musicConfigured ? (
       <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--text-secondary)]">
@@ -643,7 +684,6 @@ export function renderMusicFilterView({
         {feedBanner}
         {onboardingBanner}
         {renderFilteredRecent()}
-        <MusicTasteMapSection csrfToken={csrfToken} openMusicDetail={openMusicDetail}>
         <div className="flex items-center justify-between gap-2">
           <p className="font-mono text-micro uppercase tracking-wider text-[var(--text-secondary)]">
             Personalized TrackSeerr Picks
@@ -701,7 +741,6 @@ export function renderMusicFilterView({
             </FeedRowFrame>
           );
         })}
-        </MusicTasteMapSection>
       </div>
     )
   );

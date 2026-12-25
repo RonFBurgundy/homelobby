@@ -18,6 +18,7 @@ import {
   UpdateIssueStatusRequestSchema,
   CreateTrackseerrIssueSchema,
   MusicAccountResponseSchema,
+  MusicArtistProfileSchema,
   MusicDetailResponseSchema,
   MusicDiscoverResponseSchema,
   MusicFeedSchema,
@@ -355,6 +356,43 @@ async function registerTrackseerrRoutesGated(
         request.log.warn(
           { err: err instanceof Error ? err.message : 'Unknown error' },
           'Failed to fetch TrackSeerr detail',
+        );
+        return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
+      }
+    },
+  );
+
+  app.get<{ Querystring: { discoveryId?: string; libraryArtistId?: string } }>(
+    '/api/requests/music/artist-profile',
+    {
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const authSession = request.authSession;
+      if (!authSession) {
+        return reply.code(401).send({ error: 'Authentication required' });
+      }
+      const { discoveryId, libraryArtistId } = request.query;
+      const hasDiscovery = typeof discoveryId === 'string' && discoveryId.trim().length > 0;
+      const hasLibrary = typeof libraryArtistId === 'string' && libraryArtistId.trim().length > 0;
+      if (hasDiscovery === hasLibrary) {
+        return reply
+          .code(400)
+          .send({ error: 'Provide exactly one of discoveryId or libraryArtistId' });
+      }
+      try {
+        const profile = await trackseerr.getArtistProfile(
+          authSession.user,
+          hasDiscovery ? { discoveryId: discoveryId ?? '' } : { libraryArtistId: libraryArtistId ?? '' },
+        );
+        if (!profile) {
+          return reply.code(404).send({ error: 'Artist profile not found' });
+        }
+        return MusicArtistProfileSchema.parse(profile);
+      } catch (err) {
+        request.log.warn(
+          { err: err instanceof Error ? err.message : 'Unknown error' },
+          'Failed to fetch TrackSeerr artist profile',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
       }

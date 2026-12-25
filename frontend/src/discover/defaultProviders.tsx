@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { ArtistPickerModal } from '../components/music';
+import { ArtistPickerModal, MusicViewToggle, TasteMapLegend, shouldShowMusicViewToggle } from '../components/music';
 import { SeerrRequestsPanel } from '../components/views/requests/SeerrRequestsPanel';
 import { refFromRecentRequest } from '../detail';
 import { FEATURE_IDS, type RecentRequestItem } from '@homelobby/shared';
@@ -253,7 +253,7 @@ const musicProvider: DiscoverRowProvider = {
   order: 50,
   useProvider(ctx) {
     const { openMusicDetail } = useDetailOpeners(ctx.openDetail);
-    const music = useMusicDiscover(ctx.csrfToken, ctx.userId);
+    const music = useMusicDiscover(ctx.csrfToken, ctx.userId, ctx.filter === DISCOVER_FILTER_MUSIC);
     return {
       load: defineLoad(music.load),
       configured: music.configured,
@@ -307,10 +307,30 @@ const musicProvider: DiscoverRowProvider = {
         renderMusicFilterView({
           music: ctx.view(MUSIC_VIEW),
           csrfToken: ctx.csrfToken,
+          userId: ctx.userId,
           openMusicDetail: createDetailOpeners(ctx.openDetail).openMusicDetail,
           ...filterViewParts(ctx),
         }),
-      activeRowKeys: (ctx) => musicTabRowKeys(ctx.view(MUSIC_VIEW).allMusicRows),
+      toolbar: (ctx) => {
+        const music = ctx.view(MUSIC_VIEW);
+        return shouldShowMusicViewToggle({
+          filterActive: true,
+          sourceCount: music.tasteSourceCount,
+          searchActive: false,
+        }) ? (
+          <MusicViewToggle mode={music.viewMode} onChange={music.setViewMode} />
+        ) : null;
+      },
+      fillsView: (ctx) => {
+        const music = ctx.view(MUSIC_VIEW);
+        return music.configured && music.viewMode === 'map';
+      },
+      footer: (ctx) => {
+        const music = ctx.view(MUSIC_VIEW);
+        return music.configured && music.viewMode === 'map' ? <TasteMapLegend /> : null;
+      },
+      activeRowKeys: (ctx) =>
+        ctx.view(MUSIC_VIEW).viewMode === 'map' ? [] : musicTabRowKeys(ctx.view(MUSIC_VIEW).allMusicRows),
     },
   ],
 };

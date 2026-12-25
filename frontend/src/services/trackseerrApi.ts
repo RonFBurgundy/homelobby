@@ -2,6 +2,7 @@ import {
   BookSearchResponseSchema,
   CreateMusicBatchResponseSchema,
   MusicAccountResponseSchema,
+  MusicArtistProfileSchema,
   MusicDetailResponseSchema,
   MusicForMeResponseSchema,
   MusicForMeRowPageSchema,
@@ -25,6 +26,7 @@ import {
   type CreateMusicRequest,
   type CreateTrackseerrIssue,
   type MusicAccountResponse,
+  type MusicArtistProfile,
   type MusicDetailResponse,
   type MusicForMeResponse,
   type MusicForMeRowPage,
@@ -202,6 +204,26 @@ export async function fetchMusicDetail(
     fetchImpl,
   );
   return MusicDetailResponseSchema.parse(data);
+}
+
+/** Which artist to profile: exactly one of the catalogue id or the library artist id. */
+export type MusicArtistProfileTarget =
+  | { readonly discoveryId: string }
+  | { readonly libraryArtistId: string };
+
+export async function fetchMusicArtistProfile(
+  target: MusicArtistProfileTarget,
+  fetchImpl: typeof fetch = fetch,
+): Promise<MusicArtistProfile> {
+  const params = new URLSearchParams();
+  if ('discoveryId' in target) params.set('discoveryId', target.discoveryId);
+  else params.set('libraryArtistId', target.libraryArtistId);
+  const data = await requestJson(
+    `/api/requests/music/artist-profile?${params.toString()}`,
+    { method: 'GET' },
+    fetchImpl,
+  );
+  return MusicArtistProfileSchema.parse(data);
 }
 
 export interface FetchMusicRequestsParams {
