@@ -54,6 +54,8 @@ describe('filter toolbar and fillsView slots', () => {
     const html = render(registry, 'fakeplay');
     expect(html).toContain('FAKE-TOOLBAR');
     expect(html).toContain('FAKE-BODY');
+    expect(html.indexOf('discover-quick-search')).toBeGreaterThan(-1);
+    expect(html.indexOf('FAKE-TOOLBAR')).toBeGreaterThan(html.indexOf('discover-quick-search'));
     expect(html).toContain('overflow-hidden">');
     expect(html).not.toContain('overflow-y-auto pt-4');
   });

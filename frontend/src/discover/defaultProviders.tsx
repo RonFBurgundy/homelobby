@@ -1,5 +1,12 @@
 import { useCallback } from 'react';
-import { ArtistPickerModal, MusicViewToggle, TasteMapLegend, shouldShowMusicViewToggle } from '../components/music';
+import {
+  ArtistPickerModal,
+  MusicViewToggle,
+  TasteMapLegend,
+  TasteTuningButton,
+  TasteTuningModal,
+  shouldShowMusicViewToggle,
+} from '../components/music';
 import { SeerrRequestsPanel } from '../components/views/requests/SeerrRequestsPanel';
 import { refFromRecentRequest } from '../detail';
 import { FEATURE_IDS, type RecentRequestItem } from '@homelobby/shared';
@@ -277,6 +284,13 @@ const musicProvider: DiscoverRowProvider = {
         </>
       ),
       overlay: (
+        <>
+        <TasteTuningModal
+          open={music.tuning.open}
+          csrfToken={ctx.csrfToken}
+          userId={ctx.userId}
+          onClose={() => music.tuning.setOpen(false)}
+        />
         <ArtistPickerModal
           open={music.picker.open}
           csrfToken={ctx.csrfToken}
@@ -288,6 +302,7 @@ const musicProvider: DiscoverRowProvider = {
           onGenresSaved={music.picker.onGenresSaved}
           onFinished={music.picker.onFinished}
         />
+        </>
       ),
       onboardingRefreshKey: music.onboardingRefreshKey,
     };
@@ -318,7 +333,10 @@ const musicProvider: DiscoverRowProvider = {
           sourceCount: music.tasteSourceCount,
           searchActive: false,
         }) ? (
-          <MusicViewToggle mode={music.viewMode} onChange={music.setViewMode} />
+          <>
+            <MusicViewToggle mode={music.viewMode} onChange={music.setViewMode} />
+            <TasteTuningButton onOpen={() => music.tuning.setOpen(true)} />
+          </>
         ) : null;
       },
       fillsView: (ctx) => {

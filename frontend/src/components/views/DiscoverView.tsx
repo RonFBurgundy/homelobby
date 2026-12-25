@@ -530,7 +530,6 @@ export function DiscoverView({
         }
         right={
           <>
-            {!search.active && activeFilter?.toolbar?.(filterCtx)}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -567,6 +566,7 @@ export function DiscoverView({
                 </button>
               )}
             </form>
+            {!search.active && activeFilter?.toolbar?.(filterCtx)}
             {filter === 'all' && !search.active && (
               <button
                 type="button"

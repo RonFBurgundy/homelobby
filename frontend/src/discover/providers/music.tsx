@@ -25,6 +25,7 @@ import { fetchTasteMap, sendTasteFeedback, undoTasteFeedback } from '../../servi
 import { runWhenIdle, tasteMapCache } from '../../components/music/tasteMap/tasteMapCache';
 import { useDiscoverEvents } from '../../hooks/useDiscoverEvents';
 import { useTasteSources } from '../../hooks/useTasteSources';
+import { tasteHiddenStore, useTasteHidden } from '../../components/music/tasteHiddenStore';
 import { PickArtistsBanner } from '../../components/music/PickArtistsBanner';
 import type { PickStep } from '../../components/music/artistPickerFlow';
 import {
@@ -34,7 +35,6 @@ import {
   feedbackToastMessage,
   isArtistCard,
   musicSetupBanner,
-  nextHiddenSet,
   withoutHiddenArtists,
   type CardFeedbackKind,
   type MusicCardTaste,
@@ -183,6 +183,7 @@ export interface MusicDiscoverState {
   readonly tasteSourceCount: number;
   /** Rows, or Map when the saved choice is Map and a taste source exists. */
   readonly viewMode: MusicViewMode;
+  readonly tuning: { readonly open: boolean; readonly setOpen: (open: boolean) => void };
   readonly setViewMode: (mode: MusicViewMode) => void;
 }
 
@@ -210,11 +211,11 @@ export function useMusicDiscover(
   const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
   const [dismissingPicks, setDismissingPicks] = useState<boolean>(false);
   const [lbPromptDismissed, setLbPromptDismissed] = useState<boolean>(() => readLbDismissed(userId));
-  const [hiddenArtists, setHiddenArtists] = useState<ReadonlySet<string>>(() => new Set());
-  const [hiddenGenres, setHiddenGenres] = useState<ReadonlySet<string>>(() => new Set());
   const [notice, setNotice] = useState<MusicNotice | null>(null);
   const tasteSources = useTasteSources();
   const tasteAvailable = tasteSources.sourceId !== null;
+  const { artists: hiddenArtists, genres: hiddenGenres } = useTasteHidden(userId, tasteAvailable);
+  const [tuningOpen, setTuningOpen] = useState<boolean>(false);
   const [preferredView, setPreferredView] = useState<MusicViewMode>(readMusicViewPreference);
   const viewMode = resolveMusicViewMode(tasteSources.sources.length, preferredView, tasteSources.ready);
   const setViewMode = useCallback((mode: MusicViewMode): void => {
@@ -360,7 +361,7 @@ export function useMusicDiscover(
       if (kind === 'hide_genre') {
         const genreName = (genre ?? '').trim();
         if (!genreName || !csrfToken) return;
-        setHiddenGenres((prev) => nextHiddenSet(prev, genreName, true));
+        tasteHiddenStore.hide(userId, 'genre', genreName);
         try {
           await sendTasteFeedback({ kind, name: genreName }, csrfToken);
           showNotice({
@@ -369,7 +370,7 @@ export function useMusicDiscover(
             undo: () => {
               undoTasteFeedback('hide_genre', genreName, csrfToken)
                 .then(() => {
-                  setHiddenGenres((prev) => nextHiddenSet(prev, genreName, false));
+                  tasteHiddenStore.unhide(userId, 'genre', genreName);
                   showNotice({ message: `Restored ${capitalizeGenre(genreName)}`, tone: 'ok' });
                 })
                 .catch((err: unknown) => {
@@ -378,7 +379,7 @@ export function useMusicDiscover(
             },
           });
         } catch (err: unknown) {
-          setHiddenGenres((prev) => nextHiddenSet(prev, genreName, false));
+          tasteHiddenStore.unhide(userId, 'genre', genreName);
           showNotice({ message: err instanceof Error ? err.message : 'Could not save that', tone: 'error' });
         }
         return;
@@ -387,7 +388,7 @@ export function useMusicDiscover(
       if (!name || !csrfToken) return;
       const event = feedbackEvent(item, kind);
       if (event) events.report(rowKey, name, event);
-      if (kind === 'hide_artist') setHiddenArtists((prev) => nextHiddenSet(prev, name, true));
+      if (kind === 'hide_artist') tasteHiddenStore.hide(userId, 'artist', name);
       try {
         const res = await sendTasteFeedback({ kind, name }, csrfToken);
         const lower = name.toLowerCase();
@@ -400,7 +401,7 @@ export function useMusicDiscover(
                 undo: () => {
                   undoTasteFeedback('hide_artist', stored.key, csrfToken)
                     .then(() => {
-                      setHiddenArtists((prev) => nextHiddenSet(prev, name, false));
+                      tasteHiddenStore.unhide(userId, 'artist', name);
                       showNotice({ message: `Restored ${name}`, tone: 'ok' });
                     })
                     .catch((err: unknown) => {
@@ -414,11 +415,11 @@ export function useMusicDiscover(
             : {}),
         });
       } catch (err: unknown) {
-        if (kind === 'hide_artist') setHiddenArtists((prev) => nextHiddenSet(prev, name, false));
+        if (kind === 'hide_artist') tasteHiddenStore.unhide(userId, 'artist', name);
         showNotice({ message: err instanceof Error ? err.message : 'Could not save that', tone: 'error' });
       }
     },
-    [csrfToken, events, showNotice],
+    [csrfToken, events, showNotice, userId],
   );
 
   const taste = useMemo<MusicCardTaste | null>(() => {
@@ -599,6 +600,7 @@ export function useMusicDiscover(
     tasteSourceCount: tasteSources.sources.length,
     viewMode,
     setViewMode,
+    tuning: { open: tuningOpen, setOpen: setTuningOpen },
   };
 }
 

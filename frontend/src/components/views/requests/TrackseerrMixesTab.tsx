@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Eye, Loader2, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import {
   MUSIC_MIX_MAX_COUNT,
+  type FavoriteArtist,
   type CreateMusicMixRequest,
   type MusicMix,
   type MusicMixErrorCode,
@@ -19,6 +20,9 @@ import {
   previewMusicMix,
   updateMusicMix,
 } from '../../../services/mixesApi';
+import { fetchFavoriteArtists, fetchTrackseerrScrobbles } from '../../../services/accountApi';
+import { ArtistPickerModal, TasteSetupLine, type PickStep } from '../../music';
+import { needsListeningHistory } from './mixSetup';
 import { ListRow, StatusChip, ToolButton, ToolTray } from '../../ui';
 import { MixEditorModal } from './MixEditorModal';
 import {
@@ -64,6 +68,46 @@ export function TrackseerrMixesTab({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editor, setEditor] = useState<EditorState>({ open: false });
   const [saving, setSaving] = useState<boolean>(false);
+  const [lbConnected, setLbConnected] = useState<boolean | null>(null);
+  const [hasPicks, setHasPicks] = useState<boolean | null>(null);
+  const [pickerOpen, setPickerOpen] = useState<boolean>(false);
+  const [pickerStep, setPickerStep] = useState<PickStep>('artists');
+  const [pickerInitial, setPickerInitial] = useState<readonly FavoriteArtist[]>([]);
+  const [pickerMode, setPickerMode] = useState<'onboarding' | 'edit'>('edit');
+  const needsHistory = needsListeningHistory(actionError?.code);
+
+  useEffect(() => {
+    if (!needsHistory) return undefined;
+    let cancelled = false;
+    fetchTrackseerrScrobbles()
+      .then((res) => {
+        if (!cancelled) setLbConnected(res.config?.listenbrainzConnected ?? true);
+      })
+      .catch((err: unknown) => {
+        console.warn('Could not load ListenBrainz status for the mix prompt', err instanceof Error ? err.message : err);
+        // Unknown state: leave the ListenBrainz line out rather than guess.
+        if (!cancelled) setLbConnected(true);
+      });
+    fetchFavoriteArtists()
+      .then((res) => {
+        if (cancelled) return;
+        setHasPicks(res.artists.length > 0);
+        setPickerInitial(res.artists);
+        setPickerMode(res.onboardingDone ? 'edit' : 'onboarding');
+      })
+      .catch((err: unknown) => {
+        console.warn('Could not load favourite artists for the mix prompt', err instanceof Error ? err.message : err);
+        if (!cancelled) setHasPicks(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsHistory]);
+
+  const openPicker = (step: PickStep): void => {
+    setPickerStep(step);
+    setPickerOpen(true);
+  };
 
   const loadMixes = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -304,7 +348,40 @@ export function TrackseerrMixesTab({
           {loadError}
         </div>
       )}
-      {actionError && <MixErrorCallout code={actionError.code} onOpenAccount={onOpenAccount} />}
+      {actionError && needsHistory ? (
+        <div className="space-y-2">
+          <TasteSetupLine
+            showPicks={hasPicks === false}
+            showListenBrainz={lbConnected === false}
+            onPickArtists={() => openPicker('artists')}
+            onSetupListenBrainz={() => openPicker('listenbrainz')}
+          />
+          <p className="text-xs font-mono text-neutral-400">
+            This mix needs some listening history first.{' '}
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="underline underline-offset-2 hover:text-white"
+            >
+              Dismiss
+            </button>
+          </p>
+        </div>
+      ) : actionError ? (
+        <MixErrorCallout code={actionError.code} onOpenAccount={onOpenAccount} />
+      ) : null}
+      <ArtistPickerModal
+        open={pickerOpen}
+        csrfToken={csrfToken}
+        initial={pickerInitial}
+        onClose={() => setPickerOpen(false)}
+        onSaved={(res) => {
+          setHasPicks(res.artists.length > 0);
+          setPickerInitial(res.artists);
+        }}
+        mode={pickerMode}
+        initialStep={pickerStep}
+      />
 
       {loading && mixes.length === 0 ? (
         <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">

@@ -8,6 +8,7 @@ import type {
 } from '@homelobby/shared';
 import { fetchTasteMap, sendTasteFeedback } from '../services/musicTasteApi';
 import { tasteMapCache } from '../components/music/tasteMap/tasteMapCache';
+import { tasteHiddenStore, useTasteHidden } from '../components/music/tasteHiddenStore';
 
 /** What the card under the map is showing. */
 export type TasteMapSelection =
@@ -33,14 +34,12 @@ export interface UseTasteMapReturn {
   readonly setSelection: (selection: TasteMapSelection | null) => void;
   readonly selectedArtist: TasteMapArtist | null;
   readonly selectedGenre: TasteMapGenre | null;
-  /** Lowercased names and genres hidden this session; their lights and islands disappear at once. */
+  /** Lowercased names and genres the user hid (shared with Discover's cards); their lights and islands disappear at once. */
   readonly hiddenArtists: ReadonlySet<string>;
   readonly hiddenGenres: ReadonlySet<string>;
   readonly notice: TasteMapNotice | null;
   readonly sendFeedback: (kind: TasteFeedbackKind, name: string) => Promise<void>;
 }
-
-const normalizeName = (name: string): string => name.trim().toLowerCase();
 
 /** Loads the taste map for Discover's Map view (one request per window, kept in a session cache that outlives this hook) and holds the selection. */
 export function useTasteMap(
@@ -55,8 +54,7 @@ export function useTasteMap(
   const [error, setError] = useState<string | null>(null);
   const [selection, setSelection] = useState<TasteMapSelection | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
-  const [hiddenArtists, setHiddenArtists] = useState<ReadonlySet<string>>(new Set());
-  const [hiddenGenres, setHiddenGenres] = useState<ReadonlySet<string>>(new Set());
+  const { artists: hiddenArtists, genres: hiddenGenres } = useTasteHidden(userId, enabled);
   const [notice, setNotice] = useState<TasteMapNotice | null>(null);
 
   useEffect(() => {
@@ -132,8 +130,8 @@ export function useTasteMap(
       try {
         await sendTasteFeedback({ kind, name }, csrfToken);
         tasteMapCache.invalidate(userId);
-        if (kind === 'hide_artist') setHiddenArtists((prev) => new Set(prev).add(normalizeName(name)));
-        if (kind === 'hide_genre') setHiddenGenres((prev) => new Set(prev).add(normalizeName(name)));
+        if (kind === 'hide_artist') tasteHiddenStore.hide(userId, 'artist', name);
+        if (kind === 'hide_genre') tasteHiddenStore.hide(userId, 'genre', name);
         setNotice({
           tone: 'ok',
           message:
@@ -141,7 +139,8 @@ export function useTasteMap(
               ? `Discover will skip ${name}`
               : `Discover will lean toward ${name}`,
         });
-        setReloadNonce((n) => n + 1);
+        // Hides vanish from the map through the shared hidden set; only a lean needs a redraw.
+        if (kind !== 'hide_artist' && kind !== 'hide_genre') setReloadNonce((n) => n + 1);
       } catch (err: unknown) {
         console.warn('Could not save taste feedback', { kind, err: err instanceof Error ? err.message : 'Unknown error' });
         setNotice({ tone: 'error', message: err instanceof Error ? err.message : 'Could not save that' });

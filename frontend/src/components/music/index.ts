@@ -64,3 +64,12 @@ export {
   type TasteMapPanelProps,
 } from './tasteMap';
 export * from './artistProfile';
+export {
+  TasteHiddenStore,
+  tasteHiddenStore,
+  useTasteHidden,
+  type TasteHiddenKind,
+  type TasteHiddenSnapshot,
+} from './tasteHiddenStore';
+export { buildTuningLists, type TuningEntry, type TuningLists } from './tasteTuning';
+export { TasteTuningButton, TasteTuningModal, type TasteTuningModalProps } from './TasteTuningModal';
