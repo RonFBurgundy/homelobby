@@ -4,6 +4,7 @@ import {
   type UpdateGeneralSettings,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
+import { mutationHeaders } from './http';
 
 /** The app name and opening page in force, with the built-in name and whether it was overridden. */
 export async function fetchGeneralSettings(
@@ -23,7 +24,7 @@ export async function updateGeneralSettings(
     '/api/admin/general',
     {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(patch),
     },
     fetchImpl,

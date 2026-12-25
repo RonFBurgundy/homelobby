@@ -19,7 +19,7 @@ export function SignInSecurityForm({ settings, busyKey, canSave, error, onChange
   return (
     <section
       aria-labelledby="signin-security-title"
-      className="space-y-3 rounded-[4px] border border-line-subtle bg-card p-3"
+      className="space-y-3 rounded-card border border-line-subtle bg-card p-3"
     >
       <h3 id="signin-security-title" className="flex items-center gap-2 text-sm font-semibold text-ink">
         <ShieldCheck className="h-4 w-4 text-amber" aria-hidden="true" />
@@ -56,7 +56,7 @@ export function SignInSecurityForm({ settings, busyKey, canSave, error, onChange
       {error ? (
         <div
           role="alert"
-          className="break-words rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
         >
           {error}
         </div>
@@ -113,7 +113,7 @@ export function SignInSecuritySection({ csrfToken }: SignInSecuritySectionProps)
 
   if (!settings) {
     return error ? (
-      <div role="alert" className="rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error">
+      <div role="alert" className="rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error">
         {error}
       </div>
     ) : null;

@@ -12,6 +12,7 @@ import { getUserById } from '../db/index.js';
 import { ipOnlyRateLimit } from '../security/rateLimit.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { TotpCheckResult, TotpService } from '../services/totp/index.js';
+import { parsePositiveIntParam, requireSession } from './shared.js';
 
 export const REAUTH_REQUIRED_CODE = 'reauth_required';
 const REAUTH_REQUIRED_ERROR = 'Sign in again to change security settings.';
@@ -26,12 +27,6 @@ export interface TotpRoutesOptions {
   readonly db: Database.Database;
   readonly totp: TotpService;
   readonly sessionSecret: string;
-}
-
-function parseUserIdParam(raw: unknown): number | null {
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null;
-  const id = Number(raw);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 function proofFailure(result: Extract<TotpCheckResult, { ok: false }>): { status: number; error: string } {
@@ -59,8 +54,8 @@ export async function registerTotpRoutes(app: FastifyInstance, opts: TotpRoutesO
     '/api/account/totp/setup',
     { preHandler: [requireAuth, requireCsrf], config: mutateLimit },
     async (request, reply) => {
-      const session = request.authSession;
-      if (!session) return reply.code(401).send({ error: 'Authentication required' });
+      const session = requireSession(request, reply);
+      if (!session) return;
       if (!isRecentSignIn(session.createdAt)) {
         return reply.code(403).send({ code: REAUTH_REQUIRED_CODE, error: REAUTH_REQUIRED_ERROR });
       }
@@ -81,8 +76,8 @@ export async function registerTotpRoutes(app: FastifyInstance, opts: TotpRoutesO
     '/api/account/totp/confirm',
     { preHandler: [requireAuth, requireCsrf], config: mutateLimit },
     async (request, reply) => {
-      const session = request.authSession;
-      if (!session) return reply.code(401).send({ error: 'Authentication required' });
+      const session = requireSession(request, reply);
+      if (!session) return;
       if (!isRecentSignIn(session.createdAt)) {
         return reply.code(403).send({ code: REAUTH_REQUIRED_CODE, error: REAUTH_REQUIRED_ERROR });
       }
@@ -156,7 +151,7 @@ export async function registerTotpRoutes(app: FastifyInstance, opts: TotpRoutesO
     '/api/admin/users/:id/totp/reset',
     { preHandler: [requireAuth, requireAdmin, requireCsrf] },
     async (request, reply) => {
-      const userId = parseUserIdParam(request.params.id);
+      const userId = parsePositiveIntParam(request.params.id);
       if (userId === null) return reply.code(400).send({ error: 'Invalid user ID' });
       const removed = opts.totp.remove(userId);
       request.log.info(

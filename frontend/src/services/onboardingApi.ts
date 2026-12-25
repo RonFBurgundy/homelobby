@@ -9,6 +9,7 @@ import {
   type OnboardingTemplateUpdate,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
+import { mutationHeaders } from './http';
 
 export async function fetchOnboardingCards(
   placement: string,
@@ -29,7 +30,7 @@ export async function dismissOnboardingCard(
 ): Promise<void> {
   const data = await requestJson(
     `/api/onboarding/cards/${encodeURIComponent(id)}/dismiss`,
-    { method: 'POST', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'POST', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
   OnboardingDismissResponseSchema.parse(data);
@@ -52,7 +53,7 @@ export async function updateAdminOnboardingTemplate(
     `/api/admin/onboarding/${encodeURIComponent(templateId)}`,
     {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -69,7 +70,7 @@ export async function createAdminOnboardingTemplate(
     '/api/admin/onboarding',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -86,7 +87,7 @@ export async function deleteAdminOnboardingTemplate(
     `/api/admin/onboarding/${encodeURIComponent(templateId)}`,
     {
       method: 'DELETE',
-      headers: { 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );

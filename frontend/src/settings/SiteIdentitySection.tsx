@@ -20,7 +20,7 @@ import {
 } from './generalFormState';
 
 const CONTROL_CLASS =
-  'h-11 w-full rounded-[3px] border border-line bg-elevated px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
+  'h-11 w-full rounded-ctl border border-line bg-elevated px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
 
 export interface SiteIdentityFormProps {
   readonly settings: AdminGeneralSettings;
@@ -53,7 +53,7 @@ export function SiteIdentityForm({
   return (
     <section
       aria-labelledby="general-title"
-      className="space-y-4 rounded-[4px] border border-line-subtle bg-card p-3"
+      className="space-y-4 rounded-card border border-line-subtle bg-card p-3"
     >
       <h3 id="general-title" className="text-sm font-semibold text-ink">
         Site identity
@@ -127,7 +127,7 @@ export function SiteIdentityForm({
           disabled={!changed || !valid || saving || !canSave}
           className="tape-deck-btn inline-flex h-11 w-full items-center justify-center px-4 text-micro text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
-          {saving ? 'Saving...' : 'Save'}
+          {saving ? 'Saving…' : 'Save'}
         </button>
         {saved ? (
           <span role="status" className="text-xs text-status-success">
@@ -138,7 +138,7 @@ export function SiteIdentityForm({
       {error ? (
         <div
           role="alert"
-          className="break-words rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
         >
           {error}
         </div>
@@ -235,7 +235,7 @@ export function SiteIdentitySection({
     return loadError ? (
       <div
         role="alert"
-        className="flex flex-wrap items-center gap-3 rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+        className="flex flex-wrap items-center gap-3 rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
       >
         <span className="min-w-0 break-words">{loadError}</span>
         <button
@@ -250,7 +250,7 @@ export function SiteIdentitySection({
     ) : (
       <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
         <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading site identity...
+        Loading site identity…
       </div>
     );
   }

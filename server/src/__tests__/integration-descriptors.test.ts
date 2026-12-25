@@ -252,7 +252,7 @@ describe('default capability registries keep their pre-descriptor registration o
       createDefaultIssueProviderRegistry(shared)
         .list()
         .map((p) => p.id),
-    ).toEqual(['seerr', 'trackseerr', 'books']);
+    ).toEqual(['seerr', 'ombi', 'trackseerr', 'books']);
     expect(
       createDefaultNativeQuotaRegistry(shared)
         .list()

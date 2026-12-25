@@ -37,6 +37,7 @@ describe('Unified Account, Concerts & TrackSeerr Issues routes', () => {
   async function setupApp(opts: {
     readonly seerrFetch?: typeof fetch;
     readonly trackseerrFetch?: typeof fetch;
+    readonly seerrLogger?: { warn(obj: Record<string, unknown>, msg: string): void };
     readonly seerrConfigured?: boolean;
     readonly trackseerrConfigured?: boolean;
     readonly role?: 'user' | 'admin';
@@ -67,7 +68,11 @@ describe('Unified Account, Concerts & TrackSeerr Issues routes', () => {
     app = await buildApp({
       config,
       db,
-      seerr: createSeerrClient({ config, fetchImpl: opts.seerrFetch }),
+      seerr: createSeerrClient({
+        config,
+        fetchImpl: opts.seerrFetch,
+        ...(opts.seerrLogger ? { logger: opts.seerrLogger } : {}),
+      }),
       trackseerr: createTrackseerrClient({ config, fetchImpl: opts.trackseerrFetch }),
       logger: false,
     });
@@ -274,9 +279,13 @@ describe('Unified Account, Concerts & TrackSeerr Issues routes', () => {
     const trackseerrFetch = vi
       .fn<typeof fetch>()
       .mockResolvedValue(new Response('{}', { status: 401, headers: json }));
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const warn = vi.fn();
 
-    const { app: server, cookieHeader } = await setupApp({ seerrFetch, trackseerrFetch });
+    const { app: server, cookieHeader } = await setupApp({
+      seerrFetch,
+      trackseerrFetch,
+      seerrLogger: { warn },
+    });
     const res = await server.inject({
       method: 'GET',
       url: '/api/account/summary',
@@ -288,7 +297,6 @@ describe('Unified Account, Concerts & TrackSeerr Issues routes', () => {
     const seerr = SeerrAccountDataSchema.parse(parsed.integrations.seerr);
     expect(seerr.quota).toBeNull();
     expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
   });
 
   it('GET /api/account/summary gracefully degrades when TrackSeerr returns 401/403', async () => {
@@ -598,6 +606,21 @@ describe('Unified Account, Concerts & TrackSeerr Issues routes', () => {
                 image_url: null,
                 saved: false,
               },
+              {
+                id: 'evt-102',
+                name: 'Unsafe Ticket Show',
+                artist_name: 'The Midnight',
+                local_date: '2026-12-21',
+                starts_at: null,
+                venue_name: 'Mohawk',
+                city: 'Austin',
+                region: 'TX',
+                country_code: 'US',
+                distance_km: 5.0,
+                ticket_url: 'javascript:alert(1)',
+                image_url: null,
+                saved: false,
+              },
             ],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -677,6 +700,9 @@ describe('Unified Account, Concerts & TrackSeerr Issues routes', () => {
     expect(nearMeParsed.configured).toBe(true);
     expect(nearMeParsed.locationConfigured).toBe(true);
     expect(nearMeParsed.items[0]?.id).toBe('evt-101');
+    expect(nearMeParsed.items[0]?.ticketUrl).toBe('https://tickets.example.com/101');
+    expect(nearMeParsed.items[1]?.id).toBe('evt-102');
+    expect(nearMeParsed.items[1]?.ticketUrl).toBeNull();
 
     // Save / unsave concert CSRF + success
     const saveNoCsrf = await server.inject({

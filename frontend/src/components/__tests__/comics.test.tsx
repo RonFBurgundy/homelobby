@@ -120,7 +120,7 @@ describe('comic components', () => {
 
   it('renders the page view shell with search and refresh', () => {
     const html = renderToStaticMarkup(<ComicsView />);
-    expect(html).toContain('Search comics...');
+    expect(html).toContain('Search comics…');
     expect(html).toContain('aria-label="Refresh comics"');
   });
 });

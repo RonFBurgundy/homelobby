@@ -27,7 +27,6 @@ export type { GuideId } from './guides';
 export { IssuesView, type IssuesViewProps } from './IssuesView';
 export { LoginView, type LoginViewProps } from './LoginView';
 export { MyRequestsView, type MyRequestsViewProps } from './MyRequestsView';
-export { RequestsView, type RequestsViewProps } from './RequestsView';
 export {
   SeerrRequestsPanel,
   type SeerrRequestsPanelProps,

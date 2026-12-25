@@ -91,81 +91,8 @@ import {
   type UserStatsResponse,
   type WatchHistoryResponse,
 } from '@homelobby/shared';
-import { FEATURE_DISABLED_CODE, FEATURE_DISABLED_MESSAGE, detectFeatureDisabled } from './featureGate';
-
-export class ApiError extends Error {
-  readonly status: number;
-  /** Machine-readable `code` from the error response body, when the server sent one. */
-  readonly code: string | null;
-
-  constructor(message: string, status: number, code: string | null = null) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.code = code;
-  }
-}
-
-async function extractErrorMessage(response: Response): Promise<string> {
-  try {
-    const body: unknown = await response.json();
-    if (
-      typeof body === 'object' &&
-      body !== null &&
-      'error' in body &&
-      typeof body.error === 'string' &&
-      body.error.trim().length > 0
-    ) {
-      return body.error;
-    }
-  } catch {
-    // Non-JSON or empty error body; fall back to HTTP status.
-  }
-
-  return response.statusText.trim().length > 0
-    ? `${response.status} ${response.statusText}`
-    : `HTTP ${response.status}`;
-}
-
-async function requestJson(
-  url: string,
-  init: RequestInit,
-  fetchImpl: typeof fetch = fetch,
-): Promise<unknown> {
-  const response = await fetchImpl(url, {
-    ...init,
-    credentials: 'same-origin',
-  });
-
-  if (!response.ok) {
-    if (await detectFeatureDisabled(response)) {
-      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
-    }
-    const message = await extractErrorMessage(response);
-    throw new ApiError(message, response.status);
-  }
-
-  return (await response.json()) as unknown;
-}
-
-async function requestVoid(
-  url: string,
-  init: RequestInit,
-  fetchImpl: typeof fetch = fetch,
-): Promise<void> {
-  const response = await fetchImpl(url, {
-    ...init,
-    credentials: 'same-origin',
-  });
-
-  if (!response.ok) {
-    if (await detectFeatureDisabled(response)) {
-      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
-    }
-    const message = await extractErrorMessage(response);
-    throw new ApiError(message, response.status);
-  }
-}
+import { ApiError, mutationHeaders, requestJson, requestVoid } from './http';
+export { ApiError } from './http';
 
 export async function fetchHealth(fetchImpl: typeof fetch = fetch): Promise<HealthResponse> {
   const data = await requestJson('/api/health', { method: 'GET' }, fetchImpl);
@@ -293,9 +220,7 @@ export async function postLogout(
     '/api/auth/logout',
     {
       method: 'POST',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -309,9 +234,7 @@ export async function postLogoutAll(
     '/api/auth/logout-all',
     {
       method: 'POST',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -345,10 +268,7 @@ export async function createAdminService(
     '/api/admin/services',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -366,10 +286,7 @@ export async function updateAdminService(
     `/api/admin/services/${id}`,
     {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -386,9 +303,7 @@ export async function deleteAdminService(
     `/api/admin/services/${id}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -402,9 +317,7 @@ export async function syncAdminServicesFromEnv(
     '/api/admin/services/sync-env',
     {
       method: 'POST',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -426,9 +339,7 @@ export async function postAdminStatusRefresh(
     '/api/admin/status/refresh',
     {
       method: 'POST',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -496,10 +407,7 @@ export async function createAdminUpgradeGoal(
     '/api/admin/upgrades/goals',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -517,10 +425,7 @@ export async function updateAdminUpgradeGoal(
     `/api/admin/upgrades/goals/${id}`,
     {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -537,9 +442,7 @@ export async function deleteAdminUpgradeGoal(
     `/api/admin/upgrades/goals/${id}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -554,10 +457,7 @@ export async function createAdminDonationLink(
     '/api/admin/upgrades/donations',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -575,10 +475,7 @@ export async function updateAdminDonationLink(
     `/api/admin/upgrades/donations/${id}`,
     {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -595,9 +492,7 @@ export async function deleteAdminDonationLink(
     `/api/admin/upgrades/donations/${id}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -693,10 +588,7 @@ export async function saveBookBookmark(
     '/api/books/bookmarks',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -716,9 +608,7 @@ export async function deleteBookBookmark(
     `/api/books/bookmarks/${bookId}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -740,10 +630,7 @@ export async function createEreaderDevice(
     '/api/books/ereaders',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -763,9 +650,7 @@ export async function deleteEreaderDevice(
     `/api/books/ereaders/${id}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -781,10 +666,7 @@ export async function sendBookToEreader(
     `/api/books/${bookId}/send`,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -827,10 +709,7 @@ export async function postMediaRequest(
     '/api/requests/media',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -873,10 +752,7 @@ export async function postMusicRequest(
     '/api/requests/music',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -935,10 +811,7 @@ export async function postBookRequest(
     '/api/requests/books',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -958,9 +831,7 @@ export async function deleteBookRequestById(
     `/api/requests/books/${id}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -989,10 +860,7 @@ export async function createLocalMediaIssue(
     '/api/requests/books/issues',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -1010,10 +878,7 @@ export async function updateLocalMediaIssue(
     `/api/admin/requests/books/issues/${id}`,
     {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,

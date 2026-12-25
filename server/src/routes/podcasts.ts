@@ -13,6 +13,9 @@ import {
 } from '@homelobby/shared';
 import type { PodcastSource, PodcastSourceRegistry } from '../services/podcasts/index.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
+import { contentDisposition } from '../providers/media.js';
+import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
+import { errorMessage } from './shared.js';
 
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 100;
@@ -32,16 +35,6 @@ function parseBoundedInt(raw: unknown, fallback: number, min: number, max: numbe
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isSafeInteger(parsed) || parsed < min) return fallback;
   return Math.min(parsed, max);
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : 'Unknown error';
-}
-
-/** `Content-Disposition` filename: ASCII-safe, no quotes or separators. */
-function safeAttachmentName(raw: string): string {
-  const cleaned = raw.replace(/[^\x20-\x7e]/g, '_').replace(/["\\/;]/g, '_').trim();
-  return cleaned.length > 0 ? cleaned : 'episode';
 }
 
 export async function registerPodcastsRoutes(
@@ -175,7 +168,7 @@ export async function registerPodcastsRoutes(
     '/api/podcasts/:sourceId/:podcastId/cover',
     {
       preHandler: [requireAuth],
-      config: { rateLimit: false },
+      config: { rateLimit: MEDIA_ART_RATE_LIMIT },
     },
     async (request, reply) => {
       const resolved = resolveSource(request.params.sourceId, request.params.podcastId);
@@ -234,7 +227,7 @@ export async function registerPodcastsRoutes(
         reply
           .code(200)
           .header('Content-Type', contentType)
-          .header('Content-Disposition', `attachment; filename="${safeAttachmentName(payload.filename)}"`)
+          .header('Content-Disposition', contentDisposition(payload.filename, 'episode'))
           .header('Cache-Control', 'private, no-store');
         if (contentLength && /^\d+$/.test(contentLength)) {
           reply.header('Content-Length', contentLength);

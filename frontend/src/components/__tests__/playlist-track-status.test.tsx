@@ -76,7 +76,7 @@ describe('PlaylistTrackList availability', () => {
 
   it('offers request button and checkbox only for requestable tracks', () => {
     const html = render(entries);
-    expect(html.match(/Request Track/g)).toHaveLength(1);
+    expect(html.match(/Request track/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Select Want"');
     for (const title of ['Have', 'Asked', 'Loading', 'Unsure', 'Skip']) {
       expect(html).not.toContain(`aria-label="Select ${title}"`);
@@ -100,7 +100,7 @@ describe('PlaylistTrackList availability', () => {
   it('an optimistic request hides the button and shows Requested', () => {
     const optimistic = entries.map((e) => (e.key === 'k1' ? { ...e, track: markRequested(e.track) } : e));
     const html = render(optimistic);
-    expect(html).not.toContain('Request Track');
+    expect(html).not.toContain('Request track');
     expect(html).toContain('Request missing (0)');
   });
 });

@@ -36,8 +36,11 @@ function requireNumericId(id: string): number {
  */
 export function createSeerrIssueProvider(deps: {
   readonly seerr: MediaRequestProvider;
+  /** False while another movie and TV backend (Ombi) is active; absent means always on. */
+  readonly isActive?: () => boolean;
 }): ThreadedIssueProvider {
   const { seerr } = deps;
+  const isActive = deps.isActive ?? (() => true);
   return {
     id: 'seerr',
     label: 'Movies & TV',
@@ -47,7 +50,7 @@ export function createSeerrIssueProvider(deps: {
     detailFields: DETAIL_FIELDS,
     maxMessageLength: 500,
     issueTypes: SeerrIssueTypeSchema.options.map((id) => ({ id, label: ISSUE_TYPE_LABELS[id] ?? id })),
-    isConfigured: () => seerr.isConfigured,
+    isConfigured: () => seerr.isConfigured && isActive(),
     isValidId: (id) => parseNumericId(id) !== null,
     async list(viewer: AuthUser, ctx): Promise<IssueSummary[]> {
       const result = await seerr.listMyIssues(viewer, { allUsers: ctx.allUsers });

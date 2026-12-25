@@ -1,3 +1,12 @@
+import { AUDIOBOOKREQUEST_PROBE } from '../providers/audiobookrequest.js';
+import { AUDIOBOOKSHELF_PROBE } from '../providers/audiobookshelf.js';
+import { JELLYSTAT_PROBE } from '../providers/jellystat.js';
+import { KAVITA_PROBE } from '../providers/kavita.js';
+import { KOMGA_PROBE } from '../providers/komga.js';
+import { OMBI_PROBE } from '../providers/ombi.js';
+import { SEERR_PROBE } from '../providers/seerr.js';
+import { TAUTULLI_PROBE } from '../providers/tautulli.js';
+import { PLEX_PROBE } from '../services/plexAuth.js';
 import type {
   ConnectionTestInput,
   ConnectionTestVerdict,
@@ -5,10 +14,10 @@ import type {
 } from './types.js';
 
 /*
- * Typed-value connection tests. Each adapter repeats ONE authenticated, read-only request that the
- * integration's own client already makes in production (cited per adapter), with the values the
- * admin typed. They return a coarse verdict only: no URL, value or upstream text leaves here, and a
- * network failure is thrown for the caller to map to `unreachable` and log by error code alone.
+ * Typed-value connection tests. Each adapter reuses the probe path and auth-header builder exported
+ * by the integration's own provider module, with the values the admin typed. They return a coarse
+ * verdict only: no URL, value or upstream text leaves here, and a network failure is thrown for
+ * the caller to map to `unreachable` and log by error code alone.
  */
 
 type TestConnection = NonNullable<IntegrationDescriptor['testConnection']>;
@@ -51,13 +60,9 @@ async function authedGet(input: ConnectionTestInput, spec: GetSpec): Promise<Con
   return spec.expect(body) ? 'ok' : 'unexpected_response';
 }
 
-function value(input: ConnectionTestInput, name: string): string {
-  return input.values[name] ?? '';
-}
-
-/** Plex: server `/identity` (services/plexAuth.ts:176) then the server token at plex.tv (plexAuth.ts:142). */
+/** Plex: server identity endpoint then the server token against plex.tv. */
 export const testPlex: TestConnection = async (input) => {
-  const identity = await input.fetchImpl(`${input.baseUrl}/identity`, {
+  const identity = await input.fetchImpl(`${input.baseUrl}${PLEX_PROBE.identityPath}`, {
     method: 'GET',
     headers: { Accept: 'application/json' },
     redirect: 'manual',
@@ -67,35 +72,26 @@ export const testPlex: TestConnection = async (input) => {
   await discard(identity);
   if (!identityOk) return 'unexpected_response';
   return authedGet(
-    { ...input, baseUrl: 'https://plex.tv' },
+    { ...input, baseUrl: PLEX_PROBE.userBaseUrl },
     {
-      path: '/api/v2/user',
-      headers: {
-        'X-Plex-Token': value(input, 'PLEX_SERVER_TOKEN'),
-        'X-Plex-Client-Identifier': 'homelobby-connection-test',
-        'X-Plex-Product': 'Home Lobby',
-      },
+      path: PLEX_PROBE.userPath,
+      headers: PLEX_PROBE.headers(input.values),
       expect: isRecord,
     },
   );
 };
 
-/** Seerr: `GET /api/v1/user` with `X-Api-Key` (providers/seerr.ts:657, headers at :548). */
+/** Seerr: user listing probe with API key. */
 export const testSeerr: TestConnection = (input) =>
   authedGet(input, {
-    path: '/api/v1/user?take=1',
-    headers: { 'X-Api-Key': value(input, 'SEERR_API_KEY') },
+    path: SEERR_PROBE.path,
+    headers: SEERR_PROBE.headers(input.values),
     expect: (body) => isRecord(body) && Array.isArray(body['results']),
   });
 
-/** Tautulli: `GET /api/v2?cmd=get_history` with `apikey` (providers/tautulli.ts:292, request at :216-:233). */
+/** Tautulli: history command probe with API key query param. */
 export const testTautulli: TestConnection = async (input) => {
-  const params = new URLSearchParams({
-    apikey: value(input, 'TAUTULLI_API_KEY'),
-    cmd: 'get_history',
-    length: '1',
-  });
-  const response = await input.fetchImpl(`${input.baseUrl}/api/v2?${params.toString()}`, {
+  const response = await input.fetchImpl(`${input.baseUrl}${TAUTULLI_PROBE.path(input.values)}`, {
     method: 'GET',
     redirect: 'manual',
     signal: AbortSignal.timeout(input.timeoutMs),
@@ -114,55 +110,50 @@ export const testTautulli: TestConnection = async (input) => {
   return typeof message === 'string' && /api\s*key/i.test(message) ? 'auth_failed' : 'unexpected_response';
 };
 
-/** Audiobookshelf: `GET /api/libraries` with a Bearer key (providers/audiobookshelf.ts:433, :450). */
+/** Audiobookshelf: libraries probe with Bearer API key. */
 export const testAudiobookshelf: TestConnection = (input) =>
   authedGet(input, {
-    path: '/api/libraries',
-    headers: { Authorization: `Bearer ${value(input, 'AUDIOBOOKSHELF_API_KEY')}` },
+    path: AUDIOBOOKSHELF_PROBE.path,
+    headers: AUDIOBOOKSHELF_PROBE.headers(input.values),
     expect: (body) => isRecord(body) && Array.isArray(body['libraries']),
   });
 
-/** Ombi: `GET /api/v1/Identity/Users` with the `ApiKey` header (providers/ombi.ts:664, headers at :399). */
+/** Ombi: users identity probe with ApiKey header. */
 export const testOmbi: TestConnection = (input) =>
   authedGet(input, {
-    path: '/api/v1/Identity/Users',
-    headers: { ApiKey: value(input, 'OMBI_API_KEY') },
+    path: OMBI_PROBE.path,
+    headers: OMBI_PROBE.headers(input.values),
     expect: Array.isArray,
   });
 
-/** Komga: `GET /api/v1/libraries` with `X-API-Key` (providers/komga.ts:336, headers at :254). */
+/** Komga: libraries probe with X-API-Key header. */
 export const testKomga: TestConnection = (input) =>
   authedGet(input, {
-    path: '/api/v1/libraries',
-    headers: { 'X-API-Key': value(input, 'KOMGA_API_KEY') },
+    path: KOMGA_PROBE.path,
+    headers: KOMGA_PROBE.headers(input.values),
     expect: Array.isArray,
   });
 
-/** Kavita: `GET /api/Library/libraries` with `x-api-key` (providers/kavita.ts:425, header at :342). */
+/** Kavita: libraries probe with x-api-key header. */
 export const testKavita: TestConnection = (input) =>
   authedGet(input, {
-    path: '/api/Library/libraries',
-    headers: { 'x-api-key': value(input, 'KAVITA_API_KEY') },
+    path: KAVITA_PROBE.path,
+    headers: KAVITA_PROBE.headers(input.values),
     expect: Array.isArray,
   });
 
-/** AudioBookRequest: `GET /api/requests/manual` with a Bearer key (providers/audiobookrequest.ts:229, headers at :127). */
+/** AudioBookRequest: manual requests probe with Bearer API key. */
 export const testAudioBookRequest: TestConnection = (input) =>
   authedGet(input, {
-    path: '/api/requests/manual',
-    headers: { Authorization: `Bearer ${value(input, 'AUDIOBOOKREQUEST_API_KEY')}` },
+    path: AUDIOBOOKREQUEST_PROBE.path,
+    headers: AUDIOBOOKREQUEST_PROBE.headers(input.values),
     expect: Array.isArray,
   });
 
-/** Jellystat: `GET /History/Activity` with `x-api-token` (providers/jellystat.ts:205, header at :181). */
+/** Jellystat: activity history probe with x-api-token header. */
 export const testJellystat: TestConnection = (input) =>
   authedGet(input, {
-    path: `/History/Activity?${new URLSearchParams({
-      page: '1',
-      pageSize: '1',
-      orderBy: 'DateCreated desc',
-      groupResults: 'true',
-    }).toString()}`,
-    headers: { 'x-api-token': value(input, 'JELLYSTAT_API_KEY') },
+    path: JELLYSTAT_PROBE.path,
+    headers: JELLYSTAT_PROBE.headers(input.values),
     expect: isRecord,
   });

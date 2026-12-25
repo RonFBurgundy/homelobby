@@ -3,6 +3,7 @@ import { Mic2, Pencil, Star } from 'lucide-react';
 import type { FavoriteArtistsResponse } from '@homelobby/shared';
 import { fetchFavoriteArtists } from '../../services/accountApi';
 import { ArtistPickerModal } from './ArtistPickerModal';
+import { SettingsCard } from '../ui';
 
 export interface FavoriteArtistsSectionProps {
   readonly csrfToken: string | null;
@@ -40,12 +41,11 @@ export function FavoriteArtistsSection({ csrfToken }: FavoriteArtistsSectionProp
   }
 
   return (
-    <section className="rounded-[4px] border border-line-subtle bg-surface p-4 xl:col-span-2">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-          <Mic2 className="h-4 w-4 text-amber" aria-hidden="true" />
-          Favourite artists
-        </h2>
+    <SettingsCard
+      className="xl:col-span-2"
+      icon={<Mic2 className="h-4 w-4 text-amber" aria-hidden="true" />}
+      title="Favourite artists"
+      actions={
         <button
           type="button"
           onClick={() => setPickerOpen(true)}
@@ -55,29 +55,30 @@ export function FavoriteArtistsSection({ csrfToken }: FavoriteArtistsSectionProp
           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
           Edit favourite artists
         </button>
-      </div>
+      }
+    >
       {error ? (
         <p
           role="alert"
-          className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {error}
         </p>
       ) : null}
       {data !== null && !data.accountLinked ? (
-        <p className="mb-2 text-xs text-[var(--text-secondary)]">
+        <p className="mb-2 text-xs text-ink-secondary">
           Your TrackSeerr account will be linked the next time you sign in.
         </p>
       ) : null}
       {data !== null && data.artists.length === 0 ? (
-        <p className="text-xs text-[var(--text-muted)]">No favourite artists yet.</p>
+        <p className="text-xs text-ink-muted">No favourite artists yet.</p>
       ) : null}
       {data !== null && data.artists.length > 0 ? (
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {data.artists.map((a) => (
             <li
               key={a.name}
-              className="flex items-center gap-2 rounded-[3px] border border-line-subtle bg-card p-2"
+              className="flex items-center gap-2 rounded-ctl border border-line-subtle bg-card p-2"
             >
               {a.imageUrl ? (
                 <img
@@ -92,7 +93,7 @@ export function FavoriteArtistsSection({ csrfToken }: FavoriteArtistsSectionProp
                 </span>
               )}
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-white">{a.name}</p>
+                <p className="truncate text-xs font-semibold text-ink">{a.name}</p>
                 <p
                   className="flex items-center gap-0.5"
                   role="img"
@@ -118,6 +119,6 @@ export function FavoriteArtistsSection({ csrfToken }: FavoriteArtistsSectionProp
         onClose={handleClose}
         onSaved={handleSaved}
       />
-    </section>
+    </SettingsCard>
   );
 }

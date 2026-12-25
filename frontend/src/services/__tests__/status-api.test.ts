@@ -49,7 +49,7 @@ const sampleOverview: StatusOverviewResponse = {
     style: 'warning',
     createdDate: '2026-12-14T02:55:00.000Z',
   },
-  source: 'probes+uptime_kuma',
+  uptimeProviders: [{ id: 'uptime-kuma', name: 'Uptime Kuma' }],
   updatedAt: '2026-12-14T03:00:00.000Z',
 };
 

@@ -109,7 +109,7 @@ function renderInline(nodes: InlineNode[]): ReactNode[] {
         return node.text;
       case 'bold':
         return (
-          <strong key={index} className="font-semibold text-white">
+          <strong key={index} className="font-semibold text-ink">
             {node.text}
           </strong>
         );

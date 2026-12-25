@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { readImageResponse } from './media.js';
+import { UpstreamError, createUpstreamClient } from './upstreamClient.js';
 import { z } from 'zod';
 
 /**
@@ -150,13 +152,11 @@ export interface NavidromeClient {
 }
 
 /** An upstream failure. The message never carries the URL, the credentials or the upstream body. */
-export class NavidromeError extends Error {
-  readonly status: number | null;
+export class NavidromeError extends UpstreamError {
   readonly code: number | null;
   constructor(message: string, status: number | null = null, code: number | null = null) {
-    super(message);
+    super(message, status, 'Navidrome');
     this.name = 'NavidromeError';
-    this.status = status;
     this.code = code;
   }
 }
@@ -273,56 +273,39 @@ export function createNavidromeClient(options: CreateNavidromeClientOptions): Na
     if (!isConfigured) throw new NavidromeError('Navidrome is not configured');
   }
 
-  function endpoint(name: string, params: Record<string, string>, auth: AuthMode | null): URL {
-    const target = new URL(`${baseUrl}/rest/${name}`);
-    const query = target.searchParams;
-    query.set('v', API_VERSION);
-    query.set('c', CLIENT_NAME);
-    query.set('f', 'json');
+  /** Subsonic query: protocol parameters, credentials for the chosen mode, then the call's own parameters. */
+  function endpointQuery(params: Record<string, string>, auth: AuthMode | null): Record<string, string> {
+    const query: Record<string, string> = { v: API_VERSION, c: CLIENT_NAME, f: 'json' };
     if (auth === 'apiKey') {
       // The extension forbids `u` next to `apiKey`.
-      query.set('apiKey', apiKey);
+      query['apiKey'] = apiKey;
     } else if (auth === 'token') {
       const salt = saltFactory();
-      query.set('u', username);
-      query.set('t', subsonicToken(password, salt));
-      query.set('s', salt);
+      query['u'] = username;
+      query['t'] = subsonicToken(password, salt);
+      query['s'] = salt;
     }
-    for (const [key, value] of Object.entries(params)) query.set(key, value);
-    return target;
+    return { ...query, ...params };
   }
 
-  async function send(url: URL): Promise<Response> {
-    try {
-      return await fetchImpl(url.toString(), {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(API_TIMEOUT_MS),
-      });
-    } catch (err) {
-      // The fetch error can quote the URL (and with it the credentials); keep only its category.
-      throw new NavidromeError(`Navidrome request failed (${err instanceof Error ? err.name : 'network error'})`);
-    }
+  // Credentials travel in the query string, so the shared client never echoes the URL.
+  const upstream = createUpstreamClient({
+    label: 'Navidrome',
+    baseUrl,
+    isConfigured: () => isConfigured,
+    defaultTimeoutMs: API_TIMEOUT_MS,
+    fetchImpl,
+    makeError: (message, status) => new NavidromeError(message, status),
+  });
+
+  function send(name: string, params: Record<string, string>, auth: AuthMode | null): Promise<Response> {
+    return upstream.call('GET', `/rest/${name}`, { query: endpointQuery(params, auth) });
   }
 
   /** Reads the envelope. Returns the inner response, or null when the server says "not found". */
   async function readEnvelope(response: Response, allowNotFound: boolean): Promise<Record<string, unknown> | null> {
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new NavidromeError(`Navidrome returned HTTP ${response.status}`, response.status);
-    }
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      throw new NavidromeError('Navidrome returned a non-JSON response', response.status);
-    }
-    const envelope = EnvelopeSchema.safeParse(payload);
-    if (!envelope.success) {
-      throw new NavidromeError('Navidrome returned an unexpected payload', response.status);
-    }
-    const inner = envelope.data['subsonic-response'];
+    const envelope = await upstream.readJsonOrThrow(response, EnvelopeSchema);
+    const inner = envelope['subsonic-response'];
     if (inner.status === 'failed') {
       const code = inner.error?.code ?? null;
       if (code === NOT_FOUND_CODE && allowNotFound) return null;
@@ -340,7 +323,7 @@ export function createNavidromeClient(options: CreateNavidromeClientOptions): Na
     // Both were given: prefer the key, but only when the server says it understands it.
     authModePromise ??= (async (): Promise<AuthMode> => {
       try {
-        const inner = await readEnvelope(await send(endpoint('getOpenSubsonicExtensions', {}, null)), false);
+        const inner = await readEnvelope(await send('getOpenSubsonicExtensions', {}, null), false);
         const parsed = ExtensionsPayload.safeParse(inner);
         const advertised = parsed.success && (parsed.data.openSubsonicExtensions ?? []).some((e) => e.name === API_KEY_EXTENSION);
         return advertised ? 'apiKey' : 'token';
@@ -359,7 +342,7 @@ export function createNavidromeClient(options: CreateNavidromeClientOptions): Na
   ): Promise<Record<string, unknown> | null> {
     ensureConfigured();
     const auth = await resolveAuthMode();
-    return readEnvelope(await send(endpoint(name, params, auth)), allowNotFound);
+    return readEnvelope(await send(name, params, auth), allowNotFound);
   }
 
   async function callParsed<T>(
@@ -453,7 +436,9 @@ export function createNavidromeClient(options: CreateNavidromeClientOptions): Na
       ensureConfigured();
       const auth = await resolveAuthMode();
       const response = await send(
-        endpoint('getCoverArt', { id: coverArtId, size: String(clamp(size, 32, 1200)) }, auth),
+        'getCoverArt',
+        { id: coverArtId, size: String(clamp(size, 32, 1200)) },
+        auth,
       );
       if (response.status === 404) {
         await response.body?.cancel().catch(() => undefined);
@@ -464,7 +449,7 @@ export function createNavidromeClient(options: CreateNavidromeClientOptions): Na
         throw new NavidromeError(`Navidrome cover responded with HTTP ${response.status}`, response.status);
       }
       const contentType = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
-      if (!contentType.startsWith('image/')) {
+      if (contentType === 'application/json' || contentType.endsWith('+json')) {
         // Subsonic reports a missing cover as a 200 JSON envelope (error 70), not an image.
         await readEnvelope(response, true);
         return null;
@@ -474,11 +459,7 @@ export function createNavidromeClient(options: CreateNavidromeClientOptions): Na
         await response.body?.cancel().catch(() => undefined);
         throw new NavidromeError('Navidrome cover exceeds the maximum allowed size');
       }
-      const buffer = Buffer.from(await response.arrayBuffer());
-      if (buffer.byteLength > MAX_COVER_BYTES) {
-        throw new NavidromeError('Navidrome cover exceeds the maximum allowed size');
-      }
-      return { buffer, contentType };
+      return readImageResponse(response, MAX_COVER_BYTES);
     },
   };
 }

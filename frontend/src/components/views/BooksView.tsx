@@ -30,6 +30,7 @@ import { sortBooksBySeriesPosition } from '../media/BookDetailModal';
 import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { SeriesGapsPanel } from './SeriesGapsPanel';
+import { formatDateLabel } from '../../lib';
 
 const NO_DEVICES: UseBooksResult['ereaderDevices'] = [];
 const NO_LOCAL_TITLES: readonly string[] = [];
@@ -47,9 +48,9 @@ export interface BooksViewProps {
 const MODE_OPTIONS: ReadonlyArray<{ readonly id: BooksTabMode; readonly label: string }> = [
   { id: 'new', label: 'New' },
   { id: 'hot', label: 'Popular' },
-  { id: 'all', label: 'All Books' },
+  { id: 'all', label: 'All books' },
   { id: 'saved', label: 'Saved' },
-  { id: 'downloads', label: 'My Downloads' },
+  { id: 'downloads', label: 'My downloads' },
 ];
 
 function pickPreferredFormat(
@@ -63,18 +64,6 @@ function pickPreferredFormat(
   }
   const first = formats[0];
   return first ? first.format : null;
-}
-
-function formatDateLabel(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return iso;
-  }
-  return parsed.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
 }
 
 export function BooksView({
@@ -396,7 +385,7 @@ export function BooksView({
                 Search eBooks
               </label>
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
                 aria-hidden="true"
               />
               <input
@@ -410,8 +399,8 @@ export function BooksView({
                   setShowGenres(false);
                   state.setQuery(event.target.value);
                 }}
-                placeholder="Search eBooks..."
-                className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+                placeholder="Search eBooks…"
+                className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
               />
             </div>
             {(bookShelves.length > 0 || bookSeries.length > 0) && (
@@ -466,7 +455,7 @@ export function BooksView({
                   const parsed = Number(event.target.value);
                   setSelectedDeviceId(Number.isFinite(parsed) && parsed > 0 ? parsed : null);
                 }}
-                className="h-8 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)] focus:border-amber focus:outline-none"
+                className="h-8 rounded-ctl border border-line bg-surface px-2.5 text-xs text-ink focus:border-amber focus:outline-none"
               >
                 {ereaderDevices.map((device) => (
                   <option key={device.id} value={device.id}>
@@ -530,14 +519,14 @@ export function BooksView({
         {state.sendFeedback && (
           <div
             role="status"
-            className="mb-4 flex items-center justify-between gap-3 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
+            className="mb-4 flex items-center justify-between gap-3 rounded-ctl border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
           >
             <span>{state.sendFeedback}</span>
             <button
               type="button"
               onClick={state.clearSendFeedback}
               aria-label="Dismiss send status"
-              className="shrink-0 rounded-[3px] p-0.5 text-status-success hover:bg-status-success/20"
+              className="shrink-0 rounded-ctl p-0.5 text-status-success hover:bg-status-success/20"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -547,7 +536,7 @@ export function BooksView({
         {state.error && (
           <div
             role="alert"
-            className="mb-4 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            className="mb-4 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
             {state.error}
           </div>
@@ -584,12 +573,12 @@ export function BooksView({
             onDownloadClick={handleDownloadClick}
           />
         ) : state.configured === false ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
+          <div className="rounded-card border border-line bg-card p-6 text-center">
             <BookOpen className="mx-auto h-8 w-8 text-amber/70" aria-hidden="true" />
-            <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">
+            <p className="mt-2 text-sm font-medium text-ink">
               Calibre-Web is not configured yet
             </p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            <p className="mt-1 text-xs text-ink-secondary">
               Set CALIBRE_WEB_URL (and a non-admin CALIBRE_WEB_USERNAME / CALIBRE_WEB_PASSWORD) on
               the Home Lobby container to browse and download books directly here.
             </p>
@@ -610,15 +599,15 @@ export function BooksView({
             onBack={libraryGenres.clearGenre}
           />
         ) : state.loading && state.books.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-            Loading library...
+          <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
+            Loading library…
           </div>
         ) : state.books.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-            <p className="text-sm font-medium text-[var(--text-primary)]">
+          <div className="rounded-card border border-line bg-card p-6 text-center">
+            <p className="text-sm font-medium text-ink">
               {showingSearch ? 'No matching books found' : 'No books in this feed yet'}
             </p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            <p className="mt-1 text-xs text-ink-secondary">
               {showingSearch
                 ? 'Try a different title, author, or clear the search box.'
                 : 'Check back once books are added to your Calibre library.'}
@@ -649,7 +638,7 @@ export function BooksView({
                   disabled={state.loadingMore}
                   className="tape-deck-btn h-9 px-5 text-xs text-amber"
                 >
-                  <span>{state.loadingMore ? 'Loading...' : 'Load More Books'}</span>
+                  <span>{state.loadingMore ? 'Loading…' : 'Load more books'}</span>
                 </button>
               </div>
             )}
@@ -871,14 +860,14 @@ export function CollectionFilterDropdown({
     <div
       role="region"
       aria-label="Shelves and series filter"
-      className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] p-2 shadow-lg sm:w-80"
+      className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-card border border-line bg-elevated p-2 shadow-lg sm:w-80"
     >
       <div className="relative">
         <label htmlFor={filterSearchId} className="sr-only">
           Filter shelves and series
         </label>
         <Search
-          className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+          className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
           aria-hidden="true"
         />
         <input
@@ -888,8 +877,8 @@ export function CollectionFilterDropdown({
           aria-label="Filter shelves and series"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
-          placeholder="Filter shelves & series..."
-          className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+          placeholder="Filter shelves & series…"
+          className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
         />
       </div>
       {selected !== null && (
@@ -911,7 +900,7 @@ export function CollectionFilterDropdown({
             onSelect={onSelect}
           />
         ) : (
-          <p className="px-2 py-3 text-center text-xs text-[var(--text-muted)]">
+          <p className="px-2 py-3 text-center text-xs text-ink-muted">
             No matching shelves or series.
           </p>
         )}
@@ -1009,14 +998,14 @@ function BookCollectionView({
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-card px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           {collection.kind === 'shelf' ? (
             <FolderOpen className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
           ) : (
             <Layers className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
           )}
-          <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+          <h2 className="truncate text-sm font-semibold text-ink">
             {prefix}: {collection.name}
           </h2>
         </div>
@@ -1033,19 +1022,19 @@ function BookCollectionView({
       {error && (
         <div
           role="alert"
-          className="mb-4 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="mb-4 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {error}
         </div>
       )}
 
       {loading ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-          Loading {collection.kind}...
+        <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
+          Loading {collection.kind}…
         </div>
       ) : books.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-          <p className="text-sm font-medium text-[var(--text-primary)]">
+        <div className="rounded-card border border-line bg-card p-6 text-center">
+          <p className="text-sm font-medium text-ink">
             No books in this {collection.kind} yet
           </p>
         </div>
@@ -1090,10 +1079,10 @@ function SavedBooksGrid({
   const density = useDensity();
   if (bookmarks.length === 0) {
     return (
-      <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
+      <div className="rounded-card border border-line bg-card p-6 text-center">
         <Bookmark className="mx-auto h-7 w-7 text-amber/60" aria-hidden="true" />
-        <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">No saved books yet</p>
-        <p className="mt-1 text-xs text-[var(--text-secondary)]">
+        <p className="mt-2 text-sm font-medium text-ink">No saved books yet</p>
+        <p className="mt-1 text-xs text-ink-secondary">
           Open any book and click Save Book to keep your own personal reading list.
         </p>
       </div>
@@ -1105,18 +1094,18 @@ function SavedBooksGrid({
       {bookmarks.map((item) => (
         <article
           key={item.bookId}
-          className="flex gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-3"
+          className="flex gap-3 rounded-card border border-line bg-card p-3"
         >
-          <div className="aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <div className="aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-ctl border border-line-subtle bg-surface">
             <BookCover bookId={item.bookId} title={item.title} hasCover={item.hasCover} />
           </div>
           <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
             <div>
-              <h2 className="line-clamp-2 text-xs font-semibold text-[var(--text-primary)]">
+              <h2 className="line-clamp-2 text-xs font-semibold text-ink">
                 {item.title}
               </h2>
               {item.authors.length > 0 && (
-                <p className="mt-0.5 truncate text-micro text-[var(--text-secondary)]">
+                <p className="mt-0.5 truncate text-micro text-ink-secondary">
                   {item.authors.join(', ')}
                 </p>
               )}
@@ -1154,7 +1143,7 @@ function SavedBooksGrid({
                     className="tape-deck-btn h-7 px-2 text-micro text-amber"
                   >
                     <Send className="h-3 w-3" aria-hidden="true" />
-                    <span>{sendingBookId === item.bookId ? 'Sending...' : 'Send'}</span>
+                    <span>{sendingBookId === item.bookId ? 'Sending…' : 'Send'}</span>
                   </button>
                 )}
               </div>
@@ -1183,10 +1172,10 @@ function DownloadHistoryList({
 }): JSX.Element {
   if (downloads.length === 0) {
     return (
-      <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
+      <div className="rounded-card border border-line bg-card p-6 text-center">
         <Clock className="mx-auto h-7 w-7 text-amber/60" aria-hidden="true" />
-        <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">No downloads yet</p>
-        <p className="mt-1 text-xs text-[var(--text-secondary)]">
+        <p className="mt-2 text-sm font-medium text-ink">No downloads yet</p>
+        <p className="mt-1 text-xs text-ink-secondary">
           Books you download from the library will automatically appear here.
         </p>
       </div>
@@ -1194,18 +1183,18 @@ function DownloadHistoryList({
   }
 
   return (
-    <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)]">
-      <ul className="divide-y divide-[var(--border-subtle)]">
+    <div className="rounded-card border border-line bg-card">
+      <ul className="divide-y divide-line-subtle">
         {downloads.map((entry) => (
           <li
             key={entry.id}
             className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
           >
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+              <p className="truncate text-xs font-semibold text-ink">
                 {entry.title}
               </p>
-              <p className="mt-0.5 truncate text-micro text-[var(--text-secondary)]">
+              <p className="mt-0.5 truncate text-micro text-ink-secondary">
                 {entry.authors.length > 0 ? `${entry.authors.join(', ')} · ` : ''}
                 {formatDateLabel(entry.downloadedAt)}
               </p>

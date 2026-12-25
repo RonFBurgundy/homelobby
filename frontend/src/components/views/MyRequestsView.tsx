@@ -38,6 +38,7 @@ import {
   type UnifiedRequestItem,
 } from '../../requests';
 import { ListRow, StatusChip, ToolButton, ToolTray, ViewToolbar, toneForRequestStatus } from '../ui';
+import { formatDate } from '../../lib';
 
 export type { SeasonEditTarget, UnifiedRequestItem };
 
@@ -55,12 +56,6 @@ export interface MyRequestsViewProps {
   readonly registry?: RequestUiRegistry;
 }
 
-
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-}
 
 export interface RequestListRowProps {
   readonly item: UnifiedRequestItem;
@@ -91,12 +86,12 @@ export function RequestListRow({
       src={item.coverUrl}
       alt={item.title}
       loading="lazy"
-      className="h-14 w-10 shrink-0 rounded-[3px] border border-line object-cover"
+      className="h-14 w-10 shrink-0 rounded-ctl border border-line object-cover"
     />
   ) : (
     <div
       aria-hidden="true"
-      className="flex h-14 w-10 shrink-0 items-center justify-center rounded-[3px] border border-line bg-elevated text-amber"
+      className="flex h-14 w-10 shrink-0 items-center justify-center rounded-ctl border border-line bg-elevated text-amber"
     >
       <PlaceholderIcon className="h-4 w-4" />
     </div>
@@ -152,7 +147,7 @@ export function RequestListRow({
                   aria-valuemax={100}
                   aria-valuenow={download.percent ?? undefined}
                   aria-valuetext={download.metaText}
-                  className="block h-1 w-24 overflow-hidden rounded-[2px] bg-line-subtle"
+                  className="block h-1 w-24 overflow-hidden rounded-hair bg-line-subtle"
                 >
                   <span
                     className="block h-full bg-amber"
@@ -226,10 +221,10 @@ export function RequestGroupRow({
       src={newest.coverUrl}
       alt={group.label ?? 'Request group cover'}
       loading="lazy"
-      className="h-14 w-10 shrink-0 rounded-[3px] border border-line object-cover"
+      className="h-14 w-10 shrink-0 rounded-ctl border border-line object-cover"
     />
   ) : (
-    <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-[3px] border border-line bg-elevated text-amber">
+    <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-ctl border border-line bg-elevated text-amber">
       <Disc3 className="h-4 w-4" aria-hidden="true" />
     </div>
   );
@@ -532,24 +527,24 @@ export function MyRequestsView({
   );
 
   return (
-    <PageFrame nav={nav} ariaLabel="My Requests">
+    <PageFrame nav={nav} ariaLabel="My requests">
       <div className="space-y-4 pb-6">
         {(error ?? loadError) && (
           <div
             role="alert"
-            className="rounded-[4px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
             {error ?? loadError}
           </div>
         )}
 
         {loading && unified.length === 0 ? (
-          <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-xs text-ink-secondary">
-            Loading your requests...
+          <div className="rounded-card border border-line-subtle bg-card p-6 text-xs text-ink-secondary">
+            Loading your requests…
           </div>
         ) : unified.length === 0 && !moreAvailable ? (
-          <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-center">
-            <p className="text-sm font-medium text-white">No requests found</p>
+          <div className="rounded-card border border-line-subtle bg-card p-6 text-center">
+            <p className="text-sm font-medium text-ink">No requests found</p>
             <p className="mt-1 text-xs text-ink-secondary">
               Request movies, TV shows, music, or books from Discover to track them here.
             </p>
@@ -558,16 +553,16 @@ export function MyRequestsView({
                 <button
                   type="button"
                   onClick={() => onNavigate('requests')}
-                  className="tape-deck-btn px-3 py-1.5 text-xs text-white"
+                  className="tape-deck-btn px-3 py-1.5 text-xs text-ink"
                 >
                   Discover Movies, TV &amp; Music
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('books')}
-                  className="tape-deck-btn px-3 py-1.5 text-xs text-white"
+                  className="tape-deck-btn px-3 py-1.5 text-xs text-ink"
                 >
-                  Browse Books
+                  Browse books
                 </button>
               </div>
             )}
@@ -615,7 +610,7 @@ export function MyRequestsView({
               onClick={handleLoadMore}
               disabled={loadingMore}
               aria-busy={loadingMore ? 'true' : undefined}
-              className="tape-deck-btn min-h-[40px] px-4 py-1.5 text-xs text-white disabled:opacity-50 sm:min-h-0"
+              className="tape-deck-btn min-h-[40px] px-4 py-1.5 text-xs text-ink disabled:opacity-50 sm:min-h-0"
             >
               {loadingMore ? 'Loading more…' : loadMoreError !== null ? 'Retry' : 'Load more'}
             </button>

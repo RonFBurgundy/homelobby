@@ -371,6 +371,7 @@ describe('formats and masking', () => {
     expect(out.headers['Content-Type']).toBe('application/json');
     expect(JSON.parse(out.body)).toEqual({
       content: 'Dune is ready',
+      allowed_mentions: { parse: [] },
       embeds: [
         {
           title: 'Dune is ready',
@@ -434,6 +435,8 @@ describe('formats and masking', () => {
   });
 });
 
+const TEST_SESSION_SECRET = 'test-webhook-session-secret-0123456789';
+
 const silentLogger = () => ({
   info: vi.fn(),
   warn: vi.fn(),
@@ -459,6 +462,7 @@ describe('webhook service and channel', () => {
       db,
       enabled: true,
       allowedHosts: ALLOWED,
+      sessionSecret: TEST_SESSION_SECRET,
       logger,
       lookup: publicLookup,
       transport,
@@ -584,6 +588,7 @@ describe('webhook service and channel', () => {
       db,
       enabled: true,
       allowedHosts: ALLOWED,
+      sessionSecret: TEST_SESSION_SECRET,
       logger: silentLogger(),
       lookup: async () => {
         await new Promise((r) => setTimeout(r, 5));
@@ -632,6 +637,7 @@ describe('webhook service and channel', () => {
       db,
       enabled: false,
       allowedHosts: ALLOWED,
+      sessionSecret: TEST_SESSION_SECRET,
       logger: silentLogger(),
       lookup: publicLookup,
       transport,
@@ -655,6 +661,7 @@ describe('webhook service and channel', () => {
       db,
       enabled: true,
       allowedHosts: ALLOWED,
+      sessionSecret: TEST_SESSION_SECRET,
       logger: silentLogger(),
       lookup: async () => [{ address: '10.0.0.7', family: 4 }],
       transport: okTransport(),
@@ -663,6 +670,103 @@ describe('webhook service and channel', () => {
       httpStatus: 400,
       message: expect.stringContaining('non-public'),
     });
+  });
+
+  it('seals webhook URLs at rest and delivers to the plaintext URL', async () => {
+    const transport = okTransport();
+    const s = setup(transport);
+    await addHook(s);
+
+    const row = s.db.prepare<[], { url: string }>('SELECT url FROM user_webhooks').get();
+    expect(row?.url).toBeDefined();
+    expect(row?.url).not.toBe(DISCORD_URL);
+    expect(row?.url.startsWith('v1:')).toBe(true);
+
+    await s.webhooks.deliver(s.alice.id, {
+      source: 'books',
+      kind: 'available',
+      title: 'T',
+      body: 'B',
+      link: null,
+      createdAt: new Date().toISOString(),
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect((transport as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]?.url?.href).toBe(DISCORD_URL);
+  });
+
+  it('lazily re-seals legacy plaintext https URLs on first read', async () => {
+    const transport = okTransport();
+    const db = openDatabase(':memory:');
+    const u = newUser(db, 1);
+    db.prepare(
+      `INSERT INTO user_webhooks (user_id, label, format, url, created_at) VALUES (?, 'legacy', 'json', ?, ?)`,
+    ).run(u.id, DISCORD_URL, new Date().toISOString());
+
+    const svc = createWebhookService({
+      db,
+      enabled: true,
+      allowedHosts: ALLOWED,
+      sessionSecret: TEST_SESSION_SECRET,
+      logger: silentLogger(),
+      lookup: publicLookup,
+      transport,
+    });
+
+    const items = svc.list(u.id);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.target).toBe('discord.com/api/webhooks/\u2026abcd');
+    expect(items[0]?.disabled).toBe(false);
+
+    const row = db.prepare<[], { url: string }>('SELECT url FROM user_webhooks').get();
+    expect(row?.url).not.toBe(DISCORD_URL);
+    expect(row?.url.startsWith('v1:')).toBe(true);
+
+    await svc.deliver(u.id, {
+      source: 'books',
+      kind: 'available',
+      title: 'T',
+      body: 'B',
+      link: null,
+      createdAt: new Date().toISOString(),
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect((transport as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]?.url?.href).toBe(DISCORD_URL);
+  });
+
+  it('treats unopenable sealed URLs as disabled without throwing', async () => {
+    const transport = okTransport();
+    const s = setup(transport);
+    await addHook(s);
+
+    const logger = silentLogger();
+    const rotatedSvc = createWebhookService({
+      db: s.db,
+      enabled: true,
+      allowedHosts: ALLOWED,
+      sessionSecret: 'different-rotated-session-secret-9876',
+      logger,
+      lookup: publicLookup,
+      transport,
+    });
+
+    const items = rotatedSvc.list(s.alice.id);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.target).toBe('unavailable');
+    expect(items[0]?.disabled).toBe(true);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(DISCORD_URL);
+
+    await expect(
+      rotatedSvc.deliver(s.alice.id, {
+        source: 'books',
+        kind: 'available',
+        title: 'T',
+        body: 'B',
+        link: null,
+        createdAt: new Date().toISOString(),
+      }),
+    ).resolves.toBeUndefined();
+    expect(transport).not.toHaveBeenCalled();
   });
 });
 

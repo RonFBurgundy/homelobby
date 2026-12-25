@@ -551,6 +551,15 @@ describe('Audiobookshelf routes', () => {
           },
         });
       }
+      if (url.endsWith('/api/items/item_jp/download')) {
+        return new Response(Buffer.from('fake-audiobook-zip'), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/zip',
+            'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent('日本語.zip')}`,
+          },
+        });
+      }
       return new Response('Not found', { status: 404 });
     });
 
@@ -601,7 +610,18 @@ describe('Audiobookshelf routes', () => {
     });
     expect(downloadRes.statusCode).toBe(200);
     expect(downloadRes.headers['content-type']).toBe('application/zip');
-    expect(downloadRes.headers['content-disposition']).toBe('attachment; filename="The Hobbit.zip"');
+    expect(downloadRes.headers['content-disposition']).toBe(
+      `attachment; filename="The Hobbit.zip"; filename*=UTF-8''The%20Hobbit.zip`,
+    );
+
+    // Non-Latin1 filenames must not break the response header.
+    const jpRes = await server.inject({
+      method: 'GET',
+      url: '/api/audiobooks/item_jp/download',
+      headers: { cookie },
+    });
+    expect(jpRes.statusCode).toBe(200);
+    expect(String(jpRes.headers['content-disposition'])).toContain("filename*=UTF-8''%E6%97%A5");
     expect(downloadRes.headers['cache-control']).toBe('private, no-store');
     expect(downloadRes.body).toBe('fake-audiobook-zip');
 

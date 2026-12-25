@@ -74,7 +74,7 @@ export function Header({
   const roleChipClass =
     role === 'admin'
       ? 'border-amber/40 bg-amber/10 text-amber'
-      : 'border-line bg-elevated text-neutral-300';
+      : 'border-line bg-elevated text-ink/85';
 
   const healthTitle = health
     ? `API v${health.version}`
@@ -94,7 +94,7 @@ export function Header({
         src={appLogoUrl}
         alt={`${appName} logo`}
         onError={() => setLogoFailed(true)}
-        className="h-7 w-7 rounded-[3px] object-contain"
+        className="h-7 w-7 rounded-ctl object-contain"
         style={{ transform: `scale(${logoScale})` }}
       />
     ) : (
@@ -110,12 +110,12 @@ export function Header({
           onClick={() => onTabChange(homeTab)}
           aria-label={`${appName} Home`}
           title={`${appName} Home`}
-          className="hidden shrink-0 select-none items-center gap-2.5 rounded-[3px] transition-opacity hover:opacity-90 active:translate-y-[1px] md:flex"
+          className="hidden shrink-0 select-none items-center gap-2.5 rounded-ctl transition-opacity hover:opacity-90 active:translate-y-[1px] md:flex"
         >
-          <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-[3px] border border-line-subtle bg-surface">
+          <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-ctl border border-line-subtle bg-surface">
             {brandMark}
           </div>
-          <span className="hidden font-mono text-sm font-bold uppercase tracking-wider text-white lg:inline">
+          <span className="hidden font-mono text-sm font-bold uppercase tracking-wider text-ink lg:inline">
             {appName}
           </span>
         </button>
@@ -126,7 +126,7 @@ export function Header({
           onClick={() => onTabChange(homeTab)}
           aria-label={`${appName} Home`}
           title={`${appName} Home`}
-          className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[3px] border border-line-subtle bg-surface transition-all hover:border-line active:translate-y-[1px] md:hidden"
+          className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-ctl border border-line-subtle bg-surface transition-all hover:border-line active:translate-y-[1px] md:hidden"
         >
           {brandMark}
         </button>
@@ -199,15 +199,15 @@ export function Header({
             aria-current={activeTab === 'account' ? 'page' : undefined}
             data-active={activeTab === 'account'}
             title="Account & Settings"
-            className={`hidden items-center gap-2 rounded-[3px] border px-2.5 py-1.5 transition-all lg:flex ${
+            className={`hidden items-center gap-2 rounded-ctl border px-2.5 py-1.5 transition-all lg:flex ${
               activeTab === 'account'
                 ? 'border-amber/60 bg-amber/10 shadow-led-amber-soft'
                 : 'border-line-subtle bg-card hover:border-line hover:bg-elevated'
             }`}
           >
-            <span className="font-mono text-xs font-medium text-neutral-200">{username}</span>
+            <span className="font-mono text-xs font-medium text-ink/90">{username}</span>
             <span
-              className={`rounded-[3px] border px-1.5 py-0.5 font-mono text-micro font-semibold uppercase tracking-wider ${roleChipClass}`}
+              className={`rounded-ctl border px-1.5 py-0.5 font-mono text-micro font-semibold uppercase tracking-wider ${roleChipClass}`}
             >
               {role}
             </span>
@@ -233,7 +233,7 @@ export function Header({
             {isMenuOpen ? (
               <X className="h-4 w-4 text-amber" aria-hidden="true" />
             ) : (
-              <Menu className="h-4 w-4 text-neutral-300" aria-hidden="true" />
+              <Menu className="h-4 w-4 text-ink/85" aria-hidden="true" />
             )}
           </button>
 
@@ -244,7 +244,7 @@ export function Header({
             title="Sign out"
             className="tape-deck-btn h-9 w-9 p-0"
           >
-            <LogOut className="h-4 w-4 text-neutral-400" aria-hidden="true" />
+            <LogOut className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
           </button>
         </div>
 
@@ -270,7 +270,7 @@ export function Header({
             {isMenuOpen ? (
               <X className="h-4 w-4 text-amber" aria-hidden="true" />
             ) : (
-              <Menu className="h-4 w-4 text-neutral-300" aria-hidden="true" />
+              <Menu className="h-4 w-4 text-ink/85" aria-hidden="true" />
             )}
           </button>
         </div>

@@ -1,9 +1,9 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { AlertCircle, Check, Flag, Loader2, X } from 'lucide-react';
+import { AlertCircle, Check, Flag, Loader2 } from 'lucide-react';
 import type { IssueProviderInfo } from '@homelobby/shared';
 import { createIssue } from '../../services';
-import { useHistoryLayer } from '../../hooks/useHistoryLayer';
 import { useIssueProviders } from '../../hooks/useIssueProviders';
+import { Modal } from '../ui';
 import {
   buildDetails,
   detailFieldsFor,
@@ -35,8 +35,7 @@ export function ReportIssueModal({
   onClose,
   onSubmitted,
 }: ReportIssueModalProps): JSX.Element | null {
-  useHistoryLayer(open && descriptor !== null, onClose);
-  const modalTitleId = useId();
+  const formId = useId();
   const issueTypeId = useId();
   const detailsId = useId();
 
@@ -67,19 +66,6 @@ export function ReportIssueModal({
     setSubmitted(false);
     setError(null);
   }, [open, descriptor?.provider, descriptor?.target.kind, descriptor?.target.id, descriptor?.target.title]);
-
-  useEffect(() => {
-    if (!open || !descriptor) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, descriptor, onClose]);
 
   if (!open || !descriptor) {
     return null;
@@ -124,46 +110,46 @@ export function ReportIssueModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={modalTitleId}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-0 sm:p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
-    >
-      <div className="m-0 flex h-full w-full max-w-none flex-col rounded-none border border-line bg-surface sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-lg sm:rounded-[4px]">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <div className="flex min-w-0 items-center gap-2">
-            <Flag className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
-            <h3
-              id={modalTitleId}
-              className="truncate text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]"
-            >
-              Report Issue
-            </h3>
-          </div>
+    <Modal
+      open
+      onClose={onClose}
+      title="Report issue"
+      titleIcon={<Flag className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />}
+      closeLabel="Close report issue modal"
+      footer={
+        <>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close report issue modal"
-            className="tape-deck-btn h-8 shrink-0 px-2 text-xs"
+            className="tape-deck-btn h-9 px-3.5 text-xs text-ink-secondary"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            {submitted ? 'Close' : 'Cancel'}
           </button>
-        </div>
-
-        <form onSubmit={(event) => void handleSubmit(event)} className="flex min-h-0 flex-1 flex-col">
-          <div className="modal-body-scroll flex-1 min-h-0 space-y-4 overflow-y-auto p-5">
-            <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] px-3.5 py-2.5">
+          {!submitted && (
+            <button
+              type="submit"
+              form={formId}
+              disabled={!canSubmit}
+              className="tape-deck-btn h-9 px-3.5 text-xs text-amber disabled:opacity-50"
+            >
+              {submitting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{submitting ? 'Submitting…' : 'Submit issue'}</span>
+            </button>
+          )}
+        </>
+      }
+    >
+      <form id={formId} onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
+            <div className="rounded-card border border-line bg-card px-3.5 py-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-micro uppercase tracking-wider text-[var(--text-secondary)]">
+                <span className="rounded-ctl border border-line bg-elevated px-1.5 py-0.5 font-mono text-micro uppercase tracking-wider text-ink-secondary">
                   {provider?.label ?? descriptor.provider}
                 </span>
-                <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                <span className="truncate text-sm font-semibold text-ink">
                   {descriptor.target.title}
                 </span>
               </div>
@@ -175,9 +161,9 @@ export function ReportIssueModal({
             <div>
               <label
                 htmlFor={issueTypeId}
-                className="mb-1 block text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
+                className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary"
               >
-                Issue Type
+                Issue type
               </label>
               <select
                 id={issueTypeId}
@@ -185,7 +171,7 @@ export function ReportIssueModal({
                 value={currentIssueType}
                 disabled={submitting || submitted}
                 onChange={(event) => setSelectedType(event.target.value)}
-                className="h-9 w-full rounded-[3px] border border-[var(--border-default)] bg-obsidian px-3 text-xs text-white focus:border-amber focus:outline-none disabled:opacity-50"
+                className="h-9 w-full rounded-ctl border border-line bg-obsidian px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:opacity-50"
               >
                 {issueTypes.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -201,7 +187,7 @@ export function ReportIssueModal({
                   <div key={field.key}>
                     <label
                       htmlFor={`${detailsId}-${field.key}`}
-                      className="mb-1 block text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
+                      className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary"
                     >
                       {field.label}
                     </label>
@@ -215,7 +201,7 @@ export function ReportIssueModal({
                       onChange={(event) =>
                         setDetailValues((prev) => ({ ...prev, [field.key]: event.target.value }))
                       }
-                      className="h-9 w-full rounded-[3px] border border-[var(--border-default)] bg-obsidian px-3 text-xs text-white focus:border-amber focus:outline-none disabled:opacity-50"
+                      className="h-9 w-full rounded-ctl border border-line bg-obsidian px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:opacity-50"
                     />
                   </div>
                 ))}
@@ -225,9 +211,9 @@ export function ReportIssueModal({
             <div>
               <label
                 htmlFor={detailsId}
-                className="mb-1 block text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)]"
+                className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary"
               >
-                Issue Details
+                Issue details
               </label>
               <textarea
                 id={detailsId}
@@ -239,10 +225,10 @@ export function ReportIssueModal({
                 value={message}
                 disabled={submitting || submitted}
                 onChange={(event) => setMessage(event.target.value)}
-                placeholder="Describe what is wrong..."
-                className="w-full rounded-[3px] border border-[var(--border-default)] bg-obsidian px-3 py-2 text-xs text-white placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none disabled:opacity-50"
+                placeholder="Describe what is wrong…"
+                className="w-full rounded-ctl border border-line bg-obsidian px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none disabled:opacity-50"
               />
-              <p className="mt-1 text-micro text-[var(--text-muted)]">
+              <p className="mt-1 text-micro text-ink-muted">
                 Minimum 3 characters. {message.length}/{maxLength}
               </p>
             </div>
@@ -250,7 +236,7 @@ export function ReportIssueModal({
             {submitted && (
               <div
                 role="status"
-                className="flex items-center gap-2 rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
+                className="flex items-center gap-2 rounded-ctl border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
               >
                 <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Issue reported. Thank you for letting us know.</span>
@@ -260,39 +246,13 @@ export function ReportIssueModal({
             {(error ?? fetched.error) && (
               <div
                 role="alert"
-                className="flex items-center gap-2 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+                className="flex items-center gap-2 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
               >
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{error ?? fetched.error}</span>
               </div>
             )}
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] px-5 py-3.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="tape-deck-btn h-9 px-3.5 text-xs text-[var(--text-secondary)]"
-            >
-              {submitted ? 'Close' : 'Cancel'}
-            </button>
-            {!submitted && (
-              <button
-                type="submit"
-                disabled={!canSubmit}
-                className="tape-deck-btn h-9 px-3.5 text-xs text-amber disabled:opacity-50"
-              >
-                {submitting ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>{submitting ? 'Submitting...' : 'Submit Issue'}</span>
-              </button>
-            )}
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Modal>
   );
 }

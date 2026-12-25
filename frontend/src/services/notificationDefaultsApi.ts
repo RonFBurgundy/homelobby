@@ -4,6 +4,7 @@ import {
   type UpdateNotificationDefault,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
+import { mutationHeaders } from './http';
 
 /** Every notification source with its email default and whether email can be sent at all. */
 export async function fetchNotificationDefaults(
@@ -25,7 +26,7 @@ export async function updateNotificationDefault(
     `/api/admin/notifications/defaults/${encodeURIComponent(source)}`,
     {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(body),
     },
     fetchImpl,

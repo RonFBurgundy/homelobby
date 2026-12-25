@@ -12,13 +12,7 @@ import {
   type TasteMapWindow,
   type TasteSettings,
 } from '@homelobby/shared';
-import { requestJson } from './trackseerrApi';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
-
-function mutationHeaders(csrfToken: string): Record<string, string> {
-  return { ...JSON_HEADERS, 'X-CSRF-Token': csrfToken };
-}
+import { mutationHeaders, requestJson } from './http';
 
 /** Taste sources the signed-in user can use; empty means the taste features stay hidden. */
 export async function fetchTasteSources(
@@ -80,7 +74,7 @@ export async function undoTasteFeedback(
 ): Promise<TasteSettings> {
   const data = await requestJson(
     `/api/taste/feedback/${encodeURIComponent(kind)}/${encodeURIComponent(key)}`,
-    { method: 'DELETE', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'DELETE', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
   return TasteSettingsSchema.parse(data);

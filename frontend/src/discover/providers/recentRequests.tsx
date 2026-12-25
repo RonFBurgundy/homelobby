@@ -28,7 +28,7 @@ export function buildRecentRows(
   if (recentRequests.length > 0) {
     entries.push({
       key: 'recently_requested',
-      title: 'Recently Requested',
+      title: 'Recently requested',
       render: (isFocused, registerRow) => (
         renderRecentRow(recentRequests, isFocused, registerRow)
       ),
@@ -129,7 +129,7 @@ export function useRecentRequestsRow({
       <FeedRowFrame
         key="recently_requested"
         rowKey="recently_requested"
-        title="Recently Requested"
+        title="Recently requested"
         isFocused={isFocused}
         registerRowRef={registerRow}
         cardDensity="poster"
@@ -145,7 +145,7 @@ export function useRecentRequestsRow({
         ))}
         <SeeMoreCard
           variant="poster"
-          label="My Requests"
+          label="My requests"
           subtitle="View all requests"
           onClick={() => onNavigate('requests')}
         />

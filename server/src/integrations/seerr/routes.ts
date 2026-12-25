@@ -35,7 +35,12 @@ import {
 import {
   mapIssueError,
 } from '../../services/issues/index.js';
-import { parseRequestIdParam, threadedIssueProvider } from '../../routes/shared.js';
+import {
+  errorMessage,
+  parseRequestIdParam,
+  requireSession,
+  threadedIssueProvider,
+} from '../../routes/shared.js';
 import type { MediaRequestProvider } from '../../providers/index.js';
 import { MediaBackendRefusal } from '../../services/mediaBackends/types.js';
 import { createSeerrMediaBackend } from '../../services/mediaBackends/sources/seerr.js';
@@ -84,7 +89,7 @@ export async function registerSeerrRoutes(
         return SeerrDiscoverResponseSchema.parse(await core.mediaAvailability.overlayDiscover(result));
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
+          { err: errorMessage(err), backend: media().id },
           'Failed to fetch media discovery',
         );
         return reply.code(502).send({ error: `Unable to reach ${media().label}` });
@@ -98,10 +103,8 @@ export async function registerSeerrRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const parsed = CreateMediaRequestSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -116,7 +119,7 @@ export async function registerSeerrRoutes(
           return reply.code(err.status).send({ error: err.message, code: err.code });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
+          { err: errorMessage(err), backend: media().id },
           'Failed to submit media request',
         );
         return reply.code(502).send({ error: 'Unable to submit media request' });
@@ -135,7 +138,7 @@ export async function registerSeerrRoutes(
         return SeerrHomeResponseSchema.parse(await core.mediaAvailability.overlayHome(result));
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
+          { err: errorMessage(err), backend: media().id },
           'Failed to fetch media discovery home',
         );
         return reply.code(502).send({ error: `Unable to reach ${media().label}` });
@@ -163,7 +166,7 @@ export async function registerSeerrRoutes(
         return SeerrMediaDetailSchema.parse(await core.mediaAvailability.overlayDetail(detail));
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
+          { err: errorMessage(err), backend: media().id },
           'Failed to fetch media detail',
         );
         return reply.code(502).send({ error: `Unable to reach ${media().label}` });
@@ -189,7 +192,7 @@ export async function registerSeerrRoutes(
         return SeerrPersonDetailSchema.parse(await core.mediaAvailability.overlayPerson(person));
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Seerr person detail',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
@@ -215,7 +218,7 @@ export async function registerSeerrRoutes(
         return SeerrCollectionSchema.parse(await core.mediaAvailability.overlayCollection(collection));
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Seerr collection',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
@@ -229,10 +232,8 @@ export async function registerSeerrRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const filter =
         typeof request.query.filter === 'string' && request.query.filter.trim().length > 0
@@ -256,7 +257,7 @@ export async function registerSeerrRoutes(
         return SeerrRequestsListResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error', backend: media().id },
+          { err: errorMessage(err), backend: media().id },
           'Failed to fetch media requests',
         );
         return reply.code(502).send({ error: `Unable to reach ${media().label}` });
@@ -270,10 +271,8 @@ export async function registerSeerrRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const requestId = parseRequestIdParam(request.params.id);
       if (requestId === null) {
@@ -283,12 +282,9 @@ export async function registerSeerrRoutes(
       try {
         return await media().deleteRequest(authSession.user, requestId);
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
+        const message = errorMessage(err);
         if (err instanceof MediaBackendRefusal) {
           return reply.code(err.status).send({ error: err.message, code: err.code });
-        }
-        if (message === 'Not allowed to cancel this request') {
-          return reply.code(403).send({ error: message });
         }
         request.log.warn({ err: message, backend: media().id }, 'Failed to cancel media request');
         return reply.code(502).send({ error: 'Unable to cancel media request' });
@@ -302,10 +298,8 @@ export async function registerSeerrRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const requestId = parseRequestIdParam(request.params.id);
       if (requestId === null) {
@@ -333,7 +327,7 @@ export async function registerSeerrRoutes(
           return reply.code(err.status).send({ error: messages[err.status] });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to update Seerr request seasons',
         );
         return reply.code(502).send({ error: 'Unable to update media request' });
@@ -357,7 +351,7 @@ export async function registerSeerrRoutes(
         return SeerrGenresResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Seerr media genres',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
@@ -388,7 +382,7 @@ export async function registerSeerrRoutes(
         return SeerrDiscoverResponseSchema.parse(await core.mediaAvailability.overlayResults(result));
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Seerr media by genre',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
@@ -410,7 +404,7 @@ export async function registerSeerrRoutes(
         });
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Seerr networks',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
@@ -445,7 +439,7 @@ export async function registerSeerrRoutes(
           return reply.code(404).send({ error: 'Network not found' });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Seerr network media',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
@@ -467,7 +461,7 @@ export async function registerSeerrRoutes(
         });
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Seerr studios',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
@@ -502,7 +496,7 @@ export async function registerSeerrRoutes(
           return reply.code(404).send({ error: 'Studio not found' });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Seerr studio media',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
@@ -516,10 +510,8 @@ export async function registerSeerrRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       try {
         const result = await seerr.listWatchlist(authSession.user);
@@ -527,7 +519,7 @@ export async function registerSeerrRoutes(
         return SeerrWatchlistResponseSchema.parse(await core.mediaAvailability.overlayWatchlist(result));
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Seerr watchlist',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
@@ -541,9 +533,11 @@ export async function registerSeerrRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+
+      if (!issueProviders.get('seerr')?.isConfigured()) {
+        return reply.code(404).send({ error: 'Unknown issue provider' });
       }
 
       try {
@@ -551,7 +545,7 @@ export async function registerSeerrRoutes(
         return SeerrIssuesListResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Seerr media issues',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
@@ -565,14 +559,16 @@ export async function registerSeerrRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const parsed = CreateSeerrIssueRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid issue payload' });
+      }
+
+      if (!issueProviders.get('seerr')?.isConfigured()) {
+        return reply.code(404).send({ error: 'Unknown issue provider' });
       }
 
       try {
@@ -580,7 +576,7 @@ export async function registerSeerrRoutes(
         return reply.code(201).send(created);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to submit Seerr media issue',
         );
         return reply.code(502).send({ error: 'Unable to submit issue' });
@@ -594,10 +590,8 @@ export async function registerSeerrRoutes(
     '/api/requests/media/issues/:id/comments',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const issueId = parseRequestIdParam(request.params.id);
       if (issueId === null) {
         return reply.code(400).send({ error: 'Invalid issue id' });
@@ -607,7 +601,7 @@ export async function registerSeerrRoutes(
         return IssueThreadResponseSchema.parse(thread);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Seerr issue thread',
         );
         const mapped = mapIssueError(err);
@@ -620,10 +614,8 @@ export async function registerSeerrRoutes(
     '/api/requests/media/issues/:id/comments',
     { preHandler: [requireAuth, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const issueId = parseRequestIdParam(request.params.id);
       if (issueId === null) {
         return reply.code(400).send({ error: 'Invalid issue id' });
@@ -641,7 +633,7 @@ export async function registerSeerrRoutes(
         return reply.code(201).send(IssueCommentSchema.parse(comment));
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to add Seerr issue comment',
         );
         const mapped = mapIssueError(err);
@@ -654,10 +646,8 @@ export async function registerSeerrRoutes(
     '/api/requests/media/issues/:id/status',
     { preHandler: [requireAuth, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const issueId = parseRequestIdParam(request.params.id);
       if (issueId === null) {
         return reply.code(400).send({ error: 'Invalid issue id' });
@@ -675,7 +665,7 @@ export async function registerSeerrRoutes(
         return IssueThreadResponseSchema.parse(thread);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to update Seerr issue status',
         );
         const mapped = mapIssueError(err);

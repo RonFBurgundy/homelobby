@@ -70,7 +70,7 @@ export function SeerrPersonBody({
       </button>
 
       <div className="flex gap-4">
-        <div className="aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-[4px] border border-line bg-card sm:w-28">
+        <div className="aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-card border border-line bg-card sm:w-28">
           {person.profileUrl ? (
             <img
               src={person.profileUrl}
@@ -84,7 +84,7 @@ export function SeerrPersonBody({
           )}
         </div>
         <div className="min-w-0 flex-1 space-y-1.5">
-          <h4 className="text-lg font-bold leading-tight text-white">{person.name}</h4>
+          <h4 className="text-lg font-bold leading-tight text-ink">{person.name}</h4>
           {person.knownForDepartment && (
             <p className="text-xs font-semibold uppercase tracking-wider text-amber">
               {person.knownForDepartment}
@@ -109,7 +109,7 @@ export function SeerrPersonBody({
             aria-expanded={expanded}
             aria-controls={bioId}
             onClick={() => setExpanded((prev) => !prev)}
-            className="text-micro font-semibold uppercase tracking-wider text-amber hover:text-white"
+            className="text-micro font-semibold uppercase tracking-wider text-amber hover:text-ink"
           >
             {expanded ? 'Show less' : 'Read more'}
           </button>
@@ -118,7 +118,7 @@ export function SeerrPersonBody({
 
       {person.credits.length > 0 && (
         <section aria-label="Known for" className="space-y-2">
-          <h5 className="font-mono text-xs font-bold uppercase tracking-wider text-neutral-200">
+          <h5 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
             Known for
           </h5>
           <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
@@ -166,12 +166,12 @@ export function SeerrPersonView({
       {state.status === 'loading' ? (
         <div className="flex items-center justify-center gap-2 py-12 text-xs text-ink-secondary">
           <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-          <span>Loading person...</span>
+          <span>Loading person…</span>
         </div>
       ) : (
         <div
           role="alert"
-          className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2.5 text-xs text-status-error"
+          className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2.5 text-xs text-status-error"
         >
           {state.message}
         </div>
@@ -198,7 +198,7 @@ export function SeerrCollectionRail({
   }
   return (
     <section aria-label={`Part of ${collection.name}`} className="space-y-2">
-      <h5 className="font-mono text-xs font-bold uppercase tracking-wider text-neutral-200">
+      <h5 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
         Part of {collection.name}
       </h5>
       <div className="flex gap-2.5 overflow-x-auto pb-2">
@@ -244,7 +244,7 @@ export function SeerrCollectionSection({
     return (
       <div
         role="alert"
-        className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+        className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
       >
         {state.message}
       </div>
@@ -253,7 +253,7 @@ export function SeerrCollectionSection({
   return (
     <div className="flex items-center gap-2 text-xs text-ink-secondary">
       <Loader2 className="h-3.5 w-3.5 animate-spin text-amber" aria-hidden="true" />
-      <span>Loading {collectionName}...</span>
+      <span>Loading {collectionName}…</span>
     </div>
   );
 }

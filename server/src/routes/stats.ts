@@ -1,13 +1,15 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
 import {
+  HistoryQuerySchema,
+  StatsQuerySchema,
   UserStatsFooterResponseSchema,
   UserStatsResponseSchema,
   WatchHistoryResponseSchema,
 } from '@homelobby/shared';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { PersonalStatsProvider, UserStatsService } from '../services/stats/index.js';
+import { requireSession, errorMessage } from './shared.js';
 
 export interface StatsRoutesOptions {
   readonly db: Database.Database;
@@ -16,15 +18,6 @@ export interface StatsRoutesOptions {
   readonly userStats: UserStatsService;
   readonly sessionSecret?: string;
 }
-
-const StatsQuerySchema = z.object({
-  refresh: z.string().optional(),
-});
-
-const HistoryQuerySchema = z.object({
-  start: z.coerce.number().int().min(0).max(100_000).optional().default(0),
-  length: z.coerce.number().int().min(1).max(50).optional().default(25),
-});
 
 export async function registerStatsRoutes(
   app: FastifyInstance,
@@ -38,10 +31,8 @@ export async function registerStatsRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const parsedQuery = StatsQuerySchema.safeParse(request.query);
       const bypassCache = parsedQuery.success && parsedQuery.data.refresh === '1';
@@ -50,7 +41,7 @@ export async function registerStatsRoutes(
         const result = await opts.stats.getStatsForUser(authSession.user, { bypassCache });
         return UserStatsResponseSchema.parse(result);
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
+        const message = errorMessage(err);
         request.log.warn({ errMessage: message }, 'Failed to fetch watch stats');
         return reply.code(502).send({ error: 'Unable to fetch stats' });
       }
@@ -63,10 +54,8 @@ export async function registerStatsRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       // Only start/length are read from the client; the upstream user is always the session user.
       const parsedQuery = HistoryQuerySchema.safeParse(request.query);
@@ -78,7 +67,7 @@ export async function registerStatsRoutes(
         const result = await opts.stats.getHistoryForUser(authSession.user, parsedQuery.data);
         return WatchHistoryResponseSchema.parse(result);
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
+        const message = errorMessage(err);
         request.log.warn({ errMessage: message }, 'Failed to fetch watch history');
         return reply.code(502).send({ error: 'Unable to fetch watch history' });
       }
@@ -91,10 +80,8 @@ export async function registerStatsRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       // No client input is read: the stats are always the session user's own.
       const stats = await opts.userStats.getStatsForUser(authSession.user);
       void reply.header('Cache-Control', 'private, no-store');

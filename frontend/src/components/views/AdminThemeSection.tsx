@@ -49,7 +49,7 @@ export function ThemeEditorPanel({
             key={preset.id}
             type="button"
             onClick={() => editor.applyPreset(preset.id)}
-            className={`tape-deck-btn h-9 px-3 text-xs text-[var(--text-primary)] ${FOCUS}`}
+            className={`tape-deck-btn h-9 px-3 text-xs text-ink ${FOCUS}`}
           >
             {preset.label}
           </button>
@@ -72,11 +72,11 @@ export function ThemeEditorPanel({
                   aria-label={`${label} colour picker`}
                   value={state.draft[key]}
                   onChange={(event) => editor.setColor(key, event.target.value)}
-                  className={`h-9 w-12 shrink-0 cursor-pointer rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-0.5 ${FOCUS}`}
+                  className={`h-9 w-12 shrink-0 cursor-pointer rounded-ctl border border-line bg-surface p-0.5 ${FOCUS}`}
                 />
                 <label
                   htmlFor={`${baseId}-${key}`}
-                  className="min-w-0 flex-1 text-xs font-semibold text-[var(--text-primary)]"
+                  className="min-w-0 flex-1 text-xs font-semibold text-ink"
                 >
                   {label}
                 </label>
@@ -89,10 +89,10 @@ export function ThemeEditorPanel({
                   value={textValue}
                   aria-invalid={invalid}
                   onChange={(event) => editor.setColor(key, event.target.value)}
-                  className={`h-9 w-28 rounded-[3px] border bg-[var(--bg-surface)] px-2 font-mono text-xs text-[var(--text-primary)] ${
+                  className={`h-9 w-28 rounded-ctl border bg-surface px-2 font-mono text-xs text-ink ${
                     invalid
                       ? "border-status-error"
-                      : "border-[var(--border-default)]"
+                      : "border-line"
                   } ${FOCUS}`}
                 />
               </div>
@@ -122,7 +122,7 @@ export function ThemeEditorPanel({
           type="button"
           onClick={() => void editor.reset()}
           disabled={state.saving || (!hasOverrides && !state.dirty)}
-          className={`tape-deck-btn h-9 px-4 text-xs text-[var(--text-primary)] disabled:opacity-50 ${FOCUS}`}
+          className={`tape-deck-btn h-9 px-4 text-xs text-ink disabled:opacity-50 ${FOCUS}`}
         >
           Reset to Obsidian &amp; Amber
         </button>
@@ -130,7 +130,7 @@ export function ThemeEditorPanel({
           type="button"
           onClick={() => editor.cancel()}
           disabled={state.saving || !state.dirty}
-          className={`tape-deck-btn h-9 px-4 text-xs text-[var(--text-primary)] disabled:opacity-50 ${FOCUS}`}
+          className={`tape-deck-btn h-9 px-4 text-xs text-ink disabled:opacity-50 ${FOCUS}`}
         >
           Cancel
         </button>
@@ -140,7 +140,7 @@ export function ThemeEditorPanel({
           disabled={state.saving || !state.dirty}
           className={`tape-deck-btn h-9 px-4 text-xs text-amber disabled:opacity-50 ${FOCUS}`}
         >
-          {state.saving ? "Saving..." : "Save"}
+          {state.saving ? "Saving…" : "Save"}
         </button>
       </div>
     </div>
@@ -192,13 +192,13 @@ export function AdminThemeSection({
   return (
     <section
       aria-label="Theme"
-      className="space-y-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4"
+      className="space-y-3 rounded-card border border-line bg-surface p-4"
     >
       <div>
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-ink">
           Theme
         </h2>
-        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+        <p className="mt-0.5 text-xs text-ink-secondary">
           Colours for everyone using Home Lobby. Changes preview here until you
           save.
         </p>
@@ -209,7 +209,7 @@ export function AdminThemeSection({
         </p>
       )}
       {editor === null && !loadError && (
-        <p className="text-xs text-[var(--text-secondary)]">Loading...</p>
+        <p className="text-xs text-ink-secondary">Loading…</p>
       )}
       {editor !== null && <ThemeEditorPanel editor={editor} />}
     </section>

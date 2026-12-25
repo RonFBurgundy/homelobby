@@ -23,7 +23,7 @@ import {
 import { fetchFavoriteArtists, fetchTrackseerrScrobbles } from '../../../services/accountApi';
 import { ArtistPickerModal, TasteSetupLine, type PickStep } from '../../music';
 import { needsListeningHistory } from './mixSetup';
-import { ListRow, StatusChip, ToolButton, ToolTray } from '../../ui';
+import { ConfirmDialog, ListRow, StatusChip, ToolButton, ToolTray } from '../../ui';
 import { MixEditorModal } from './MixEditorModal';
 import {
   MixErrorCallout,
@@ -226,11 +226,11 @@ export function TrackseerrMixesTab({
   };
 
   const atLimit = mixes.length >= maxMixes;
+  const confirmMix = mixes.find((m) => m.id === confirmDeleteId);
 
   const renderRow = (mix: MusicMix): JSX.Element => {
     const busy = busyId === mix.id;
     const panel = panels[mix.id];
-    const confirming = confirmDeleteId === mix.id;
     return (
       <li key={mix.id} className="space-y-2">
         <ListRow
@@ -240,62 +240,40 @@ export function TrackseerrMixesTab({
           meta={formatMixMeta(mix)}
           status={!mix.enabled ? <StatusChip tone="off" label="Paused" /> : undefined}
           tools={
-            confirming ? (
-              <div className="flex items-center gap-1.5 text-xs text-white">
-                <span>Delete this mix?</span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleDelete(mix)}
-                  className="tape-deck-btn h-8 px-3 text-micro text-status-error disabled:opacity-50"
-                >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setConfirmDeleteId(null)}
-                  className="tape-deck-btn h-8 px-3 text-micro text-neutral-300"
-                >
-                  No
-                </button>
-              </div>
-            ) : (
-              <ToolTray>
-                <ToolButton
-                  variant="accent"
-                  icon={busy ? <Loader2 className="animate-spin" /> : <Play />}
-                  label="Generate"
-                  busy={busy}
-                  disabled={!csrfToken || busyId !== null}
-                  onClick={() => void handleGenerate(mix)}
-                />
-                <ToolButton
-                  icon={<Eye />}
-                  label="Preview"
-                  disabled={!csrfToken || busyId !== null}
-                  onClick={() => void handlePreview(mix)}
-                />
-                <ToolButton
-                  icon={<Eye />}
-                  label="Result"
-                  ariaExpanded={panel?.kind === 'result'}
-                  disabled={!csrfToken || busyId !== null}
-                  onClick={() => void handleToggleResult(mix)}
-                />
-                <ToolButton
-                  icon={<Pencil />}
-                  label="Edit"
-                  onClick={() => setEditor({ open: true, mix })}
-                />
-                <ToolButton
-                  variant="danger"
-                  icon={<Trash2 />}
-                  label="Delete"
-                  onClick={() => setConfirmDeleteId(mix.id)}
-                />
-              </ToolTray>
-            )
+            <ToolTray>
+              <ToolButton
+                variant="accent"
+                icon={busy ? <Loader2 className="animate-spin" /> : <Play />}
+                label="Generate"
+                busy={busy}
+                disabled={!csrfToken || busyId !== null}
+                onClick={() => void handleGenerate(mix)}
+              />
+              <ToolButton
+                icon={<Eye />}
+                label="Preview"
+                disabled={!csrfToken || busyId !== null}
+                onClick={() => void handlePreview(mix)}
+              />
+              <ToolButton
+                icon={<Eye />}
+                label="Result"
+                ariaExpanded={panel?.kind === 'result'}
+                disabled={!csrfToken || busyId !== null}
+                onClick={() => void handleToggleResult(mix)}
+              />
+              <ToolButton
+                icon={<Pencil />}
+                label="Edit"
+                onClick={() => setEditor({ open: true, mix })}
+              />
+              <ToolButton
+                variant="danger"
+                icon={<Trash2 />}
+                label="Delete"
+                onClick={() => setConfirmDeleteId(mix.id)}
+              />
+            </ToolTray>
           }
         />
         {panel?.kind === 'preview' && <MixPreviewPanel tracks={panel.tracks} />}
@@ -315,10 +293,10 @@ export function TrackseerrMixesTab({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-neutral-200">
+          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
             Mixes
           </h2>
-          <p className="text-micro text-[var(--text-secondary)]">
+          <p className="text-micro text-ink-secondary">
             Mixes are playlists TrackSeerr builds from your listening, synced to Plex.
           </p>
         </div>
@@ -330,10 +308,10 @@ export function TrackseerrMixesTab({
             className="tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-micro text-amber disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>New Mix</span>
+            <span>New mix</span>
           </button>
           {atLimit && (
-            <p className="text-micro text-[var(--text-muted)]">
+            <p className="text-micro text-ink-muted">
               Limit of {maxMixes} mixes reached. Delete one to add another.
             </p>
           )}
@@ -343,7 +321,7 @@ export function TrackseerrMixesTab({
       {loadError && (
         <div
           role="alert"
-          className="rounded-[4px] border border-status-error/40 bg-status-error/10 px-4 py-2.5 text-xs text-status-error"
+          className="rounded-card border border-status-error/40 bg-status-error/10 px-4 py-2.5 text-xs text-status-error"
         >
           {loadError}
         </div>
@@ -356,12 +334,12 @@ export function TrackseerrMixesTab({
             onPickArtists={() => openPicker('artists')}
             onSetupListenBrainz={() => openPicker('listenbrainz')}
           />
-          <p className="text-xs font-mono text-neutral-400">
+          <p className="text-xs font-mono text-ink-secondary">
             This mix needs some listening history first.{' '}
             <button
               type="button"
               onClick={() => setActionError(null)}
-              className="underline underline-offset-2 hover:text-white"
+              className="underline underline-offset-2 hover:text-ink"
             >
               Dismiss
             </button>
@@ -384,16 +362,31 @@ export function TrackseerrMixesTab({
       />
 
       {loading && mixes.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-          Loading mixes...
+        <div className="rounded-card border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
+          Loading mixes…
         </div>
       ) : mixes.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
+        <div className="rounded-card border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
           Mixes are playlists TrackSeerr builds from your listening, synced to Plex.
         </div>
       ) : (
         <ul className="space-y-2">{mixes.map(renderRow)}</ul>
       )}
+
+      <ConfirmDialog
+        open={confirmMix !== undefined}
+        title="Delete mix"
+        message={`Delete ${confirmMix?.name ?? 'this mix'}? This cannot be undone.`}
+        busy={busyId !== null}
+        error={actionError ? mixErrorMessage(actionError.code) : null}
+        onConfirm={() => {
+          if (confirmMix) void handleDelete(confirmMix);
+        }}
+        onCancel={() => {
+          setConfirmDeleteId(null);
+          setActionError(null);
+        }}
+      />
 
       <MixEditorModal
         open={editor.open}

@@ -26,6 +26,7 @@ import { createAuthPreHandlers } from '../security/sessions.js';
 import { validateServiceUrl } from '../security/ssrf.js';
 import type { IntegrationRegistry } from '../integrations/registry.js';
 import { syncServicesFromEnv } from '../services/envServiceSync.js';
+import { parsePositiveIntParam, requireSession } from './shared.js';
 
 export interface ServiceRoutesOptions {
   readonly db: Database.Database;
@@ -33,17 +34,6 @@ export interface ServiceRoutesOptions {
   readonly sessionSecret?: string;
   /** Lets "sync from environment" seed cards for integrations beyond the built-in ones. */
   readonly integrations?: IntegrationRegistry;
-}
-
-function parseIdParam(raw: unknown): number | null {
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
-    return null;
-  }
-  const id = Number(raw);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    return null;
-  }
-  return id;
 }
 
 function validateServiceUrls(
@@ -106,10 +96,8 @@ export async function registerServiceRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       return ServicesListResponseSchema.parse({
         services: listVisibleServicesForUser(opts.db, authSession.user),
       });
@@ -170,7 +158,7 @@ export async function registerServiceRoutes(
       preHandler: [requireAuth, requireAdmin, requireCsrf],
     },
     async (request, reply) => {
-      const id = parseIdParam(request.params.id);
+      const id = parsePositiveIntParam(request.params.id);
       if (id === null) {
         return reply.code(400).send({ error: 'Invalid service ID' });
       }
@@ -214,7 +202,7 @@ export async function registerServiceRoutes(
       preHandler: [requireAuth, requireAdmin, requireCsrf],
     },
     async (request, reply) => {
-      const id = parseIdParam(request.params.id);
+      const id = parsePositiveIntParam(request.params.id);
       if (id === null) {
         return reply.code(400).send({ error: 'Invalid service ID' });
       }

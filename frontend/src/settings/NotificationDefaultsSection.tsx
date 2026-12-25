@@ -67,7 +67,7 @@ function SourceRow({
       {error ? (
         <div
           role="alert"
-          className="mt-1 break-words rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+          className="mt-1 break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
         >
           {error}
         </div>
@@ -91,12 +91,12 @@ export function NotificationDefaultsList({
         this for their own account.
       </p>
       {state.data && !state.data.emailConfigured ? (
-        <p className="rounded-[4px] border border-line-subtle bg-card p-3 text-xs text-ink-secondary">
+        <p className="rounded-card border border-line-subtle bg-card p-3 text-xs text-ink-secondary">
           Email is not set up on this server, so nothing is sent yet.
         </p>
       ) : null}
       {sources.length === 0 ? (
-        <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
+        <p className="rounded-card border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
           No connected service sends notifications.
         </p>
       ) : (
@@ -183,7 +183,7 @@ export function NotificationDefaultsSection({ csrfToken }: NotificationDefaultsS
     return loadError ? (
       <div
         role="alert"
-        className="flex flex-wrap items-center gap-3 rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+        className="flex flex-wrap items-center gap-3 rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
       >
         <span className="min-w-0 break-words">{loadError}</span>
         <button
@@ -198,7 +198,7 @@ export function NotificationDefaultsSection({ csrfToken }: NotificationDefaultsS
     ) : (
       <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
         <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading notification defaults...
+        Loading notification defaults…
       </div>
     );
   }

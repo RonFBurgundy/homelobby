@@ -253,9 +253,9 @@ describe('Kavita client', () => {
     const big = createKavitaClient({
       baseUrl: BASE,
       apiKey: KEY,
-      fetchImpl: vi.fn<typeof fetch>(async () => new Response('x', { status: 200, headers: { 'content-length': String(6 * 1024 * 1024) } })),
+      fetchImpl: vi.fn<typeof fetch>(async () => new Response('x', { status: 200, headers: { 'content-type': 'image/png', 'content-length': String(6 * 1024 * 1024) } })),
     });
-    await expect(big.fetchSeriesCover('7')).rejects.toThrow('maximum allowed size');
+    expect(await big.fetchSeriesCover('7')).toBeNull();
     expect(await client(h).health()).toBe(true);
     expect(h.calls.at(-1)).toMatchObject({ url: `${BASE}/api/health`, key: null });
     const unconfigured = createKavitaClient({ baseUrl: '', apiKey: '' });
@@ -390,7 +390,9 @@ describe('Kavita comics routes', () => {
 
     const dl = await get('/api/comics/kavita/7/books/11/download');
     expect(dl.statusCode).toBe(200);
-    expect(dl.headers['content-disposition']).toBe('attachment; filename="Test Series v01.cbz"');
+    expect(dl.headers['content-disposition']).toBe(
+      `attachment; filename="Test Series v01.cbz"; filename*=UTF-8''Test%20Series%20v01.cbz`,
+    );
     expect(dl.body).toBe('cbz-bytes');
     expect((await get('/api/comics/kavita/7/books/999/download')).statusCode).toBe(404);
 

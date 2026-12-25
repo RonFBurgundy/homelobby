@@ -22,7 +22,7 @@ import {
   type ServiceVisibility,
   type UpdateServiceRequest,
 } from '@homelobby/shared';
-import { useHistoryLayer } from '../../hooks/useHistoryLayer';
+import { ConfirmDialog, Select, TextArea, TextInput, ToggleRow, fieldLabelClass } from '../ui';
 import { fetchFeatureAccess } from '../../services/featuresApi';
 import { StatusChip } from '../ui/StatusChip';
 import { LAN_ONLY_HINT } from './ServiceCard';
@@ -108,8 +108,8 @@ const CATEGORY_LABELS: Record<ServiceCategory, string> = {
 };
 
 const VISIBILITY_LABELS: Record<ServiceVisibility, string> = {
-  all_users: 'All Users',
-  admin_only: 'Admin Only',
+  all_users: 'All users',
+  admin_only: 'Admin only',
   allowlist: 'Allowlist',
 };
 
@@ -173,7 +173,6 @@ export function AdminServicesPanel({
   const [formError, setFormError] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminServiceItem | null>(null);
-  useHistoryLayer(deleteTarget !== null, () => setDeleteTarget(null));
 
   const [directoryUsers, setDirectoryUsers] = useState<FeatureAccessUser[] | null>(null);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
@@ -223,7 +222,6 @@ export function AdminServicesPanel({
   const actionLabelId = `${baseId}-action-label`;
   const healthProbeUrlId = `${baseId}-health-probe-url`;
   const allowedUsersId = `${baseId}-allowed-users`;
-  const deleteTitleId = `${baseId}-delete-title`;
 
   const openCreateForm = (): void => {
     setEditingId(null);
@@ -441,10 +439,6 @@ export function AdminServicesPanel({
 
   const activeError = formError ?? error;
 
-  const inputClass =
-    'w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none';
-  const labelClass =
-    'block text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1';
 
   const serviceForm = showForm ? (
     <form
@@ -452,13 +446,13 @@ export function AdminServicesPanel({
       onSubmit={(event) => {
         void handleSubmit(event);
       }}
-      className={`rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4${
+      className={`rounded-card border border-line bg-card p-4${
         editingId !== null ? ' mt-3' : ''
       }`}
     >
-      <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
+      <div className="mb-3 flex items-center justify-between border-b border-line-subtle pb-2.5">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
-          {editingId === null ? 'New Service' : 'Edit Service'}
+          {editingId === null ? 'New service' : 'Edit service'}
         </h3>
         <button
           type="button"
@@ -472,10 +466,10 @@ export function AdminServicesPanel({
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         <div>
-          <label htmlFor={nameId} className={labelClass}>
+          <label htmlFor={nameId} className={fieldLabelClass}>
             Name
           </label>
-          <input
+          <TextInput
             id={nameId}
             name="name"
             type="text"
@@ -491,15 +485,14 @@ export function AdminServicesPanel({
               }));
             }}
             placeholder="Plex Media Server"
-            className={inputClass}
           />
         </div>
 
         <div>
-          <label htmlFor={slugId} className={labelClass}>
+          <label htmlFor={slugId} className={fieldLabelClass}>
             Slug
           </label>
-          <input
+          <TextInput
             id={slugId}
             name="slug"
             type="text"
@@ -512,12 +505,11 @@ export function AdminServicesPanel({
               setForm((prev) => ({ ...prev, slug: event.target.value }));
             }}
             placeholder="plex-media-server"
-            className={inputClass}
           />
         </div>
 
         <fieldset className="col-span-full">
-          <legend className={labelClass}>Categories (Select One or More)</legend>
+          <legend className={fieldLabelClass}>Categories (Select One or More)</legend>
           <div className="tape-transport-bay flex flex-wrap items-center gap-1.5">
             {ServiceCategorySchema.options.map((option) => {
               const selected = form.categories.includes(option);
@@ -547,10 +539,10 @@ export function AdminServicesPanel({
         </fieldset>
 
         <div>
-          <label htmlFor={iconId} className={labelClass}>
+          <label htmlFor={iconId} className={fieldLabelClass}>
             Icon
           </label>
-          <select
+          <Select
             id={iconId}
             name="icon"
             value={form.icon}
@@ -560,21 +552,20 @@ export function AdminServicesPanel({
                 setForm((prev) => ({ ...prev, icon: parsed.data }));
               }
             }}
-            className={inputClass}
           >
             {ServiceIconSchema.options.map((option) => (
               <option key={option} value={option}>
                 {ICON_LABELS[option]}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div>
-          <label htmlFor={visibilityId} className={labelClass}>
+          <label htmlFor={visibilityId} className={fieldLabelClass}>
             Visibility
           </label>
-          <select
+          <Select
             id={visibilityId}
             name="visibility"
             value={form.visibility}
@@ -584,21 +575,20 @@ export function AdminServicesPanel({
                 setForm((prev) => ({ ...prev, visibility: parsed.data }));
               }
             }}
-            className={inputClass}
           >
             {ServiceVisibilitySchema.options.map((option) => (
               <option key={option} value={option}>
                 {VISIBILITY_LABELS[option]}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div>
-          <label htmlFor={sortOrderId} className={labelClass}>
-            Sort Order
+          <label htmlFor={sortOrderId} className={fieldLabelClass}>
+            Sort order
           </label>
-          <input
+          <TextInput
             id={sortOrderId}
             name="sortOrder"
             type="number"
@@ -608,34 +598,27 @@ export function AdminServicesPanel({
             onChange={(event) => {
               setForm((prev) => ({ ...prev, sortOrder: event.target.value }));
             }}
-            className={inputClass}
           />
         </div>
 
-        <div className="flex items-center gap-2 pt-2">
-          <input
+        <div className="pt-2">
+          <ToggleRow
             id={enabledId}
             name="enabled"
-            type="checkbox"
+            variant="inline"
+            label="Enabled on Launchpad"
             checked={form.enabled}
-            onChange={(event) => {
-              setForm((prev) => ({ ...prev, enabled: event.target.checked }));
+            onChange={(enabled) => {
+              setForm((prev) => ({ ...prev, enabled }));
             }}
-            className="h-4 w-4 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] accent-amber"
           />
-          <label
-            htmlFor={enabledId}
-            className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]"
-          >
-            Enabled on Launchpad
-          </label>
         </div>
 
         <div className="col-span-full">
-          <label htmlFor={descriptionId} className={labelClass}>
+          <label htmlFor={descriptionId} className={fieldLabelClass}>
             Description
           </label>
-          <textarea
+          <TextArea
             id={descriptionId}
             name="description"
             rows={2}
@@ -645,15 +628,14 @@ export function AdminServicesPanel({
               setForm((prev) => ({ ...prev, description: event.target.value }));
             }}
             placeholder="Stream movies, shows, and live TV"
-            className={inputClass}
           />
         </div>
 
         <div className="lg:col-span-1 2xl:col-span-2">
-          <label htmlFor={launchUrlId} className={labelClass}>
+          <label htmlFor={launchUrlId} className={fieldLabelClass}>
             Launch URL
           </label>
-          <input
+          <TextInput
             id={launchUrlId}
             name="launchUrl"
             type="url"
@@ -663,13 +645,12 @@ export function AdminServicesPanel({
               setForm((prev) => ({ ...prev, launchUrl: event.target.value }));
             }}
             placeholder="https://plex.example.com"
-            className={inputClass}
           />
 
-          <label htmlFor={launchVisibilityId} className={`${labelClass} mt-3`}>
+          <label htmlFor={launchVisibilityId} className={`${fieldLabelClass} mt-3`}>
             Link for users
           </label>
-          <select
+          <Select
             id={launchVisibilityId}
             name="launchLinkVisibility"
             value={form.launchLinkVisibility}
@@ -680,24 +661,23 @@ export function AdminServicesPanel({
                 setForm((prev) => ({ ...prev, launchLinkVisibility: next.value }));
               }
             }}
-            className={inputClass}
           >
             {LAUNCH_LINK_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
-          </select>
-          <p id={launchPreviewId} className="mt-1 text-xs text-[var(--text-muted)]">
+          </Select>
+          <p id={launchPreviewId} className="mt-1 text-xs text-ink-muted">
             {launchLinkPreviewText(form.launchLinkVisibility, form.launchUrl)}
           </p>
         </div>
 
         <div>
-          <label htmlFor={actionLabelId} className={labelClass}>
-            Primary Button Label
+          <label htmlFor={actionLabelId} className={fieldLabelClass}>
+            Primary button label
           </label>
-          <input
+          <TextInput
             id={actionLabelId}
             name="actionLabel"
             type="text"
@@ -707,17 +687,16 @@ export function AdminServicesPanel({
               setForm((prev) => ({ ...prev, actionLabel: event.target.value }));
             }}
             placeholder="Open (or Get the App)"
-            className={inputClass}
           />
         </div>
 
-        <div className="col-span-full space-y-2 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+        <div className="col-span-full space-y-2 rounded-card border border-line-subtle bg-surface p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="block text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              <span className="block text-micro font-semibold uppercase tracking-wider text-ink-secondary">
                 Extra Links (Optional)
               </span>
-              <span className="text-micro text-[var(--text-muted)]">
+              <span className="text-micro text-ink-muted">
                 Add secondary buttons like Get the App, iOS, Android, or Docs.
               </span>
             </div>
@@ -728,7 +707,7 @@ export function AdminServicesPanel({
               className="tape-deck-btn h-8 px-2.5 text-micro text-amber disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Add Link</span>
+              <span>Add link</span>
             </button>
           </div>
 
@@ -746,7 +725,7 @@ export function AdminServicesPanel({
                       <label htmlFor={linkLabelId} className="sr-only">
                         Extra link {index + 1} label
                       </label>
-                      <input
+                      <TextInput
                         id={linkLabelId}
                         name={`extraLinks[${index}].label`}
                         type="text"
@@ -754,21 +733,19 @@ export function AdminServicesPanel({
                         value={draft.label}
                         onChange={(event) => updateExtraLink(index, 'label', event.target.value)}
                         placeholder="Get the App"
-                        className={inputClass}
                       />
                     </div>
                     <div>
                       <label htmlFor={linkUrlId} className="sr-only">
                         Extra link {index + 1} URL
                       </label>
-                      <input
+                      <TextInput
                         id={linkUrlId}
                         name={`extraLinks[${index}].url`}
                         type="url"
                         value={draft.url}
                         onChange={(event) => updateExtraLink(index, 'url', event.target.value)}
                         placeholder="https://www.plex.tv/media-server-downloads/#plex-app"
-                        className={inputClass}
                       />
                     </div>
                     <button
@@ -786,13 +763,13 @@ export function AdminServicesPanel({
           )}
         </div>
 
-        <div className="col-span-full space-y-2 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+        <div className="col-span-full space-y-2 rounded-card border border-line-subtle bg-surface p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="block text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              <span className="block text-micro font-semibold uppercase tracking-wider text-ink-secondary">
                 App Links (Optional)
               </span>
-              <span className="text-micro text-[var(--text-muted)]">
+              <span className="text-micro text-ink-muted">
                 Open a native app (plex://, jellyfin://) or an app-store link, shown by device.
               </span>
             </div>
@@ -803,7 +780,7 @@ export function AdminServicesPanel({
               className="tape-deck-btn h-8 px-2.5 text-micro text-amber disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Add App Link</span>
+              <span>Add app link</span>
             </button>
           </div>
 
@@ -822,7 +799,7 @@ export function AdminServicesPanel({
                         <label htmlFor={platformId} className="sr-only">
                           App link {index + 1} platform
                         </label>
-                        <select
+                        <Select
                           id={platformId}
                           name={`appLinks[${index}].platform`}
                           value={draft.platform}
@@ -831,20 +808,19 @@ export function AdminServicesPanel({
                               platform: event.target.value as AppLinkPlatform,
                             })
                           }
-                          className={inputClass}
                         >
                           {APP_LINK_PLATFORMS.map((platform) => (
                             <option key={platform} value={platform}>
                               {APP_LINK_PLATFORM_LABELS[platform]}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                       </div>
                       <div>
                         <label htmlFor={labelId} className="sr-only">
                           App link {index + 1} label
                         </label>
-                        <input
+                        <TextInput
                           id={labelId}
                           name={`appLinks[${index}].label`}
                           type="text"
@@ -852,14 +828,13 @@ export function AdminServicesPanel({
                           value={draft.label}
                           onChange={(event) => updateAppLink(index, { label: event.target.value })}
                           placeholder="Open in Plex"
-                          className={inputClass}
                         />
                       </div>
                       <div>
                         <label htmlFor={urlId} className="sr-only">
                           App link {index + 1} URL
                         </label>
-                        <input
+                        <TextInput
                           id={urlId}
                           name={`appLinks[${index}].url`}
                           type="text"
@@ -868,7 +843,6 @@ export function AdminServicesPanel({
                           aria-invalid={urlError !== null}
                           aria-describedby={urlError !== null ? errorId : undefined}
                           placeholder="plex://"
-                          className={inputClass}
                         />
                       </div>
                       <button
@@ -893,10 +867,10 @@ export function AdminServicesPanel({
         </div>
 
         <div className="col-span-full">
-          <label htmlFor={healthProbeUrlId} className={labelClass}>
+          <label htmlFor={healthProbeUrlId} className={fieldLabelClass}>
             Health Probe URL (Optional)
           </label>
-          <input
+          <TextInput
             id={healthProbeUrlId}
             name="healthProbeUrl"
             type="url"
@@ -905,13 +879,12 @@ export function AdminServicesPanel({
               setForm((prev) => ({ ...prev, healthProbeUrl: event.target.value }));
             }}
             placeholder="https://plex.example.com/identity"
-            className={inputClass}
           />
         </div>
 
         {form.visibility === 'allowlist' && (
           <fieldset className="col-span-full" aria-describedby={`${allowedUsersId}-hint`}>
-            <legend className={labelClass}>Allowed Users</legend>
+            <legend className={fieldLabelClass}>Allowed users</legend>
             <p id={`${allowedUsersId}-hint`} className="mb-2 text-xs text-ink-secondary">
               Anyone who signs in as one of these accounts, through Plex, Jellyfin, or your identity provider.
               Admins always have access.
@@ -937,7 +910,7 @@ export function AdminServicesPanel({
               if (rows.length === 0) {
                 return (
                   <p className="text-xs text-ink-secondary">
-                    {directoryUsers === null && directoryError === null ? 'Loading users...' : 'No users found yet.'}
+                    {directoryUsers === null && directoryError === null ? 'Loading users…' : 'No users found yet.'}
                   </p>
                 );
               }
@@ -949,7 +922,7 @@ export function AdminServicesPanel({
                       <li key={row.subject}>
                         <label
                           htmlFor={checkboxId}
-                          className="flex cursor-pointer items-center gap-2 rounded-[4px] border border-[var(--border-subtle)] px-2 py-1.5 text-xs"
+                          className="flex cursor-pointer items-center gap-2 rounded-card border border-line-subtle px-2 py-1.5 text-xs"
                         >
                           <input
                             id={checkboxId}
@@ -971,7 +944,7 @@ export function AdminServicesPanel({
           </fieldset>
         )}
 
-        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
+        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle pt-3">
           <button
             type="button"
             onClick={closeForm}
@@ -987,7 +960,7 @@ export function AdminServicesPanel({
             className="tape-deck-btn h-9 px-4 text-xs text-amber"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{mutating ? 'Saving...' : 'Save Service'}</span>
+            <span>{mutating ? 'Saving…' : 'Save service'}</span>
           </button>
         </div>
       </div>
@@ -996,12 +969,12 @@ export function AdminServicesPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-ink">
             Launchpad cards
           </h2>
-          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+          <p className="mt-0.5 text-xs text-ink-secondary">
             Configure launchpad links, visibility rules, and optional health probe URLs.
           </p>
         </div>
@@ -1030,7 +1003,7 @@ export function AdminServicesPanel({
               className="tape-deck-btn h-9 px-3 text-xs text-amber"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Add Service</span>
+              <span>Add service</span>
             </button>
           </div>
         )}
@@ -1039,7 +1012,7 @@ export function AdminServicesPanel({
       {syncMessage && (
         <div
           role="status"
-          className="rounded-[3px] border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
+          className="rounded-ctl border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
         >
           {syncMessage}
         </div>
@@ -1048,7 +1021,7 @@ export function AdminServicesPanel({
       {activeError && (
         <div
           role="alert"
-          className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {activeError}
         </div>
@@ -1056,17 +1029,17 @@ export function AdminServicesPanel({
 
       {editingId === null ? serviceForm : null}
 
-      <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)]">
+      <div className="rounded-card border border-line bg-card">
         {loading && services.length === 0 ? (
-          <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
-            Loading services...
+          <div className="p-6 text-center text-xs text-ink-secondary">
+            Loading services…
           </div>
         ) : services.length === 0 ? (
-          <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
+          <div className="p-6 text-center text-xs text-ink-secondary">
             No services configured yet. Use Add Service to create the first entry.
           </div>
         ) : (
-          <ul className="divide-y divide-[var(--border-subtle)]">
+          <ul className="divide-y divide-line-subtle">
             {services.map((service) => {
               const isEditing = showForm && editingId === service.id;
               return (
@@ -1074,41 +1047,41 @@ export function AdminServicesPanel({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                    <span className="truncate text-sm font-semibold text-ink">
                       {service.name}
                     </span>
-                    <span className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-micro text-[var(--text-secondary)]">
+                    <span className="rounded-ctl border border-line bg-elevated px-1.5 py-0.5 font-mono text-micro text-ink-secondary">
                       {service.slug}
                     </span>
                     {service.categories.map((cat) => (
                       <span
                         key={cat}
-                        className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-micro uppercase tracking-wider text-[var(--text-secondary)]"
+                        className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary"
                       >
                         {CATEGORY_LABELS[cat]}
                       </span>
                     ))}
                     {service.extraLinks.length > 0 && (
-                      <span className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-micro uppercase tracking-wider text-[var(--text-secondary)]">
+                      <span className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
                         +{service.extraLinks.length}{' '}
                         {service.extraLinks.length === 1 ? 'Link' : 'Links'}
                       </span>
                     )}
-                    <span className="rounded-[3px] border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro uppercase tracking-wider text-amber">
+                    <span className="rounded-ctl border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro uppercase tracking-wider text-amber">
                       {VISIBILITY_LABELS[service.visibility]}
                     </span>
                     <span
-                      className={`rounded-[3px] border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${
+                      className={`rounded-ctl border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${
                         service.enabled
                           ? 'border-status-success/40 bg-status-success/10 text-status-success'
-                          : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                          : 'border-line bg-surface text-ink-muted'
                       }`}
                     >
                       {service.enabled ? 'Enabled' : 'Disabled'}
                     </span>
                   </div>
                   <div className="mt-1 flex min-w-0 items-center gap-2">
-                    <p className="truncate text-xs text-[var(--text-secondary)]">
+                    <p className="truncate text-xs text-ink-secondary">
                       {service.launchUrl}
                     </p>
                     {launchLinkVisibleToUsers(service.launchLinkVisibility, service.launchUrl) ? null : (
@@ -1153,54 +1126,21 @@ export function AdminServicesPanel({
         )}
       </div>
 
-      {deleteTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={deleteTitleId}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-0 sm:p-4"
-        >
-          <div className="m-0 flex h-full w-full max-w-none flex-col justify-between rounded-none border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-lg sm:rounded-[4px]">
-            <div>
-              <h3
-                id={deleteTitleId}
-                className="text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]"
-              >
-                Delete Service
-              </h3>
-              <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                Are you sure you want to remove{' '}
-                <span className="font-semibold text-[var(--text-primary)]">
-                  {deleteTarget.name}
-                </span>{' '}
-                ({deleteTarget.slug}) from the launchpad? This action cannot be undone.
-              </p>
-            </div>
-
-            <div className="mt-6 flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                disabled={mutating}
-                className="tape-deck-btn h-9 px-4 text-xs"
-              >
-                <span>Cancel</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void confirmDelete();
-                }}
-                disabled={mutating}
-                className="tape-deck-btn h-9 px-4 text-xs text-status-error"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{mutating ? 'Deleting...' : 'Delete'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Delete service"
+        message={
+          deleteTarget
+            ? `Are you sure you want to remove ${deleteTarget.name} (${deleteTarget.slug}) from the launchpad? This action cannot be undone.`
+            : ''
+        }
+        confirmLabel={mutating ? 'Deleting…' : 'Delete'}
+        busy={mutating}
+        onConfirm={() => {
+          void confirmDelete();
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

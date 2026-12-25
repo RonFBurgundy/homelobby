@@ -69,7 +69,7 @@ describe('requestStateOf / badgeFor', () => {
   });
 
   it('maps statuses to StatusChip tones and labels', () => {
-    expect(badgeFor('in_library', null, null, null)).toEqual({ tone: 'success', label: 'In Library' });
+    expect(badgeFor('in_library', null, null, null)).toEqual({ tone: 'success', label: 'In library' });
     expect(badgeFor('partial', null, 3, 14)).toEqual({ tone: 'attention', label: 'Partial 3/14' });
     expect(badgeFor('pending', null, null, null)).toEqual({ tone: 'info', label: 'Pending approval' });
     expect(badgeFor('requested', 'pending', null, null)?.label).toBe('Pending approval');

@@ -13,7 +13,7 @@ import {
   fetchUserWebhooks,
   testUserWebhook,
 } from '../../../services';
-import { StatusChip } from '../../ui';
+import { ConfirmDialog, Select, SettingsCard, StatusChip, TextInput } from '../../ui';
 import {
   WEBHOOK_FORMAT_LABELS,
   canAddWebhook,
@@ -42,13 +42,13 @@ export function WebhookList({ webhooks, busy, onTest, onDelete }: WebhookListPro
         return (
           <li
             key={w.id}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-line-subtle bg-card px-3 py-2 text-xs"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-ctl border border-line-subtle bg-card px-3 py-2 text-xs"
           >
             <div className="min-w-0 flex-1">
-              <p className="truncate text-white">
+              <p className="truncate text-ink">
                 {w.label} <span className="text-ink-secondary">({WEBHOOK_FORMAT_LABELS[w.format]})</span>
               </p>
-              <p className="truncate font-mono text-[11px] text-ink-muted">{w.target}</p>
+              <p className="truncate font-mono text-tiny text-ink-muted">{w.target}</p>
             </div>
             <StatusChip tone={status.tone} label={status.label} />
             <div className="flex gap-2">
@@ -93,6 +93,7 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<UserWebhookItem | null>(null);
 
   const reload = useCallback((): void => {
     fetchUserWebhooks()
@@ -140,9 +141,20 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
       void run(async () => {
         await deleteUserWebhook(id, csrfToken);
         setData((prev) => (prev ? { ...prev, webhooks: removeWebhook(prev.webhooks, id) } : prev));
+        setPendingDelete(null);
       }, 'Failed to delete webhook');
     },
     [csrfToken, run],
+  );
+
+  const requestDelete = useCallback(
+    (id: number): void => {
+      const target = data?.webhooks.find((w) => w.id === id);
+      if (!target) return;
+      setError(null);
+      setPendingDelete(target);
+    },
+    [data],
   );
 
   const handleTest = useCallback(
@@ -159,22 +171,16 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
 
   if (!data || !data.available) {
     return error ? (
-      <p role="alert" className="text-[11px] text-status-error">
+      <p role="alert" className="text-tiny text-status-error">
         {error}
       </p>
     ) : null;
   }
 
   const canAdd = canAddWebhook(data.webhooks.length, data.max, data.available);
-  const inputClass =
-    'w-full rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none';
 
   return (
-    <section className="rounded-[4px] border border-line-subtle bg-surface p-4">
-      <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-        <Webhook className="h-4 w-4 text-amber" aria-hidden="true" />
-        Personal webhooks
-      </h2>
+    <SettingsCard icon={<Webhook className="h-4 w-4 text-amber" aria-hidden="true" />} title="Personal webhooks">
       <p className="mb-3 text-xs text-ink-muted">
         Send your notifications to your own channel. Only https addresses on these hosts work:{' '}
         <span className="font-mono text-ink-secondary">{data.allowedHosts.join(', ')}</span>. The address
@@ -184,15 +190,15 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
         webhooks={data.webhooks}
         busy={busy || !csrfToken}
         onTest={handleTest}
-        onDelete={handleDelete}
+        onDelete={requestDelete}
       />
       {canAdd ? (
         <form onSubmit={handleAdd} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
           <div>
-            <label htmlFor={`${formId}-label`} className="mb-1 block text-[11px] text-ink-secondary">
+            <label htmlFor={`${formId}-label`} className="mb-1 block text-tiny text-ink-secondary">
               Label
             </label>
-            <input
+            <TextInput
               id={`${formId}-label`}
               name="webhookLabel"
               type="text"
@@ -201,14 +207,13 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="My phone"
-              className={inputClass}
             />
           </div>
           <div>
-            <label htmlFor={`${formId}-format`} className="mb-1 block text-[11px] text-ink-secondary">
+            <label htmlFor={`${formId}-format`} className="mb-1 block text-tiny text-ink-secondary">
               Format
             </label>
-            <select
+            <Select
               id={`${formId}-format`}
               name="webhookFormat"
               value={format}
@@ -216,20 +221,19 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
                 const next = WEBHOOK_FORMATS.find((f) => f === e.target.value);
                 if (next) setFormat(next);
               }}
-              className={inputClass}
             >
               {WEBHOOK_FORMATS.map((f) => (
                 <option key={f} value={f}>
                   {WEBHOOK_FORMAT_LABELS[f]}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div>
-            <label htmlFor={`${formId}-url`} className="mb-1 block text-[11px] text-ink-secondary">
+            <label htmlFor={`${formId}-url`} className="mb-1 block text-tiny text-ink-secondary">
               Webhook URL
             </label>
-            <input
+            <TextInput
               id={`${formId}-url`}
               name="webhookUrl"
               type="url"
@@ -237,15 +241,14 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
               autoComplete="off"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://..."
-              className={inputClass}
+              placeholder="https://…"
             />
           </div>
           <div className="sm:col-span-3">
             <button
               type="submit"
               disabled={busy || !csrfToken}
-              className="tape-deck-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-white disabled:opacity-50"
+              className="tape-deck-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-ink disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
               Add webhook
@@ -258,15 +261,26 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
         </p>
       )}
       {message && (
-        <p role="status" className="mt-2 text-[11px] text-ink-secondary">
+        <p role="status" className="mt-2 text-tiny text-ink-secondary">
           {message}
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-[11px] text-status-error">
+        <p role="alert" className="mt-2 text-tiny text-status-error">
           {error}
         </p>
       )}
-    </section>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete webhook"
+        message={`Delete ${pendingDelete?.label ?? 'this webhook'}? Notifications will stop going to it.`}
+        busy={busy}
+        error={error}
+        onConfirm={() => {
+          if (pendingDelete) handleDelete(pendingDelete.id);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
+    </SettingsCard>
   );
 }

@@ -291,7 +291,7 @@ describe('with the panelarr feature available', () => {
 
     expect(discoverHtml(r, WITH_PANELARR, 'panelarr')).toContain('BODY:panelarr');
     expect(parseRoute('#/discover/panelarr')).toEqual({ tab: 'discover', filter: 'panelarr' });
-    expect(r.registries.discover.getFilter('panelarr')?.searchPlaceholder).toBe('Search panelarr...');
+    expect(r.registries.discover.getFilter('panelarr')?.searchPlaceholder).toBe('Search panelarr…');
   });
 
   it('finds panelarr in search, under their own domain chip', async () => {

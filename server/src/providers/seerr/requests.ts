@@ -1,0 +1,386 @@
+import type {
+  AuthUser,
+  CreateMediaRequest,
+  CreateMediaRequestResponse,
+  MediaRequestType,
+  SeerrMediaDetail,
+  SeerrRequestRecord,
+  SeerrRequestsListResponse,
+} from '@homelobby/shared';
+import { MediaBackendRefusal } from '../../services/mediaBackends/types.js';
+import type { SeerrWatchedRequest } from '../types.js';
+import { mapRawRequestItem } from './normalize/requests.js';
+import type { SeerrTransport } from './transport.js';
+import {
+  SeerrHttpError,
+  type RawSeerrRequestItem,
+  type RawSeerrRequestsPayload,
+} from './types.js';
+
+export interface SeerrRequestsDeps {
+  resolveSeerrUserId(
+    user: AuthUser,
+    opts?: { readonly autoImport?: boolean },
+  ): Promise<number | undefined>;
+  fetchMediaDetail(
+    mediaType: MediaRequestType,
+    mediaId: number,
+    includeExtras: boolean,
+  ): Promise<SeerrMediaDetail | null>;
+}
+
+type OwnPendingCheck =
+  | {
+      readonly verdict: 'ok';
+      readonly existing: RawSeerrRequestItem;
+      readonly seerrUserId: number | undefined;
+    }
+  | { readonly verdict: 'not_owned' | 'not_pending' };
+
+export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps) {
+  async function createRequest(
+    user: AuthUser,
+    input: CreateMediaRequest,
+  ): Promise<CreateMediaRequestResponse> {
+    if (!ctx.isConfigured) {
+      throw new Error('Seerr is not configured');
+    }
+
+    const seerrUserId = await deps.resolveSeerrUserId(user, { autoImport: true });
+    if (seerrUserId === undefined) {
+      throw new SeerrHttpError(
+        422,
+        'Unable to resolve or import Plex user in Seerr; refusing to submit request as admin',
+      );
+    }
+    const body: Record<string, unknown> = {
+      mediaType: input.mediaType,
+      mediaId: input.mediaId,
+      ...(input.mediaType === 'tv' ? { seasons: input.seasons ?? 'all' } : {}),
+      ...(input.is4k ? { is4k: true } : {}),
+      userId: seerrUserId,
+    };
+
+    const created = await ctx.requestJson<{ id?: number; status?: number }>('/api/v1/request', {
+      method: 'POST',
+      body,
+    });
+
+    return {
+      ok: true,
+      requestId: typeof created.id === 'number' ? created.id : null,
+      status: created.status === 2 ? 'processing' : 'pending',
+    };
+  }
+
+  async function listRequestsForWatch(take: number): Promise<SeerrWatchedRequest[]> {
+    if (!ctx.isConfigured) {
+      return [];
+    }
+    const payload = await ctx.requestJson<RawSeerrRequestsPayload>('/api/v1/request', {
+      searchParams: {
+        take: String(Math.min(Math.max(take, 1), 100)),
+        skip: '0',
+        sort: 'modified',
+      },
+    });
+    const rawResults = Array.isArray(payload.results) ? payload.results : [];
+    const detailCache = new Map<string, Promise<SeerrMediaDetail | null>>();
+    const out: SeerrWatchedRequest[] = [];
+    for (const item of rawResults) {
+      if (!item || !item.id || item.id <= 0 || !item.media) {
+        continue;
+      }
+      const mediaType: MediaRequestType | null =
+        item.media.mediaType === 'movie' || item.media.mediaType === 'tv'
+          ? item.media.mediaType
+          : null;
+      const mediaId = item.media.tmdbId;
+      if (!mediaType || !mediaId || mediaId <= 0) {
+        continue;
+      }
+      const hasInlineTitle = (item.media.title ?? item.media.name ?? '').trim().length > 0;
+      const fallbackTitle = `${mediaType === 'movie' ? 'Movie' : 'Show'} #${mediaId}`;
+      const resolveTitle = async (): Promise<string> => {
+        const key = `${mediaType}:${mediaId}`;
+        let pending = detailCache.get(key);
+        if (!pending) {
+          pending = deps.fetchMediaDetail(mediaType, mediaId, false).catch(() => null);
+          detailCache.set(key, pending);
+        }
+        const detail = await pending;
+        return detail?.title?.trim() || fallbackTitle;
+      };
+      const mapped = mapRawRequestItem(item, null);
+      if (!mapped) {
+        continue;
+      }
+      const user = item.requestedBy;
+      const text = (v: string | null | undefined): string | null => {
+        const t = typeof v === 'string' ? v.trim() : '';
+        return t.length > 0 ? t : null;
+      };
+      out.push({
+        requestId: mapped.id,
+        title: hasInlineTitle ? mapped.title : null,
+        ...(hasInlineTitle ? {} : { resolveTitle }),
+        status: mapped.status,
+        mediaStatus: mapped.mediaStatus,
+        seerrUserId: typeof user?.id === 'number' ? user.id : null,
+        plexId: user?.plexId !== undefined && user.plexId !== null ? String(user.plexId) : null,
+        username: text(user?.plexUsername) ?? text(user?.username) ?? text(user?.displayName),
+        email: text(user?.email),
+        updatedAt: (typeof item.updatedAt === 'string' && item.updatedAt) || mapped.createdAt,
+      });
+    }
+    return out;
+  }
+
+  async function listRequests(
+    user: AuthUser,
+    params: {
+      readonly filter?: string;
+      readonly take?: number;
+      readonly skip?: number;
+      readonly allUsers?: boolean;
+    } = {},
+  ): Promise<SeerrRequestsListResponse> {
+    const adminSeerrUrl = user.role === 'admin' && ctx.trimmedUrl.length > 0 ? ctx.trimmedUrl : null;
+
+    if (!ctx.isConfigured) {
+      return {
+        configured: false,
+        scope: 'mine',
+        totalResults: 0,
+        requests: [],
+        hasMore: false,
+        seerrUrl: adminSeerrUrl,
+      };
+    }
+
+    const take = Math.min(Math.max(params.take ?? 20, 1), 100);
+    const skip = Math.max(params.skip ?? 0, 0);
+    const searchParams: Record<string, string> = {
+      take: String(take),
+      skip: String(skip),
+      sort: 'added',
+    };
+    if (params.filter && params.filter.trim().length > 0) {
+      searchParams['filter'] = params.filter.trim();
+    }
+
+    const pathname = '/api/v1/request';
+    if (params.allUsers !== true) {
+      const seerrUserId = await deps.resolveSeerrUserId(user);
+      if (seerrUserId === undefined) {
+        return {
+          configured: true,
+          scope: 'mine',
+          totalResults: 0,
+          requests: [],
+          hasMore: false,
+          seerrUrl: adminSeerrUrl,
+        };
+      }
+      searchParams['requestedBy'] = String(seerrUserId);
+    }
+
+    const payload = await ctx.requestJson<RawSeerrRequestsPayload>(pathname, { searchParams });
+    const rawResults = Array.isArray(payload.results) ? payload.results : [];
+
+    const detailCache = new Map<string, Promise<SeerrMediaDetail | null>>();
+    const fetchDetailDeduped = (
+      mediaType: MediaRequestType,
+      mediaId: number,
+    ): Promise<SeerrMediaDetail | null> => {
+      const key = `${mediaType}:${mediaId}`;
+      const existing = detailCache.get(key);
+      if (existing) {
+        return existing;
+      }
+      const promise = deps.fetchMediaDetail(mediaType, mediaId, false).catch(() => null);
+      detailCache.set(key, promise);
+      return promise;
+    };
+
+    const enrichmentTargets: Array<{
+      readonly index: number;
+      readonly mediaType: MediaRequestType;
+      readonly mediaId: number;
+    }> = [];
+
+    for (let i = 0; i < rawResults.length; i++) {
+      const item = rawResults[i];
+      if (!item || !item.id || item.id <= 0 || !item.media) {
+        continue;
+      }
+      const mediaType: MediaRequestType | null =
+        item.media.mediaType === 'movie' || item.media.mediaType === 'tv'
+          ? item.media.mediaType
+          : null;
+      const mediaId = item.media.tmdbId;
+      if (!mediaType || !mediaId || mediaId <= 0) {
+        continue;
+      }
+      const rawTitle = (item.media.title ?? item.media.name ?? '').trim();
+      const hasPoster =
+        typeof item.media.posterPath === 'string' && item.media.posterPath.trim().length > 0;
+      if (rawTitle.length === 0 || !hasPoster) {
+        enrichmentTargets.push({ index: i, mediaType, mediaId });
+      }
+    }
+
+    const enrichedByIndex = new Map<number, SeerrMediaDetail | null>();
+    if (enrichmentTargets.length > 0) {
+      const settled = await Promise.allSettled(
+        enrichmentTargets.map((t) => fetchDetailDeduped(t.mediaType, t.mediaId)),
+      );
+      for (let i = 0; i < enrichmentTargets.length; i++) {
+        const target = enrichmentTargets[i];
+        const result = settled[i];
+        if (target && result && result.status === 'fulfilled') {
+          enrichedByIndex.set(target.index, result.value);
+        }
+      }
+    }
+
+    const requests: SeerrRequestRecord[] = [];
+    for (let i = 0; i < rawResults.length; i++) {
+      const item = rawResults[i];
+      if (!item || !item.id || item.id <= 0 || !item.media) {
+        continue;
+      }
+      const mapped = mapRawRequestItem(item, enrichedByIndex.get(i) ?? null);
+      if (mapped) {
+        requests.push(mapped);
+      }
+    }
+
+    const totalResults =
+      typeof payload.pageInfo?.results === 'number' && payload.pageInfo.results >= 0
+        ? payload.pageInfo.results
+        : requests.length;
+
+    return {
+      configured: true,
+      scope: 'mine',
+      totalResults,
+      requests,
+      hasMore: rawResults.length > 0 && skip + rawResults.length < totalResults,
+      seerrUrl: adminSeerrUrl,
+    };
+  }
+
+  async function checkOwnPendingRequest(
+    user: AuthUser,
+    requestId: number,
+  ): Promise<OwnPendingCheck> {
+    const existing = await ctx.requestJson<RawSeerrRequestItem>(`/api/v1/request/${requestId}`);
+    const seerrUserId = await deps.resolveSeerrUserId(user);
+    const ownerPlexId = existing.requestedBy?.plexId;
+    const matchesPlexId =
+      ownerPlexId !== undefined &&
+      ownerPlexId !== null &&
+      String(ownerPlexId) === user.plexUserId;
+    const matchesSeerrId =
+      seerrUserId !== undefined && existing.requestedBy?.id === seerrUserId;
+
+    if (!matchesPlexId && !matchesSeerrId) {
+      return { verdict: 'not_owned' };
+    }
+    if (existing.status !== 1) {
+      return { verdict: 'not_pending' };
+    }
+    return { verdict: 'ok', existing, seerrUserId };
+  }
+
+  async function assertOwnPendingRequest(
+    user: AuthUser,
+    requestId: number,
+  ): Promise<{ readonly existing: RawSeerrRequestItem; readonly seerrUserId: number | undefined }> {
+    const check = await checkOwnPendingRequest(user, requestId);
+    if (check.verdict !== 'ok') {
+      if (check.verdict === 'not_owned') {
+        throw new SeerrHttpError(404, 'Request not found');
+      }
+      throw new SeerrHttpError(409, 'Only pending requests can be changed');
+    }
+    return { existing: check.existing, seerrUserId: check.seerrUserId };
+  }
+
+  async function deleteRequest(user: AuthUser, requestId: number): Promise<{ readonly ok: true }> {
+    if (!ctx.isConfigured) {
+      throw new Error('Seerr is not configured');
+    }
+
+    const check = await checkOwnPendingRequest(user, requestId);
+    if (check.verdict !== 'ok') {
+      throw new MediaBackendRefusal(403, 'forbidden', 'Not allowed to cancel this request');
+    }
+
+    await ctx.requestJson<unknown>(`/api/v1/request/${requestId}`, {
+      method: 'DELETE',
+    });
+
+    return { ok: true };
+  }
+
+  async function updateRequestSeasons(
+    user: AuthUser,
+    requestId: number,
+    seasons: ReadonlyArray<number>,
+  ): Promise<SeerrRequestRecord> {
+    if (!ctx.isConfigured) {
+      throw new Error('Seerr is not configured');
+    }
+
+    const { existing, seerrUserId } = await assertOwnPendingRequest(user, requestId);
+    if (existing.media?.mediaType !== 'tv') {
+      throw new SeerrHttpError(400, 'Only TV requests have seasons');
+    }
+    if (seerrUserId === undefined) {
+      throw new SeerrHttpError(404, 'Request not found');
+    }
+    const normalized = Array.from(
+      new Set(seasons.filter((n) => Number.isInteger(n) && n > 0)),
+    ).sort((a, b) => a - b);
+    if (normalized.length === 0) {
+      throw new SeerrHttpError(400, 'At least one season is required');
+    }
+
+    const body: Record<string, unknown> = {
+      mediaType: 'tv',
+      seasons: normalized,
+      is4k: Boolean(existing.is4k),
+      ...(typeof existing.serverId === 'number' ? { serverId: existing.serverId } : {}),
+      ...(typeof existing.profileId === 'number' ? { profileId: existing.profileId } : {}),
+      ...(typeof existing.rootFolder === 'string' ? { rootFolder: existing.rootFolder } : {}),
+    };
+
+    const updated = await ctx.requestJson<RawSeerrRequestItem>(`/api/v1/request/${requestId}`, {
+      method: 'PUT',
+      body,
+      asUserId: seerrUserId,
+    });
+
+    const merged: RawSeerrRequestItem = {
+      ...existing,
+      ...updated,
+      media: { ...existing.media, ...(updated.media ?? {}) },
+      requestedBy: updated.requestedBy ?? existing.requestedBy,
+    };
+    const mapped = mapRawRequestItem(merged, null);
+    if (!mapped) {
+      throw new SeerrHttpError(502, 'Seerr returned an unreadable request');
+    }
+    return mapped;
+  }
+
+  return {
+    createRequest,
+    listRequests,
+    listRequestsForWatch,
+    deleteRequest,
+    updateRequestSeasons,
+  };
+}

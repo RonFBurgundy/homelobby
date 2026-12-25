@@ -37,8 +37,8 @@ const COMPACT_GRID_DENSITY_CLASSES: Record<FeedRowDensity, string> = {
 
 /**
  * TrackSeerr signature focus-behind-title horizontal row frame.
- * Focused rows drop the oversized uppercase title behind the cards (z-0 text-white/10),
- * while unfocused rows float the title in front (z-20 text-white/80) over dimmed cards.
+ * Focused rows drop the oversized uppercase title behind the cards (z-0 text-ink/10),
+ * while unfocused rows float the title in front (z-20 text-ink/80) over dimmed cards.
  */
 export function FeedRowFrame({
   rowKey,
@@ -68,8 +68,8 @@ export function FeedRowFrame({
         style={{ fontSize: titleFontSize }}
         className={`relative select-none whitespace-nowrap overflow-hidden leading-none font-black uppercase tracking-tight transition-all duration-300 ${
           isFocused
-            ? 'z-0 text-white/10'
-            : 'pointer-events-none z-20 text-white/80 [text-shadow:0_2px_12px_rgb(var(--c-black)/0.85)]'
+            ? 'z-0 text-ink/10'
+            : 'pointer-events-none z-20 text-ink/80 [text-shadow:0_2px_12px_rgb(var(--c-black)/0.85)]'
         }`}
       >
         {title}

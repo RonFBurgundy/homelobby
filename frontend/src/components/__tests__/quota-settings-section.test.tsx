@@ -214,7 +214,7 @@ describe('QuotaCards rendering', () => {
   it('disables Save while unchanged, invalid, saving or without a token', () => {
     const item = integration();
     const base = draftFromIntegration(item);
-    const saveDisabled = (html: string): boolean => /<button[^>]*disabled=""[^>]*>(Save|Saving\.\.\.)</.test(html);
+    const saveDisabled = (html: string): boolean => /<button[^>]*disabled=""[^>]*>(Save|Saving…)</.test(html);
     expect(saveDisabled(render([item]))).toBe(true);
     const changed = edit(base, 'movie', { mode: 'custom', text: '9' });
     expect(saveDisabled(render([item], { drafts: { alpha: changed } }))).toBe(false);

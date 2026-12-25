@@ -46,6 +46,28 @@ describe('theme tokens guard', () => {
   });
 });
 
+describe('theme class guard', () => {
+  const classSources = Object.entries(scripts);
+  const PALETTE = 'red|green|blue|yellow|purple|pink|indigo|gray|slate|zinc|neutral|stone|orange|emerald|teal|cyan|sky|violet|fuchsia|rose|lime';
+  const rules: ReadonlyArray<readonly [string, RegExp]> = [
+    ['arbitrary text size (use text-micro/text-tiny/...)', /text-\[\d+px\]/],
+    ['arbitrary radius (use rounded-hair/ctl/card)', /rounded-\[\d+px\]/],
+    ['default palette colour (use theme tokens)', new RegExp(`(?:text|bg|border|ring|from|to|via|fill|stroke)-(?:${PALETTE})-\\d{2,3}`)],
+    ['text-white / bg-white (use text-ink / bg-paper)', /(?<![\w-])(?:text|bg)-white(?![\w-])/],
+    ['arbitrary CSS variable class (use the named utility)', /\[var\(--/],
+  ];
+
+  it.each(rules)('has no %s', (_label, pattern) => {
+    const offenders: string[] = [];
+    for (const [file, raw] of classSources) {
+      raw.split('\n').forEach((line, index) => {
+        if (pattern.test(line)) offenders.push(`${file}:${index + 1}: ${line.trim().slice(0, 120)}`);
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('default theme token values', () => {
   const channels: Record<string, string> = {
     '--c-canvas': '10 10 10', // #0a0a0a

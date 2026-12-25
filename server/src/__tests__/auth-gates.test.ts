@@ -381,5 +381,24 @@ describe('sign-in gates', () => {
       expect(logged).not.toContain('client-secret-value');
       expect(logged).not.toContain('JBSWY3DPEHPK3PXP');
     });
+
+    it('warns about an unopenable sealed webhook row and ignores legacy plain https rows', () => {
+      const user = upsertUser(db, { plexUserId: 'wh', username: 'wh', email: null, thumb: null, role: 'user' });
+      const now = new Date().toISOString();
+      const insert = db.prepare(
+        "INSERT INTO user_webhooks (user_id, label, format, url, created_at) VALUES (?, 'hook', 'json', ?, ?)",
+      );
+      insert.run(user.id, 'https://legacy.example/hook', now);
+      const warn = vi.fn();
+      expect(checkSealedSecrets(db, SECRET, { warn }).unreadable).toEqual([]);
+
+      insert.run(user.id, sealSecret('https://hooks.example/abc', SECRET, 'user-webhook-url'), now);
+      expect(checkSealedSecrets(db, SECRET, { warn }).unreadable).toEqual([]);
+
+      const report = checkSealedSecrets(db, 'a-different-session-secret-0123456789', { warn });
+      expect(report.unreadable).toEqual(['webhooks']);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warn.mock.calls[0])).not.toContain('hooks.example');
+    });
   });
 });

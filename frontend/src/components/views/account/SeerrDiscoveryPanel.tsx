@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Globe } from 'lucide-react';
 import type { AccountPanelProps } from '../../../account/panels';
+import { Select, TextInput } from '../../ui';
 import { fetchSeerrDiscoverPrefs, updateSeerrDiscoverPrefs } from '../../../services/accountApi';
 
 const REGIONS: readonly string[] = [
@@ -10,8 +11,6 @@ const LANGUAGES: readonly string[] = [
   'en', 'es', 'fr', 'de', 'it', 'ja', 'ko', 'hi', 'pt', 'sv', 'nl', 'zh',
 ];
 
-const INPUT_CLASS =
-  'w-full rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none';
 
 /** Region and language for the movies and shows discovery rows; loads and saves its own settings. */
 export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Element {
@@ -67,7 +66,7 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
     language && !LANGUAGES.includes(language) ? [language, ...LANGUAGES] : LANGUAGES;
 
   return (
-    <section className="rounded-[4px] border border-line-subtle bg-surface p-4 xl:col-span-2">
+    <section className="rounded-card border border-line-subtle bg-surface p-4 xl:col-span-2">
       <form onSubmit={(e) => void handleSave(e)}>
         <fieldset className="space-y-3" disabled={!loaded || saving}>
           <legend className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
@@ -81,10 +80,10 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
           ) : (
             <>
               <div>
-                <label htmlFor={`${formId}-region`} className="mb-1 block text-[11px] text-ink-secondary">
+                <label htmlFor={`${formId}-region`} className="mb-1 block text-tiny text-ink-secondary">
                   Region
                 </label>
-                <input
+                <TextInput
                   id={`${formId}-region`}
                   name="seerrRegion"
                   type="text"
@@ -92,7 +91,6 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
                   value={region}
                   onChange={(e) => setRegion(e.target.value)}
                   placeholder="e.g. US or United States (blank for none)"
-                  className={INPUT_CLASS}
                 />
                 <datalist id={`${formId}-region-options`}>
                   {REGIONS.map((code) => (
@@ -101,15 +99,14 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
                 </datalist>
               </div>
               <div>
-                <label htmlFor={`${formId}-lang`} className="mb-1 block text-[11px] text-ink-secondary">
+                <label htmlFor={`${formId}-lang`} className="mb-1 block text-tiny text-ink-secondary">
                   Original language
                 </label>
-                <select
+                <Select
                   id={`${formId}-lang`}
                   name="seerrOriginalLanguage"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
-                  className={INPUT_CLASS}
                 >
                   <option value="">None</option>
                   {languageOptions.map((code) => (
@@ -117,14 +114,14 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
                       {code}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div className="flex items-center gap-3">
                 <button
                   type="submit"
-                  className="rounded-[3px] bg-amber px-3 py-1.5 text-xs font-semibold text-black disabled:opacity-50"
+                  className="rounded-ctl bg-amber px-3 py-1.5 text-xs font-semibold text-black disabled:opacity-50"
                 >
-                  {saving ? 'Saving...' : 'Save'}
+                  {saving ? 'Saving…' : 'Save'}
                 </button>
                 {message && (
                   <span role="status" className="text-xs text-ink-secondary">

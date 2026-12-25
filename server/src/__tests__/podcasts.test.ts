@@ -327,7 +327,7 @@ describe('podcast routes', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('audio/mpeg');
-    expect(res.headers['content-disposition']).toBe('attachment; filename="new.mp3"');
+    expect(res.headers['content-disposition']).toBe(`attachment; filename="new.mp3"; filename*=UTF-8''new.mp3`);
     expect(res.headers['cache-control']).toBe('private, no-store');
     expect(res.body).toBe('episode-audio-bytes');
     expect(h.abs.calls).toContain(`${BASE}/api/items/li_pod1/file/222/download`);
@@ -465,7 +465,9 @@ describe('podcast routes', () => {
     });
     expect(dl.statusCode).toBe(200);
     expect(dl.body).toBe('fake-bytes');
-    expect(dl.headers['content-disposition']).toBe('attachment; filename="pilot _1_.ogg"');
+    expect(dl.headers['content-disposition']).toBe(
+      `attachment; filename="pilot _1_.ogg"; filename*=UTF-8''pilot%20%221%22.ogg`,
+    );
     expect(downloads).toEqual(['fc1/e1']);
     expect((await h.app.inject({ method: 'GET', url: '/api/podcasts/fakecast/fc1/cover', headers: { cookie: h.cookie } })).statusCode).toBe(404);
 

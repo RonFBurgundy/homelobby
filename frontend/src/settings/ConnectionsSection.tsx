@@ -86,7 +86,7 @@ function NameList({ label, names }: { readonly label: string; readonly names: re
         {names.map((name) => (
           <li
             key={name}
-            className="min-w-0 break-all rounded-[3px] border border-line bg-elevated px-1.5 py-0.5 font-mono text-micro text-ink"
+            className="min-w-0 break-all rounded-ctl border border-line bg-elevated px-1.5 py-0.5 font-mono text-micro text-ink"
           >
             {name}
           </li>
@@ -162,7 +162,7 @@ export interface ConnectionsListProps {
 export function ConnectionsList({ connections, csrfToken = null }: ConnectionsListProps): JSX.Element {
   if (connections.length === 0) {
     return (
-      <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
+      <p className="rounded-card border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
         This server does not report any connections.
       </p>
     );
@@ -244,7 +244,7 @@ export function ConnectionsSection({ csrfToken }: ConnectionsSectionProps): JSX.
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+          className="flex flex-wrap items-center gap-3 rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
         >
           <span className="min-w-0 break-words">{error}</span>
           <button type="button" onClick={load} className="tape-deck-btn h-7 px-2 text-micro text-ink-secondary">
@@ -256,7 +256,7 @@ export function ConnectionsSection({ csrfToken }: ConnectionsSectionProps): JSX.
         loading ? (
           <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
             <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-            Loading connections...
+            Loading connections…
           </div>
         ) : null
       ) : (

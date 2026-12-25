@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UpstreamError, createUpstreamClient } from './upstreamClient.js';
 import type {
   AuthUser,
   MediaAvailabilityStatus,
@@ -202,6 +203,37 @@ const TvDetailSchema = z.object({
     .nullish(),
 });
 
+const IssueStatusSchema = z.union([z.number().int(), z.string()]);
+const IssueRowSchema = z.object({
+  id: z.number().int().positive(),
+  title: OptionalString,
+  requestType: z.union([z.number().int(), z.string()]).nullish(),
+  providerId: OptionalString,
+  subject: OptionalString,
+  description: OptionalString,
+  issueCategoryId: z.number().int().nullish(),
+  issueCategory: z.object({ value: OptionalString }).nullish(),
+  status: IssueStatusSchema.nullish(),
+  createdDate: OptionalString,
+  userReportedId: OptionalString,
+  userReported: z.object({ userName: OptionalString }).nullish(),
+});
+const IssueListSchema = z.array(IssueRowSchema);
+const IssueCategoryListSchema = z.array(
+  z.object({ id: z.number().int(), value: z.string().min(1) }),
+);
+const IssueCommentRowSchema = z.object({
+  id: z.number().int(),
+  comment: OptionalString,
+  date: OptionalString,
+  username: OptionalString,
+  adminComment: OptionalBool,
+});
+const IssueCommentListSchema = z.array(IssueCommentRowSchema);
+const IssueCommentCreatedSchema = z
+  .object({ id: z.number().int(), comment: OptionalString, date: OptionalString })
+  .nullable();
+
 export interface OmbiUser {
   readonly id: string;
   readonly userName: string;
@@ -212,6 +244,66 @@ export interface OmbiUser {
   readonly providerUserId: string | null;
   /** True when the Ombi user holds the `Admin` claim. */
   readonly isAdmin: boolean;
+}
+
+/** Ombi's `RequestType` enum: TvShow 0, Movie 1, Album 2. */
+export type OmbiIssueMediaType = 'movie' | 'tv' | 'other';
+
+export interface OmbiIssue {
+  readonly id: number;
+  readonly title: string;
+  readonly mediaType: OmbiIssueMediaType;
+  /** TMDb id as Ombi stores it (a string). */
+  readonly providerId: string | null;
+  readonly subject: string;
+  readonly description: string;
+  readonly categoryId: number | null;
+  readonly categoryName: string | null;
+  readonly status: 'open' | 'resolved';
+  readonly createdAt: string;
+  readonly reporterId: string | null;
+  readonly reporterName: string | null;
+}
+
+export interface OmbiIssueCategory {
+  readonly id: number;
+  readonly value: string;
+}
+
+export interface OmbiIssueComment {
+  readonly id: string;
+  readonly body: string;
+  readonly authorName: string | null;
+  readonly isStaff: boolean;
+  readonly mine: boolean;
+  readonly createdAt: string;
+}
+
+export interface OmbiIssueThread {
+  readonly issue: OmbiIssue;
+  readonly comments: OmbiIssueComment[];
+}
+
+export interface OmbiCreateIssueInput {
+  readonly mediaType: 'movie' | 'tv';
+  readonly tmdbId: number;
+  readonly title: string;
+  readonly subject: string;
+  readonly description: string;
+  readonly categoryId: number;
+}
+
+export type OmbiIssueErrorCode = 'not_found' | 'not_linked';
+
+/** A refusal the caller can show: the issue is not visible to this user, or the user has no Ombi account. */
+export class OmbiIssueError extends Error {
+  constructor(
+    readonly code: OmbiIssueErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'OmbiIssueError';
+  }
 }
 
 export type OmbiUserLookup =
@@ -290,17 +382,34 @@ export interface OmbiClient {
   /** Cancels one request; always runs as the admin principal, so the caller checks ownership first. */
   deleteRequest(mediaType: MediaRequestType, id: number): Promise<void>;
   remaining(userName: string, mediaType: MediaRequestType): Promise<OmbiQuota>;
+  issueCategories(): Promise<OmbiIssueCategory[]>;
+  /**
+   * Issues newest first. Ombi lists every user's issues whoever asks, so non-admins are filtered to the
+   * issues they reported; `allUsers` only widens the list for an admin.
+   */
+  listIssues(user: AuthUser, opts: { readonly allUsers: boolean }): Promise<OmbiIssue[]>;
+  /** Files an issue as the user's linked Ombi account; returns the new id. Throws `OmbiIssueError` if not linked. */
+  createIssue(user: AuthUser, input: OmbiCreateIssueInput): Promise<number | null>;
+  /** The issue and its comments; throws `OmbiIssueError('not_found')` for an issue the user may not see. */
+  getIssue(user: AuthUser, id: number): Promise<OmbiIssueThread>;
+  commentIssue(user: AuthUser, id: number, body: string): Promise<OmbiIssueComment>;
+  setIssueStatus(user: AuthUser, id: number, status: 'open' | 'resolved'): Promise<OmbiIssueThread>;
 }
 
 /** An upstream failure. The message never carries the URL, the key or the upstream body. */
-export class OmbiError extends Error {
-  readonly status: number | null;
+export class OmbiError extends UpstreamError {
   constructor(message: string, status: number | null = null) {
-    super(message);
+    super(message, status, 'Ombi');
     this.name = 'OmbiError';
-    this.status = status;
   }
 }
+
+export const OMBI_PROBE = {
+  path: '/api/v1/Identity/Users',
+  headers: (values: Readonly<Record<string, string>>): Readonly<Record<string, string>> => ({
+    ApiKey: values['OMBI_API_KEY'] ?? '',
+  }),
+} as const;
 
 export interface CreateOmbiClientOptions {
   /** Already SSRF-validated, no trailing slash; '' means not configured. */
@@ -385,6 +494,17 @@ export function createOmbiClient(options: CreateOmbiClientOptions): OmbiClient {
   const isConfigured = baseUrl !== '' && apiKey !== '';
   let directory: { readonly at: number; readonly users: OmbiUser[] } | null = null;
 
+  const upstream = createUpstreamClient({
+    label: 'Ombi',
+    baseUrl,
+    isConfigured: () => isConfigured,
+    authHeaders: () => OMBI_PROBE.headers({ OMBI_API_KEY: apiKey }),
+    defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
+    fetchImpl,
+    makeError: (message, status) => new OmbiError(message, status),
+  });
+  const { readJsonOrThrow: readJson } = upstream;
+
   async function call(
     method: 'GET' | 'POST' | 'DELETE',
     path: string,
@@ -395,47 +515,12 @@ export function createOmbiClient(options: CreateOmbiClientOptions): OmbiClient {
       readonly timeoutMs?: number;
     } = {},
   ): Promise<Response> {
-    if (!isConfigured) throw new OmbiError('Ombi is not configured');
-    const headers: Record<string, string> = { Accept: 'application/json', ApiKey: apiKey };
-    if (init.asUser !== undefined && init.asUser !== null) {
-      if (!HEADER_SAFE.test(init.asUser)) {
-        throw new OmbiError('Ombi user name cannot be sent as a header');
-      }
-      headers['UserName'] = init.asUser;
+    const { asUser, ...rest } = init;
+    if (asUser === undefined || asUser === null) return upstream.call(method, path, rest);
+    if (!HEADER_SAFE.test(asUser)) {
+      throw new OmbiError('Ombi user name cannot be sent as a header');
     }
-    if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-    try {
-      return await fetchImpl(`${baseUrl}${path}`, {
-        method,
-        headers,
-        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(init.timeoutMs ?? DEFAULT_TIMEOUT_MS),
-      });
-    } catch (err) {
-      // The fetch error can quote the URL; keep only its category.
-      throw new OmbiError(`Ombi request failed (${err instanceof Error ? err.name : 'network error'})`);
-    }
-  }
-
-  async function readJson<T>(
-    response: Response,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
-  ): Promise<T> {
-    if (!response.ok) {
-      throw new OmbiError(`Ombi returned HTTP ${response.status}`, response.status);
-    }
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      throw new OmbiError('Ombi returned a non-JSON response', response.status);
-    }
-    const parsed = schema.safeParse(payload);
-    if (!parsed.success) {
-      throw new OmbiError('Ombi returned an unexpected payload', response.status);
-    }
-    return parsed.data;
+    return upstream.call(method, path, { ...rest, headers: { UserName: asUser } });
   }
 
   function toOutcome(result: z.infer<typeof CreateResultSchema>): OmbiCreateOutcome {
@@ -661,7 +746,7 @@ export function createOmbiClient(options: CreateOmbiClientOptions): OmbiClient {
 
   async function listUsers(): Promise<OmbiUser[]> {
     if (directory && now() - directory.at < USER_DIRECTORY_TTL_MS) return directory.users;
-    const rows = await readJson(await call('GET', '/api/v1/Identity/Users'), UserListSchema);
+    const rows = await readJson(await call('GET', OMBI_PROBE.path), UserListSchema);
     const users = rows.map(
       (row): OmbiUser => ({
         id: row.id,
@@ -760,7 +845,97 @@ export function createOmbiClient(options: CreateOmbiClientOptions): OmbiClient {
     return toOutcome(await readJson(response, CreateResultSchema));
   }
 
-  return {
+  const NOT_LINKED = 'Your account is not linked to Ombi. Ask an admin to import your account into Ombi.';
+
+  function mapIssue(row: z.infer<typeof IssueRowSchema>, names: ReadonlyMap<string, string>): OmbiIssue {
+    const type = typeof row.requestType === 'string' ? row.requestType.toLowerCase() : row.requestType;
+    const statusRaw = typeof row.status === 'string' ? row.status.toLowerCase() : row.status;
+    return {
+      id: row.id,
+      title: row.title?.trim() ?? '',
+      mediaType: type === 1 || type === 'movie' ? 'movie' : type === 0 || type === 'tvshow' ? 'tv' : 'other',
+      providerId: row.providerId?.trim() || null,
+      subject: row.subject?.trim() ?? '',
+      description: row.description?.trim() ?? '',
+      categoryId: row.issueCategoryId ?? null,
+      categoryName: row.issueCategory?.value?.trim() || null,
+      status: statusRaw === 2 || statusRaw === 'resolved' ? 'resolved' : 'open',
+      createdAt: row.createdDate ?? '',
+      reporterId: row.userReportedId ?? null,
+      reporterName:
+        row.userReported?.userName ??
+        (row.userReportedId ? (names.get(row.userReportedId) ?? null) : null),
+    };
+  }
+
+  const isDeleted = (row: z.infer<typeof IssueRowSchema>): boolean =>
+    row.status === 3 || (typeof row.status === 'string' && row.status.toLowerCase() === 'deleted');
+
+  async function directoryNames(): Promise<Map<string, string>> {
+    return new Map((await listUsers()).map((u) => [u.id, u.userName]));
+  }
+
+  /** The Ombi account acting for `user`; null only for an admin with no linked account (admin principal). */
+  async function issueActor(user: AuthUser): Promise<OmbiUser | null> {
+    const lookup = await api.lookupUser(user);
+    if (lookup.kind === 'linked') return lookup.user;
+    if (user.role === 'admin') return null;
+    throw new OmbiIssueError('not_linked', NOT_LINKED);
+  }
+
+  async function requireActor(user: AuthUser): Promise<OmbiUser> {
+    const actor = await issueActor(user);
+    if (actor === null) throw new OmbiIssueError('not_linked', NOT_LINKED);
+    return actor;
+  }
+
+  /** Reads one issue by id; Ombi answers 204 or `null` for a missing one. */
+  async function fetchIssue(id: number): Promise<z.infer<typeof IssueRowSchema> | null> {
+    const response = await call('GET', `/api/v1/Issues/${id}`);
+    if (response.status === 204 || response.status === 404) {
+      await response.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    const row = await readJson(response, IssueRowSchema.nullable());
+    return row === null || isDeleted(row) ? null : row;
+  }
+
+  async function ownedIssue(
+    user: AuthUser,
+    actor: OmbiUser | null,
+    id: number,
+  ): Promise<z.infer<typeof IssueRowSchema>> {
+    const row = await fetchIssue(id);
+    const visible = row !== null && (user.role === 'admin' || (actor !== null && row.userReportedId === actor.id));
+    if (!visible) throw new OmbiIssueError('not_found', 'Issue not found');
+    return row;
+  }
+
+  async function threadOf(
+    actor: OmbiUser | null,
+    row: z.infer<typeof IssueRowSchema>,
+  ): Promise<OmbiIssueThread> {
+    const comments = await readJson(
+      await call('GET', `/api/v1/Issues/${row.id}/comments`),
+      IssueCommentListSchema,
+    );
+    const me = actor?.userName.toLowerCase() ?? null;
+    return {
+      issue: mapIssue(row, await directoryNames()),
+      comments: comments
+        .map((c): OmbiIssueComment => ({
+          id: String(c.id),
+          body: c.comment ?? '',
+          authorName: c.username ?? null,
+          isStaff: c.adminComment === true,
+          mine: me !== null && c.username?.toLowerCase() === me,
+          createdAt: c.date ?? '',
+        }))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    };
+  }
+
+  const api: OmbiClient = {
     isConfigured,
 
     async health() {
@@ -836,5 +1011,88 @@ export function createOmbiClient(options: CreateOmbiClientOptions): OmbiClient {
       );
       return readJson(response, RemainingSchema);
     },
+
+    async issueCategories() {
+      return readJson(await call('GET', '/api/v1/Issues/categories'), IssueCategoryListSchema);
+    },
+
+    async listIssues(user, opts) {
+      const all = opts.allUsers && user.role === 'admin';
+      let actor: OmbiUser | null = null;
+      if (!all) {
+        try {
+          actor = await issueActor(user);
+        } catch (err) {
+          if (err instanceof OmbiIssueError) return [];
+          throw err;
+        }
+      }
+      const rows = await readJson(await call('GET', '/api/v1/Issues'), IssueListSchema);
+      const names = await directoryNames();
+      return rows
+        .filter((r) => !isDeleted(r))
+        .filter((r) => all || (actor !== null && r.userReportedId === actor.id))
+        .map((r) => mapIssue(r, names))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    },
+
+    async createIssue(user, input) {
+      const actor = await requireActor(user);
+      const response = await call('POST', '/api/v1/Issues', {
+        asUser: actor.userName,
+        body: {
+          title: input.title,
+          requestType: input.mediaType === 'movie' ? 1 : 0,
+          providerId: String(input.tmdbId),
+          subject: input.subject,
+          description: input.description,
+          issueCategoryId: input.categoryId,
+          status: 0,
+        },
+      });
+      const id = await readJson(response, z.number().int());
+      return id !== null && id > 0 ? id : null;
+    },
+
+    async getIssue(user, id) {
+      const actor = await issueActor(user);
+      return threadOf(actor, await ownedIssue(user, actor, id));
+    },
+
+    async commentIssue(user, id, body) {
+      const actor = await requireActor(user);
+      await ownedIssue(user, actor, id);
+      const created = await readJson(
+        await call('POST', '/api/v1/Issues/comments', {
+          asUser: actor.userName,
+          body: { issueId: id, comment: body },
+        }),
+        IssueCommentCreatedSchema,
+      );
+      if (created === null) throw new OmbiIssueError('not_found', 'Issue not found');
+      return {
+        id: String(created.id),
+        body: created.comment ?? body,
+        authorName: actor.userName,
+        isStaff: actor.isAdmin,
+        mine: true,
+        createdAt: created.date ?? new Date().toISOString(),
+      };
+    },
+
+    async setIssueStatus(user, id, status) {
+      const actor = await issueActor(user);
+      const row = await ownedIssue(user, actor, id);
+      const changed = await readJson(
+        await call('POST', '/api/v1/Issues/status', {
+          ...(actor ? { asUser: actor.userName } : {}),
+          body: { issueId: id, status: status === 'resolved' ? 2 : 0 },
+        }),
+        z.boolean(),
+      );
+      if (changed !== true) throw new OmbiIssueError('not_found', 'Issue not found');
+      return threadOf(actor, { ...row, status: status === 'resolved' ? 2 : 0 });
+    },
   };
+  return api;
 }

@@ -95,7 +95,7 @@ describe('Unified media-first navigation', () => {
     expect(html).toContain('aria-label="Music"');
     expect(html).toContain('aria-label="Books"');
     expect(html).toContain('aria-label="Audiobooks"');
-    expect(html).toContain('aria-label="My Requests"');
+    expect(html).toContain('aria-label="My requests"');
     expect(html).toContain('aria-label="Issues"');
     expect(html).not.toContain('aria-label="Services"');
     expect(html).not.toContain('aria-label="Upgrades"');
@@ -178,7 +178,7 @@ describe('Unified media-first navigation', () => {
         homeTab="services"
       />,
     );
-    for (const label of ['Discover', 'Music', 'Books', 'Audiobooks', 'My Requests', 'Issues']) {
+    for (const label of ['Discover', 'Music', 'Books', 'Audiobooks', 'My requests', 'Issues']) {
       expect(header).not.toContain(`aria-label="${label}"`);
     }
     expect(header).toContain('aria-label="Account settings for alice"');

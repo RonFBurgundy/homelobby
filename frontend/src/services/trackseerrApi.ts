@@ -45,75 +45,9 @@ import {
   type TrackseerrStoreLinksResponse,
   type UpdateMusicLayoutRequest,
 } from '@homelobby/shared';
-import { ApiError, postMusicRequest } from './api';
-import { FEATURE_DISABLED_CODE, FEATURE_DISABLED_MESSAGE, detectFeatureDisabled } from './featureGate';
-
-async function extractError(response: Response): Promise<{ message: string; code: string | null }> {
-  let message: string | null = null;
-  let code: string | null = null;
-  try {
-    const body: unknown = await response.json();
-    if (typeof body === 'object' && body !== null) {
-      if ('error' in body && typeof body.error === 'string' && body.error.trim().length > 0) {
-        message = body.error;
-      }
-      if ('code' in body && typeof body.code === 'string' && body.code.length > 0) {
-        code = body.code;
-      }
-    }
-  } catch {
-    // Non-JSON or empty error body; fall back to HTTP status.
-  }
-
-  return {
-    message:
-      message ??
-      (response.statusText.trim().length > 0
-        ? `${response.status} ${response.statusText}`
-        : `HTTP ${response.status}`),
-    code,
-  };
-}
-
-export async function requestJson(
-  url: string,
-  init: RequestInit,
-  fetchImpl: typeof fetch = fetch,
-): Promise<unknown> {
-  const response = await fetchImpl(url, {
-    ...init,
-    credentials: 'same-origin',
-  });
-
-  if (!response.ok) {
-    if (await detectFeatureDisabled(response)) {
-      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
-    }
-    const { message, code } = await extractError(response);
-    throw new ApiError(message, response.status, code);
-  }
-
-  return (await response.json()) as unknown;
-}
-
-export async function requestVoid(
-  url: string,
-  init: RequestInit,
-  fetchImpl: typeof fetch = fetch,
-): Promise<void> {
-  const response = await fetchImpl(url, {
-    ...init,
-    credentials: 'same-origin',
-  });
-
-  if (!response.ok) {
-    if (await detectFeatureDisabled(response)) {
-      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
-    }
-    const { message, code } = await extractError(response);
-    throw new ApiError(message, response.status, code);
-  }
-}
+import { postMusicRequest } from './api';
+import { ApiError, mutationHeaders, requestJson, requestVoid } from './http';
+export { requestJson, requestVoid } from './http';
 
 export async function fetchMusicForMe(
   fetchImpl: typeof fetch = fetch,
@@ -166,10 +100,7 @@ export async function updateMusicLayout(
     '/api/requests/music/for-me/layout',
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -185,9 +116,7 @@ export async function refreshMusicForMe(
     '/api/requests/music/for-me/refresh',
     {
       method: 'POST',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -256,9 +185,7 @@ export async function deleteMusicRequest(
     `/api/requests/music/requests/${encodeURIComponent(id)}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -304,10 +231,7 @@ export async function postMusicBatchRequest(
     '/api/requests/music/requests/batch',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify({ requests: items }),
     },
     fetchImpl,
@@ -324,10 +248,7 @@ export async function createMusicPlaylist(
     '/api/requests/music/playlists',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -348,10 +269,7 @@ export async function toggleMusicPlaylistEnabled(
     `/api/requests/music/playlists/${encodeURIComponent(playlistId)}/enabled`,
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify({ enabled }),
     },
     fetchImpl,
@@ -367,9 +285,7 @@ export async function deleteMusicPlaylist(
     `/api/requests/music/playlists/${encodeURIComponent(playlistId)}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -520,9 +436,7 @@ export async function saveTrackseerrConcert(
     `/api/requests/music/concerts/saved/${encodeURIComponent(eventId)}`,
     {
       method: 'PUT',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -537,9 +451,7 @@ export async function unsaveTrackseerrConcert(
     `/api/requests/music/concerts/saved/${encodeURIComponent(eventId)}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -561,10 +473,7 @@ export async function createTrackseerrIssue(
     '/api/requests/music/issues',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(payload),
     },
     fetchImpl,

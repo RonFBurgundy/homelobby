@@ -22,7 +22,7 @@ export function splitSeerrRows(rows: readonly SeerrDiscoverRow[]): SeerrSplit {
       ? {
           key: 'trending_movies',
           feed: 'movies',
-          title: 'Trending Movies',
+          title: 'Trending movies',
           items: trendingMovieItems,
         }
       : null;

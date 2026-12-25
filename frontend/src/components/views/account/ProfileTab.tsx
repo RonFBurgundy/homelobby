@@ -18,6 +18,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { AudiobookIcon } from '../../media';
+import { SettingsCard } from '../../ui';
 
 export interface ProfileTabProps {
   readonly summary: AccountSummaryResponse | null;
@@ -37,22 +38,22 @@ export function QuotaCard({
   const { limit, days, used, restricted } = bucket;
   const windowLabel = days === null ? '' : ` ${days}d`;
   const pct = limit === null || limit === 0 ? 0 : Math.min(100, Math.round((used / limit) * 100));
-  const tone = restricted ? 'border-red-500/40 bg-red-500/10 text-red-400' : 'border-amber/40 bg-amber/10 text-amber';
+  const tone = restricted ? 'border-status-error/40 bg-status-error/10 text-status-error' : 'border-amber/40 bg-amber/10 text-amber';
   return (
-    <div className="rounded-[4px] border border-line-subtle bg-card p-4">
+    <div className="rounded-card border border-line-subtle bg-card p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
           {icon}
           <span>{label}</span>
         </div>
-        <span className={`rounded-[3px] border px-2 py-0.5 text-xs font-semibold ${tone}`}>
+        <span className={`rounded-ctl border px-2 py-0.5 text-xs font-semibold ${tone}`}>
           {limit === null ? 'Unlimited' : `${used} / ${limit}`}
           {windowLabel}
         </span>
       </div>
       {limit !== null && (
         <div
-          className="mt-3 h-1 w-full overflow-hidden rounded-[2px] bg-line-subtle"
+          className="mt-3 h-1 w-full overflow-hidden rounded-hair bg-line-subtle"
           role="progressbar"
           aria-label={`${label} usage`}
           aria-valuemin={0}
@@ -60,7 +61,7 @@ export function QuotaCard({
           aria-valuenow={Math.min(used, limit)}
         >
           <div
-            className={`h-full ${restricted ? 'bg-red-500' : 'bg-amber'}`}
+            className={`h-full ${restricted ? 'bg-status-error' : 'bg-amber'}`}
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -107,14 +108,12 @@ function QuotaSections({ quotas }: { readonly quotas: readonly QuotaGroup[] }): 
   return (
     <>
       {quotas.map((group) => (
-        <section
+        <SettingsCard
           key={`${group.source}:${group.integration}`}
-          className="rounded-[4px] border border-line-subtle bg-surface p-4 xl:col-span-2"
+          className="xl:col-span-2"
+          icon={quotaIcon(group, '', 'h-3.5 w-3.5 text-amber')}
+          title={<>{group.label} Quotas</>}
         >
-          <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-            {quotaIcon(group, '', 'h-3.5 w-3.5 text-amber')}
-            {group.label} Quotas
-          </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {group.buckets.map((b) => (
               <div key={b.kind}>
@@ -127,7 +126,7 @@ function QuotaSections({ quotas }: { readonly quotas: readonly QuotaGroup[] }): 
               </div>
             ))}
           </div>
-        </section>
+        </SettingsCard>
       ))}
     </>
   );
@@ -136,7 +135,7 @@ function QuotaSections({ quotas }: { readonly quotas: readonly QuotaGroup[] }): 
 export function ProfileTab({ summary, panels }: ProfileTabProps): JSX.Element {
   if (!summary) {
     return (
-      <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-sm text-ink-secondary">
+      <div className="rounded-card border border-line-subtle bg-card p-6 text-sm text-ink-secondary">
         Account profile unavailable.
       </div>
     );
@@ -146,27 +145,23 @@ export function ProfileTab({ summary, panels }: ProfileTabProps): JSX.Element {
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-      <section className="rounded-[4px] border border-line-subtle bg-surface p-4">
-        <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-          <User className="h-4 w-4 text-amber" aria-hidden="true" />
-          Plex Identity
-        </h2>
+      <SettingsCard icon={<User className="h-4 w-4 text-amber" aria-hidden="true" />} title="Plex identity">
         <div className="flex items-center gap-4">
           {user.thumb ? (
             <img
               src={user.thumb}
               alt={user.username}
-              className="h-14 w-14 rounded-[4px] border border-line object-cover"
+              className="h-14 w-14 rounded-card border border-line object-cover"
             />
           ) : (
-            <div className="flex h-14 w-14 items-center justify-center rounded-[4px] border border-line bg-elevated text-lg font-bold text-amber">
+            <div className="flex h-14 w-14 items-center justify-center rounded-card border border-line bg-elevated text-lg font-bold text-amber">
               {user.username.slice(0, 2).toUpperCase()}
             </div>
           )}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="truncate text-base font-semibold text-white">{user.username}</span>
-              <span className="inline-flex items-center gap-1 rounded-[3px] border border-amber/40 bg-amber/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber">
+              <span className="truncate text-base font-semibold text-ink">{user.username}</span>
+              <span className="inline-flex items-center gap-1 rounded-ctl border border-amber/40 bg-amber/10 px-2 py-0.5 text-micro font-semibold uppercase tracking-wider text-amber">
                 <Shield className="h-3 w-3" aria-hidden="true" />
                 {user.role}
               </span>
@@ -175,11 +170,11 @@ export function ProfileTab({ summary, panels }: ProfileTabProps): JSX.Element {
               {user.email ?? 'No Plex email on file'}
             </p>
             {user.plexId !== null ? (
-              <p className="mt-0.5 text-[11px] text-ink-muted">Plex ID: {user.plexId}</p>
+              <p className="mt-0.5 text-tiny text-ink-muted">Plex ID: {user.plexId}</p>
             ) : null}
           </div>
         </div>
-      </section>
+      </SettingsCard>
 
       {panels}
 

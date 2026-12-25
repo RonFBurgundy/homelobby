@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarPlus, ExternalLink, Headphones, MapPin } from 'lucide-react';
 import type { TrackseerrConcertShow, TrackseerrStoreLink } from '@homelobby/shared';
+import { safeHref } from '../../../lib';
 import { fetchArtistConcerts, fetchStoreLinks, showCalendarUrl } from '../../../services/trackseerrApi';
 import { formatConcertDate, formatLocation } from './concertFormat';
 
@@ -24,7 +25,7 @@ export interface ArtistShowsListProps {
 export function ArtistShowsList({ shows }: ArtistShowsListProps): JSX.Element {
   if (shows.length === 0) {
     return (
-      <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4 text-center text-xs text-[var(--text-secondary)]">
+      <div className="rounded-card border border-line bg-card p-4 text-center text-xs text-ink-secondary">
         No upcoming shows found.
       </div>
     );
@@ -34,15 +35,15 @@ export function ArtistShowsList({ shows }: ArtistShowsListProps): JSX.Element {
       {shows.map((show) => (
         <li
           key={show.id}
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-2.5"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-card p-2.5"
         >
           <div className="min-w-0 space-y-0.5">
-            <p className="text-xs font-semibold text-white">{formatConcertDate(show)}</p>
-            <p className="flex items-center gap-1 text-micro text-[var(--text-muted)]">
+            <p className="text-xs font-semibold text-ink">{formatConcertDate(show)}</p>
+            <p className="flex items-center gap-1 text-micro text-ink-muted">
               <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">{formatLocation(show)}</span>
               {show.distanceKm !== null && (
-                <span className="ml-1 font-mono text-neutral-300">{show.distanceKm.toFixed(1)} km</span>
+                <span className="ml-1 font-mono text-ink/85">{show.distanceKm.toFixed(1)} km</span>
               )}
             </p>
           </div>
@@ -70,24 +71,35 @@ export function StoreLinksRow({ links }: StoreLinksRowProps): JSX.Element | null
   }
   return (
     <section aria-label="Listen & buy" className="space-y-2">
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+      <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
         Listen &amp; buy
       </h4>
       <div className="flex flex-wrap gap-2">
-        {links.map((link) => (
-          <a
-            key={`${link.store}:${link.url}`}
-            href={link.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={link.listen ? 'Has previews' : undefined}
-            className="tape-deck-btn min-h-[44px] px-3 text-micro text-amber sm:h-7 sm:min-h-0 sm:px-2.5"
-          >
-            {link.listen ? <Headphones className="h-3 w-3" aria-hidden="true" /> : null}
-            <span>{storeLinkLabel(link)}</span>
-            {link.listen ? null : <ExternalLink className="h-3 w-3" aria-hidden="true" />}
-          </a>
-        ))}
+        {links.map((link) => {
+          const href = safeHref(link.url);
+          return href ? (
+            <a
+              key={`${link.store}:${link.url}`}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={link.listen ? 'Has previews' : undefined}
+              className="tape-deck-btn min-h-[44px] px-3 text-micro text-amber sm:h-7 sm:min-h-0 sm:px-2.5"
+            >
+              {link.listen ? <Headphones className="h-3 w-3" aria-hidden="true" /> : null}
+              <span>{storeLinkLabel(link)}</span>
+              {link.listen ? null : <ExternalLink className="h-3 w-3" aria-hidden="true" />}
+            </a>
+          ) : (
+            <span
+              key={`${link.store}:${link.url}`}
+              aria-disabled="true"
+              className="tape-deck-btn min-h-[44px] cursor-not-allowed px-3 text-micro text-ink-muted opacity-50 sm:h-7 sm:min-h-0 sm:px-2.5"
+            >
+              <span>{storeLinkLabel(link)}</span>
+            </span>
+          );
+        })}
       </div>
     </section>
   );
@@ -124,7 +136,7 @@ export function ArtistShowsSection({ artistName }: ArtistShowsSectionProps): JSX
 
   return (
     <section aria-label="Upcoming shows" className="space-y-2">
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+      <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
         Upcoming shows
       </h4>
       {error ? (
@@ -132,7 +144,7 @@ export function ArtistShowsSection({ artistName }: ArtistShowsSectionProps): JSX
           {error}
         </div>
       ) : shows === null ? (
-        <div className="text-xs text-[var(--text-secondary)]">Loading shows...</div>
+        <div className="text-xs text-ink-secondary">Loading shows…</div>
       ) : (
         <ArtistShowsList shows={shows} />
       )}

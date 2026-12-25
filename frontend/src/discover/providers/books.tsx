@@ -44,12 +44,12 @@ export function buildBooksRows(
   if (trendingBooksRow) {
     entries.push({
       key: 'books_trending',
-      title: 'Trending Books',
+      title: 'Trending books',
       render: (isFocused, registerRow) => (
         <FeedRowFrame
           key="books_trending"
           rowKey="books_trending"
-          title="Trending Books"
+          title="Trending books"
           isFocused={isFocused}
           registerRowRef={registerRow}
           cardDensity="poster"
@@ -65,7 +65,7 @@ export function buildBooksRows(
           ))}
           <SeeMoreCard
             variant="poster"
-            label="Browse Books"
+            label="Browse books"
             subtitle="Discovery & library"
             onClick={() => setFilter('books')}
           />
@@ -98,7 +98,7 @@ export function buildBooksRows(
           ))}
           <SeeMoreCard
             variant="poster"
-            label="Browse Books"
+            label="Browse books"
             subtitle="Library & requests"
             onClick={() => setFilter('books')}
           />
@@ -330,7 +330,7 @@ export function renderBooksFilterView({
   } = audiobooks;
   return (
     !booksConfigured && !audiobooksConfigured && nonEmptyBookDiscoverRows.length === 0 ? (
-    <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--text-secondary)]">
+    <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
       Book discovery, Calibre-Web library, and Audiobookshelf are not configured.
     </div>
   ) : (
@@ -358,7 +358,7 @@ export function renderBooksFilterView({
             ))}
             <SeeMoreCard
               variant="poster"
-              label="Request Books"
+              label="Request books"
               subtitle="Search & request"
               onClick={() => onNavigate('books')}
             />
@@ -385,7 +385,7 @@ export function renderBooksFilterView({
           ))}
           <SeeMoreCard
             variant="poster"
-            label="Browse Books"
+            label="Browse books"
             subtitle="Full Calibre library"
             onClick={() => onNavigate('books')}
           />
@@ -411,7 +411,7 @@ export function renderBooksFilterView({
           ))}
           <SeeMoreCard
             variant="poster"
-            label="Browse Books"
+            label="Browse books"
             subtitle="Full Calibre library"
             onClick={() => onNavigate('books')}
           />
@@ -421,7 +421,7 @@ export function renderBooksFilterView({
       {audiobooksConfigured && newAudiobooks.length > 0 && (
         <FeedRowFrame
           rowKey="audiobooks_new"
-          title="New Audiobooks"
+          title="New audiobooks"
           isFocused={focusedKey === 'audiobooks_new'}
           registerRowRef={registerRowRef}
           cardDensity="square"
@@ -436,7 +436,7 @@ export function renderBooksFilterView({
           ))}
           <SeeMoreCard
             variant="square"
-            label="Browse Audiobooks"
+            label="Browse audiobooks"
             subtitle="Audiobookshelf"
             onClick={() => onNavigate('books')}
           />

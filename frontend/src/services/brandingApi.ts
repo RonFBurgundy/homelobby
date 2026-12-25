@@ -3,33 +3,16 @@ import {
   HealthResponseSchema,
   type BrandingResponse,
 } from '@homelobby/shared';
+import { mutationHeaders, readApiError } from './http';
 
 export type BrandingKind = 'logo' | 'login-art';
 
-async function parseErrorMessage(response: Response): Promise<string> {
-  try {
-    const body: unknown = await response.json();
-    if (
-      typeof body === 'object' &&
-      body !== null &&
-      'error' in body &&
-      typeof body.error === 'string' &&
-      body.error.trim().length > 0
-    ) {
-      return body.error;
-    }
-  } catch {
-    // Non-JSON or empty error body; fall back to HTTP status.
-  }
-
-  return response.statusText.trim().length > 0
-    ? `${response.status} ${response.statusText}`
-    : `Request failed (${response.status})`;
-}
-
 async function readJsonResponse(response: Response): Promise<unknown> {
   if (!response.ok) {
-    throw new Error(await parseErrorMessage(response));
+    const { message } = await readApiError(response);
+    throw new Error(
+      message === `HTTP ${response.status}` ? `Request failed (${response.status})` : message,
+    );
   }
   return (await response.json()) as unknown;
 }
@@ -58,7 +41,7 @@ export async function uploadBrandingAsset(
   body.append('file', file);
   const response = await fetchImpl(`/api/admin/branding/${kind}`, {
     method: 'POST',
-    headers: { 'X-CSRF-Token': csrfToken },
+    headers: mutationHeaders(csrfToken, false),
     body,
   });
   return BrandingResponseSchema.parse(await readJsonResponse(response));
@@ -72,7 +55,7 @@ export async function resetBrandingAsset(
 ): Promise<BrandingResponse> {
   const response = await fetchImpl(`/api/admin/branding/${kind}`, {
     method: 'DELETE',
-    headers: { 'X-CSRF-Token': csrfToken },
+    headers: mutationHeaders(csrfToken, false),
   });
   return BrandingResponseSchema.parse(await readJsonResponse(response));
 }
@@ -85,7 +68,7 @@ export async function setLogoScale(
 ): Promise<BrandingResponse> {
   const response = await fetchImpl('/api/admin/branding/logo-scale', {
     method: 'PUT',
-    headers: { 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json' },
+    headers: mutationHeaders(csrfToken),
     body: JSON.stringify({ scale }),
   });
   return BrandingResponseSchema.parse(await readJsonResponse(response));

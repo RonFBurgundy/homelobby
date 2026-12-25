@@ -6,6 +6,7 @@ import {
 } from '@homelobby/shared';
 import { ApiError } from './api';
 import { requestJson } from './trackseerrApi';
+import { mutationHeaders } from './http';
 
 export async function fetchConnections(fetchImpl: typeof fetch = fetch): Promise<ConnectionItem[]> {
   const data = await requestJson('/api/admin/connections', { method: 'GET' }, fetchImpl);
@@ -26,7 +27,7 @@ export async function testConnection(
       `/api/admin/connections/${encodeURIComponent(slug)}/test`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        headers: mutationHeaders(csrfToken),
         body: JSON.stringify({ values }),
       },
       fetchImpl,

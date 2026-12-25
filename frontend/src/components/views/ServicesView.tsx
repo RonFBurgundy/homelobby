@@ -131,14 +131,14 @@ export function ServicesView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
           <div className="relative w-full sm:w-64">
             <label htmlFor={searchInputId} className="sr-only">
               Filter services
             </label>
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
               aria-hidden="true"
             />
             <input
@@ -148,8 +148,8 @@ export function ServicesView({
               aria-label="Filter services"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Filter services..."
-              className="h-9 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+              placeholder="Filter services…"
+              className="h-9 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
             />
           </div>
 
@@ -183,7 +183,7 @@ export function ServicesView({
         {error && (
           <div
             role="alert"
-            className="mb-4 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            className="mb-4 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
             {error}
           </div>
@@ -192,7 +192,7 @@ export function ServicesView({
         {preferencesError && (
           <div
             role="alert"
-            className="mb-4 break-words rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            className="mb-4 break-words rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
             {preferencesError}
           </div>
@@ -217,19 +217,19 @@ export function ServicesView({
         )}
 
         {loading && services.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-            Loading services...
+          <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
+            Loading services…
           </div>
         ) : filteredServices.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-            <p className="text-sm font-medium text-[var(--text-primary)]">
+          <div className="rounded-card border border-line bg-card p-6 text-center">
+            <p className="text-sm font-medium text-ink">
               {services.length === 0
                 ? isAdmin
                   ? 'No launchpad cards yet'
                   : 'No services available yet'
                 : 'No services match your current filter'}
             </p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            <p className="mt-1 text-xs text-ink-secondary">
               {services.length === 0
                 ? isAdmin
                   ? 'Add your first launchpad link in Settings.'

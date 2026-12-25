@@ -12,12 +12,14 @@ import {
   Sparkles,
   Tv,
 } from 'lucide-react';
-import type {
-  ServiceCategory,
-  ServiceIcon,
-  ServiceItem,
-  ServiceStatusEntry,
+import {
+  APP_LINK_SCHEMES,
+  type ServiceCategory,
+  type ServiceIcon,
+  type ServiceItem,
+  type ServiceStatusEntry,
 } from '@homelobby/shared';
+import { safeHref } from '../../lib';
 import { filterAppLinksForPlatform, type ViewerPlatform } from '../../services/appLinkPlatform';
 import { AudiobookIcon } from '../media';
 import { ToolButton } from '../ui';
@@ -68,7 +70,7 @@ function getServiceLedMeta(entry: ServiceStatusEntry | undefined): {
   if (!entry || entry.state === 'unknown') {
     return {
       title: 'Unmonitored',
-      ledClass: 'bg-[var(--text-muted)]',
+      ledClass: 'bg-ink-muted',
     };
   }
   switch (entry.state) {
@@ -116,23 +118,23 @@ export function ServiceCard({
   const ledMeta = showStatus ? getServiceLedMeta(statusEntry) : null;
   return (
     <article
-          className="flex flex-col justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4 transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--bg-card-hover)]"
+          className="flex flex-col justify-between gap-3 rounded-card border border-line bg-card p-4 transition-colors hover:border-line-hover hover:bg-card-hover"
     >
       <div>
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-card border border-line bg-elevated">
               {renderServiceIcon(service.icon)}
             </div>
             <div className="min-w-0">
-              <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+              <h2 className="truncate text-sm font-semibold text-ink">
                 {service.name}
               </h2>
               <div className="mt-0.5 flex flex-wrap gap-1">
                 {service.categories.map((cat) => (
                   <span
                     key={cat}
-                    className="inline-block rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-micro uppercase tracking-wider text-[var(--text-secondary)]"
+                    className="inline-block rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary"
                   >
                     {CATEGORY_LABELS[cat]}
                   </span>
@@ -151,13 +153,13 @@ export function ServiceCard({
         </div>
 
         {service.description && (
-          <p className="mt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+          <p className="mt-3 text-xs leading-relaxed text-ink-secondary">
             {service.description}
           </p>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle pt-3">
         {isHidden ? (
           <ToolButton
             icon={<Eye />}
@@ -174,31 +176,54 @@ export function ServiceCard({
           />
         )}
         {filterAppLinksForPlatform(service.appLinks, viewerPlatform).map(
-          (appLink, index) => (
+          (appLink, index) => {
+            const href = safeHref(appLink.url, { extraSchemes: APP_LINK_SCHEMES });
+            return href ? (
+              <a
+                key={`app-${appLink.url}-${index}`}
+                href={href}
+                rel="noopener noreferrer"
+                data-app-link-platform={appLink.platform}
+                className="tape-deck-btn h-9 px-2.5 text-xs text-ink-secondary"
+              >
+                <span>{appLink.label}</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            ) : (
+              <span
+                key={`app-${appLink.url}-${index}`}
+                aria-disabled="true"
+                data-app-link-platform={appLink.platform}
+                className="tape-deck-btn h-9 cursor-not-allowed px-2.5 text-xs text-ink-muted opacity-50"
+              >
+                <span>{appLink.label}</span>
+              </span>
+            );
+          },
+        )}
+        {service.extraLinks.map((extra, index) => {
+          const href = safeHref(extra.url);
+          return href ? (
             <a
-              key={`app-${appLink.url}-${index}`}
-              href={appLink.url}
+              key={`${extra.url}-${index}`}
+              href={href}
+              target="_blank"
               rel="noopener noreferrer"
-              data-app-link-platform={appLink.platform}
-              className="tape-deck-btn h-9 px-2.5 text-xs text-[var(--text-secondary)]"
+              className="tape-deck-btn h-9 px-2.5 text-xs text-ink-secondary"
             >
-              <span>{appLink.label}</span>
+              <span>{extra.label}</span>
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>
-          ),
-        )}
-        {service.extraLinks.map((extra, index) => (
-          <a
-            key={`${extra.url}-${index}`}
-            href={extra.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="tape-deck-btn h-9 px-2.5 text-xs text-[var(--text-secondary)]"
-          >
-            <span>{extra.label}</span>
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-          </a>
-        ))}
+          ) : (
+            <span
+              key={`${extra.url}-${index}`}
+              aria-disabled="true"
+              className="tape-deck-btn h-9 cursor-not-allowed px-2.5 text-xs text-ink-muted opacity-50"
+            >
+              <span>{extra.label}</span>
+            </span>
+          );
+        })}
         {service.launchUrl !== null ? (
           <>
             {isAdmin && !service.launchLinkUsersCanSee ? (
@@ -209,15 +234,27 @@ export function ServiceCard({
                 ariaLabel={LAN_ONLY_HINT}
               />
             ) : null}
-            <a
-              href={service.launchUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="tape-deck-btn h-9 px-3 text-xs text-amber"
-            >
-              <span>{service.actionLabel}</span>
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
+            {(() => {
+              const launchHref = safeHref(service.launchUrl);
+              return launchHref ? (
+                <a
+                  href={launchHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="tape-deck-btn h-9 px-3 text-xs text-amber"
+                >
+                  <span>{service.actionLabel}</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="tape-deck-btn h-9 cursor-not-allowed px-3 text-xs text-ink-muted opacity-50"
+                >
+                  <span>{service.actionLabel}</span>
+                </span>
+              );
+            })()}
           </>
         ) : null}
       </div>

@@ -17,6 +17,7 @@ import {
   updateTrackseerrScrobbles,
 } from '../../../services/accountApi';
 import { FavoriteArtistsSection, ListeningHistorySection } from '../../music';
+import { SettingsCard, ToggleRow } from '../../ui';
 
 export interface MusicConcertsTabProps {
   /** `summary.integrations.trackseerr`; undefined when the integration is not configured. */
@@ -64,7 +65,7 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
 
   if (data === undefined) {
     return (
-      <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-sm text-ink-muted">
+      <div className="rounded-card border border-line-subtle bg-card p-6 text-sm text-ink-muted">
         TrackSeerr is not configured on this server.
       </div>
     );
@@ -72,7 +73,7 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
 
   if (!parsed) {
     return (
-      <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-sm text-ink-muted">
+      <div className="rounded-card border border-line-subtle bg-card p-6 text-sm text-ink-muted">
         Music settings are unavailable right now.
       </div>
     );
@@ -80,7 +81,7 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
 
   if (parsed.requiresUserAuth) {
     return (
-      <div className="rounded-[4px] border border-amber/40 bg-amber/10 p-4 text-xs text-amber">
+      <div className="rounded-card border border-amber/40 bg-amber/10 p-4 text-xs text-amber">
         Per-user TrackSeerr scrobbling and concert location settings require a non-admin Plex gateway user.
       </div>
     );
@@ -188,32 +189,22 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       <FavoriteArtistsSection csrfToken={csrfToken} />
       <ListeningHistorySection />
-      <section className="rounded-[4px] border border-line-subtle bg-surface p-4">
-        <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-          <Radio className="h-4 w-4 text-amber" aria-hidden="true" />
-          Music Scrobbling
-        </h2>
+      <SettingsCard icon={<Radio className="h-4 w-4 text-amber" aria-hidden="true" />} title="Music scrobbling">
 
         <form onSubmit={(e) => void handleSaveScrobbles(e)} className="space-y-3">
-          <div className="flex items-center justify-between rounded-[3px] border border-line-subtle bg-card px-3 py-2">
-            <label htmlFor={`${formId}-scrobbling`} className="text-xs font-medium text-white">
-              Scrobbling {scrobblingOn ? 'on' : 'off'}
-            </label>
-            <input
-              id={`${formId}-scrobbling`}
-              name="scrobblingEnabled"
-              type="checkbox"
-              checked={scrobblingOn}
-              onChange={(e) => setScrobblingOn(e.target.checked)}
-              className="h-4 w-4 accent-amber"
-            />
-          </div>
+          <ToggleRow
+            id={`${formId}-scrobbling`}
+            name="scrobblingEnabled"
+            label={<span className="font-medium">Scrobbling {scrobblingOn ? 'on' : 'off'}</span>}
+            checked={scrobblingOn}
+            onChange={setScrobblingOn}
+          />
 
-          <div className="space-y-2 rounded-[3px] border border-line-subtle bg-card p-3">
+          <div className="space-y-2 rounded-ctl border border-line-subtle bg-card p-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-white">ListenBrainz</span>
+              <span className="font-medium text-ink">ListenBrainz</span>
               {scrobbles?.listenbrainzConnected && (
-                <span className="rounded-[3px] border border-status-success/40 bg-status-success/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-status-success">
+                <span className="rounded-ctl border border-status-success/40 bg-status-success/10 px-1.5 py-0.5 text-micro font-semibold uppercase text-status-success">
                   {scrobbles.listenbrainzUsername
                     ? `Connected as ${scrobbles.listenbrainzUsername}`
                     : 'Connected'}
@@ -221,7 +212,7 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
               )}
             </div>
             <div>
-              <label htmlFor={`${formId}-lb-token`} className="mb-1 block text-[11px] text-ink-secondary">
+              <label htmlFor={`${formId}-lb-token`} className="mb-1 block text-tiny text-ink-secondary">
                 {scrobbles?.listenbrainzConnected
                   ? 'Replace user token (leave blank to keep existing)'
                   : 'User token'}
@@ -233,53 +224,49 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
                 value={lbToken}
                 onChange={(e) => setLbToken(e.target.value)}
                 placeholder={scrobbles?.listenbrainzConnected ? '••••••••••••' : 'Paste ListenBrainz token'}
-                className="w-full rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none"
+                className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 rounded-[3px] border border-line-subtle bg-card px-3 py-2 text-xs">
+          <div className="flex items-center justify-between gap-2 rounded-ctl border border-line-subtle bg-card px-3 py-2 text-xs">
             <span className="text-ink-secondary">Last.fm</span>
             {scrobbles?.lastfmConnected ? (
               <span className="flex items-center gap-2">
-                <span className="rounded-[3px] border border-status-success/40 bg-status-success/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-status-success">
+                <span className="rounded-ctl border border-status-success/40 bg-status-success/10 px-2 py-0.5 text-micro font-semibold uppercase text-status-success">
                   {scrobbles.lastfmUsername ? `Connected as ${scrobbles.lastfmUsername}` : 'Connected'}
                 </span>
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => void handleUnlinkLastfm()}
-                  className="text-[11px] text-ink-secondary underline hover:text-white disabled:opacity-50"
+                  className="text-tiny text-ink-secondary underline hover:text-ink disabled:opacity-50"
                 >
                   Unlink
                 </button>
               </span>
             ) : (
-              <span className="text-[11px] text-ink-muted">Connect Last.fm in TrackSeerr</span>
+              <span className="text-tiny text-ink-muted">Connect Last.fm in TrackSeerr</span>
             )}
           </div>
 
           <button
             type="submit"
             disabled={saving}
-            className="tape-deck-btn inline-flex items-center gap-2 px-4 py-2 text-xs text-white disabled:opacity-50"
+            className="tape-deck-btn inline-flex items-center gap-2 px-4 py-2 text-xs text-ink disabled:opacity-50"
           >
             <CheckCircle2 className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-            Save Scrobble Settings
+            Save scrobble settings
           </button>
         </form>
-      </section>
+      </SettingsCard>
 
-      <section className="rounded-[4px] border border-line-subtle bg-surface p-4">
-        <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-          <MapPin className="h-4 w-4 text-amber" aria-hidden="true" />
-          Concert Location
-        </h2>
+      <SettingsCard icon={<MapPin className="h-4 w-4 text-amber" aria-hidden="true" />} title="Concert location">
 
         {location?.city ? (
-          <div className="mb-3 flex items-center justify-between rounded-[3px] border border-amber/30 bg-amber/10 px-3 py-2 text-xs">
+          <div className="mb-3 flex items-center justify-between rounded-ctl border border-amber/30 bg-amber/10 px-3 py-2 text-xs">
             <div>
-              <span className="font-semibold text-white">
+              <span className="font-semibold text-ink">
                 {location.label ?? `${location.city}${location.region ? `, ${location.region}` : ''}`}
               </span>
               {location.radiusKm && (
@@ -290,7 +277,7 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
               type="button"
               disabled={saving}
               onClick={() => void clearLocation()}
-              className="inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-[11px] text-status-error hover:bg-elevated disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-tiny text-status-error hover:bg-elevated disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               Clear
@@ -312,23 +299,23 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search city (e.g. Austin, TX)"
-              className="w-full rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none"
+              className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={searching || !query.trim()}
-            className="tape-deck-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-white disabled:opacity-50"
+            className="tape-deck-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-ink disabled:opacity-50"
           >
             <Search className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-            {searching ? 'Searching...' : 'Search'}
+            {searching ? 'Searching…' : 'Search'}
           </button>
         </form>
 
         {searchError && <p className="mt-2 text-xs text-status-error">{searchError}</p>}
 
         {suggestions.length > 0 && (
-          <ul className="mt-2 max-h-44 divide-y divide-line-subtle overflow-y-auto rounded-[3px] border border-line bg-card">
+          <ul className="mt-2 max-h-44 divide-y divide-line-subtle overflow-y-auto rounded-ctl border border-line bg-card">
             {suggestions.map((place) => {
               const isSelected =
                 selectedPlace?.latitude === place.latitude &&
@@ -339,11 +326,11 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
                     type="button"
                     onClick={() => setSelectedPlace(place)}
                     className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs transition-colors ${
-                      isSelected ? 'bg-amber/15 text-amber' : 'text-white hover:bg-card-hover'
+                      isSelected ? 'bg-amber/15 text-amber' : 'text-ink hover:bg-card-hover'
                     }`}
                   >
                     <span>{place.label}</span>
-                    {isSelected && <span className="text-[10px] uppercase">Selected</span>}
+                    {isSelected && <span className="text-micro uppercase">Selected</span>}
                   </button>
                 </li>
               );
@@ -353,7 +340,7 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
 
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div>
-            <label htmlFor={`${formId}-radius`} className="mb-1 block text-[11px] text-ink-secondary">
+            <label htmlFor={`${formId}-radius`} className="mb-1 block text-tiny text-ink-secondary">
               Radius
             </label>
             <select
@@ -361,7 +348,7 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
               name="concertRadiusKm"
               value={radiusKm}
               onChange={(e) => setRadiusKm(Number(e.target.value))}
-              className="rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none"
+              className="rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
             >
               {RADIUS_OPTIONS.map((km) => (
                 <option key={km} value={km}>
@@ -374,13 +361,13 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
             type="button"
             disabled={saving || !selectedPlace}
             onClick={() => void handleSaveLocation()}
-            className="tape-deck-btn inline-flex items-center gap-1.5 px-4 py-1.5 text-xs text-white disabled:opacity-50"
+            className="tape-deck-btn inline-flex items-center gap-1.5 px-4 py-1.5 text-xs text-ink disabled:opacity-50"
           >
             <CheckCircle2 className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-            Save Location
+            Save location
           </button>
         </div>
-      </section>
+      </SettingsCard>
     </div>
   );
 }

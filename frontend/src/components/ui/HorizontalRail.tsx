@@ -33,11 +33,11 @@ export function HorizontalRail({
     <section className={className} aria-label={title}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 className="truncate font-mono text-xs font-bold uppercase tracking-wider text-neutral-200">
+          <h2 className="truncate font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
             {title}
           </h2>
           {count !== undefined && (
-            <span className="rounded-[3px] border border-line bg-card px-1.5 py-0.5 font-mono text-micro font-bold text-neutral-300">
+            <span className="rounded-ctl border border-line bg-card px-1.5 py-0.5 font-mono text-micro font-bold text-ink/85">
               {count}
             </span>
           )}

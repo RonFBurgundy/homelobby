@@ -5,6 +5,7 @@ import type {
   ServiceStatusEntry,
   StatusOverviewResponse,
 } from '@homelobby/shared';
+import { formatDateTime, formatTime } from '../../lib';
 
 export interface StatusViewProps {
   readonly overview: StatusOverviewResponse | null;
@@ -29,20 +30,20 @@ const OVERALL_STATE_META: Record<
   { readonly label: string; readonly ledClass: string }
 > = {
   online: {
-    label: 'All Systems Operational',
+    label: 'All systems operational',
     ledClass: 'bg-status-success shadow-led-success',
   },
   degraded: {
-    label: 'Degraded Performance',
+    label: 'Degraded performance',
     ledClass: 'bg-amber shadow-led-amber',
   },
   offline: {
-    label: 'Service Outage',
+    label: 'Service outage',
     ledClass: 'bg-status-error shadow-led-error',
   },
   unknown: {
-    label: 'Pending Checks',
-    ledClass: 'bg-[var(--text-muted)]',
+    label: 'Pending checks',
+    ledClass: 'bg-ink-muted',
   },
 };
 
@@ -67,36 +68,10 @@ const SERVICE_STATE_META: Record<
   },
   unknown: {
     label: 'Unmonitored',
-    ledClass: 'bg-[var(--text-muted)]',
-    chipClass: 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]',
+    ledClass: 'bg-ink-muted',
+    chipClass: 'border-line bg-surface text-ink-secondary',
   },
 };
-
-function formatTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return '—';
-  }
-  return date.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
-function formatDateTime(value: string | null): string | null {
-  if (!value) {
-    return null;
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-  return date.toLocaleString();
-}
 
 function StatusServiceCard({ entry }: { readonly entry: ServiceStatusEntry }): JSX.Element {
   const stateMeta = SERVICE_STATE_META[entry.state];
@@ -104,7 +79,7 @@ function StatusServiceCard({ entry }: { readonly entry: ServiceStatusEntry }): J
   const checkedText = formatTime(entry.checkedAt);
 
   return (
-    <article className="flex flex-col justify-between gap-2.5 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-3.5 transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--bg-card-hover)]">
+    <article className="flex flex-col justify-between gap-2.5 rounded-card border border-line bg-card p-3.5 transition-colors hover:border-line-hover hover:bg-card-hover">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span
@@ -112,43 +87,43 @@ function StatusServiceCard({ entry }: { readonly entry: ServiceStatusEntry }): J
             aria-hidden="true"
           />
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+            <h2 className="truncate text-sm font-semibold text-ink">
               {entry.name}
             </h2>
-            <span className="mt-0.5 inline-block rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-micro uppercase tracking-wider text-[var(--text-secondary)]">
+            <span className="mt-0.5 inline-block rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
               {CATEGORY_LABELS[entry.category]}
             </span>
           </div>
         </div>
 
         <span
-          className={`shrink-0 rounded-[3px] border px-2 py-0.5 text-micro font-semibold uppercase tracking-wider ${stateMeta.chipClass}`}
+          className={`shrink-0 rounded-ctl border px-2 py-0.5 text-micro font-semibold uppercase tracking-wider ${stateMeta.chipClass}`}
         >
           {stateMeta.label}
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-[var(--border-subtle)] pt-2 text-xs text-[var(--text-secondary)]">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line-subtle pt-2 text-xs text-ink-secondary">
         <div className="flex flex-wrap items-center gap-3">
           <span>
-            Latency: <strong className="font-medium text-[var(--text-primary)]">{latencyText}</strong>
+            Latency: <strong className="font-medium text-ink">{latencyText}</strong>
           </span>
           {entry.statusCode !== null && (
             <span>
-              HTTP <strong className="font-medium text-[var(--text-primary)]">{entry.statusCode}</strong>
+              HTTP <strong className="font-medium text-ink">{entry.statusCode}</strong>
             </span>
           )}
           {entry.uptime24h !== null && (
             <span>
               24h:{' '}
-              <strong className="font-medium text-[var(--text-primary)]">
+              <strong className="font-medium text-ink">
                 {entry.uptime24h.toFixed(2)}%
               </strong>
             </span>
           )}
         </div>
 
-        <span className="text-micro uppercase tracking-wider text-[var(--text-muted)]">
+        <span className="text-micro uppercase tracking-wider text-ink-muted">
           Checked {checkedText}
         </span>
       </div>
@@ -170,24 +145,24 @@ export function StatusView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-3">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <span
               className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${overallMeta.ledClass}`}
               aria-hidden="true"
             />
-            <span className="text-sm font-semibold uppercase tracking-wide text-[var(--text-primary)]">
+            <span className="text-sm font-semibold uppercase tracking-wide text-ink">
               {overallMeta.label}
             </span>
           </div>
 
           {overview && (
-            <div className="flex flex-wrap items-center gap-2.5 text-xs text-[var(--text-secondary)]">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs text-ink-secondary">
               <span className="text-status-success">{overview.summary.onlineCount} Online</span>
               <span className="text-amber">{overview.summary.degradedCount} Degraded</span>
               <span className="text-status-error">{overview.summary.offlineCount} Offline</span>
-              <span className="text-[var(--text-muted)]">
+              <span className="text-ink-muted">
                 {overview.summary.unknownCount} Unmonitored
               </span>
             </div>
@@ -195,13 +170,16 @@ export function StatusView({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {overview?.source === 'probes+uptime_kuma' && (
-            <span className="rounded-[3px] border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider text-amber">
-              Uptime Kuma
+          {overview?.uptimeProviders.map((provider) => (
+            <span
+              key={provider.id}
+              className="rounded-ctl border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider text-amber"
+            >
+              {provider.name}
             </span>
-          )}
+          ))}
 
-          <span className="text-micro uppercase tracking-wider text-[var(--text-muted)]">
+          <span className="text-micro uppercase tracking-wider text-ink-muted">
             Updated {updatedText}
           </span>
 
@@ -226,7 +204,7 @@ export function StatusView({
         {error && (
           <div
             role="alert"
-            className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
             {error}
           </div>
@@ -235,7 +213,7 @@ export function StatusView({
         {overview?.incident && (
           <section
             aria-label="Active incident"
-            className="rounded-[4px] border border-amber/40 bg-amber/10 p-3"
+            className="rounded-card border border-amber/40 bg-amber/10 p-3"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber">
@@ -243,13 +221,13 @@ export function StatusView({
                 <span>{overview.incident.title}</span>
               </div>
               {incidentDate && (
-                <span className="shrink-0 text-micro text-[var(--text-secondary)]">
+                <span className="shrink-0 text-micro text-ink-secondary">
                   {incidentDate}
                 </span>
               )}
             </div>
             {overview.incident.content && (
-              <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-primary)]">
+              <p className="mt-1.5 text-xs leading-relaxed text-ink">
                 {overview.incident.content}
               </p>
             )}
@@ -257,24 +235,24 @@ export function StatusView({
         )}
 
         {loading && !overview ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-            Loading service status...
+          <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
+            Loading service status…
           </div>
         ) : !overview ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-            <p className="text-sm font-medium text-[var(--text-primary)]">
+          <div className="rounded-card border border-line bg-card p-6 text-center">
+            <p className="text-sm font-medium text-ink">
               Status data unavailable
             </p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            <p className="mt-1 text-xs text-ink-secondary">
               Try refreshing to run health checks.
             </p>
           </div>
         ) : overview.services.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-            <p className="text-sm font-medium text-[var(--text-primary)]">
+          <div className="rounded-card border border-line bg-card p-6 text-center">
+            <p className="text-sm font-medium text-ink">
               No services to monitor yet
             </p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            <p className="mt-1 text-xs text-ink-secondary">
               Add enabled services on the launchpad to track live health status.
             </p>
           </div>

@@ -107,7 +107,7 @@ describe('static guides', () => {
   });
 
   it('opens Account Security from the authenticator guide', () => {
-    expect(renderGuide('authenticator')).toContain('Open Security');
+    expect(renderGuide('authenticator')).toContain('Open security');
   });
 
   it('falls back to the first offered guide when the requested one is not available', () => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { History } from 'lucide-react';
 import type { TrackseerrListen } from '@homelobby/shared';
 import { fetchMusicListens } from '../../services/accountApi';
-import { ListRow, StatusChip } from '../ui';
+import { ListRow, SettingsCard, StatusChip } from '../ui';
 
 const PAGE_SIZE = 20;
 
@@ -48,7 +48,7 @@ export function ListeningHistoryBody({
         </p>
       ) : null}
       {items.length > 0 ? (
-        <ul className="divide-y divide-line-subtle rounded-[3px] border border-line-subtle bg-card">
+        <ul className="divide-y divide-line-subtle rounded-ctl border border-line-subtle bg-card">
           {items.map((item) => (
             <ListRow
               key={item.id}
@@ -105,11 +105,7 @@ export function ListeningHistorySection(): JSX.Element | null {
   }
 
   return (
-    <section className="rounded-[4px] border border-line-subtle bg-surface p-4 xl:col-span-2">
-      <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-        <History className="h-4 w-4 text-amber" aria-hidden="true" />
-        Recently played
-      </h2>
+    <SettingsCard className="xl:col-span-2" icon={<History className="h-4 w-4 text-amber" aria-hidden="true" />} title="Recently played">
       <ListeningHistoryBody
         items={items}
         hasMore={hasMore}
@@ -118,6 +114,6 @@ export function ListeningHistorySection(): JSX.Element | null {
         now={new Date()}
         onLoadMore={() => void load(items.length)}
       />
-    </section>
+    </SettingsCard>
   );
 }

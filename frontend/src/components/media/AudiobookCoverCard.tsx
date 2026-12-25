@@ -39,7 +39,7 @@ export function AudiobookCover({
   if (!coverUrl || failed) {
     return (
       <div
-        className={`flex h-full w-full items-center justify-center bg-[var(--bg-surface-elevated)] text-[var(--text-muted)] ${className}`}
+        className={`flex h-full w-full items-center justify-center bg-elevated text-ink-muted ${className}`}
       >
         <AudiobookIcon className="h-10 w-10 text-amber/60" aria-hidden="true" />
       </div>
@@ -87,7 +87,7 @@ export function AudiobookCoverCard({
       imageAlt={`Cover for ${item.title}`}
       placeholderIcon={<AudiobookIcon className="h-10 w-10 text-amber/60" aria-hidden="true" />}
       title={item.title}
-      subtitle={item.authors.join(', ') || 'Unknown Author'}
+      subtitle={item.authors.join(', ') || 'Unknown author'}
       tag={<StatusChip tone="neutral" label="AUDIOBOOK" />}
       meta={
         <>

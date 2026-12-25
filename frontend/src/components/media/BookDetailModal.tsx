@@ -1,14 +1,15 @@
-import { useEffect, useId, useState } from 'react';
-import { AlertCircle, Check, Flag, Layers, Loader2, User, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertCircle, Check, Flag, Layers, Loader2, User } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
 import { postBookRequest } from '../../services';
 import { AudiobookIcon } from './AudiobookIcon';
+import { Modal } from '../ui';
 import { BookCover, BookCoverCard } from './BookCoverCard';
 import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
 import { ReportIssueModal } from './ReportIssueModal';
 import { buildBookReport } from '../views/issues/issuesRegistry';
-import { useHistoryLayer } from '../../hooks/useHistoryLayer';
 import { useFeatureAvailable } from '../../features/FeaturesContext';
+import { formatDateLabel } from '../../lib';
 
 export interface BookDetailModalProps {
   readonly book: BookItem | null;
@@ -66,18 +67,6 @@ function parsePublishYear(value: string | null | undefined): number | null {
   return Number.isFinite(numeric) && numeric >= 1000 && numeric <= 9999 ? numeric : null;
 }
 
-function formatDateLabel(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) {
-    return iso;
-  }
-  return parsed.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
 /**
  * Shared Calibre-Web Book Detail Modal (one Formats panel with Download, Save, Send to Kindle/Kobo e-Reader and the Manage e-Readers shortcut).
  */
@@ -103,8 +92,6 @@ export function BookDetailModal({
   similarBooks,
   onOpenSimilarBook,
 }: BookDetailModalProps): JSX.Element | null {
-  useHistoryLayer(book !== null && book !== undefined, onClose);
-  const modalTitleId = useId();
   const issuesAvailable = useFeatureAvailable('issues');
   const [requestingAudiobook, setRequestingAudiobook] = useState<boolean>(false);
   const [audiobookRequested, setAudiobookRequested] = useState<boolean>(false);
@@ -117,19 +104,6 @@ export function BookDetailModal({
     setAudiobookError(null);
     setReportIssueOpen(false);
   }, [book?.id]);
-
-  useEffect(() => {
-    if (!book || reportIssueOpen) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [book, reportIssueOpen, onClose]);
 
   if (!book) {
     return null;
@@ -170,7 +144,7 @@ export function BookDetailModal({
         ) : (
           <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
         )}
-        <span>{audiobookRequested ? 'Audiobook Requested' : 'Request Audiobook'}</span>
+        <span>{audiobookRequested ? 'Audiobook requested' : 'Request audiobook'}</span>
       </button>
     ) : null;
 
@@ -219,52 +193,48 @@ export function BookDetailModal({
     }
   };
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={modalTitleId}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-0 sm:p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
-    >
-      <div className="m-0 flex h-full w-full max-w-none flex-col rounded-none border border-line bg-surface sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl sm:rounded-[4px]">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
-          <h3
-            id={modalTitleId}
-            className="truncate text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]"
-          >
-            {book.title}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close book details"
-            className="tape-deck-btn h-8 shrink-0 px-2 text-xs"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
+  const footer = (
+    <>
+        {csrfToken && issuesAvailable && (
+          <div className="flex w-full flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setReportIssueOpen((prev) => !prev)}
+              className="tape-deck-btn h-9 px-3 text-xs text-ink-secondary hover:text-amber"
+            >
+              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Report issue</span>
+            </button>
+          </div>
+        )}
+    </>
+  );
 
-        <div className="modal-body-scroll flex-1 min-h-0 overflow-y-auto p-5">
+  return (
+    <>
+      <Modal
+        open
+        onClose={onClose}
+        title={book.title}
+        size="lg"
+        closeLabel="Close book details"
+        footer={csrfToken && issuesAvailable ? footer : undefined}
+      >
           <div className="flex flex-col gap-5 sm:flex-row">
-            <div className="mx-auto aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-[4px] border border-line bg-[var(--bg-card)] sm:mx-0">
+            <div className="mx-auto aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-card border border-line bg-card sm:mx-0">
               <BookCover bookId={book.id} title={book.title} hasCover={book.hasCover} />
             </div>
 
             <div className="min-w-0 flex-1 space-y-3">
               <div>
-                <h4 className="text-base font-semibold text-[var(--text-primary)]">
+                <h4 className="text-base font-semibold text-ink">
                   {book.title}
                 </h4>
                 {book.authors.length > 0 && (
                   <p className="mt-0.5 text-xs text-amber">{book.authors.join(', ')}</p>
                 )}
                 {book.published && (
-                  <p className="mt-0.5 text-micro text-[var(--text-muted)]">
+                  <p className="mt-0.5 text-micro text-ink-muted">
                     Published {formatDateLabel(book.published)}
                   </p>
                 )}
@@ -275,7 +245,7 @@ export function BookDetailModal({
                   {book.categories.map((tag) => (
                     <span
                       key={tag}
-                      className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2 py-0.5 text-micro uppercase tracking-wider text-[var(--text-secondary)]"
+                      className="rounded-ctl border border-line bg-card px-2 py-0.5 text-micro uppercase tracking-wider text-ink-secondary"
                     >
                       {tag}
                     </span>
@@ -284,17 +254,17 @@ export function BookDetailModal({
               )}
 
               {book.summary ? (
-                <p className="whitespace-pre-line text-xs leading-relaxed text-[var(--text-secondary)]">
+                <p className="whitespace-pre-line text-xs leading-relaxed text-ink-secondary">
                   {book.summary}
                 </p>
               ) : (
-                <p className="text-xs text-[var(--text-muted)]">No description available.</p>
+                <p className="text-xs text-ink-muted">No description available.</p>
               )}
 
               {audiobookError && (
                 <div
                   role="alert"
-                  className="flex items-center gap-2 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+                  className="flex items-center gap-2 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
                 >
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{audiobookError}</span>
@@ -312,14 +282,14 @@ export function BookDetailModal({
           {relatedSeriesBooks.length > 0 && (
             <section
               aria-label={seriesTitle ? `More in ${seriesTitle}` : 'More in this series'}
-              className="mt-5 border-t border-[var(--border-subtle)] pt-4"
+              className="mt-5 border-t border-line-subtle pt-4"
             >
               <div className="mb-3 flex items-center gap-1.5">
                 <Layers className="h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
-                <h4 className="truncate text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                <h4 className="truncate text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                   More in this series
                   {seriesTitle ? (
-                    <span className="ml-1.5 font-normal normal-case tracking-normal text-[var(--text-muted)]">
+                    <span className="ml-1.5 font-normal normal-case tracking-normal text-ink-muted">
                       — {seriesTitle}
                     </span>
                   ) : null}
@@ -342,11 +312,11 @@ export function BookDetailModal({
           {relatedSimilarBooks.length > 0 && (
             <section
               aria-label={similarHeading}
-              className="mt-5 border-t border-[var(--border-subtle)] pt-4"
+              className="mt-5 border-t border-line-subtle pt-4"
             >
               <div className="mb-3 flex items-center gap-1.5">
                 <User className="h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
-                <h4 className="truncate text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                <h4 className="truncate text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                   {similarHeading}
                 </h4>
               </div>
@@ -363,27 +333,13 @@ export function BookDetailModal({
               </div>
             </section>
           )}
-        </div>
-
-        {csrfToken && issuesAvailable && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] px-5 py-3.5">
-            <button
-              type="button"
-              onClick={() => setReportIssueOpen((prev) => !prev)}
-              className="tape-deck-btn h-9 px-3 text-xs text-[var(--text-secondary)] hover:text-amber"
-            >
-              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Report Issue</span>
-            </button>
-          </div>
-        )}
-      </div>
+      </Modal>
       <ReportIssueModal
         open={reportIssueOpen && issuesAvailable}
         descriptor={buildBookReport('book', String(book.id), book.title, book.authors[0])}
         csrfToken={csrfToken}
         onClose={() => setReportIssueOpen(false)}
       />
-    </div>
+    </>
   );
 }

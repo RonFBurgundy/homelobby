@@ -9,12 +9,12 @@ import { TrackseerrRequestsPanel } from '../views/requests/TrackseerrRequestsPan
 import { ALL_FEATURES } from './all-features';
 
 describe('FeedRowFrame focus-behind-title behavior', () => {
-  it('renders focused row with title behind cards (z-0 text-white/10) and full card opacity', () => {
+  it('renders focused row with title behind cards (z-0 text-ink/10) and full card opacity', () => {
     const registerRowRef = vi.fn();
     const html = renderToStaticMarkup(
       <FeedRowFrame
         rowKey="trending-movies"
-        title="Trending Movies"
+        title="Trending movies"
         isFocused={true}
         registerRowRef={registerRowRef}
         cardDensity="poster"
@@ -27,20 +27,20 @@ describe('FeedRowFrame focus-behind-title behavior', () => {
     expect(html).toContain('data-focused="true"');
     expect(html).toContain('rail-scroll');
     expect(html).not.toContain('snap-mandatory');
-    expect(html).toContain('z-0 text-white/10');
+    expect(html).toContain('z-0 text-ink/10');
     expect(html).toContain('whitespace-nowrap overflow-hidden leading-none');
     expect(html).not.toContain('absolute right-0 top-1 z-30');
     expect(html).toContain('!hidden md:!inline-flex');
     expect(html).not.toContain('hidden sm:inline-flex');
     expect(html).toContain('calc(100cqi / 10.80)');
     expect(html).toContain('opacity-100');
-    expect(html).toContain('Page Trending Movies left');
-    expect(html).toContain('Page Trending Movies right');
+    expect(html).toContain('Page Trending movies left');
+    expect(html).toContain('Page Trending movies right');
     expect(html).toContain('margin-top:calc(-0.45 * clamp(');
     expect(html).not.toContain('flex items-end justify-between gap-3');
   });
 
-  it('renders unfocused row with title in front (z-20 text-white/80) and dimmed cards', () => {
+  it('renders unfocused row with title in front (z-20 text-ink/80) and dimmed cards', () => {
     const registerRowRef = vi.fn();
     const html = renderToStaticMarkup(
       <FeedRowFrame
@@ -55,7 +55,7 @@ describe('FeedRowFrame focus-behind-title behavior', () => {
     );
 
     expect(html).toContain('data-focused="false"');
-    expect(html).toContain('z-20 text-white/80');
+    expect(html).toContain('z-20 text-ink/80');
     expect(html).toContain('opacity-40 saturate-50');
     expect(html).toContain('calc(100cqi / 7.92)');
   });
@@ -74,7 +74,7 @@ describe('DiscoverView & TrackseerrConcertsTab SSR smoke', () => {
       />,
     );
 
-    expect(html).toContain('Search movies, TV, music &amp; books...');
+    expect(html).toContain('Search movies, TV, music &amp; books…');
     expect(html).toContain('flex-col gap-2.5');
     expect(html).toContain('sm:flex-row sm:items-center sm:justify-between');
     expect(html).toContain('>All<');
@@ -102,7 +102,7 @@ describe('DiscoverView & TrackseerrConcertsTab SSR smoke', () => {
       />,
     );
 
-    expect(html).toContain('Search TV shows...');
+    expect(html).toContain('Search TV shows…');
     expect(html).not.toContain('aria-label="Media type"');
     expect(html).not.toContain('name="seerr-search"');
   });
@@ -137,7 +137,7 @@ describe('DiscoverView & TrackseerrConcertsTab SSR smoke', () => {
     expect(html).toContain('Playlists');
     expect(html).toContain('Concerts');
     expect(html).not.toContain('>Discover<');
-    expect(html).toContain('Add Playlist');
+    expect(html).toContain('Add playlist');
   });
 
   it('renders AddPlaylistModal dialog with URL/ID input and service selector', () => {
@@ -152,8 +152,8 @@ describe('DiscoverView & TrackseerrConcertsTab SSR smoke', () => {
 
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');
-    expect(html).toContain('Add Synced Playlist');
-    expect(html).toContain('https://open.spotify.com/playlist/...');
+    expect(html).toContain('Add synced playlist');
+    expect(html).toContain('https://open.spotify.com/playlist/…');
     expect(html).toContain('Spotify');
     expect(html).toContain('Deezer');
     expect(html).toContain('YouTube Music');
@@ -169,8 +169,8 @@ describe('DiscoverView & TrackseerrConcertsTab SSR smoke', () => {
       />,
     );
 
-    expect(html).toContain('Concerts Near Me');
-    expect(html).toContain('Saved Shows');
+    expect(html).toContain('Concerts near me');
+    expect(html).toContain('Saved shows');
   });
 });
 
@@ -222,7 +222,7 @@ describe('useFocusedRow immediate initial row focus', () => {
           <FeedRowFrame
             key="trending_movies"
             rowKey="trending_movies"
-            title="Trending Movies"
+            title="Trending movies"
             isFocused={isFocused}
             registerRowRef={registerRow}
           >
@@ -255,7 +255,7 @@ describe('useFocusedRow immediate initial row focus', () => {
         )}
       </div>,
     );
-    expect(firstRender).toMatch(/aria-label="Trending Movies"[^>]*data-focused="true"/);
+    expect(firstRender).toMatch(/aria-label="Trending movies"[^>]*data-focused="true"/);
     expect(firstRender).toMatch(/aria-label="Popular Movies"[^>]*data-focused="false"/);
 
     // Same memoized entries reference, focusedKey updated to second row (e.g. via pointerenter)
@@ -266,7 +266,7 @@ describe('useFocusedRow immediate initial row focus', () => {
         )}
       </div>,
     );
-    expect(secondRender).toMatch(/aria-label="Trending Movies"[^>]*data-focused="false"/);
+    expect(secondRender).toMatch(/aria-label="Trending movies"[^>]*data-focused="false"/);
     expect(secondRender).toMatch(/aria-label="Popular Movies"[^>]*data-focused="true"/);
   });
 });

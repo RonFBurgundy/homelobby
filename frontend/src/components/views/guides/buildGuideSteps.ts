@@ -57,8 +57,8 @@ export interface GuideSection {
 }
 
 export const KOBO_SECTIONS: ReadonlyArray<GuideSection> = [
-  { id: 'stack', heading: 'With Kobo Stack' },
-  { id: 'usb', heading: 'Without Kobo Stack' },
+  { id: 'stack', heading: 'With Kobo stack' },
+  { id: 'usb', heading: 'Without Kobo stack' },
 ];
 
 export function isGuideId(value: string | null | undefined): value is GuideId {

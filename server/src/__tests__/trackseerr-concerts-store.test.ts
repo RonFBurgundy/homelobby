@@ -96,7 +96,9 @@ describe('TrackSeerr artist shows, calendar files and store links', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('text/calendar; charset=utf-8');
-    expect(res.headers['content-disposition']).toBe('attachment; filename="evt_1_x.ics"');
+    expect(res.headers['content-disposition']).toBe(
+      "attachment; filename=\"evt_1_x.ics\"; filename*=UTF-8''evt_1_x.ics",
+    );
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.body).toContain('BEGIN:VCALENDAR');
   });
@@ -120,7 +122,9 @@ describe('TrackSeerr artist shows, calendar files and store links', () => {
       headers: { cookie },
     });
     expect(dots.statusCode).toBe(200);
-    expect(dots.headers['content-disposition']).toBe('attachment; filename="evil.ics"');
+    expect(dots.headers['content-disposition']).toBe(
+      "attachment; filename=\"evil.ics\"; filename*=UTF-8''evil.ics",
+    );
   });
 
   it('returns 502 for non-calendar or oversized upstream bodies', async () => {

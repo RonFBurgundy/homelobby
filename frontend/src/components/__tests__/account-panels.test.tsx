@@ -132,6 +132,20 @@ describe('account panel registry', () => {
     renderPanels(registry, 'profile', new Set<string>(), { alpha: 1, beta: 2, gamma: 3 });
     expect(seen).toEqual([1, 2]);
   });
+  it('includes standalone panels even when summary.integrations has no payload for them', () => {
+    const registry = createAccountPanelRegistry();
+    registry.register({
+      id: 'self.fetching',
+      integration: 'self',
+      placement: 'notifications',
+      order: 1,
+      standalone: true,
+      render: ({ data }) => <p>standalone:{String(data)}</p>,
+    });
+    const entries = panelsWithData(registry, 'notifications', new Set<string>(), {});
+    expect(entries.map((e) => e.def.id)).toEqual(['self.fetching']);
+    expect(renderPanels(registry, 'notifications', new Set<string>(), {})).toContain('standalone:undefined');
+  });
 });
 
 describe('built-in panels', () => {
@@ -157,23 +171,28 @@ describe('built-in panels', () => {
     location: null,
   };
 
-  it('registers the four panels in profile, notifications, and discover', () => {
+  it('registers the five panels in profile, notifications, and discover', () => {
     const registry = createDefaultAccountPanels();
     const ids = (placement: AccountPanelPlacement): string[] =>
       registry.list(placement, ALL_FEATURES).map((d) => d.id);
-    expect(ids('notifications')).toEqual(['seerr.notifications', 'trackseerr.notifications']);
+    expect(ids('notifications')).toEqual([
+      'apprise.tags',
+      'seerr.notifications',
+      'trackseerr.notifications',
+    ]);
     expect(ids('discover')).toEqual(['seerr.discovery']);
     expect(ids('profile')).toEqual(['trackseerr.status']);
-    expect(ids('notifications').concat(ids('discover'), ids('profile'))).toHaveLength(4);
+    expect(ids('notifications').concat(ids('discover'), ids('profile'))).toHaveLength(5);
   });
 
-  it('hides each integration\'s panels while its feature is unavailable', () => {
+  it('hides each integration\'s feature-gated panels while its feature is unavailable', () => {
     const registry = createDefaultAccountPanels();
     const none = new Set<string>();
-    expect(registry.list('notifications', none)).toEqual([]);
+    expect(registry.list('notifications', none).map((d) => d.id)).toEqual(['apprise.tags']);
     expect(registry.list('discover', none)).toEqual([]);
     expect(registry.list('profile', none)).toEqual([]);
     expect(registry.list('notifications', new Set([FEATURE_IDS.moviesTv])).map((d) => d.id)).toEqual([
+      'apprise.tags',
       'seerr.notifications',
     ]);
     expect(registry.list('discover', new Set([FEATURE_IDS.moviesTv])).map((d) => d.id)).toEqual([
@@ -185,12 +204,12 @@ describe('built-in panels', () => {
   it('Seerr notifications panel shows the same toggles, values and save button', () => {
     const html = renderToStaticMarkup(<SeerrNotificationsPanel data={seerrData} {...PANEL_PROPS} />);
     expect(html).toContain('Movies &amp; TV (Seerr)');
-    for (const label of ['Email Notifications', 'Discord Notifications', 'Telegram Notifications', 'Web Push Notifications']) {
+    for (const label of ['Email notifications', 'Discord notifications', 'Telegram notifications', 'Web push notifications']) {
       expect(html).toContain(label);
     }
-    expect(html).toContain('Discord User ID');
+    expect(html).toContain('Discord user ID');
     expect(html).toContain('value="123"');
-    expect(html).toContain('Save Seerr Notifications');
+    expect(html).toContain('Save Seerr notifications');
     expect(html).toMatch(/name="seerrEmailEnabled"[^>]*checked/);
   });
 
@@ -199,7 +218,7 @@ describe('built-in panels', () => {
       <SeerrNotificationsPanel data={{ quota: null, notifications: null }} {...PANEL_PROPS} />,
     );
     expect(html).toContain('Seerr notification settings are unavailable for your account.');
-    expect(html).not.toContain('Save Seerr Notifications');
+    expect(html).not.toContain('Save Seerr notifications');
   });
 
   it('Seerr notifications panel renders nothing for a payload it cannot read', () => {
@@ -244,7 +263,7 @@ describe('built-in panels', () => {
 
   it('TrackSeerr status panel shows the account, the role and the gateway-user warning', () => {
     const html = renderToStaticMarkup(<TrackseerrStatusPanel data={trackseerrData} {...PANEL_PROPS} />);
-    expect(html).toContain('TrackSeerr Music Status');
+    expect(html).toContain('TrackSeerr music status');
     expect(html).toContain('alice');
     expect(html).toContain('user');
     expect(html).not.toContain('require a non-admin Plex gateway user');
@@ -264,7 +283,7 @@ describe('built-in panels', () => {
 
   it('TrackSeerr notifications panel shows a loading line until its own fetch settles', () => {
     const html = renderToStaticMarkup(<TrackseerrNotificationsPanel data={trackseerrData} {...PANEL_PROPS} />);
-    expect(html).toContain('Loading music notification settings...');
+    expect(html).toContain('Loading music notification settings…');
     expect(html).not.toContain('No configurable TrackSeerr events found.');
   });
 
@@ -289,10 +308,10 @@ describe('built-in panels', () => {
     it('shows the empty message, the channel form and no Save Prefs button', () => {
       const html = view();
       expect(html).toContain('No configurable TrackSeerr events found.');
-      expect(html).toContain('Delivery Channels');
-      expect(html).toContain('Add Channel');
-      expect(html).toContain('Test Channel');
-      expect(html).not.toContain('Save Prefs');
+      expect(html).toContain('Delivery channels');
+      expect(html).toContain('Add channel');
+      expect(html).toContain('Test channel');
+      expect(html).not.toContain('Save prefs');
     });
 
     it('lists preferences and channels', () => {
@@ -303,7 +322,7 @@ describe('built-in panels', () => {
       expect(html).toContain('request_approved');
       expect(html).toContain('In-App');
       expect(html).toContain('External');
-      expect(html).toContain('Save Prefs');
+      expect(html).toContain('Save prefs');
       expect(html).toContain('Family');
       expect(html).toContain('aria-label="Delete Family"');
     });
@@ -317,8 +336,8 @@ describe('built-in panels', () => {
       'Per-user TrackSeerr scrobbling and concert location settings require a non-admin Plex gateway user.',
     );
     const full = tab(trackseerrData);
-    expect(full).toContain('Music Scrobbling');
-    expect(full).toContain('Concert Location');
+    expect(full).toContain('Music scrobbling');
+    expect(full).toContain('Concert location');
     expect(full).toContain('No concert location configured yet.');
   });
 });
@@ -514,7 +533,7 @@ describe('keeping saved data', () => {
 describe('the account page shell names no integration', () => {
   // Plex is the sign-in identity the page shows, not an integration, so it is exempt here.
   const NAMES =
-    /seerr|tautulli|shelfmark|jellyfin|sonarr|radarr|lidarr|audiobookshelf|hardcover|calibre|comics|kindle|kobo/i;
+    /apprise|seerr|tautulli|shelfmark|jellyfin|sonarr|radarr|lidarr|audiobookshelf|hardcover|calibre|comics|kindle|kobo/i;
   const FILES = [
     '../views/account/ProfileTab.tsx',
     '../views/account/NotificationsTab.tsx',

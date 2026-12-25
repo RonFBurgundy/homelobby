@@ -10,6 +10,8 @@ import {
   JELLYFIN_REF_TMDB_MOVIE,
   JELLYFIN_REF_TMDB_TV,
 } from '../services/libraryIndex/sources.js';
+import { createUptimeKumaBannerSource } from '../services/banners/uptimeKuma.js';
+import { createUptimeKumaUptimeSource } from '../services/status/uptimeKuma.js';
 import { createLibraryIndexMediaAvailabilitySource } from '../services/mediaAvailability/libraryIndexSource.js';
 import { createBookDiscoverClient, type BookDiscoverProvider } from '../providers/bookDiscover.js';
 import {
@@ -31,6 +33,8 @@ import {
 import { createCalibreWebClient } from '../providers/calibreWeb.js';
 import { createKavitaClient, type KavitaClient } from '../providers/kavita.js';
 import { createKomgaClient, type KomgaClient } from '../providers/komga.js';
+import { createAudiobookshelfAudiobookSource } from '../services/bookLibrary/audiobookshelf.js';
+import { createCalibreWebEbookSource } from '../services/bookLibrary/calibreWeb.js';
 import { createKavitaComicSource } from '../services/comics/kavita.js';
 import { createKomgaComicSource } from '../services/comics/komga.js';
 import { createNavidromeClient, type NavidromeClient } from '../providers/navidrome.js';
@@ -60,6 +64,7 @@ import {
   OMBI_PREFERRED_MEDIA_BACKEND_PRIORITY,
   ombiNotLinkedMessage,
 } from '../services/mediaBackends/sources/ombi.js';
+import { createOmbiIssueProvider } from '../services/issues/sources/ombi.js';
 import { createSeerrMediaBackend } from '../services/mediaBackends/sources/seerr.js';
 import { createOmbiRequestSource } from '../services/requests/sources/ombi.js';
 import { createOmbiQuotaSource } from '../services/quotas/ombi.js';
@@ -111,9 +116,13 @@ import { registerHomelobbyRoutes } from './homelobby/routes.js';
 import { registerSeerrRoutes } from './seerr/routes.js';
 import { registerTrackseerrRoutes } from './trackseerr/routes.js';
 import { appriseDescriptor } from './apprise.js';
+import { createEmbyAuthProvider } from '../services/auth/embyProvider.js';
+import { createJellyfinAuthProvider } from '../services/auth/jellyfinProvider.js';
+import { createJellyfinQuickConnectProvider } from '../services/auth/jellyfinQuickConnectProvider.js';
+import { createPlexAuthProvider } from '../services/auth/plexProvider.js';
 import { parseUrlEnv } from './env.js';
 import { createIntegrationRegistry, type IntegrationRegistry } from './registry.js';
-import type { IntegrationDescriptor } from './types.js';
+import type { CoreServices, IntegrationDescriptor } from './types.js';
 
 export interface BookToolsProvider {
   readonly bookMetadata: BookMetadataProvider;
@@ -140,6 +149,13 @@ export const plexDescriptor: IntegrationDescriptor = {
   capabilities: [],
   register: {
     onboarding: (registry) => registry.register(plexPlexampTemplate),
+    authProviders: (registry, { core }) =>
+      registry.register(
+        createPlexAuthProvider(
+          core.plexAuth,
+          () => core.config.plexServerUrl.length > 0 && core.config.plexServerToken.length > 0,
+        ),
+      ),
   },
   create: () => ({}),
 };
@@ -162,6 +178,11 @@ export const jellyfinDescriptor: IntegrationDescriptor<JellyfinClient> = {
   capabilities: [],
   register: {
     onboarding: (registry) => registry.register(jellyfinAppsTemplate),
+    authProviders: (registry, { client, core }) => {
+      if (!client) return;
+      registry.register(createJellyfinAuthProvider(client, core.logger));
+      registry.register(createJellyfinQuickConnectProvider(client, { logger: core.logger }));
+    },
     // The library is paged into the index (it has no provider-id filter), then movie/TV availability
     // is answered from that index by TMDB id.
     libraryTitleSources: (registry, { client, core }) => {
@@ -209,6 +230,10 @@ export const embyDescriptor: IntegrationDescriptor<EmbyClient> = {
   capabilities: [],
   register: {
     onboarding: (registry) => registry.register(embyAppsTemplate),
+    authProviders: (registry, { client, core }) => {
+      if (!client) return;
+      registry.register(createEmbyAuthProvider(client, core.logger));
+    },
     // Same shape as Jellyfin: the library is paged into the index, then movie/TV availability is answered
     // from that index by TMDB id.
     libraryTitleSources: (registry, { client, core }) => {
@@ -261,8 +286,15 @@ export const seerrDescriptor: IntegrationDescriptor<MediaRequestProvider> = {
     requestSources: (registry, { client }) => {
       if (client) registry.register(createSeerrRequestSource({ seerr: client }));
     },
-    issueProviders: (registry, { client }) => {
-      if (client) registry.register(createSeerrIssueProvider({ seerr: client }));
+    issueProviders: (registry, { client, core }) => {
+      if (client) {
+        registry.register(
+          createSeerrIssueProvider({
+            seerr: client,
+            isActive: () => (core.mediaBackends.active()?.id ?? 'seerr') === 'seerr',
+          }),
+        );
+      }
     },
     nativeQuotas: (registry, { client }) => {
       if (client) registry.register(createSeerrQuotaSource(client));
@@ -408,6 +440,9 @@ export const calibreWebDescriptor: IntegrationDescriptor<BookLibraryProvider> = 
     libraryTitleSources: (registry, { client, core }) => {
       if (client) registry.register(createCalibreWebTitleSource(client, core.logger));
     },
+    ebookLibrarySources: (registry, { client }) => {
+      if (client) registry.register(createCalibreWebEbookSource(client));
+    },
     onboarding: (registry) => registry.register(calibreWebEreaderTemplate),
   },
   features: [
@@ -457,6 +492,9 @@ export const audiobookshelfDescriptor: IntegrationDescriptor<AudiobookshelfClien
     },
     libraryTitleSources: (registry, { client, core }) => {
       if (client) registry.register(createAudiobookshelfTitleSource(client, core.logger));
+    },
+    audiobookLibrarySources: (registry, { client }) => {
+      if (client) registry.register(createAudiobookshelfAudiobookSource(client));
     },
   },
   features: [
@@ -752,6 +790,13 @@ export function createOmbiDescriptor(
       requestSources: (registry, { client }) => {
         if (client) registry.register(createOmbiRequestSource({ ombi: client }));
       },
+      issueProviders: (registry, { client, core }) => {
+        if (client) {
+          registry.register(
+            createOmbiIssueProvider({ ombi: client, isActive: () => core.mediaBackends.active()?.id === 'ombi' }),
+          );
+        }
+      },
       nativeQuotas: (registry, { client }) => {
         if (client) registry.register(createOmbiQuotaSource(client));
       },
@@ -1018,6 +1063,11 @@ export const jellystatDescriptor: IntegrationDescriptor<JellystatClient> = {
   },
 };
 
+function kumaFetch(core: CoreServices): { fetchImpl?: typeof fetch } {
+  const fetchImpl = core.fetchFor?.('uptime-kuma');
+  return fetchImpl ? { fetchImpl } : {};
+}
+
 export const uptimeKumaDescriptor: IntegrationDescriptor = {
   slug: 'uptime-kuma',
   name: 'Uptime Kuma',
@@ -1034,6 +1084,27 @@ export const uptimeKumaDescriptor: IntegrationDescriptor = {
   envKeys: ['UPTIME_KUMA_URL', 'UPTIME_KUMA_SLUG'],
   envKinds: { UPTIME_KUMA_URL: 'url', UPTIME_KUMA_SLUG: 'text' },
   capabilities: [],
+  register: {
+    uptimeSources: (registry, { core }) =>
+      registry.register(
+        createUptimeKumaUptimeSource({
+          getUrl: () => core.config.uptimeKumaUrl,
+          getSlug: () => core.config.uptimeKumaSlug,
+          timeoutMs: core.config.statusProbeTimeoutMs,
+          ...kumaFetch(core),
+        }),
+      ),
+    bannerSources: (registry, { core }) =>
+      registry.register(
+        createUptimeKumaBannerSource({
+          getUrl: () => core.config.uptimeKumaUrl,
+          getSlug: () => core.config.uptimeKumaSlug,
+          timeoutMs: core.config.statusProbeTimeoutMs,
+          ...kumaFetch(core),
+          logger: core.logger,
+        }),
+      ),
+  },
   create: () => ({}),
 };
 

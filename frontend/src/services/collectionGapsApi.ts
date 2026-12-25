@@ -1,5 +1,6 @@
 import { CollectionGapsResponseSchema, type CollectionGapsResponse } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
+import { mutationHeaders } from './http';
 
 /** The series with volumes missing, for the signed-in user's formats. Read-only, served from a cache. */
 export async function fetchCollectionGaps(
@@ -16,7 +17,7 @@ export async function refreshCollectionGaps(
 ): Promise<void> {
   await requestJson(
     '/api/library/series-gaps/refresh',
-    { method: 'POST', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'POST', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
 }

@@ -56,7 +56,7 @@ export const GenreChoiceGrid = memo(function GenreChoiceGrid({
               aria-label={`${genre}: ${spoken}`}
               onClick={() => onCycle(genre)}
               className={`tape-deck-btn min-h-[44px] px-3 text-micro disabled:opacity-50 sm:min-h-[32px] ${
-                choice === 'hidden' ? 'line-through opacity-50' : choice === 'liked' ? 'text-amber' : 'text-neutral-300'
+                choice === 'hidden' ? 'line-through opacity-50' : choice === 'liked' ? 'text-amber' : 'text-ink/85'
               }`}
             >
               {genre}

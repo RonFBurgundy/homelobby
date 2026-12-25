@@ -23,7 +23,7 @@ export function EntityLogoCard({
 
   return (
     <div
-      className={`group relative flex aspect-[16/9] snap-start items-center justify-center overflow-hidden rounded-[4px] border border-line-subtle bg-card p-4 transition-colors hover:border-amber/45 hover:bg-card-hover focus-within:border-amber/45 ${className}`.trim()}
+      className={`group relative flex aspect-[16/9] snap-start items-center justify-center overflow-hidden rounded-card border border-line-subtle bg-card p-4 transition-colors hover:border-amber/45 hover:bg-card-hover focus-within:border-amber/45 ${className}`.trim()}
     >
       {showLogo ? (
         <img
@@ -35,7 +35,7 @@ export function EntityLogoCard({
           className="max-h-full max-w-full object-contain"
         />
       ) : (
-        <span className="line-clamp-2 text-center text-sm font-black uppercase leading-tight tracking-wide text-white sm:text-base">
+        <span className="line-clamp-2 text-center text-sm font-black uppercase leading-tight tracking-wide text-ink sm:text-base">
           {name}
         </span>
       )}

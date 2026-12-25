@@ -1,5 +1,6 @@
 import { ThemeSchema, type Theme, type ThemeColors } from "@homelobby/shared";
 import { requestJson } from "./trackseerrApi";
+import { mutationHeaders } from "./http";
 
 export async function fetchTheme(
   fetchImpl: typeof fetch = fetch,
@@ -18,10 +19,7 @@ export async function saveAdminTheme(
     "/api/admin/theme",
     {
       method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRF-Token": csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify({ colors }),
     },
     fetchImpl,
@@ -35,7 +33,7 @@ export async function resetAdminTheme(
 ): Promise<Theme> {
   const data = await requestJson(
     "/api/admin/theme",
-    { method: "DELETE", headers: { "X-CSRF-Token": csrfToken } },
+    { method: "DELETE", headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
   return ThemeSchema.parse(data);

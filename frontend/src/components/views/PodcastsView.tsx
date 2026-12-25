@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { Bookmark, Podcast as PodcastIcon, Search } from 'lucide-react';
-import type { PodcastEpisode, PodcastSummary, SavedItem } from '@homelobby/shared';
-import { useLibraryGenres } from '../../hooks';
+import type { PodcastEpisode, PodcastsResponse, PodcastSummary, SavedItem } from '@homelobby/shared';
 import {
-  deleteSavedItem,
-  fetchPodcastDetail,
-  fetchPodcasts,
-  fetchSavedItems,
-  saveItem,
-} from '../../services';
+  type CatalogPageRequest,
+  fetchWithSignal,
+  messageOf,
+  useLibraryGenres,
+  usePagedCatalog,
+  useSavedItems,
+} from '../../hooks';
+import { fetchPodcastDetail, fetchPodcasts } from '../../services';
 import { ArtCard, OnboardingBanner, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { PodcastDetailModal, PodcastGrid, podcastSavedId } from './podcasts/PodcastParts';
@@ -16,10 +17,6 @@ import { PodcastDetailModal, PodcastGrid, podcastSavedId } from './podcasts/Podc
 const PAGE_SIZE = 24;
 const EPISODE_PAGE_SIZE = 25;
 const SEARCH_DEBOUNCE_MS = 300;
-
-function messageOf(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message : fallback;
-}
 
 export type PodcastsTab = 'all' | 'genres' | 'saved';
 
@@ -38,17 +35,7 @@ export function PodcastsView({
   const searchId = useId();
   const [activeTab, setActiveTab] = useState<PodcastsTab>(initialTab);
   const [query, setQuery] = useState<string>('');
-  const [debouncedQuery, setDebouncedQuery] = useState<string>('');
   const [refreshTick, setRefreshTick] = useState<number>(0);
-  const [podcasts, setPodcasts] = useState<PodcastSummary[]>([]);
-  const [configured, setConfigured] = useState<boolean | null>(null);
-  const [hasMore, setHasMore] = useState<boolean>(false);
-  const [page, setPage] = useState<number>(0);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const [savedItems, setSavedItems] = useState<SavedItem[]>([]);
-  const [savedError, setSavedError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<PodcastSummary | null>(null);
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([]);
@@ -57,127 +44,56 @@ export function PodcastsView({
   const [episodesLoading, setEpisodesLoading] = useState<boolean>(false);
   const [episodesError, setEpisodesError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (userId === null) {
-      setSavedItems([]);
-      return;
-    }
-    let cancelled = false;
-    void fetchSavedItems()
-      .then((items) => {
-        if (!cancelled) {
-          setSavedItems(items.filter((entry) => entry.kind === 'podcast'));
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          console.warn('[PodcastsView] Failed to load saved podcasts:', err);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, refreshTick]);
-
-  const savedIds = useMemo(
-    () => new Set(savedItems.map((entry) => entry.itemId)),
-    [savedItems],
-  );
+  const savedState = useSavedItems('podcast', {
+    userId,
+    csrfToken,
+    refreshKey: refreshTick,
+    noun: 'podcast',
+    logTag: 'PodcastsView',
+  });
+  const { saved: savedItems, savedIds, error: savedError } = savedState;
 
   const toggleSaved = useCallback(
-    async (podcast: PodcastSummary): Promise<void> => {
-      if (!csrfToken) {
-        return;
-      }
-      const itemId = podcastSavedId(podcast);
-      setSavedError(null);
-      try {
-        const items = savedIds.has(itemId)
-          ? await deleteSavedItem('podcast', itemId, csrfToken)
-          : await saveItem(
-              {
-                kind: 'podcast',
-                itemId,
-                title: podcast.title,
-                authors: podcast.author ? [podcast.author] : [],
-                coverUrl: podcast.coverUrl,
-              },
-              csrfToken,
-            );
-        setSavedItems(items.filter((saved) => saved.kind === 'podcast'));
-      } catch (err: unknown) {
-        setSavedError(messageOf(err, 'Unable to update saved podcasts.'));
-      }
-    },
-    [csrfToken, savedIds],
+    (podcast: PodcastSummary): Promise<void> =>
+      savedState.toggle({
+        kind: 'podcast',
+        itemId: podcastSavedId(podcast),
+        title: podcast.title,
+        authors: podcast.author ? [podcast.author] : [],
+        coverUrl: podcast.coverUrl,
+      }),
+    [savedState.toggle],
   );
+  const handleUnsave = savedState.remove;
 
-  const handleUnsave = useCallback(
-    async (itemId: string): Promise<void> => {
-      if (!csrfToken) {
-        return;
-      }
-      setSavedError(null);
-      try {
-        const items = await deleteSavedItem('podcast', itemId, csrfToken);
-        setSavedItems(items.filter((saved) => saved.kind === 'podcast'));
-      } catch (err: unknown) {
-        setSavedError(messageOf(err, 'Unable to remove saved podcast.'));
-      }
-    },
-    [csrfToken],
+  const fetchPodcastsPage = useCallback(
+    ({ query: q, page, signal }: CatalogPageRequest) =>
+      fetchPodcasts({ q, page, limit: PAGE_SIZE }, fetchWithSignal(signal)),
+    [],
   );
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(query), SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [query]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    void fetchPodcasts({ q: debouncedQuery, page: 0, limit: PAGE_SIZE })
-      .then((result) => {
-        if (cancelled) return;
-        setPodcasts(result.items);
-        setConfigured(result.configured);
-        setHasMore(result.hasMore);
-        setPage(0);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setError(messageOf(err, 'Unable to load podcasts.'));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedQuery, refreshTick]);
+  const {
+    items: podcasts,
+    configured,
+    loading,
+    error,
+    hasMore,
+    debouncedQuery,
+    loadMore: loadMorePodcasts,
+  } = usePagedCatalog<PodcastSummary, PodcastsResponse>({
+    fetchPage: fetchPodcastsPage,
+    query,
+    debounceMs: SEARCH_DEBOUNCE_MS,
+    refreshKey: refreshTick,
+    getKey: podcastSavedId,
+    loadError: 'Unable to load podcasts.',
+    loadMoreError: 'Unable to load more podcasts.',
+  });
 
   const isGenresActive = activeTab === 'genres' && configured !== false;
   const libraryGenres = useLibraryGenres({
     enabled: isGenresActive,
     refreshTick,
   });
-
-  const loadMorePodcasts = useCallback((): void => {
-    const nextPage = page + 1;
-    setLoading(true);
-    void fetchPodcasts({ q: debouncedQuery, page: nextPage, limit: PAGE_SIZE })
-      .then((result) => {
-        setPodcasts((prev) => {
-          const seen = new Set(prev.map((p) => podcastSavedId(p)));
-          return [...prev, ...result.items.filter((p) => !seen.has(podcastSavedId(p)))];
-        });
-        setHasMore(result.hasMore);
-        setPage(nextPage);
-      })
-      .catch((err: unknown) => setError(messageOf(err, 'Unable to load more podcasts.')))
-      .finally(() => setLoading(false));
-  }, [debouncedQuery, page]);
 
   const loadEpisodes = useCallback((podcast: PodcastSummary, offset: number): void => {
     setEpisodesLoading(true);
@@ -217,7 +133,7 @@ export function PodcastsView({
               Search podcasts
             </label>
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
               aria-hidden="true"
             />
             <input
@@ -229,8 +145,8 @@ export function PodcastsView({
                 setActiveTab('all');
                 setQuery(event.target.value);
               }}
-              placeholder="Search podcasts..."
-              className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+              placeholder="Search podcasts…"
+              className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
             />
           </div>
         }
@@ -284,7 +200,7 @@ export function PodcastsView({
         {savedError ? (
           <div
             role="alert"
-            className="mb-4 rounded-[3px] border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
+            className="mb-4 rounded-ctl border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
           >
             {savedError}
           </div>
@@ -316,7 +232,7 @@ export function PodcastsView({
             {error ? (
               <div
                 role="alert"
-                className="mb-4 rounded-[3px] border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
+                className="mb-4 rounded-ctl border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
               >
                 {error}
               </div>
@@ -333,7 +249,7 @@ export function PodcastsView({
                 saveDisabled={!csrfToken}
               />
             ) : !loading && !error ? (
-              <div className="flex flex-col items-center gap-2 py-12 text-center text-xs text-[var(--text-muted)]">
+              <div className="flex flex-col items-center gap-2 py-12 text-center text-xs text-ink-muted">
                 <PodcastIcon className="h-8 w-8 text-amber/60" aria-hidden="true" />
                 <p>
                   {configured === false
@@ -345,8 +261,8 @@ export function PodcastsView({
               </div>
             ) : null}
             {loading && podcasts.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)]" role="status">
-                Loading podcasts...
+              <p className="text-xs text-ink-muted" role="status">
+                Loading podcasts…
               </p>
             ) : null}
             {hasMore && !loading ? (
@@ -399,10 +315,10 @@ export function SavedPodcastsGrid({
   const density = useDensity();
   if (items.length === 0) {
     return (
-      <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
+      <div className="rounded-card border border-line bg-card p-6 text-center">
         <Bookmark className="mx-auto h-7 w-7 text-amber/60" aria-hidden="true" />
-        <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">Nothing saved yet.</p>
-        <p className="mt-1 text-xs text-[var(--text-secondary)]">
+        <p className="mt-2 text-sm font-medium text-ink">Nothing saved yet.</p>
+        <p className="mt-1 text-xs text-ink-secondary">
           Save any podcast from the library or detail view to keep your listening list here.
         </p>
       </div>

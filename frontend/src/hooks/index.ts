@@ -16,7 +16,6 @@ export {
   usableBooksSnapshot,
   type BooksSnapshot,
   type BooksTabMode, type UseBooksOptions, type UseBooksResult } from './useBooks';
-export { useRequests, type RequestDomain, type UseRequestsResult } from './useRequests';
 export { useServices, type UseServicesResult } from './useServices';
 export { useStats, type UseStatsOptions, type UseStatsResult } from './useStats';
 export { useStatus, type UseStatusResult } from './useStatus';
@@ -80,3 +79,21 @@ export {
 } from './useDiscoverEvents';
 export { useTasteSources, type UseTasteSourcesResult } from './useTasteSources';
 export { useTasteSettings, type UseTasteSettingsReturn } from './useTasteSettings';
+export { useAsyncAction, type UseAsyncActionResult } from './useAsyncAction';
+export {
+  appendUnique,
+  fetchWithSignal,
+  isAbortError,
+  messageOf,
+  usePagedCatalog,
+  type CatalogPage,
+  type CatalogPageRequest,
+  type UsePagedCatalogOptions,
+  type UsePagedCatalogResult,
+} from './usePagedCatalog';
+export {
+  keepKind,
+  useSavedItems,
+  type UseSavedItemsOptions,
+  type UseSavedItemsResult,
+} from './useSavedItems';

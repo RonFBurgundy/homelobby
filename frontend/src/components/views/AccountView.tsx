@@ -96,12 +96,12 @@ export function AccountView({
   );
 
   return (
-    <PageFrame nav={nav} ariaLabel="Account Settings">
+    <PageFrame nav={nav} ariaLabel="Account settings">
       <div className="space-y-4 pb-6">
         {account.error && (
           <div
             role="alert"
-            className="rounded-[4px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
             {account.error}
           </div>
@@ -109,15 +109,15 @@ export function AccountView({
         {account.successMessage && (
           <div
             role="status"
-            className="rounded-[4px] border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
+            className="rounded-card border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
           >
             {account.successMessage}
           </div>
         )}
 
         {!activeDef ? null : !activeDef.standalone && account.loading && !account.summary ? (
-          <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-xs text-ink-secondary">
-            Loading account settings...
+          <div className="rounded-card border border-line-subtle bg-card p-6 text-xs text-ink-secondary">
+            Loading account settings…
           </div>
         ) : (
           activeDef.render({

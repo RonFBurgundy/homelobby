@@ -14,18 +14,13 @@ import {
   type MusicMixesResponse,
   type UpdateMusicMixRequest,
 } from '@homelobby/shared';
-import { ApiError } from './api';
-import { requestJson, requestVoid } from './trackseerrApi';
+import { ApiError, mutationHeaders, requestJson, requestVoid } from './http';
 
 const MIXES_URL = '/api/requests/music/mixes';
 
 function mixUrl(id: string, suffix?: 'preview' | 'generate' | 'result'): string {
   const base = `${MIXES_URL}/${encodeURIComponent(id)}`;
   return suffix ? `${base}/${suffix}` : base;
-}
-
-function jsonHeaders(csrfToken: string): HeadersInit {
-  return { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken };
 }
 
 export async function fetchMusicMixes(fetchImpl: typeof fetch = fetch): Promise<MusicMixesResponse> {
@@ -40,7 +35,7 @@ export async function createMusicMix(
 ): Promise<MusicMix> {
   const data = await requestJson(
     MIXES_URL,
-    { method: 'POST', headers: jsonHeaders(csrfToken), body: JSON.stringify(input) },
+    { method: 'POST', headers: mutationHeaders(csrfToken), body: JSON.stringify(input) },
     fetchImpl,
   );
   return MusicMixSchema.parse(data);
@@ -54,7 +49,7 @@ export async function updateMusicMix(
 ): Promise<MusicMix> {
   const data = await requestJson(
     mixUrl(id),
-    { method: 'PUT', headers: jsonHeaders(csrfToken), body: JSON.stringify(input) },
+    { method: 'PUT', headers: mutationHeaders(csrfToken), body: JSON.stringify(input) },
     fetchImpl,
   );
   return MusicMixSchema.parse(data);
@@ -67,7 +62,7 @@ export async function deleteMusicMix(
 ): Promise<void> {
   await requestVoid(
     mixUrl(id),
-    { method: 'DELETE', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'DELETE', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
 }
@@ -79,7 +74,7 @@ export async function previewMusicMix(
 ): Promise<MusicMixPreviewResponse> {
   const data = await requestJson(
     mixUrl(id, 'preview'),
-    { method: 'POST', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'POST', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
   return MusicMixPreviewResponseSchema.parse(data);
@@ -92,7 +87,7 @@ export async function generateMusicMix(
 ): Promise<MusicMixGenerateResponse> {
   const data = await requestJson(
     mixUrl(id, 'generate'),
-    { method: 'POST', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'POST', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
   return MusicMixGenerateResponseSchema.parse(data);

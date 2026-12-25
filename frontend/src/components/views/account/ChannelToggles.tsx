@@ -3,6 +3,7 @@ import type { LocalNotificationChannelItem, LocalNotificationSourceItem } from '
 import { Bell } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { channelUnavailableNote, isChannelEnabled } from './channelToggles';
+import { SettingsCard } from '../../ui';
 
 export interface ChannelTogglesProps {
   readonly heading: string;
@@ -27,11 +28,7 @@ export function ChannelToggles({
   const baseId = useId();
   if (sources.length === 0 || channels.length === 0) return null;
   return (
-    <section className="rounded-[4px] border border-line-subtle bg-surface p-4">
-      <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-        {icon ?? <Bell className="h-4 w-4 text-amber" aria-hidden="true" />}
-        {heading}
-      </h2>
+    <SettingsCard icon={icon ?? <Bell className="h-4 w-4 text-amber" aria-hidden="true" />} title={heading}>
       {channels
         .filter((c) => !c.available)
         .map((c) => (
@@ -43,9 +40,9 @@ export function ChannelToggles({
         {sources.map((s) => (
           <li
             key={s.source}
-            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-[3px] border border-line-subtle bg-card px-3 py-2 text-xs"
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-ctl border border-line-subtle bg-card px-3 py-2 text-xs"
           >
-            <span className="min-w-0 flex-1 text-white">{s.label}</span>
+            <span className="min-w-0 flex-1 text-ink">{s.label}</span>
             <span className="flex items-center gap-4">
               {channels.map((c) => {
                 const id = `${baseId}-${s.source}-${c.id}`;
@@ -73,10 +70,10 @@ export function ChannelToggles({
         ))}
       </ul>
       {error && (
-        <p role="alert" className="mt-2 text-[11px] text-status-error">
+        <p role="alert" className="mt-2 text-tiny text-status-error">
           {error}
         </p>
       )}
-    </section>
+    </SettingsCard>
   );
 }

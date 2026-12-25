@@ -306,7 +306,7 @@ describe('MarkAllReadButton', () => {
         onClick={() => undefined}
       />,
     );
-    expect(html).toContain('Mark All Read');
+    expect(html).toContain('Mark all read');
     expect(html).toContain('disabled=""');
   });
 
@@ -319,7 +319,7 @@ describe('MarkAllReadButton', () => {
         onClick={() => undefined}
       />,
     );
-    expect(html).toContain('Mark All Read');
+    expect(html).toContain('Mark all read');
     expect(html).not.toContain('disabled=""');
   });
 });

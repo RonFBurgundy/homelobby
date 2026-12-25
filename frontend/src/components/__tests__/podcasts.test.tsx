@@ -110,7 +110,7 @@ describe('podcast components', () => {
 
   it('renders the page view shell with search and refresh', () => {
     const html = renderToStaticMarkup(<PodcastsView />);
-    expect(html).toContain('Search podcasts...');
+    expect(html).toContain('Search podcasts…');
     expect(html).toContain('aria-label="Refresh podcasts"');
   });
 });

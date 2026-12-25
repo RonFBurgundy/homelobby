@@ -11,7 +11,7 @@ import { FeatureSwitch } from './FeaturesSection';
 import { buildOidcPatch, draftFromConfig, type OidcDraft } from './signInForm';
 
 const CONTROL_CLASS =
-  'h-11 w-full rounded-[3px] border border-line bg-elevated px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
+  'h-11 w-full rounded-ctl border border-line bg-elevated px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
 const BUTTON_CLASS =
   'tape-deck-btn inline-flex h-11 items-center gap-2 px-4 text-xs text-ink disabled:cursor-not-allowed disabled:opacity-50';
 
@@ -78,7 +78,7 @@ interface ToggleRowProps {
 
 function ToggleRow({ id, label, hint, checked, disabled, onChange }: ToggleRowProps): JSX.Element {
   return (
-    <div className="flex items-start justify-between gap-3 rounded-[4px] border border-line-subtle bg-card p-3">
+    <div className="flex items-start justify-between gap-3 rounded-card border border-line-subtle bg-card p-3">
       <div className="min-w-0">
         <p id={id} className="text-xs text-ink">
           {label}
@@ -126,7 +126,7 @@ export function OidcForm({
   const off = busy || !canSave;
   const set = (patch: Partial<OidcDraft>): void => onChange({ ...draft, ...patch });
   return (
-    <section aria-labelledby="signin-oidc-title" className="space-y-3 rounded-[4px] border border-line-subtle bg-card p-3">
+    <section aria-labelledby="signin-oidc-title" className="space-y-3 rounded-card border border-line-subtle bg-card p-3">
       <h3 id="signin-oidc-title" className="text-sm font-semibold text-ink">
         OpenID Connect
       </h3>
@@ -149,7 +149,7 @@ export function OidcForm({
         <div className="flex items-center gap-2">
           <code
             data-testid="oidc-redirect-uri"
-            className="min-w-0 flex-1 break-all rounded-[3px] border border-line bg-elevated px-3 py-2.5 text-xs text-ink"
+            className="min-w-0 flex-1 break-all rounded-ctl border border-line bg-elevated px-3 py-2.5 text-xs text-ink"
           >
             {config.redirectUri}
           </code>
@@ -249,14 +249,14 @@ export function OidcForm({
       />
 
       {error ? (
-        <div role="alert" className="break-words rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error">
+        <div role="alert" className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error">
           {error}
         </div>
       ) : null}
       {testResult ? (
         <div
           role="status"
-          className={`break-words rounded-[4px] border p-3 text-xs ${
+          className={`break-words rounded-card border p-3 text-xs ${
             testResult.ok ? 'border-line-subtle bg-elevated text-ink-secondary' : 'border-status-error/40 bg-status-error/10 text-status-error'
           }`}
         >
@@ -327,7 +327,7 @@ export function SignInSection({ csrfToken }: SignInSectionProps): JSX.Element {
   if (!config || !draft) {
     return (
       <p role={error ? 'alert' : 'status'} className="text-xs text-ink-secondary">
-        {error ?? 'Loading sign-in settings...'}
+        {error ?? 'Loading sign-in settings…'}
       </p>
     );
   }

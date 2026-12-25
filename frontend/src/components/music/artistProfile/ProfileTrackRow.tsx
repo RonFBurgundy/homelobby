@@ -27,7 +27,7 @@ export function ProfileTrackRow({
       </span>
       <div className="min-w-0 flex-1">
         <p
-          className="truncate text-xs font-medium text-white"
+          className="truncate text-xs font-medium text-ink"
           title={track.title}
         >
           {track.title}

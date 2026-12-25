@@ -152,17 +152,17 @@ export function DiscoverSearchResults({
   return (
     <div className="space-y-6 pb-6">
       {/* Compact Result Summary Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-card border border-line-subtle bg-surface px-3 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-xs text-[var(--text-secondary)]">
+          <span className="font-mono text-xs text-ink-secondary">
             {search.loading ? (
               <span className="inline-flex items-center gap-1.5 text-amber">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                Searching across services for &ldquo;{query.trim()}&rdquo;...
+                Searching across services for &ldquo;{query.trim()}&rdquo;…
               </span>
             ) : (
               <>
-                <span className="font-semibold text-white">{search.totalCount}</span>{' '}
+                <span className="font-semibold text-ink">{search.totalCount}</span>{' '}
                 {search.totalCount === 1 ? 'match' : 'matches'} for &ldquo;{query.trim()}&rdquo;
               </>
             )}
@@ -177,10 +177,10 @@ export function DiscoverSearchResults({
                   type="button"
                   onClick={() => onChangeDomainFilter(chip.id)}
                   aria-pressed={isSelected}
-                  className={`rounded-[3px] px-2.5 py-1 font-mono text-micro font-semibold uppercase tracking-wider transition-colors ${
+                  className={`rounded-ctl px-2.5 py-1 font-mono text-micro font-semibold uppercase tracking-wider transition-colors ${
                     isSelected
                       ? 'bg-card-hover text-amber shadow-[inset_0_1px_0_rgb(var(--c-white)/0.06)]'
-                      : 'text-[var(--text-secondary)] hover:text-white'
+                      : 'text-ink-secondary hover:text-ink'
                   }`}
                 >
                   {chip.label}
@@ -193,16 +193,16 @@ export function DiscoverSearchResults({
         <button
           type="button"
           onClick={onClearSearch}
-          className="tape-deck-btn h-7 px-2.5 text-micro text-[var(--text-secondary)] hover:text-white"
+          className="tape-deck-btn h-7 px-2.5 text-micro text-ink-secondary hover:text-ink"
         >
-          Clear Search
+          Clear search
         </button>
       </div>
 
       {search.error && (
         <div
           role="alert"
-          className="rounded-[4px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {search.error}
         </div>
@@ -211,7 +211,7 @@ export function DiscoverSearchResults({
       {bookRequestError && (
         <div
           role="alert"
-          className="rounded-[4px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {bookRequestError}
         </div>
@@ -220,12 +220,12 @@ export function DiscoverSearchResults({
       {/* Loading Skeleton */}
       {search.loading && search.totalCount === 0 && (
         <div className="space-y-4" aria-label="Searching media services">
-          <div className="h-5 w-44 animate-pulse rounded-[3px] bg-elevated" />
+          <div className="h-5 w-44 animate-pulse rounded-ctl bg-elevated" />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div
                 key={`search-skeleton-${idx}`}
-                className="aspect-[2/3] animate-pulse rounded-[4px] border border-line-subtle bg-card"
+                className="aspect-[2/3] animate-pulse rounded-card border border-line-subtle bg-card"
               />
             ))}
           </div>
@@ -234,10 +234,10 @@ export function DiscoverSearchResults({
 
       {/* Empty State */}
       {!search.loading && rowKeys.length === 0 && !search.error && (
-        <div className="mx-auto my-8 max-w-md rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 text-center">
-          <SearchX className="mx-auto mb-3 h-8 w-8 text-[var(--text-muted)]" aria-hidden="true" />
-          <h2 className="text-sm font-bold uppercase tracking-wider text-white">No Results Found</h2>
-          <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+        <div className="mx-auto my-8 max-w-md rounded-card border border-line bg-surface p-6 text-center">
+          <SearchX className="mx-auto mb-3 h-8 w-8 text-ink-muted" aria-hidden="true" />
+          <h2 className="text-sm font-bold uppercase tracking-wider text-ink">No results found</h2>
+          <p className="mt-1.5 text-xs text-ink-secondary">
             No matches for &ldquo;{query.trim()}&rdquo;
             {domainFilter !== 'all' ? ' in this category' : ' across connected services'}.
           </p>
@@ -246,7 +246,7 @@ export function DiscoverSearchResults({
             onClick={domainFilter !== 'all' ? () => onChangeDomainFilter('all') : onClearSearch}
             className="tape-deck-btn mt-4 px-3.5 py-1.5 text-micro text-amber"
           >
-            {domainFilter !== 'all' ? 'Show All Categories' : 'Clear Search'}
+            {domainFilter !== 'all' ? 'Show all categories' : 'Clear search'}
           </button>
         </div>
       )}

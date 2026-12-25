@@ -10,6 +10,7 @@ import type {
   UpgradeGoal,
   UpgradeGoalStatus,
 } from '@homelobby/shared';
+import { safeHref, formatDollars } from '../../lib';
 import { AdminUpgradesPanel } from './AdminUpgradesPanel';
 
 export interface UpgradesViewProps {
@@ -59,20 +60,13 @@ const GOAL_STATUS_META: Record<
   planned: {
     label: 'Planned',
     chipClass:
-      'border-[var(--border-default)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]',
+      'border-line bg-elevated text-ink-secondary',
   },
   installed: {
     label: 'Installed',
     chipClass: 'border-status-success/40 bg-status-success/10 text-status-success',
   },
 };
-
-function formatDollars(cents: number): string {
-  const dollars = cents / 100;
-  return Number.isInteger(dollars)
-    ? `$${dollars.toLocaleString()}`
-    : `$${dollars.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
 
 function formatCompletedDate(value: string | null): string {
   if (!value) {
@@ -131,16 +125,16 @@ export function UpgradesView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-3">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <Wrench className="h-4 w-4 text-amber" aria-hidden="true" />
-            <h1 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+            <h1 className="text-sm font-semibold uppercase tracking-wider text-ink">
               Server Upgrades &amp; Support
             </h1>
           </div>
           {!managing && activeGoals.length > 0 && (
-            <span className="rounded-[3px] border border-amber/40 bg-amber/10 px-2 py-0.5 font-mono text-micro text-amber">
+            <span className="rounded-ctl border border-amber/40 bg-amber/10 px-2 py-0.5 font-mono text-micro text-amber">
               {activeGoals.length} active · {formatDollars(totalCurrentCents)} /{' '}
               {formatDollars(totalTargetCents)} funded
             </span>
@@ -177,23 +171,23 @@ export function UpgradesView({
             onDeleteDonation={onDeleteDonation}
           />
         ) : loading && goals.length === 0 && donationLinks.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-8 text-center text-xs text-[var(--text-secondary)]">
-            Loading server upgrades and support links...
+          <div className="rounded-card border border-line bg-card p-8 text-center text-xs text-ink-secondary">
+            Loading server upgrades and support links…
           </div>
         ) : error && goals.length === 0 && donationLinks.length === 0 ? (
           <div
             role="alert"
-            className="rounded-[4px] border border-status-error/40 bg-status-error/10 p-4 text-xs text-status-error"
+            className="rounded-card border border-status-error/40 bg-status-error/10 p-4 text-xs text-status-error"
           >
             {error}
           </div>
         ) : goals.length === 0 && donationLinks.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-8 text-center">
+          <div className="rounded-card border border-line bg-card p-8 text-center">
             <HeartHandshake className="mx-auto h-6 w-6 text-amber" aria-hidden="true" />
-            <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
+            <p className="mt-2 text-sm font-semibold text-ink">
               No server upgrades or support links listed yet
             </p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            <p className="mt-1 text-xs text-ink-secondary">
               {isAdmin
                 ? 'Use the Manage button above to add hardware goals or donation links.'
                 : 'Check back later for upcoming hardware milestones and ways to support the server.'}
@@ -204,7 +198,7 @@ export function UpgradesView({
             {error && (
               <div
                 role="alert"
-                className="rounded-[4px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+                className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
               >
                 {error}
               </div>
@@ -212,41 +206,53 @@ export function UpgradesView({
 
             {donationLinks.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                   Support &amp; Donations
                 </h2>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {donationLinks.map((link) => (
                     <article
                       key={link.id}
-                      className="flex flex-col justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4 transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--bg-card-hover)]"
+                      className="flex flex-col justify-between gap-3 rounded-card border border-line bg-card p-4 transition-colors hover:border-line-hover hover:bg-card-hover"
                     >
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                          <h3 className="text-sm font-semibold text-ink">
                             {link.label}
                           </h3>
-                          <span className="rounded-[3px] border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider text-amber">
+                          <span className="rounded-ctl border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider text-amber">
                             {PROVIDER_LABELS[link.provider]}
                           </span>
                         </div>
                         {link.description && (
-                          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                          <p className="text-xs leading-relaxed text-ink-secondary">
                             {link.description}
                           </p>
                         )}
                       </div>
 
                       <div className="pt-1">
-                        <a
-                          href={link.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="tape-deck-btn inline-flex h-8 w-full items-center justify-center gap-1.5 px-3 text-micro text-amber"
-                        >
-                          <span>Support</span>
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                        </a>
+                        {(() => {
+                          const href = safeHref(link.url);
+                          return href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="tape-deck-btn inline-flex h-8 w-full items-center justify-center gap-1.5 px-3 text-micro text-amber"
+                            >
+                              <span>Support</span>
+                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                            </a>
+                          ) : (
+                            <span
+                              aria-disabled="true"
+                              className="tape-deck-btn inline-flex h-8 w-full cursor-not-allowed items-center justify-center gap-1.5 px-3 text-micro text-ink-muted opacity-50"
+                            >
+                              <span>Support</span>
+                            </span>
+                          );
+                        })()}
                       </div>
                     </article>
                   ))}
@@ -256,8 +262,8 @@ export function UpgradesView({
 
             {activeGoals.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                  Active Upgrade Goals
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+                  Active upgrade goals
                 </h2>
                 <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                   {activeGoals.map((goal) => {
@@ -267,21 +273,21 @@ export function UpgradesView({
                     return (
                       <article
                         key={goal.id}
-                        className="flex flex-col justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4 transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--bg-card-hover)]"
+                        className="flex flex-col justify-between gap-3 rounded-card border border-line bg-card p-4 transition-colors hover:border-line-hover hover:bg-card-hover"
                       >
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                            <h3 className="text-sm font-semibold text-ink">
                               {goal.title}
                             </h3>
                             <span
-                              className={`rounded-[3px] border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${statusMeta.chipClass}`}
+                              className={`rounded-ctl border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${statusMeta.chipClass}`}
                             >
                               {statusMeta.label}
                             </span>
                           </div>
                           {goal.description && (
-                            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                            <p className="text-xs leading-relaxed text-ink-secondary">
                               {goal.description}
                             </p>
                           )}
@@ -289,13 +295,13 @@ export function UpgradesView({
 
                         <div className="space-y-1.5 pt-1">
                           <div className="flex items-center justify-between font-mono text-xs">
-                            <span className="text-[var(--text-primary)]">
+                            <span className="text-ink">
                               {formatDollars(goal.currentCents)} / {formatDollars(goal.targetCents)}
                             </span>
                             <span className="font-semibold text-amber">{percent}%</span>
                           </div>
                           <div
-                            className="h-1.5 w-full overflow-hidden rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                            className="h-1.5 w-full overflow-hidden rounded-ctl border border-line-subtle bg-surface"
                             role="progressbar"
                             aria-valuenow={percent}
                             aria-valuemin={0}
@@ -317,11 +323,11 @@ export function UpgradesView({
 
             {completedGoals.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                  Completed Upgrades
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+                  Completed upgrades
                 </h2>
-                <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)]">
-                  <ul className="divide-y divide-[var(--border-subtle)]">
+                <div className="rounded-card border border-line bg-card">
+                  <ul className="divide-y divide-line-subtle">
                     {completedGoals.map((goal) => (
                       <li
                         key={goal.id}
@@ -333,20 +339,20 @@ export function UpgradesView({
                               className="h-4 w-4 shrink-0 text-status-success"
                               aria-hidden="true"
                             />
-                            <span className="text-sm font-semibold text-[var(--text-primary)]">
+                            <span className="text-sm font-semibold text-ink">
                               {goal.title}
                             </span>
-                            <span className="rounded-[3px] border border-status-success/40 bg-status-success/10 px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider text-status-success">
+                            <span className="rounded-ctl border border-status-success/40 bg-status-success/10 px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider text-status-success">
                               Installed
                             </span>
                           </div>
                           {goal.description && (
-                            <p className="text-xs text-[var(--text-secondary)]">
+                            <p className="text-xs text-ink-secondary">
                               {goal.description}
                             </p>
                           )}
                         </div>
-                        <span className="shrink-0 font-mono text-micro text-[var(--text-muted)]">
+                        <span className="shrink-0 font-mono text-micro text-ink-muted">
                           {formatCompletedDate(goal.completedAt)}
                         </span>
                       </li>

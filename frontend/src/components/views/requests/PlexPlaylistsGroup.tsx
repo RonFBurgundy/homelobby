@@ -25,7 +25,7 @@ export function PlexPlaylistsGroupView({
   }
   return (
     <section aria-label="Your Plex playlists" className="space-y-3">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
         From your Plex ({playlists.length})
       </h2>
       {error && (
@@ -53,13 +53,13 @@ export function PlexPlaylistsGroupView({
               }
             >
               {isSelected && (
-                <div className="mt-2 border-t border-[var(--border-subtle)] pt-2">
+                <div className="mt-2 border-t border-line-subtle pt-2">
                   {itemsLoading ? (
-                    <p className="text-center text-micro text-[var(--text-secondary)]">
-                      Loading tracks...
+                    <p className="text-center text-micro text-ink-secondary">
+                      Loading tracks…
                     </p>
                   ) : items.length === 0 ? (
-                    <p className="text-center text-micro text-[var(--text-muted)]">
+                    <p className="text-center text-micro text-ink-muted">
                       No tracks in this playlist.
                     </p>
                   ) : (
@@ -69,14 +69,14 @@ export function PlexPlaylistsGroupView({
                           key={item.id}
                           className="flex items-baseline justify-between gap-2 text-xs"
                         >
-                          <span className="min-w-0 truncate text-[var(--text-primary)]">
+                          <span className="min-w-0 truncate text-ink">
                             {item.title}
-                            <span className="text-[var(--text-secondary)]">
+                            <span className="text-ink-secondary">
                               {item.artist.length > 0 ? ` - ${item.artist}` : ''}
                               {item.album.length > 0 ? ` - ${item.album}` : ''}
                             </span>
                           </span>
-                          <span className="shrink-0 text-micro text-[var(--text-muted)]">
+                          <span className="shrink-0 text-micro text-ink-muted">
                             {formatTrackLength(item.durationMs)}
                           </span>
                         </li>

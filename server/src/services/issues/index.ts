@@ -5,3 +5,4 @@ export { listIssues, toProviderInfo } from './list.js';
 export { createSeerrIssueProvider } from './sources/seerr.js';
 export { createTrackseerrIssueProvider } from './sources/trackseerr.js';
 export { createBooksIssueProvider } from './sources/books.js';
+export { createOmbiIssueProvider } from './sources/ombi.js';

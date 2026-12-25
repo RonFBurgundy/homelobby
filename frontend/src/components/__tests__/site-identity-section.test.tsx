@@ -229,7 +229,7 @@ describe('SiteIdentityForm rendering', () => {
 
   it('locks every control while saving', () => {
     const html = render({ saving: true, draft: withNameText(draftFromSettings(overridden()), 'Z'), settings: overridden() });
-    expect(html).toContain('Saving...');
+    expect(html).toContain('Saving…');
     expect(html).toMatch(/<input[^>]*disabled=""/);
     expect(html).toMatch(/<select[^>]*disabled=""/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Use server default/);
@@ -257,7 +257,7 @@ describe('SiteIdentitySection initial render', () => {
         onAppInfoChanged={() => undefined}
       />,
     );
-    expect(html).toContain('Loading site identity...');
+    expect(html).toContain('Loading site identity…');
   });
 });
 

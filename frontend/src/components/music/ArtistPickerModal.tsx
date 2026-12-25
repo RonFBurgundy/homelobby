@@ -12,10 +12,9 @@ import {
   saveFavoriteArtists,
   skipMusicOnboarding,
 } from '../../services/accountApi';
-import { useHistoryLayer } from '../../hooks/useHistoryLayer';
 import { useTasteSettings } from '../../hooks/useTasteSettings';
 import { useTasteSources } from '../../hooks/useTasteSources';
-import { StatusChip } from '../ui';
+import { Modal, StatusChip } from '../ui';
 import {
   DEFAULT_ARTIST_RATING,
   MAX_FAVORITE_ARTISTS,
@@ -70,7 +69,7 @@ function ArtistImage({ name, src }: { readonly name: string; readonly src: strin
   return (
     <span className="relative block aspect-square w-full max-w-[5.5rem] shrink-0">
       <span
-        className="absolute inset-0 flex items-center justify-center rounded-full border border-line-subtle bg-card text-xs font-bold text-neutral-400"
+        className="absolute inset-0 flex items-center justify-center rounded-full border border-line-subtle bg-card text-xs font-bold text-ink-secondary"
         aria-hidden="true"
       >
         {initialsOf(name)}
@@ -96,11 +95,11 @@ function ArtistImage({ name, src }: { readonly name: string; readonly src: strin
 function SkeletonTile(): JSX.Element {
   return (
     <div
-      className="flex animate-pulse flex-col items-center gap-2 rounded-[4px] border border-line-subtle bg-card p-3 pt-4"
+      className="flex animate-pulse flex-col items-center gap-2 rounded-card border border-line-subtle bg-card p-3 pt-4"
       aria-hidden="true"
     >
       <span className="block aspect-square w-full max-w-[5.5rem] rounded-full bg-obsidian" />
-      <span className="block h-5 w-3/4 rounded-[3px] bg-obsidian" />
+      <span className="block h-5 w-3/4 rounded-ctl bg-obsidian" />
     </div>
   );
 }
@@ -111,15 +110,21 @@ interface ArtistTileProps {
   readonly onToggle: (artist: ArtistSuggestion) => void;
 }
 
-const ArtistTile = memo(function ArtistTile({ artist, selected, onToggle }: ArtistTileProps): JSX.Element {
+const ArtistTile = memo(function ArtistTile({
+  artist,
+  selected,
+  onToggle,
+}: ArtistTileProps): JSX.Element {
   return (
     <button
       type="button"
       aria-pressed={selected}
       aria-label={artist.name}
       onClick={() => onToggle(artist)}
-      className={`relative flex min-h-[44px] flex-col items-center gap-2 rounded-[4px] border p-3 pt-4 text-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber ${
-        selected ? 'border-amber bg-amber/10 ring-1 ring-amber' : 'border-line-subtle bg-card hover:border-amber/45'
+      className={`relative flex min-h-[44px] flex-col items-center gap-2 rounded-card border p-3 pt-4 text-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber ${
+        selected
+          ? 'border-amber bg-amber/10 ring-1 ring-amber'
+          : 'border-line-subtle bg-card hover:border-amber/45'
       }`}
     >
       {selected ? (
@@ -128,7 +133,10 @@ const ArtistTile = memo(function ArtistTile({ artist, selected, onToggle }: Arti
         </span>
       ) : null}
       <ArtistImage name={artist.name} src={artist.imageUrl} />
-      <span className="block h-5 w-full truncate text-xs font-semibold leading-5 text-white" title={artist.name}>
+      <span
+        className="block h-5 w-full truncate text-xs font-semibold leading-5 text-ink"
+        title={artist.name}
+      >
         {artist.name}
       </span>
     </button>
@@ -179,7 +187,11 @@ export function ArtistPickerBody({
   const showStars = ratingServers.some((s) => s.stars);
   const serverNames = ratingServers.map((s) => s.name).join(', ');
   const showSkeletons = loading && shown.length === 0;
-  const heading = searching ? 'Search results' : picks.length > 0 ? 'More like your picks' : 'Trending now';
+  const heading = searching
+    ? 'Search results'
+    : picks.length > 0
+      ? 'More like your picks'
+      : 'Trending now';
   const shareId = `${searchId}-share`;
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -189,7 +201,7 @@ export function ArtistPickerBody({
         </label>
         <div className="relative">
           <Search
-            className="pointer-events-none absolute left-2.5 top-3 h-4 w-4 text-[var(--text-muted)]"
+            className="pointer-events-none absolute left-2.5 top-3 h-4 w-4 text-ink-muted"
             aria-hidden="true"
           />
           <input
@@ -200,22 +212,26 @@ export function ArtistPickerBody({
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder="Search for an artist"
             autoComplete="off"
-            className="h-11 w-full rounded-[3px] border border-[var(--border-default)] bg-obsidian pl-8 pr-3 text-xs text-white placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none sm:h-9"
+            className="h-11 w-full rounded-ctl border border-line bg-obsidian pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none sm:h-9"
           />
         </div>
       </div>
 
       <section aria-label="Your picks" className="shrink-0 space-y-2">
         <div className="flex h-5 items-center justify-between gap-2">
-          <h3 className="font-mono text-micro uppercase tracking-wider text-[var(--text-secondary)]">Your picks</h3>
+          <h3 className="font-mono text-micro uppercase tracking-wider text-ink-secondary">
+            Your picks
+          </h3>
           {limitMessage ? (
             <span className="truncate font-mono text-micro text-status-error" role="alert">
               {limitMessage}
             </span>
           ) : (
-            <span className="truncate font-mono text-micro text-[var(--text-muted)]">
+            <span className="truncate font-mono text-micro text-ink-muted">
               {picks.length} picked
-              {picks.length < MIN_SUGGESTED_PICKS ? ` (${MIN_SUGGESTED_PICKS} or more works best)` : ''}
+              {picks.length < MIN_SUGGESTED_PICKS
+                ? ` (${MIN_SUGGESTED_PICKS} or more works best)`
+                : ''}
             </span>
           )}
         </div>
@@ -225,14 +241,16 @@ export function ArtistPickerBody({
             return (
               <li
                 key={key}
-                className="flex h-8 shrink-0 items-center gap-1 rounded-[3px] border border-amber/40 bg-amber/10 pl-2 pr-1"
+                className="flex h-8 shrink-0 items-center gap-1 rounded-ctl border border-amber/40 bg-amber/10 pl-2 pr-1"
               >
-                <span className="max-w-[10rem] truncate text-xs font-semibold text-white">{pick.name}</span>
+                <span className="max-w-[10rem] truncate text-xs font-semibold text-ink">
+                  {pick.name}
+                </span>
                 <button
                   type="button"
                   onClick={() => onRemove(key)}
                   aria-label={`Remove ${pick.name}`}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] text-neutral-300 hover:bg-black/40 hover:text-white"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-ctl text-ink/85 hover:bg-black/40 hover:text-ink"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -244,7 +262,10 @@ export function ArtistPickerBody({
 
       {showShare ? (
         <div className="shrink-0 space-y-1">
-          <label htmlFor={shareId} className="flex min-h-[44px] items-center gap-2 text-xs text-white sm:min-h-0">
+          <label
+            htmlFor={shareId}
+            className="flex min-h-[44px] items-center gap-2 text-xs text-ink sm:min-h-0"
+          >
             <input
               id={shareId}
               name="share_ratings"
@@ -255,11 +276,12 @@ export function ArtistPickerBody({
             />
             <span>{`Also tell ${serverNames} you like these`}</span>
           </label>
-          <p className="text-micro text-neutral-400">
-            Sets a rating on your own account there so its own mixes lean your way. Nothing else is changed.
+          <p className="text-micro text-ink-secondary">
+            Sets a rating on your own account there so its own mixes lean your way. Nothing else is
+            changed.
             {showStars ? '' : ' It marks them as favourites.'}
           </p>
-          <p className={`h-4 text-micro text-neutral-400 ${share && showStars ? '' : 'invisible'}`}>
+          <p className={`h-4 text-micro text-ink-secondary ${share && showStars ? '' : 'invisible'}`}>
             Picks get ★★★★★ — change stars any time in Account
           </p>
         </div>
@@ -267,12 +289,14 @@ export function ArtistPickerBody({
 
       <section aria-label={heading} className="flex min-h-0 flex-1 flex-col gap-2">
         <div className="flex h-8 shrink-0 items-center justify-between gap-2">
-          <h3 className="font-mono text-micro uppercase tracking-wider text-[var(--text-secondary)]">{heading}</h3>
+          <h3 className="font-mono text-micro uppercase tracking-wider text-ink-secondary">
+            {heading}
+          </h3>
           {!searching && seedsChanged && picks.length > 0 ? (
             <button
               type="button"
               onClick={onRefreshSuggestions}
-              className="tape-deck-btn h-8 px-3 text-micro text-neutral-200"
+              className="tape-deck-btn h-8 px-3 text-micro text-ink/90"
             >
               Refresh suggestions
             </button>
@@ -282,16 +306,16 @@ export function ArtistPickerBody({
           {error ? (
             <p
               role="alert"
-              className="mb-2 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+              className="mb-2 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
             >
               {error}
             </p>
           ) : null}
           {!searching && picks.length === 0 && shown.length === 0 && !showSkeletons ? (
-            <p className="text-xs text-neutral-400">Search for an artist to start</p>
+            <p className="text-xs text-ink-secondary">Search for an artist to start</p>
           ) : null}
           {searching && !loading && !error && shown.length === 0 ? (
-            <p className="text-xs text-neutral-400">No artists found.</p>
+            <p className="text-xs text-ink-secondary">No artists found.</p>
           ) : null}
           {showSkeletons ? (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
@@ -330,12 +354,15 @@ const STEP_TITLES: Record<PickStep, string> = {
 };
 
 const STEP_SUBTITLES: Record<PickStep, string> = {
-  artists: "Step 1 of 3. We'll tailor Discover and your mixes to them. You can change this any time in Account.",
+  artists:
+    "Step 1 of 3. We'll tailor Discover and your mixes to them. You can change this any time in Account.",
   genres: 'Step 2 of 3. Tap once to like, twice to hide. You can change this any time in Account.',
-  listenbrainz: 'Step 3 of 3. Picks from your full listening history, and your likes teach ListenBrainz too.',
+  listenbrainz:
+    'Step 3 of 3. Picks from your full listening history, and your likes teach ListenBrainz too.',
 };
 
-const PLAIN_SUBTITLE = "We'll tailor Discover and your mixes to them. You can change this any time in Account.";
+const PLAIN_SUBTITLE =
+  "We'll tailor Discover and your mixes to them. You can change this any time in Account.";
 
 export function ArtistPickerModal({
   open,
@@ -348,9 +375,7 @@ export function ArtistPickerModal({
   onGenresSaved,
   onFinished,
 }: ArtistPickerModalProps): JSX.Element | null {
-  useHistoryLayer(open, onClose);
   const searchId = useId();
-  const titleId = `${searchId}-title`;
   const sources = useTasteSources(open);
   // Genres and ListenBrainz only exist when a taste source does; without one this is a single save step.
   const tasteEnabled = sources.sourceId !== null;
@@ -377,13 +402,22 @@ export function ArtistPickerModal({
   const [hiddenGenres, setHiddenGenres] = useState<ReadonlySet<string>>(new Set());
   const [genresTouched, setGenresTouched] = useState<boolean>(false);
 
+  // Latest props/state read by effects that must only re-run on their real triggers.
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
+  const initialStepRef = useRef(initialStep);
+  initialStepRef.current = initialStep;
+  const appliedSeedsRef = useRef(appliedSeeds);
+  appliedSeedsRef.current = appliedSeeds;
+
   // Seed the draft from the saved state each time the modal opens.
   useEffect(() => {
     if (!open) return;
-    setStep(initialStep);
+    const seed = initialRef.current;
+    setStep(initialStepRef.current);
     setGenresTouched(false);
-    setPicks([...initial]);
-    setSaved(initial);
+    setPicks([...seed]);
+    setSaved(seed);
     setShare(false);
     setSavedShare(false);
     setQuery('');
@@ -392,9 +426,8 @@ export function ArtistPickerModal({
     setError(null);
     setSuggestions([]);
     setResults([]);
-    setAppliedSeeds(seedsFor(initial));
-    // Reset only when the modal opens; later `initial` changes must not clobber edits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setAppliedSeeds(seedsFor(seed));
+    // Reset only when the modal opens; later `initial` changes must not clobber edits (read via refs).
   }, [open]);
 
   // Share switch and rating servers come from the saved favourites record.
@@ -409,21 +442,15 @@ export function ArtistPickerModal({
         setSavedShare(res.shareRatings);
       })
       .catch((err: unknown) => {
-        console.warn('Could not load favourite artist settings', err instanceof Error ? err.message : err);
+        console.warn(
+          'Could not load favourite artist settings',
+          err instanceof Error ? err.message : err,
+        );
       });
     return () => {
       cancelled = true;
     };
   }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query), 300);
@@ -432,6 +459,9 @@ export function ArtistPickerModal({
 
   const searching = debounced.trim().length > 0;
   const seedKey = appliedSeeds.join('\n');
+  const trimmedQuery = debounced.trim();
+  // Searching keys the request on the query; otherwise on the applied seeds.
+  const requestKey = searching ? trimmedQuery : seedKey;
 
   // "More like your picks" loads on open and on Refresh, never on every pick.
   useEffect(() => {
@@ -440,8 +470,10 @@ export function ArtistPickerModal({
     setLoading(true);
     setSearchError(null);
     const request = searching
-      ? fetchArtistSuggestions({ q: debounced.trim() })
-      : fetchArtistSuggestions(appliedSeeds.length > 0 ? { seeds: appliedSeeds } : {});
+      ? fetchArtistSuggestions({ q: trimmedQuery })
+      : fetchArtistSuggestions(
+          appliedSeedsRef.current.length > 0 ? { seeds: appliedSeedsRef.current } : {},
+        );
     request
       .then((res) => {
         if (cancelled) return;
@@ -458,9 +490,8 @@ export function ArtistPickerModal({
     return () => {
       cancelled = true;
     };
-    // appliedSeeds is read through seedKey so the effect re-runs only when the seeds really change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, step, searching, searching ? debounced.trim() : seedKey]);
+    // Seeds are read through a ref; requestKey makes the effect re-run only when they really change.
+  }, [open, step, searching, trimmedQuery, requestKey]);
 
   // Seed the genre draft from the server until the user touches a chip.
   const tasteData = taste.data;
@@ -505,12 +536,19 @@ export function ArtistPickerModal({
         return;
       }
       if (picks.length >= MAX_FAVORITE_ARTISTS) {
-        setLimitMessage(`You can pick up to ${MAX_FAVORITE_ARTISTS} artists. Remove one to add another.`);
+        setLimitMessage(
+          `You can pick up to ${MAX_FAVORITE_ARTISTS} artists. Remove one to add another.`,
+        );
         return;
       }
       setPicks([
         ...picks,
-        { name: artist.name, deezerId: artist.deezerId, imageUrl: artist.imageUrl, rating: DEFAULT_ARTIST_RATING },
+        {
+          name: artist.name,
+          deezerId: artist.deezerId,
+          imageUrl: artist.imageUrl,
+          rating: DEFAULT_ARTIST_RATING,
+        },
       ]);
     },
     [picks],
@@ -593,11 +631,15 @@ export function ArtistPickerModal({
     onClose();
   };
 
-  const handleLbConnected = useCallback((connected: boolean): void => setLbConnected(connected), []);
+  const handleLbConnected = useCallback(
+    (connected: boolean): void => setLbConnected(connected),
+    [],
+  );
 
   if (!open) return null;
 
-  const footerButton = 'tape-deck-btn inline-flex h-11 items-center gap-1.5 px-4 text-micro disabled:opacity-50 sm:h-8 sm:px-3';
+  const footerButton =
+    'tape-deck-btn inline-flex h-11 items-center gap-1.5 px-4 text-micro disabled:opacity-50 sm:h-8 sm:px-3';
   const footer =
     step === 'artists' ? (
       <>
@@ -606,12 +648,17 @@ export function ArtistPickerModal({
             type="button"
             disabled={saving}
             onClick={() => void handleSkip()}
-            className={`${footerButton} text-neutral-300`}
+            className={`${footerButton} text-ink/85`}
           >
             Skip for now
           </button>
         ) : (
-          <button type="button" disabled={saving} onClick={onClose} className={`${footerButton} text-neutral-300`}>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onClose}
+            className={`${footerButton} text-ink/85`}
+          >
             Cancel
           </button>
         )}
@@ -623,19 +670,23 @@ export function ArtistPickerModal({
           className={`${footerButton} text-amber`}
         >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
-          {tasteEnabled ? 'Next' : saving ? 'Saving...' : 'Save artists'}
+          {tasteEnabled ? 'Next' : saving ? 'Saving…' : 'Save artists'}
         </button>
       </>
     ) : step === 'listenbrainz' ? (
       <>
-        <button type="button" onClick={() => setStep('genres')} className={`${footerButton} text-neutral-300`}>
+        <button
+          type="button"
+          onClick={() => setStep('genres')}
+          className={`${footerButton} text-ink/85`}
+        >
           Back
         </button>
         <button
           type="button"
           data-active={lbConnected ? 'true' : undefined}
           onClick={handleFinish}
-          className={`${footerButton} ${lbConnected ? 'text-amber' : 'text-neutral-300'}`}
+          className={`${footerButton} ${lbConnected ? 'text-amber' : 'text-ink/85'}`}
         >
           {lbConnected ? 'Done' : 'Skip'}
         </button>
@@ -646,7 +697,7 @@ export function ArtistPickerModal({
           type="button"
           disabled={taste.isSaving}
           onClick={() => setStep('artists')}
-          className={`${footerButton} text-neutral-300`}
+          className={`${footerButton} text-ink/85`}
         >
           Back
         </button>
@@ -657,7 +708,9 @@ export function ArtistPickerModal({
           onClick={() => void handleSaveGenres()}
           className={`${footerButton} text-amber`}
         >
-          {taste.isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
+          {taste.isSaving ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          ) : null}
           Save
         </button>
       </>
@@ -668,18 +721,20 @@ export function ArtistPickerModal({
       {taste.error ? (
         <p
           role="alert"
-          className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {taste.error}
         </p>
       ) : null}
       {taste.isLoading && !tasteData ? (
-        <div className="flex items-center gap-2 font-mono text-xs text-[var(--text-muted)]">
+        <div className="flex items-center gap-2 font-mono text-xs text-ink-muted">
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
           Loading
         </div>
       ) : genreOptions.length === 0 ? (
-        <p className="text-xs text-neutral-400">Play some music or pick artists first, and genres will show up here.</p>
+        <p className="text-xs text-ink-secondary">
+          Play some music or pick artists first, and genres will show up here.
+        </p>
       ) : (
         <GenreChoiceGrid
           genres={genreOptions}
@@ -693,72 +748,50 @@ export function ArtistPickerModal({
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-0 sm:p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Modal
+      open
+      onClose={onClose}
+      size="xl"
+      title={STEP_TITLES[step]}
+      titleIcon={<Mic2 className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />}
+      closeLabel="Close favourite artists"
+      bodyClassName="flex flex-col gap-3 !overflow-hidden !p-4"
+      footer={footer}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="flex h-full w-full max-w-none flex-col rounded-none border border-line bg-surface sm:h-[min(85dvh,44rem)] sm:max-w-3xl sm:rounded-[4px]"
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-line-subtle px-4 py-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Mic2 className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
-              <h2 id={titleId} className="font-mono text-xs font-bold uppercase tracking-wider text-white">
-                {STEP_TITLES[step]}
-              </h2>
-            </div>
-            <p className="mt-1 text-micro text-[var(--text-secondary)]">
-              {tasteEnabled ? STEP_SUBTITLES[step] : PLAIN_SUBTITLE}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close favourite artists"
-            className="tape-deck-btn inline-flex h-11 w-11 shrink-0 items-center justify-center p-0 text-neutral-300 sm:h-8 sm:w-8"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-hidden p-4">
-          {step === 'listenbrainz' ? (
-            <ListenBrainzStep csrfToken={csrfToken} onConnectedChange={handleLbConnected} />
-          ) : step === 'genres' ? (
-            genreBody
-          ) : (
-            <ArtistPickerBody
-              picks={picks}
-              shown={shown}
-              query={query}
-              searching={searching}
-              loading={loading}
-              error={searchError ?? error}
-              limitMessage={limitMessage}
-              searchId={searchId}
-              ratingServers={ratingServers}
-              share={share}
-              seedsChanged={seedsChanged}
-              onQueryChange={setQuery}
-              onToggle={toggle}
-              onRemove={removePickByKey}
-              onShareChange={setShare}
-              onRefreshSuggestions={() => setAppliedSeeds(currentSeeds)}
-            />
-          )}
-        </div>
-        {step !== 'artists' && error ? (
-          <p role="alert" className="mx-4 mb-2 text-xs text-status-error">
-            {error}
-          </p>
-        ) : null}
-        <div className="flex items-center justify-end gap-2 border-t border-line-subtle p-3">{footer}</div>
+      <p className="shrink-0 text-micro text-ink-secondary">
+        {tasteEnabled ? STEP_SUBTITLES[step] : PLAIN_SUBTITLE}
+      </p>
+      <div className="min-h-0 flex-1 sm:h-[min(60dvh,36rem)] sm:flex-none">
+        {step === 'listenbrainz' ? (
+          <ListenBrainzStep csrfToken={csrfToken} onConnectedChange={handleLbConnected} />
+        ) : step === 'genres' ? (
+          genreBody
+        ) : (
+          <ArtistPickerBody
+            picks={picks}
+            shown={shown}
+            query={query}
+            searching={searching}
+            loading={loading}
+            error={searchError ?? error}
+            limitMessage={limitMessage}
+            searchId={searchId}
+            ratingServers={ratingServers}
+            share={share}
+            seedsChanged={seedsChanged}
+            onQueryChange={setQuery}
+            onToggle={toggle}
+            onRemove={removePickByKey}
+            onShareChange={setShare}
+            onRefreshSuggestions={() => setAppliedSeeds(currentSeeds)}
+          />
+        )}
       </div>
-    </div>
+      {step !== 'artists' && error ? (
+        <p role="alert" className="shrink-0 text-xs text-status-error">
+          {error}
+        </p>
+      ) : null}
+    </Modal>
   );
 }

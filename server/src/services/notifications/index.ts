@@ -11,7 +11,12 @@ export {
   type NotificationDefaults,
   type CreateNotificationDefaultsOptions,
 } from './defaults.js';
-export { createEmailChannel, suppressDelivery, type EmailChannelOptions } from './channels.js';
+export {
+  createEmailChannel,
+  createNotificationChannelRegistry,
+  suppressDelivery,
+  type EmailChannelOptions,
+} from './channels.js';
 export {
   createAppriseClient,
   parseAppriseTags,

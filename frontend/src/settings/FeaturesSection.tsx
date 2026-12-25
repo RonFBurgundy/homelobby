@@ -33,12 +33,12 @@ export function FeatureSwitch({ labelId, checked, disabled, busy, onChange }: Fe
     >
       <span
         aria-hidden="true"
-        className={`relative inline-block h-6 w-11 rounded-[4px] border bg-elevated shadow-[inset_0_2px_4px_rgb(var(--c-black)/0.85),0_1px_0_rgb(var(--c-white)/0.04)] transition-colors ${
+        className={`relative inline-block h-6 w-11 rounded-card border bg-elevated shadow-[inset_0_2px_4px_rgb(var(--c-black)/0.85),0_1px_0_rgb(var(--c-white)/0.04)] transition-colors ${
           checked ? 'border-amber/60' : 'border-line'
         }`}
       >
         <span
-          className={`absolute top-0.5 h-[18px] w-[18px] rounded-[3px] border transition-all ${
+          className={`absolute top-0.5 h-[18px] w-[18px] rounded-ctl border transition-all ${
             checked
               ? 'left-[22px] border-amber/80 border-t-ink/40 bg-amber shadow-led-amber-soft'
               : 'left-0.5 border-line border-t-ink/20 bg-ink-muted shadow-[0_2px_3px_rgb(var(--c-black)/0.85)]'
@@ -93,7 +93,7 @@ function FeatureRow({
             onClick={onOpenConnections}
             className="tape-deck-btn inline-flex h-8 items-center px-3 text-micro text-ink-secondary"
           >
-            See Connections
+            See connections
           </button>
         </div>
       ) : null}
@@ -114,13 +114,13 @@ export function FeatureList({ state, canSave, onToggle, onOpenConnections }: Fea
       {state.error ? (
         <div
           role="alert"
-          className="break-words rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
         >
           {state.error}
         </div>
       ) : null}
       {features.length === 0 ? (
-        <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
+        <p className="rounded-card border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
           This server does not report any features.
         </p>
       ) : null}
@@ -230,7 +230,7 @@ export function FeaturesSection({ csrfToken, onFeaturesChanged, openSection }: F
     return loadError ? (
       <div
         role="alert"
-        className="flex flex-wrap items-center gap-3 rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+        className="flex flex-wrap items-center gap-3 rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
       >
         <span className="min-w-0 break-words">{loadError}</span>
         <button type="button" onClick={load} className="tape-deck-btn inline-flex h-8 items-center gap-1.5 px-3 text-micro text-ink-secondary">
@@ -241,7 +241,7 @@ export function FeaturesSection({ csrfToken, onFeaturesChanged, openSection }: F
     ) : (
       <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
         <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading features...
+        Loading features…
       </div>
     );
   }

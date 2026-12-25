@@ -253,7 +253,7 @@ describe('trackseerrApi', () => {
             authors: ['Frank Herbert'],
             publishYear: 1965,
             isbn: '9780441172719',
-            coverUrl: '/api/requests/books/cover?url=...',
+            coverUrl: '/api/requests/books/cover?url=…',
             description: 'Desert planet Arrakis.',
             seriesName: 'Dune',
             seriesPosition: 1,

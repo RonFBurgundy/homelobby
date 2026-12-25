@@ -4,14 +4,23 @@ import {
   createBookFulfilmentRegistry,
   type CreateBookFulfilmentRegistryOptions,
 } from '../services/bookFulfilment/registry.js';
+import { createBannerRegistry } from '../services/banners/index.js';
+import type { BannerRegistryLogger } from '../services/banners/registry.js';
+import { createAuthProviderRegistry } from '../services/auth/registry.js';
+import { createUptimeSourceRegistry } from '../services/status/index.js';
 import { createCollectionGapSourceRegistry } from '../services/collectionGaps/registry.js';
 import { createMusicTasteSourceRegistry } from '../services/musicTaste/registry.js';
 import { createComicSourceRegistry } from '../services/comics/registry.js';
+import {
+  createAudiobookLibrarySourceRegistry,
+  createEbookLibrarySourceRegistry,
+} from '../services/bookLibrary/registry.js';
 import { createMediaBackendRegistry } from '../services/mediaBackends/registry.js';
 import { createMediaAvailabilitySourceRegistry } from '../services/mediaAvailability/registry.js';
 import { createMusicLibrarySourceRegistry } from '../services/musicLibrary/registry.js';
 import { createIssueProviderRegistry } from '../services/issues/registry.js';
 import { createLibraryTitleSourceRegistry } from '../services/libraryIndex/registry.js';
+import { createNotificationChannelRegistry } from '../services/notifications/channels.js';
 import { createNotificationSourceRegistry } from '../services/notifications/sources.js';
 import { createWatcherRegistry } from '../services/notifications/watchers.js';
 import { resolveOnboardingLinkHosts } from '../services/onboarding/markdown.js';
@@ -112,6 +121,7 @@ const fillers: Fillers = {
   nativeQuotas: (r, d, s) => registerCapability(d, 'nativeQuotas', r, s),
   quotas: (r, d, s) => registerCapability(d, 'quotas', r, s),
   notificationSources: (r, d, s) => registerCapability(d, 'notificationSources', r, s),
+  notificationChannels: (r, d, s) => registerCapability(d, 'notificationChannels', r, s),
   watchers: (r, d, s) => {
     registerCapability(d, 'watchers', r, s);
     registerCoreWatchers(r, s);
@@ -131,11 +141,16 @@ const fillers: Fillers = {
   accountData: (r, d, s) => registerCapability(d, 'accountData', r, s),
   bookFulfilment: (r, d, s) => registerCapability(d, 'bookFulfilment', r, s),
   comicSources: (r, d, s) => registerCapability(d, 'comicSources', r, s),
+  ebookLibrarySources: (r, d, s) => registerCapability(d, 'ebookLibrarySources', r, s),
+  audiobookLibrarySources: (r, d, s) => registerCapability(d, 'audiobookLibrarySources', r, s),
   mediaBackends: (r, d, s) => registerCapability(d, 'mediaBackends', r, s),
   musicLibrarySources: (r, d, s) => registerCapability(d, 'musicLibrarySources', r, s),
   mediaAvailability: (r, d, s) => registerCapability(d, 'mediaAvailability', r, s),
   collectionGaps: (r, d, s) => registerCapability(d, 'collectionGaps', r, s),
   musicTaste: (r, d, s) => registerCapability(d, 'musicTaste', r, s),
+  uptimeSources: (r, d, s) => registerCapability(d, 'uptimeSources', r, s),
+  bannerSources: (r, d, s) => registerCapability(d, 'bannerSources', r, s),
+  authProviders: (r, d, s) => registerCapability(d, 'authProviders', r, s),
 };
 
 /** Registries a caller supplies instead of the built ones; an undefined entry means "build it". */
@@ -148,6 +163,8 @@ export interface CapabilityRegistryOptions {
   readonly bookFulfilment?: CreateBookFulfilmentRegistryOptions;
   /** Registries the caller supplies (tests); they are used as-is and no descriptor registers into them. */
   readonly provided?: ProvidedRegistries;
+  /** Logs a banner source that fails; it is skipped for that request. */
+  readonly bannerLogger?: BannerRegistryLogger;
 }
 
 export interface CapabilityRegistryBuild {
@@ -170,6 +187,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     nativeQuotas: provided.nativeQuotas ?? createNativeQuotaRegistry(),
     quotas: provided.quotas ?? createQuotaRegistry(),
     notificationSources: provided.notificationSources ?? createNotificationSourceRegistry(),
+    notificationChannels: provided.notificationChannels ?? createNotificationChannelRegistry(),
     watchers: provided.watchers ?? createWatcherRegistry(),
     availabilityCheckers: provided.availabilityCheckers ?? createAvailabilityCheckerRegistry(),
     libraryTitleSources: provided.libraryTitleSources ?? createLibraryTitleSourceRegistry(),
@@ -184,11 +202,16 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     bookFulfilment:
       provided.bookFulfilment ?? createBookFulfilmentRegistry([], options.bookFulfilment),
     comicSources: provided.comicSources ?? createComicSourceRegistry(),
+    ebookLibrarySources: provided.ebookLibrarySources ?? createEbookLibrarySourceRegistry(),
+    audiobookLibrarySources: provided.audiobookLibrarySources ?? createAudiobookLibrarySourceRegistry(),
     mediaBackends: provided.mediaBackends ?? createMediaBackendRegistry(),
     musicLibrarySources: provided.musicLibrarySources ?? createMusicLibrarySourceRegistry(),
     mediaAvailability: provided.mediaAvailability ?? createMediaAvailabilitySourceRegistry(),
     collectionGaps: provided.collectionGaps ?? createCollectionGapSourceRegistry(),
     musicTaste: provided.musicTaste ?? createMusicTasteSourceRegistry(),
+    uptimeSources: provided.uptimeSources ?? createUptimeSourceRegistry(),
+    bannerSources: provided.bannerSources ?? createBannerRegistry(options.bannerLogger),
+    authProviders: provided.authProviders ?? createAuthProviderRegistry(),
   };
   return {
     registries,
@@ -200,6 +223,9 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
       if (!provided.quotas) fillers.quotas(registries.quotas, descriptors, shared, o);
       if (!provided.notificationSources) {
         fillers.notificationSources(registries.notificationSources, descriptors, shared, o);
+      }
+      if (!provided.notificationChannels) {
+        fillers.notificationChannels(registries.notificationChannels, descriptors, shared, o);
       }
       if (!provided.watchers) fillers.watchers(registries.watchers, descriptors, shared, o);
       if (!provided.availabilityCheckers) {
@@ -224,6 +250,12 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
         fillers.bookFulfilment(registries.bookFulfilment, descriptors, shared, o);
       }
       if (!provided.comicSources) fillers.comicSources(registries.comicSources, descriptors, shared, o);
+      if (!provided.ebookLibrarySources) {
+        fillers.ebookLibrarySources(registries.ebookLibrarySources, descriptors, shared, o);
+      }
+      if (!provided.audiobookLibrarySources) {
+        fillers.audiobookLibrarySources(registries.audiobookLibrarySources, descriptors, shared, o);
+      }
       if (!provided.mediaBackends) {
         fillers.mediaBackends(registries.mediaBackends, descriptors, shared, o);
       }
@@ -237,6 +269,15 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
         fillers.collectionGaps(registries.collectionGaps, descriptors, shared, o);
       }
       if (!provided.musicTaste) fillers.musicTaste(registries.musicTaste, descriptors, shared, o);
+      if (!provided.uptimeSources) {
+        fillers.uptimeSources(registries.uptimeSources, descriptors, shared, o);
+      }
+      if (!provided.bannerSources) {
+        fillers.bannerSources(registries.bannerSources, descriptors, shared, o);
+      }
+      if (!provided.authProviders) {
+        fillers.authProviders(registries.authProviders, descriptors, shared, o);
+      }
     },
   };
 }

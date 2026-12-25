@@ -188,7 +188,7 @@ describe('OnboardingCardView', () => {
     );
     expect(html).toContain('Get the App');
     expect(html).toContain('Open Guides');
-    expect(html).toContain('tape-deck-btn h-9 px-3 text-micro text-neutral-300');
+    expect(html).toContain('tape-deck-btn h-9 px-3 text-micro text-ink/85');
   });
 });
 
@@ -326,7 +326,7 @@ describe('AdminOnboardingSection authoring UI', () => {
     expect(html).toContain('name="actionType"');
     expect(html).toContain('name="actionTarget"');
     expect(html).toContain('Extra links');
-    expect(html).toContain('Add Link');
+    expect(html).toContain('Add link');
     expect(html).not.toContain('Action is fixed');
   });
 

@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { UpstreamError, createUpstreamClient } from './upstreamClient.js';
 import { openUpstreamDownload, type UpstreamDownloadPayload } from './downloadStream.js';
 import { stripHtml } from './audiobookshelfPodcasts.js';
+import { readImageResponse } from './media.js';
 
 /**
  * Komga client (also serves Booklore's Komga-compatible API when it accepts the same key). One
@@ -12,6 +14,13 @@ import { stripHtml } from './audiobookshelfPodcasts.js';
 const API_TIMEOUT_MS = 15_000;
 const MAX_COVER_BYTES = 5 * 1024 * 1024;
 const MAX_PAGE_SIZE = 100;
+
+export const KOMGA_PROBE = {
+  path: '/api/v1/libraries',
+  headers: (values: Readonly<Record<string, string>>): Readonly<Record<string, string>> => ({
+    'X-API-Key': values['KOMGA_API_KEY'] ?? '',
+  }),
+} as const;
 
 const IdSchema = z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
 
@@ -144,12 +153,10 @@ export interface KomgaClient {
 }
 
 /** An upstream failure. The message never carries the URL, the key or the upstream body. */
-export class KomgaError extends Error {
-  readonly status: number | null;
+export class KomgaError extends UpstreamError {
   constructor(message: string, status: number | null = null) {
-    super(message);
+    super(message, status, 'Komga');
     this.name = 'KomgaError';
-    this.status = status;
   }
 }
 
@@ -239,60 +246,24 @@ export function createKomgaClient(options: CreateKomgaClientOptions): KomgaClien
     if (!isConfigured) throw new KomgaError('Komga is not configured');
   }
 
-  async function call(
-    method: 'GET' | 'POST',
-    path: string,
-    init: { readonly query?: Record<string, string>; readonly body?: unknown; readonly accept?: string } = {},
-  ): Promise<Response> {
-    ensureConfigured();
-    const target = new URL(`${baseUrl}${path}`);
-    for (const [key, value] of Object.entries(init.query ?? {})) {
-      target.searchParams.set(key, value);
-    }
-    const headers: Record<string, string> = {
-      Accept: init.accept ?? 'application/json',
-      'X-API-Key': apiKey,
-    };
-    if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-    try {
-      return await fetchImpl(target.toString(), {
-        method,
-        headers,
-        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(API_TIMEOUT_MS),
-      });
-    } catch (err) {
-      // The fetch error can quote the URL; keep only its category.
-      throw new KomgaError(`Komga request failed (${err instanceof Error ? err.name : 'network error'})`);
-    }
-  }
+  const upstream = createUpstreamClient({
+    label: 'Komga',
+    baseUrl,
+    isConfigured: () => isConfigured,
+    authHeaders: () => KOMGA_PROBE.headers({ KOMGA_API_KEY: apiKey }),
+    defaultTimeoutMs: API_TIMEOUT_MS,
+    fetchImpl,
+    makeError: (message, status) => new KomgaError(message, status),
+  });
+  const { call } = upstream;
 
   /** Parses a JSON response; `null` for 404 so callers can map "gone" to a not-found result. */
-  async function readJson<T>(
+  function readJson<T>(
     response: Response,
     schema: z.ZodType<T, z.ZodTypeDef, unknown>,
     allowNotFound = false,
   ): Promise<T | null> {
-    if (response.status === 404 && allowNotFound) {
-      await response.body?.cancel().catch(() => undefined);
-      return null;
-    }
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new KomgaError(`Komga returned HTTP ${response.status}`, response.status);
-    }
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      throw new KomgaError('Komga returned a non-JSON response', response.status);
-    }
-    const parsed = schema.safeParse(payload);
-    if (!parsed.success) {
-      throw new KomgaError('Komga returned an unexpected payload', response.status);
-    }
-    return parsed.data;
+    return upstream.readJson(response, schema, { allowNotFound });
   }
 
   async function readCover(response: Response): Promise<KomgaCover | null> {
@@ -304,17 +275,7 @@ export function createKomgaClient(options: CreateKomgaClientOptions): KomgaClien
       await response.body?.cancel().catch(() => undefined);
       throw new KomgaError(`Komga cover responded with HTTP ${response.status}`, response.status);
     }
-    const declared = Number.parseInt(response.headers.get('content-length') ?? '', 10);
-    if (Number.isFinite(declared) && declared > MAX_COVER_BYTES) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new KomgaError('Komga cover exceeds the maximum allowed size');
-    }
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.byteLength > MAX_COVER_BYTES) {
-      throw new KomgaError('Komga cover exceeds the maximum allowed size');
-    }
-    const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() || 'image/jpeg';
-    return { buffer, contentType };
+    return readImageResponse(response, MAX_COVER_BYTES);
   }
 
   function mapPage<R, T>(
@@ -333,7 +294,7 @@ export function createKomgaClient(options: CreateKomgaClientOptions): KomgaClien
     isConfigured,
 
     async listLibraries() {
-      const rows = await readJson(await call('GET', '/api/v1/libraries'), z.array(LibrarySchema));
+      const rows = await readJson(await call('GET', KOMGA_PROBE.path), z.array(LibrarySchema));
       return (rows ?? []).map((row) => ({ id: row.id, name: row.name }));
     },
 

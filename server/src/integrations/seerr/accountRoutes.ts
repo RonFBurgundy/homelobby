@@ -7,6 +7,7 @@ import {
 } from '@homelobby/shared';
 import type { MediaRequestProvider } from '../../providers/index.js';
 import type { RouteDeps } from '../types.js';
+import { requireSession, errorMessage } from '../../routes/shared.js';
 
 /**
  * Seerr per-user account routes under `/api/account/seerr`: notification settings and discovery
@@ -29,10 +30,8 @@ export async function registerSeerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const parsed = UpdateSeerrUserNotificationSettingsSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -48,7 +47,7 @@ export async function registerSeerrAccountRoutes(
         return SeerrUserNotificationSettingsSchema.parse(updated);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to update Seerr user notifications',
         );
         return reply.code(502).send({ error: 'Unable to update Seerr notification settings' });
@@ -62,10 +61,8 @@ export async function registerSeerrAccountRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!seerr.isConfigured) {
         return reply.code(503).send({ error: 'Seerr is not configured' });
       }
@@ -77,7 +74,7 @@ export async function registerSeerrAccountRoutes(
         return SeerrDiscoverPrefsSchema.parse(prefs);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to load Seerr discover prefs',
         );
         return reply.code(502).send({ error: 'Unable to load Seerr discovery settings' });
@@ -91,10 +88,8 @@ export async function registerSeerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = UpdateSeerrDiscoverPrefsSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid Seerr discovery settings payload' });
@@ -110,7 +105,7 @@ export async function registerSeerrAccountRoutes(
         return SeerrDiscoverPrefsSchema.parse(updated);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to update Seerr discover prefs',
         );
         return reply.code(502).send({ error: 'Unable to update Seerr discovery settings' });

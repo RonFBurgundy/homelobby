@@ -4,6 +4,7 @@ import type {
   MusicProfileTrack,
 } from "@homelobby/shared";
 import type { StatusTone } from "../../ui";
+import { formatTrackDurationMinutes } from '../../../lib';
 
 /** Server statuses meaning the release is already (at least partly) in the library. */
 export function isOwnedStatus(status: string): boolean {
@@ -111,7 +112,7 @@ export function badgeFor(
   have: number | null,
   total: number | null,
 ): ProfileBadge | null {
-  if (isOwnedStatus(status)) return { tone: "success", label: "In Library" };
+  if (isOwnedStatus(status)) return { tone: "success", label: "In library" };
   if (status === "partial") {
     const counts = have !== null && total !== null ? ` ${have}/${total}` : "";
     return { tone: "attention", label: `Partial${counts}` };
@@ -157,11 +158,6 @@ export function releaseYear(date: string | null): string | null {
   return match?.[1] ?? null;
 }
 
-export function formatTrackDuration(seconds: number | null): string {
-  if (seconds === null || seconds <= 0) return "";
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 const MAX_COVER_URL_LENGTH = 500;
 
 function boundedCover(url: string | null): string | null {
@@ -198,3 +194,5 @@ export function trackRequestBody(
     foreignId: track.id,
   };
 }
+
+export { formatTrackDurationMinutes as formatTrackDuration };

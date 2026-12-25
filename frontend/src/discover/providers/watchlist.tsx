@@ -18,12 +18,12 @@ export function buildWatchlistRows(
   if (seerrConfigured && watchlist.length > 0) {
     entries.push({
       key: 'seerr_watchlist',
-      title: 'Your Watchlist',
+      title: 'Your watchlist',
       render: (isFocused, registerRow) => (
         <FeedRowFrame
           key="seerr_watchlist"
           rowKey="seerr_watchlist"
-          title="Your Watchlist"
+          title="Your watchlist"
           isFocused={isFocused}
           registerRowRef={registerRow}
           cardDensity="poster"

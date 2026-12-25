@@ -14,6 +14,20 @@ import { validateServiceUrl } from '../security/ssrf.js';
 import type { IntegrationEnv } from '../services/integrationEnv.js';
 import type { PersonalStatsProvider } from '../services/stats/types.js';
 
+const JELLYSTAT_ACTIVITY_PATH = '/History/Activity';
+
+export const JELLYSTAT_PROBE = {
+  path: `${JELLYSTAT_ACTIVITY_PATH}?${new URLSearchParams({
+    page: '1',
+    pageSize: '1',
+    orderBy: 'DateCreated desc',
+    groupResults: 'true',
+  }).toString()}`,
+  headers: (values: Readonly<Record<string, string>>): Readonly<Record<string, string>> => ({
+    'x-api-token': values['JELLYSTAT_API_KEY'] ?? '',
+  }),
+} as const;
+
 /**
  * Jellystat v2 (`JellyStat/JellyStat-API-Core`) client for a user's own watch statistics.
  *
@@ -155,8 +169,7 @@ export function createJellystatClient(options: CreateJellystatClientOptions): Je
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? Date.now;
   const logWarn = (obj: Record<string, unknown>, msg: string): void => {
-    if (options.logger) options.logger.warn(obj, msg);
-    else console.warn(JSON.stringify({ level: 'warn', msg, ...obj }));
+    options.logger?.warn(obj, msg);
   };
   const cache = new Map<string, { readonly value: UserStatsResponse; readonly expiresAt: number }>();
 
@@ -178,7 +191,10 @@ export function createJellystatClient(options: CreateJellystatClientOptions): Je
     try {
       response = await fetchImpl(url, {
         method: 'GET',
-        headers: { 'x-api-token': env.get('JELLYSTAT_API_KEY'), Accept: 'application/json' },
+        headers: {
+          ...JELLYSTAT_PROBE.headers({ JELLYSTAT_API_KEY: env.get('JELLYSTAT_API_KEY') }),
+          Accept: 'application/json',
+        },
         redirect: 'manual',
         signal: AbortSignal.timeout(JELLYSTAT_TIMEOUT_MS),
       });
@@ -202,7 +218,7 @@ export function createJellystatClient(options: CreateJellystatClientOptions): Je
     userId: string,
     page: { readonly page: number; readonly pageSize: number; readonly groupResults: boolean },
   ): Promise<{ readonly rows: ActivityRow[]; readonly count: number }> {
-    const raw = await getJson('/History/Activity', {
+    const raw = await getJson(JELLYSTAT_ACTIVITY_PATH, {
       page: String(page.page),
       pageSize: String(page.pageSize),
       orderBy: 'DateCreated desc',

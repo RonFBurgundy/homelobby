@@ -48,10 +48,17 @@ import {
 import {
   mapIssueError,
 } from '../../services/issues/index.js';
-import { parseDigits, threadedIssueProvider } from '../../routes/shared.js';
+import {
+  errorMessage,
+  parseDigits,
+  requireSession,
+  threadedIssueProvider,
+} from '../../routes/shared.js';
 import type { MusicRequestProvider } from '../../providers/index.js';
 import type { RouteDeps } from '../types.js';
 import { registerTrackseerrAccountRoutes } from './accountRoutes.js';
+import { contentDisposition } from '../../providers/media.js';
+import { MEDIA_ART_RATE_LIMIT } from '../../security/rateLimit.js';
 
 function isTrackseerrUnconfigured(err: unknown): boolean {
   return err instanceof Error && err.message === 'TrackSeerr is not configured';
@@ -127,10 +134,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const feedParsed = MusicFeedSchema.safeParse(request.query.feed ?? 'trending');
       const feed = feedParsed.success ? feedParsed.data : 'trending';
@@ -143,7 +148,7 @@ async function registerTrackseerrRoutesGated(
         return MusicDiscoverResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr music discovery',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -157,10 +162,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const parsed = CreateMusicRequestSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -181,7 +184,7 @@ async function registerTrackseerrRoutesGated(
             .send({ error: 'This track is already available or has already been requested' });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to submit TrackSeerr music request',
         );
         return reply.code(502).send({ error: 'Unable to submit music request' });
@@ -195,10 +198,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       if (!trackseerr.isConfigured) {
         return reply.code(503).send({ error: 'TrackSeerr is not configured' });
@@ -223,7 +224,7 @@ async function registerTrackseerrRoutesGated(
           return reply.code(429).send({ error: 'Request quota reached' });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to submit TrackSeerr batch music request',
         );
         return reply.code(502).send({ error: 'Unable to submit music request' });
@@ -237,16 +238,14 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         const result = await trackseerr.discoverForMe(authSession.user);
         return MusicForMeResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr personalized rows',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -260,10 +259,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const key = request.params.key;
       if (!/^[a-z0-9_:-]{1,80}$/i.test(key)) {
         return reply.code(400).send({ error: 'Invalid row key' });
@@ -288,7 +285,7 @@ async function registerTrackseerrRoutesGated(
         return MusicForMeRowPageSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr personalized row page',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -301,14 +298,12 @@ async function registerTrackseerrRoutesGated(
     {
       preHandler: [requireAuth],
       config: {
-        rateLimit: false,
+        rateLimit: MEDIA_ART_RATE_LIMIT,
       },
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const coverPath = typeof request.query.path === 'string' ? request.query.path : '';
       try {
         const cover = await trackseerr.fetchCover(authSession.user, coverPath);
@@ -323,7 +318,7 @@ async function registerTrackseerrRoutesGated(
           .send(cover.buffer);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to proxy TrackSeerr music cover',
         );
         return reply.code(502).send({ error: 'Unable to load music cover' });
@@ -337,10 +332,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const kind = request.params.kind;
       const id = request.params.id ?? '';
       if (kind !== 'album' && kind !== 'artist') {
@@ -354,7 +347,7 @@ async function registerTrackseerrRoutesGated(
         return MusicDetailResponseSchema.parse(detail);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr detail',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -368,10 +361,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const { discoveryId, libraryArtistId } = request.query;
       const hasDiscovery = typeof discoveryId === 'string' && discoveryId.trim().length > 0;
       const hasLibrary = typeof libraryArtistId === 'string' && libraryArtistId.trim().length > 0;
@@ -391,7 +382,7 @@ async function registerTrackseerrRoutesGated(
         return MusicArtistProfileSchema.parse(profile);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr artist profile',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -405,10 +396,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const rawPage = request.query.page;
       const rawPageSize = request.query.pageSize;
       const paged = rawPage !== undefined || rawPageSize !== undefined;
@@ -422,7 +411,7 @@ async function registerTrackseerrRoutesGated(
         return MusicRequestsListResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr requests',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -436,10 +425,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const requestId = request.params.id ?? '';
       try {
         return await trackseerr.deleteRequest(authSession.user, requestId);
@@ -454,7 +441,7 @@ async function registerTrackseerrRoutesGated(
           return reply.code(400).send({ error: 'Invalid request ID' });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to delete TrackSeerr request',
         );
         return reply.code(502).send({ error: 'Unable to delete music request' });
@@ -468,17 +455,15 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const query = typeof request.query.q === 'string' ? request.query.q.trim().slice(0, 120) : '';
       try {
         const result = await trackseerr.searchUnified(authSession.user, query);
         return MusicUnifiedSearchResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to search TrackSeerr music',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -492,16 +477,14 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         const result = await trackseerr.getLayout(authSession.user);
         return MusicLayoutResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr layout',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -515,10 +498,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = UpdateMusicLayoutRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid layout payload' });
@@ -528,7 +509,7 @@ async function registerTrackseerrRoutesGated(
         return MusicLayoutResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to update TrackSeerr layout',
         );
         return reply.code(502).send({ error: 'Unable to update layout' });
@@ -542,15 +523,13 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         return await trackseerr.refreshForMe(authSession.user);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to refresh TrackSeerr personalized rows',
         );
         return reply.code(502).send({ error: 'Unable to refresh personalized rows' });
@@ -564,16 +543,14 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         const result = await trackseerr.listPlaylists(authSession.user);
         return MusicPlaylistsResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr playlists',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -587,10 +564,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = CreateMusicPlaylistRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid playlist payload' });
@@ -600,7 +575,7 @@ async function registerTrackseerrRoutesGated(
         return reply.code(201).send({ playlist: MusicPlaylistSchema.parse(playlist) });
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to create TrackSeerr playlist',
         );
         return reply.code(502).send({ error: 'Unable to create playlist' });
@@ -614,10 +589,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const playlistId = request.params.id ?? '';
       const parsed = ToggleMusicPlaylistRequestSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -635,7 +608,7 @@ async function registerTrackseerrRoutesGated(
           return reply.code(400).send({ error: 'Invalid playlist ID' });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to toggle TrackSeerr playlist',
         );
         return reply.code(502).send({ error: 'Unable to update playlist' });
@@ -649,10 +622,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const playlistId = request.params.id ?? '';
       try {
         const result = await trackseerr.deletePlaylist(authSession.user, playlistId);
@@ -662,7 +633,7 @@ async function registerTrackseerrRoutesGated(
           return reply.code(400).send({ error: 'Invalid playlist ID' });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to delete TrackSeerr playlist',
         );
         return reply.code(502).send({ error: 'Unable to delete playlist' });
@@ -676,10 +647,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const playlistId = request.params.id ?? '';
       try {
         const result = await trackseerr.getPlaylistTracks(authSession.user, playlistId);
@@ -689,7 +658,7 @@ async function registerTrackseerrRoutesGated(
           return reply.code(400).send({ error: 'Invalid playlist ID' });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr playlist tracks',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -703,17 +672,15 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         // Query params are intentionally ignored: users only ever see their own playlists.
         const result = await trackseerr.listPlexPlaylists(authSession.user);
         return PlexPlaylistsResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Plex playlists via TrackSeerr',
         );
         return reply.code(502).send({ error: 'Unable to load Plex playlists' });
@@ -727,10 +694,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const ratingKey = request.params.ratingKey ?? '';
       if (!/^[0-9]{1,20}$/.test(ratingKey)) {
         return reply.code(400).send({ error: 'Invalid playlist key' });
@@ -743,7 +708,7 @@ async function registerTrackseerrRoutesGated(
           return reply.code(404).send({ error: 'Playlist not found' });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch Plex playlist items via TrackSeerr',
         );
         return reply.code(502).send({ error: 'Unable to load Plex playlist' });
@@ -831,7 +796,7 @@ async function registerTrackseerrRoutesGated(
     const mapped = mapMixError(err);
     request.log.warn(
       {
-        err: err instanceof Error ? err.message : 'Unknown error',
+        err: errorMessage(err),
         upstreamStatus: err instanceof TrackseerrHttpError ? err.status : undefined,
       },
       `Failed to ${action} TrackSeerr mix`,
@@ -846,10 +811,8 @@ async function registerTrackseerrRoutesGated(
     '/api/requests/music/mixes',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         const result = await trackseerr.listMixes(authSession.user);
         return MusicMixesResponseSchema.parse(result);
@@ -863,10 +826,8 @@ async function registerTrackseerrRoutesGated(
     '/api/requests/music/mixes',
     { preHandler: [requireAuth, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = CreateMusicMixRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid mix', code: 'invalid' });
@@ -993,16 +954,14 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         const result = await trackseerr.getAccountSummary(authSession.user);
         return MusicAccountResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr account summary',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -1018,16 +977,14 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         const result = await trackseerr.getConcertsNearMe(authSession.user);
         return TrackseerrConcertsResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr concerts near me',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -1041,16 +998,14 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         const result = await trackseerr.getSavedConcerts(authSession.user);
         return TrackseerrConcertsResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch saved TrackSeerr concerts',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -1062,10 +1017,8 @@ async function registerTrackseerrRoutesGated(
     '/api/requests/music/concerts/artist',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const name = typeof request.query.name === 'string' ? request.query.name.trim() : '';
       if (name.length < 1 || name.length > 200) {
         return reply.code(400).send({ error: 'Artist name must be 1-200 characters' });
@@ -1075,7 +1028,7 @@ async function registerTrackseerrRoutesGated(
         return TrackseerrConcertsResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr artist concerts',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -1087,10 +1040,8 @@ async function registerTrackseerrRoutesGated(
     '/api/requests/music/concerts/:eventId/calendar.ics',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const eventId = request.params.eventId ?? '';
       if (!/^[A-Za-z0-9_.:-]{1,120}$/.test(eventId)) {
         return reply.code(400).send({ error: 'Invalid event ID' });
@@ -1100,10 +1051,9 @@ async function registerTrackseerrRoutesGated(
       }
       try {
         const calendar = await trackseerr.fetchShowCalendar(eventId, authSession.user);
-        const safeName = calendar.filename.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 100) || 'show.ics';
         return reply
           .header('Content-Type', 'text/calendar; charset=utf-8')
-          .header('Content-Disposition', `attachment; filename="${safeName}"`)
+          .header('Content-Disposition', contentDisposition(calendar.filename, 'show.ics'))
           .header('X-Content-Type-Options', 'nosniff')
           .send(calendar.body);
       } catch (err) {
@@ -1114,7 +1064,7 @@ async function registerTrackseerrRoutesGated(
           return reply.code(404).send({ error: 'Show not found' });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr show calendar',
         );
         return reply.code(502).send({ error: 'Unable to fetch calendar file' });
@@ -1128,10 +1078,8 @@ async function registerTrackseerrRoutesGated(
     '/api/requests/music/store-links',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       const releaseGroupMbid =
         typeof request.query.releaseGroupMbid === 'string' ? request.query.releaseGroupMbid.trim() : '';
@@ -1164,7 +1112,7 @@ async function registerTrackseerrRoutesGated(
         return TrackseerrStoreLinksResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr store links',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -1178,10 +1126,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return reply.code(503).send({ error: 'TrackSeerr is not configured' });
       }
@@ -1192,7 +1138,7 @@ async function registerTrackseerrRoutesGated(
           return reply.code(400).send({ error: err.message });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to save TrackSeerr concert',
         );
         return reply.code(502).send({ error: 'Unable to save concert' });
@@ -1206,10 +1152,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return reply.code(503).send({ error: 'TrackSeerr is not configured' });
       }
@@ -1220,7 +1164,7 @@ async function registerTrackseerrRoutesGated(
           return reply.code(400).send({ error: err.message });
         }
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to unsave TrackSeerr concert',
         );
         return reply.code(502).send({ error: 'Unable to unsave concert' });
@@ -1234,16 +1178,14 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         const result = await trackseerr.listIssues(authSession.user);
         return TrackseerrIssuesResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr issues',
         );
         return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
@@ -1257,10 +1199,8 @@ async function registerTrackseerrRoutesGated(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = CreateTrackseerrIssueSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid issue payload' });
@@ -1273,7 +1213,7 @@ async function registerTrackseerrRoutesGated(
         return reply.code(201).send(TrackseerrIssueItemSchema.parse(created));
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to create TrackSeerr issue',
         );
         return reply.code(502).send({ error: 'Unable to create issue' });
@@ -1287,10 +1227,8 @@ async function registerTrackseerrRoutesGated(
     '/api/requests/music/issues/:id/comments',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!MUSIC_ISSUE_ID_RE.test(request.params.id)) {
         return reply.code(400).send({ error: 'Invalid issue id' });
       }
@@ -1302,7 +1240,7 @@ async function registerTrackseerrRoutesGated(
         return IssueThreadResponseSchema.parse(thread);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to fetch TrackSeerr issue thread',
         );
         const mapped = mapIssueError(err);
@@ -1315,10 +1253,8 @@ async function registerTrackseerrRoutesGated(
     '/api/requests/music/issues/:id/comments',
     { preHandler: [requireAuth, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!MUSIC_ISSUE_ID_RE.test(request.params.id)) {
         return reply.code(400).send({ error: 'Invalid issue id' });
       }
@@ -1338,7 +1274,7 @@ async function registerTrackseerrRoutesGated(
         return reply.code(201).send(IssueCommentSchema.parse(comment));
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to add TrackSeerr issue comment',
         );
         const mapped = mapIssueError(err);
@@ -1351,10 +1287,8 @@ async function registerTrackseerrRoutesGated(
     '/api/requests/music/issues/:id/status',
     { preHandler: [requireAuth, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!MUSIC_ISSUE_ID_RE.test(request.params.id)) {
         return reply.code(400).send({ error: 'Invalid issue id' });
       }
@@ -1374,7 +1308,7 @@ async function registerTrackseerrRoutesGated(
         return IssueThreadResponseSchema.parse(thread);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to update TrackSeerr issue status',
         );
         const mapped = mapIssueError(err);

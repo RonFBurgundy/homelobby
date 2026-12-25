@@ -7,6 +7,7 @@ import {
   UnknownCollectKindError,
   type CollectService,
 } from '../services/collect/index.js';
+import { requireSession } from './shared.js';
 
 export interface SavedRoutesOptions {
   readonly db: Database.Database;
@@ -26,10 +27,8 @@ export async function registerSavedRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       return SavedItemsResponseSchema.parse({
         items: opts.collect.listSaved(authSession.user.id),
       });
@@ -42,10 +41,8 @@ export async function registerSavedRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = SaveItemRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid saved item payload' });
@@ -77,10 +74,8 @@ export async function registerSavedRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const { kind, itemId } = request.params;
       const removed = opts.collect.unsave(authSession.user.id, kind, itemId);
       if (!removed) {

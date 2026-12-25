@@ -50,7 +50,7 @@ export function buildSeerrRows(
             ))}
             <SeeMoreCard
               variant="poster"
-              label={isTvRow ? 'Browse TV' : 'Browse Movies'}
+              label={isTvRow ? 'Browse TV' : 'Browse movies'}
               subtitle="Filter & genres"
               onClick={() => setFilter(isTvRow ? 'tv' : 'movies')}
             />

@@ -4,6 +4,7 @@ import {
   type UpdateQuotaRequest,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
+import { mutationHeaders } from './http';
 
 /** Every integration that uses Home Lobby request limits, with the values in force. */
 export async function fetchAdminQuotas(
@@ -24,7 +25,7 @@ export async function updateQuota(
     `/api/admin/quotas/${encodeURIComponent(integration)}`,
     {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(patch),
     },
     fetchImpl,

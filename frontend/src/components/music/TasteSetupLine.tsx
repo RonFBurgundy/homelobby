@@ -39,17 +39,17 @@ export function TasteSetupLine({
 }: TasteSetupLineProps): JSX.Element | null {
   if (!showPicks && !showListenBrainz) return null;
   return (
-    <div className="space-y-3 rounded-[4px] border border-line-subtle bg-card p-3">
+    <div className="space-y-3 rounded-card border border-line-subtle bg-card p-3">
       {showPicks && onPickArtists ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2 text-sm text-neutral-300">
-            <Heart className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
+          <div className="flex min-w-0 items-center gap-2 text-sm text-ink/85">
+            <Heart className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
             <span>Pick a few artists you love to tailor Discover and your mixes</span>
           </div>
           <button
             type="button"
             onClick={onPickArtists}
-            className="tape-deck-btn h-8 px-3 text-micro text-neutral-200"
+            className="tape-deck-btn h-8 px-3 text-micro text-ink/90"
           >
             Pick artists
           </button>
@@ -57,14 +57,14 @@ export function TasteSetupLine({
       ) : null}
       {showListenBrainz ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2 text-sm text-neutral-300">
-            <Radio className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
+          <div className="flex min-w-0 items-center gap-2 text-sm text-ink/85">
+            <Radio className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
             <span>Connect ListenBrainz so your listening shapes Discover</span>
           </div>
           <button
             type="button"
             onClick={onSetupListenBrainz}
-            className="tape-deck-btn h-8 px-3 text-micro text-neutral-200"
+            className="tape-deck-btn h-8 px-3 text-micro text-ink/90"
           >
             Set up
           </button>

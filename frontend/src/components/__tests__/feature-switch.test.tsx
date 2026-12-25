@@ -19,9 +19,9 @@ describe('FeatureSwitch', () => {
     expect(html).toContain('aria-checked="true"');
     expect(html).toContain('aria-labelledby="feature-label-1"');
     expect(html).not.toContain('disabled=""');
-    expect(html).toContain('rounded-[4px]');
+    expect(html).toContain('rounded-card');
     expect(html).toContain('bg-elevated');
-    expect(html).toContain('rounded-[3px]');
+    expect(html).toContain('rounded-ctl');
     expect(html).toContain('bg-amber');
     expect(html).toContain('shadow-led-amber-soft');
   });

@@ -26,7 +26,7 @@ export function searchPlaceholderFor(
   active: DiscoverFilterDescriptor | undefined,
   topics: readonly string[],
 ): string {
-  return active?.searchPlaceholder ?? (topics.length > 0 ? `Search ${joinTopics(topics)}...` : 'Search...');
+  return active?.searchPlaceholder ?? (topics.length > 0 ? `Search ${joinTopics(topics)}…` : 'Search…');
 }
 
 export function searchLabelFor(topics: readonly string[]): string {

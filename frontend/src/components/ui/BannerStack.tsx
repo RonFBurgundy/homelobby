@@ -41,7 +41,7 @@ function BannerItem({
     <li
       data-severity={banner.severity}
       role={banner.severity === 'critical' ? 'alert' : 'status'}
-      className={`flex items-start gap-3 rounded-[4px] border p-3 ${STATUS_TONE_CLASSES[tone]}`}
+      className={`flex items-start gap-3 rounded-card border p-3 ${STATUS_TONE_CLASSES[tone]}`}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1 space-y-1">

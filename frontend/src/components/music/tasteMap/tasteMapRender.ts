@@ -29,11 +29,65 @@ export const NAMES_ZOOM = DETAIL_ZOOM;
 export const TOP_LIGHTS = 150;
 export const HIT_RADIUS_PX = 14;
 
-/** Canvas colours as channel triples: the guard bans literal rgb() strings, and a canvas cannot read CSS tokens. */
-export const AMBER = '229, 160, 13';
-export const WHITE = '244, 241, 232';
-/** Hotter white-gold "sodium" light for liked artists and genres. */
-export const HOT = '255, 214, 120';
+type Rgb = readonly [number, number, number];
+export interface TasteMapPalette {
+  amber: string;
+  white: string;
+  hot: string;
+  hotCore: string;
+  warmCore: string;
+  halo: string;
+  dim: string;
+}
+
+/** Last-resort channels for non-DOM environments; they mirror the default theme tokens in index.css. */
+const FALLBACK: Record<string, Rgb> = {
+  '--c-accent': [229, 160, 13],
+  '--c-text-primary': [255, 255, 255],
+  '--c-text-secondary': [163, 163, 163],
+  '--c-canvas': [10, 10, 10],
+};
+
+function readChannels(name: string): Rgb {
+  const fallback = FALLBACK[name] ?? [0, 0, 0];
+  if (typeof document === 'undefined') return fallback;
+  const parts = getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim()
+    .split(/\s+/)
+    .map(Number);
+  const [r, g, b] = parts;
+  if (parts.length !== 3 || r === undefined || g === undefined || b === undefined) return fallback;
+  return parts.every(Number.isFinite) ? [r, g, b] : fallback;
+}
+
+function mix(a: Rgb, b: Rgb, t: number): Rgb {
+  return [0, 1, 2].map((i) => Math.round((a[i] ?? 0) * (1 - t) + (b[i] ?? 0) * t)) as unknown as Rgb;
+}
+
+function triple(c: Rgb): string {
+  return c.join(', ');
+}
+
+/** Canvas colours as channel triples, derived from the theme tokens once per render (a canvas cannot read CSS classes). */
+export function readPalette(): TasteMapPalette {
+  const accent = readChannels('--c-accent');
+  const primary = readChannels('--c-text-primary');
+  const secondary = readChannels('--c-text-secondary');
+  const canvas = readChannels('--c-canvas');
+  return {
+    amber: triple(accent),
+    white: triple(mix(primary, accent, 0.04)),
+    /** Hotter white-gold "sodium" light for liked artists and genres. */
+    hot: triple(mix(accent, primary, 0.5)),
+    hotCore: triple(mix(accent, primary, 0.85)),
+    warmCore: triple(mix(accent, primary, 0.65)),
+    halo: triple(canvas),
+    dim: triple(mix(secondary, primary, 0.5)),
+  };
+}
+
+let palette: TasteMapPalette = readPalette();
 
 function rgba(channels: string, alpha: number): string {
   return `rgba(${channels}, ${alpha})`;
@@ -123,6 +177,7 @@ export function buildHotGlowSprites(): HTMLCanvasElement[] {
 }
 
 function buildSprites(hot: boolean): HTMLCanvasElement[] {
+  palette = readPalette();
   return SPRITE_SIZES.map((size) => {
     const c = document.createElement('canvas');
     c.width = size;
@@ -132,15 +187,15 @@ function buildSprites(hot: boolean): HTMLCanvasElement[] {
     const half = size / 2;
     const grad = g.createRadialGradient(half, half, 0, half, half, half);
     if (hot) {
-      grad.addColorStop(0, rgba('255, 246, 220', 1));
-      grad.addColorStop(0.12, `rgba(${HOT}, 1)`);
-      grad.addColorStop(0.4, `rgba(${HOT}, 0.32)`);
-      grad.addColorStop(1, `rgba(${HOT}, 0)`);
+      grad.addColorStop(0, rgba(palette.hotCore, 1));
+      grad.addColorStop(0.12, `rgba(${palette.hot}, 1)`);
+      grad.addColorStop(0.4, `rgba(${palette.hot}, 0.32)`);
+      grad.addColorStop(1, `rgba(${palette.hot}, 0)`);
     } else {
-      grad.addColorStop(0, rgba('255, 226, 150', 1));
-      grad.addColorStop(0.12, `rgba(${AMBER}, 0.95)`);
-      grad.addColorStop(0.4, `rgba(${AMBER}, 0.22)`);
-      grad.addColorStop(1, `rgba(${AMBER}, 0)`);
+      grad.addColorStop(0, rgba(palette.warmCore, 1));
+      grad.addColorStop(0.12, `rgba(${palette.amber}, 0.95)`);
+      grad.addColorStop(0.4, `rgba(${palette.amber}, 0.22)`);
+      grad.addColorStop(1, `rgba(${palette.amber}, 0)`);
     }
     g.fillStyle = grad;
     g.fillRect(0, 0, size, size);
@@ -257,7 +312,7 @@ function clampLabelX(x: number, w: number, viewWidth: number): number | null {
 function haloText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number): void {
   ctx.lineJoin = 'round';
   ctx.lineWidth = 3;
-  ctx.strokeStyle = rgba('8, 8, 8', 0.85);
+  ctx.strokeStyle = rgba(palette.halo, 0.85);
   ctx.strokeText(text, x, y);
   ctx.fillText(text, x, y);
 }
@@ -311,7 +366,7 @@ function drawGenreLabels(
   for (const it of items) {
     if (!kept.has(it.candidate.key)) continue;
     const c = it.candidate;
-    ctx.fillStyle = it.liked ? `rgba(${HOT}, 0.95)` : rgba('200, 200, 200', 0.85);
+    ctx.fillStyle = it.liked ? `rgba(${palette.hot}, 0.95)` : rgba(palette.dim, 0.85);
     haloText(ctx, it.text, c.x, c.y);
   }
   ctx.globalAlpha = 1;
@@ -329,13 +384,13 @@ function drawHaze(ctx: CanvasRenderingContext2D, input: DrawInput): void {
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, Math.PI * 2);
     if (g.liked) {
-      ctx.fillStyle = `rgba(${HOT}, ${picked ? 0.14 : 0.1})`;
+      ctx.fillStyle = `rgba(${palette.hot}, ${picked ? 0.14 : 0.1})`;
     } else {
-      ctx.fillStyle = `rgba(${AMBER}, ${picked ? 0.08 : 0.04})`;
+      ctx.fillStyle = `rgba(${palette.amber}, ${picked ? 0.08 : 0.04})`;
     }
     ctx.fill();
     if (g.liked || picked) {
-      ctx.strokeStyle = g.liked ? `rgba(${HOT}, 0.35)` : `rgba(${AMBER}, 0.25)`;
+      ctx.strokeStyle = g.liked ? `rgba(${palette.hot}, 0.35)` : `rgba(${palette.amber}, 0.25)`;
       ctx.lineWidth = 1;
       ctx.stroke();
     }
@@ -357,9 +412,9 @@ function drawLinks(ctx: CanvasRenderingContext2D, input: DrawInput, shown: Reado
     path.lineTo(to.sx, to.sy);
   }
   ctx.lineWidth = 1;
-  ctx.strokeStyle = `rgba(${AMBER}, 0.08)`;
+  ctx.strokeStyle = `rgba(${palette.amber}, 0.08)`;
   ctx.stroke(dim);
-  ctx.strokeStyle = `rgba(${AMBER}, 0.35)`;
+  ctx.strokeStyle = `rgba(${palette.amber}, 0.35)`;
   ctx.stroke(bright);
 }
 
@@ -383,7 +438,7 @@ function drawLights(ctx: CanvasRenderingContext2D, input: DrawInput, shown: read
     const { sx, sy } = toScreen(input.cam, input.view, a.x, a.y);
     ctx.beginPath();
     ctx.arc(sx, sy, (1 + a.weight * 1.2) * 1.35, 0, Math.PI * 2);
-    ctx.fillStyle = a.liked ? `rgba(${HOT}, 0.95)` : `rgba(${WHITE}, ${0.55 + 0.4 * a.weight})`;
+    ctx.fillStyle = a.liked ? `rgba(${palette.hot}, 0.95)` : `rgba(${palette.white}, ${0.55 + 0.4 * a.weight})`;
     ctx.fill();
   }
 }
@@ -452,12 +507,12 @@ function drawNames(ctx: CanvasRenderingContext2D, input: DrawInput, entries: rea
     if (e.picked) {
       ctx.beginPath();
       ctx.arc(e.sx, e.sy, e.r + 5, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(${AMBER}, 0.9)`;
+      ctx.strokeStyle = `rgba(${palette.amber}, 0.9)`;
       ctx.lineWidth = 1;
       ctx.stroke();
     }
     if (!e.picked && !kept.has(e.a.key)) continue;
-    ctx.fillStyle = `rgba(${WHITE}, ${e.picked ? 1 : 0.9})`;
+    ctx.fillStyle = `rgba(${palette.white}, ${e.picked ? 1 : 0.9})`;
     haloText(ctx, e.a.name, e.lx, e.ty);
   }
 }
@@ -471,13 +526,14 @@ function drawPressedRing(ctx: CanvasRenderingContext2D, input: DrawInput, shown:
   const { sx, sy } = toScreen(input.cam, input.view, a.x, a.y);
   ctx.beginPath();
   ctx.arc(sx, sy, lightRadius(a.weight, zoom) + 5, 0, Math.PI * 2);
-  ctx.strokeStyle = `rgba(${AMBER}, 0.54)`;
+  ctx.strokeStyle = `rgba(${palette.amber}, 0.54)`;
   ctx.lineWidth = 1;
   ctx.stroke();
 }
 
 /** Paint one frame. The canvas background and scan lines come from CSS, so this only draws the lights. */
 export function drawMap(ctx: CanvasRenderingContext2D, input: DrawInput): void {
+  palette = readPalette();
   const { width, height, dpr } = input.view;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);

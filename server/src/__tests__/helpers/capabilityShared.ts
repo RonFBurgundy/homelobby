@@ -1,3 +1,4 @@
+import type { PlexAuthClient } from '../../services/plexAuth.js';
 import { vi } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { openDatabase } from '../../db/index.js';
@@ -75,6 +76,7 @@ export function createTestShared(options: TestSharedOptions = {}): CapabilitySha
     }),
     requestStatusWatcher: { id: 'request-status', intervalMs: 180_000, run: async () => undefined },
     features: featureService,
+    plexAuth: stubOf<PlexAuthClient>({}),
     ...options.core,
   };
   return { clients, core };

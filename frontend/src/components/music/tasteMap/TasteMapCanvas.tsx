@@ -17,7 +17,7 @@ import {
   type DrawnLabels,
   type MapViewport,
   type PointerKind,
-  WHITE,
+  readPalette,
 } from './tasteMapRender';
 
 const TAP_SLOP_PX = 6;
@@ -322,8 +322,9 @@ export function TasteMapCanvas({
     onSelect(hit);
   };
 
+  const { white } = readPalette();
   return (
-    <div ref={wrapRef} className="absolute inset-0 overflow-hidden bg-[var(--bg-canvas)]">
+    <div ref={wrapRef} className="absolute inset-0 overflow-hidden bg-obsidian">
       <canvas
         ref={canvasRef}
         role="img"
@@ -339,7 +340,7 @@ export function TasteMapCanvas({
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
-          backgroundImage: `repeating-linear-gradient(to bottom, rgba(${WHITE}, 0.03) 0px, rgba(${WHITE}, 0.03) 1px, transparent 1px, transparent 3px)`,
+          backgroundImage: `repeating-linear-gradient(to bottom, rgba(${white}, 0.03) 0px, rgba(${white}, 0.03) 1px, transparent 1px, transparent 3px)`,
         }}
       />
     </div>

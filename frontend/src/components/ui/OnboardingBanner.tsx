@@ -41,15 +41,15 @@ export function OnboardingCardView({
   return (
     <section
       aria-label={card.title}
-      className="flex w-full flex-col gap-3 rounded-[4px] border border-amber/45 bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+      className="flex w-full flex-col gap-3 rounded-card border border-amber/45 bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex items-start gap-3">
         <Icon className="mt-0.5 h-5 w-5 shrink-0 text-amber" aria-hidden="true" />
         <div>
-          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-white">
+          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-ink">
             {card.title}
           </h2>
-          <div className="mt-1 text-xs text-[var(--text-secondary)]">
+          <div className="mt-1 text-xs text-ink-secondary">
             {renderLimitedMarkdown(card.body)}
           </div>
         </div>
@@ -61,7 +61,7 @@ export function OnboardingCardView({
             onClick={() => onDismiss(card.id)}
             disabled={!canDismiss}
             aria-label={`Dismiss: ${card.title}`}
-            className="tape-deck-btn h-9 px-3 text-micro text-neutral-300 disabled:opacity-50"
+            className="tape-deck-btn h-9 px-3 text-micro text-ink/85 disabled:opacity-50"
           >
             Not now
           </button>
@@ -89,7 +89,7 @@ export function OnboardingCardView({
                 window.open(link.url, '_blank', 'noopener,noreferrer');
               }
             }}
-            className="tape-deck-btn h-9 px-3 text-micro text-neutral-300"
+            className="tape-deck-btn h-9 px-3 text-micro text-ink/85"
           >
             {link.label}
           </button>
@@ -121,7 +121,7 @@ export function OnboardingBanner({
       {error && (
         <div
           role="alert"
-          className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {error}
         </div>

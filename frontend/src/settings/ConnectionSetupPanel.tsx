@@ -53,7 +53,7 @@ function EnvField({ variable, value, revealed, onChange, onToggleReveal }: Field
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          className="h-9 min-w-0 flex-1 rounded-[3px] border border-line bg-elevated px-2 font-mono text-xs text-ink placeholder:text-ink-muted"
+          className="h-9 min-w-0 flex-1 rounded-ctl border border-line bg-elevated px-2 font-mono text-xs text-ink placeholder:text-ink-muted"
         />
         {isSecret ? (
           <button
@@ -177,7 +177,7 @@ export function ConnectionSetupView({
         </div>
         <pre
           aria-label={`${item.name} environment snippet`}
-          className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-[3px] border border-line bg-canvas p-2 font-mono text-micro text-ink"
+          className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-ctl border border-line bg-canvas p-2 font-mono text-micro text-ink"
         >
           {hasSnippet ? preview : 'Fill in a value to see the lines.'}
         </pre>

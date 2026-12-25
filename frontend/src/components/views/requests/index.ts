@@ -16,10 +16,6 @@ export {
   type MusicDetailModalProps,
 } from './MusicDetailModal';
 export {
-  ShelfmarkBooksPanel,
-  type ShelfmarkBooksPanelProps,
-} from './ShelfmarkBooksPanel';
-export {
   TrackseerrMixesTab,
   type TrackseerrMixesTabProps,
 } from './TrackseerrMixesTab';

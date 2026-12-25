@@ -26,6 +26,7 @@ import {
   type OnboardingService,
   type ValidationResult,
 } from '../services/onboarding/index.js';
+import { requireSession } from './shared.js';
 
 // eslint-disable-next-line no-control-regex -- rejects control characters in action labels
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
@@ -86,10 +87,8 @@ export async function registerOnboardingRoutes(
     '/api/onboarding/cards',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const placement = OnboardingPlacementSchema.safeParse(request.query.placement);
       if (!placement.success) {
         return reply.code(400).send({ error: 'A valid placement query parameter is required' });
@@ -104,10 +103,8 @@ export async function registerOnboardingRoutes(
     '/api/onboarding/cards/:id/dismiss',
     { preHandler: [requireAuth, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const id = OnboardingTemplateIdSchema.safeParse(request.params.id);
       if (!id.success || !(await opts.onboarding.dismiss(authSession.user, id.data))) {
         return reply.code(404).send({ error: 'Onboarding card not found' });
@@ -117,10 +114,8 @@ export async function registerOnboardingRoutes(
   );
 
   app.get('/api/admin/onboarding', { preHandler: [requireAuth, requireAdmin] }, async (request, reply) => {
-    const authSession = request.authSession;
-    if (!authSession) {
-      return reply.code(401).send({ error: 'Authentication required' });
-    }
+    const authSession = requireSession(request, reply);
+    if (!authSession) return;
     return OnboardingAdminResponseSchema.parse(await opts.onboarding.adminList(authSession.user));
   });
 
@@ -128,10 +123,8 @@ export async function registerOnboardingRoutes(
     '/api/admin/onboarding',
     { preHandler: [requireAuth, requireAdmin, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = OnboardingCreateSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({
@@ -142,7 +135,7 @@ export async function registerOnboardingRoutes(
       const data = parsed.data;
       if (
         opts.registry.get(data.id) ||
-        listCustomTemplates(opts.db).some((t) => t.id === data.id)
+        listCustomTemplates(opts.db, request.log).some((t) => t.id === data.id)
       ) {
         return reply.code(400).send({
           error: 'An onboarding card with this id already exists',
@@ -195,14 +188,12 @@ export async function registerOnboardingRoutes(
     '/api/admin/onboarding/:templateId',
     { preHandler: [requireAuth, requireAdmin, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const templateId = request.params.templateId;
       const template =
         opts.registry.get(templateId) ??
-        listCustomTemplates(opts.db).find((t) => t.id === templateId);
+        listCustomTemplates(opts.db, request.log).find((t) => t.id === templateId);
       if (!template) {
         return reply.code(404).send({ error: 'Onboarding template not found' });
       }
@@ -275,10 +266,8 @@ export async function registerOnboardingRoutes(
     '/api/admin/onboarding/:templateId',
     { preHandler: [requireAuth, requireAdmin, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const id = request.params.templateId;
       if (opts.registry.get(id)) {
         return reply

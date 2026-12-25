@@ -9,6 +9,7 @@ import type {
 } from '@homelobby/shared';
 import { fetchMyWatchHistory } from '../../services/api';
 import { ListRow } from '../ui';
+import { formatDuration, formatTime } from '../../lib';
 
 export interface StatsViewProps {
   readonly stats: UserStatsResponse | null;
@@ -27,34 +28,10 @@ function getBucketLabel(queryDays: number): string {
     case 30:
       return 'Last 30 Days';
     case 0:
-      return 'All Time';
+      return 'All time';
     default:
       return `Last ${queryDays} Days`;
   }
-}
-
-function formatDuration(totalSeconds: number): string {
-  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
-  const totalMinutes = Math.floor(safeSeconds / 60);
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-
-  if (hours > 0) {
-    return `${hours}h ${minutes}m`;
-  }
-  return `${minutes}m`;
-}
-
-function formatTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return '—';
-  }
-  return date.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
 }
 
 function formatPlayedAt(value: string): string {
@@ -88,15 +65,15 @@ function WatchTimeCard({ bucket }: { readonly bucket: WatchTimeBucket }): JSX.El
   const playLabel = bucket.totalPlays === 1 ? 'play' : 'plays';
 
   return (
-    <article className="flex flex-col justify-between gap-2 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-3.5 transition-colors hover:border-[var(--border-hover)] hover:bg-[var(--bg-card-hover)]">
-      <span className="text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+    <article className="flex flex-col justify-between gap-2 rounded-card border border-line bg-card p-3.5 transition-colors hover:border-line-hover hover:bg-card-hover">
+      <span className="text-micro font-semibold uppercase tracking-wider text-ink-secondary">
         {getBucketLabel(bucket.queryDays)}
       </span>
       <div className="text-xl font-semibold tracking-tight text-amber">
         {formatDuration(bucket.totalTimeSeconds)}
       </div>
-      <div className="text-xs text-[var(--text-muted)]">
-        <strong className="font-medium text-[var(--text-primary)]">{bucket.totalPlays}</strong>{' '}
+      <div className="text-xs text-ink-muted">
+        <strong className="font-medium text-ink">{bucket.totalPlays}</strong>{' '}
         {playLabel}
       </div>
     </article>
@@ -117,25 +94,25 @@ function TopPlayerRow({
   const playLabel = player.totalPlays === 1 ? 'play' : 'plays';
 
   return (
-    <li className="space-y-1.5 border-b border-[var(--border-subtle)] pb-2.5 last:border-b-0 last:pb-0">
+    <li className="space-y-1.5 border-b border-line-subtle pb-2.5 last:border-b-0 last:pb-0">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-medium text-[var(--text-primary)]">
+          <span className="truncate text-sm font-medium text-ink">
             {player.playerName}
           </span>
           {player.platform && (
-            <span className="shrink-0 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-micro uppercase tracking-wider text-[var(--text-secondary)]">
+            <span className="shrink-0 rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
               {player.platform}
             </span>
           )}
         </div>
-        <span className="shrink-0 text-xs text-[var(--text-secondary)]">
-          <strong className="font-medium text-[var(--text-primary)]">{player.totalPlays}</strong>{' '}
+        <span className="shrink-0 text-xs text-ink-secondary">
+          <strong className="font-medium text-ink">{player.totalPlays}</strong>{' '}
           {playLabel}
         </span>
       </div>
       <div
-        className="h-1 w-full overflow-hidden rounded-[2px] bg-[var(--bg-surface)]"
+        className="h-1 w-full overflow-hidden rounded-hair bg-surface"
         aria-hidden="true"
       >
         <div className="h-full bg-amber" style={{ width: `${widthPercent}%` }} />
@@ -152,7 +129,7 @@ function RecentActivityRow({ item }: { readonly item: RecentPlayItem }): JSX.Ele
   const displayTitle = item.fullTitle.trim().length > 0 ? item.fullTitle : item.title;
 
   return (
-    <li className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-2.5 last:border-b-0 last:pb-0">
+    <li className="flex items-start justify-between gap-3 border-b border-line-subtle pb-2.5 last:border-b-0 last:pb-0">
       <div className="flex min-w-0 items-start gap-2.5">
         <span
           className={`mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full ${indicatorClass}`}
@@ -160,9 +137,9 @@ function RecentActivityRow({ item }: { readonly item: RecentPlayItem }): JSX.Ele
           aria-label={completed ? 'Watched' : 'In progress'}
         />
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-[var(--text-primary)]">{displayTitle}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-            <span className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-micro uppercase tracking-wider text-[var(--text-secondary)]">
+          <p className="truncate text-sm font-medium text-ink">{displayTitle}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
+            <span className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
               {item.mediaType}
             </span>
             {item.year !== null && <span>{item.year}</span>}
@@ -177,10 +154,10 @@ function RecentActivityRow({ item }: { readonly item: RecentPlayItem }): JSX.Ele
       </div>
 
       <div className="shrink-0 text-right">
-        <div className="text-xs font-medium text-[var(--text-primary)]">
+        <div className="text-xs font-medium text-ink">
           {formatDuration(item.durationSeconds)}
         </div>
-        <div className="mt-0.5 text-micro uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="mt-0.5 text-micro uppercase tracking-wider text-ink-muted">
           {formatPlayedAt(item.playedAt)}
         </div>
       </div>
@@ -226,10 +203,10 @@ function WatchHistorySection(): JSX.Element {
   return (
     <section
       aria-label="Watch history"
-      className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4"
+      className="rounded-card border border-line bg-card p-4"
     >
-      <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-        Watch History
+      <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+        Watch history
       </h2>
       {error && (
         <p role="alert" className="mb-2 text-xs text-status-error">
@@ -237,7 +214,7 @@ function WatchHistorySection(): JSX.Element {
         </p>
       )}
       {items.length === 0 && !loading && !error ? (
-        <p className="text-xs text-[var(--text-muted)]">No watch history recorded yet.</p>
+        <p className="text-xs text-ink-muted">No watch history recorded yet.</p>
       ) : (
         <ul className="space-y-2">
           {items.map((item) => (
@@ -260,7 +237,7 @@ function WatchHistorySection(): JSX.Element {
           }}
           className="tape-deck-btn mt-3 h-9 px-3 text-xs"
         >
-          {loading ? 'Loading...' : 'Load more'}
+          {loading ? 'Loading…' : 'Load more'}
         </button>
       )}
     </section>
@@ -281,14 +258,14 @@ export function StatsView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <BarChart3 className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
-          <h1 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-primary)]">
+          <h1 className="text-sm font-semibold uppercase tracking-wide text-ink">
             Your Listening &amp; Watch Stats
           </h1>
           {stats?.configured === true && (
-            <span className="rounded-[3px] border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider text-amber">
+            <span className="rounded-ctl border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider text-amber">
               {stats.username}
             </span>
           )}
@@ -296,7 +273,7 @@ export function StatsView({
 
         <div className="flex flex-wrap items-center gap-3">
           {stats?.configured === true && (
-            <span className="text-micro uppercase tracking-wider text-[var(--text-muted)]">
+            <span className="text-micro uppercase tracking-wider text-ink-muted">
               Updated {formatTime(stats.fetchedAt)}
             </span>
           )}
@@ -322,36 +299,36 @@ export function StatsView({
         {error && (
           <div
             role="alert"
-            className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
             {error}
           </div>
         )}
 
         {loading && !stats ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-            Loading listening &amp; watch stats...
+          <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
+            Loading listening &amp; watch stats…
           </div>
         ) : !stats ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-            <p className="text-sm font-medium text-[var(--text-primary)]">
+          <div className="rounded-card border border-line bg-card p-6 text-center">
+            <p className="text-sm font-medium text-ink">
               Stats unavailable
             </p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            <p className="mt-1 text-xs text-ink-secondary">
               Try refreshing to load your Plex activity.
             </p>
           </div>
         ) : !stats.configured ? (
           <section
             aria-label="Stats integration status"
-            className="flex items-start gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4"
+            className="flex items-start gap-3 rounded-card border border-line bg-card p-4"
           >
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
             <div>
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                Stats Integration Not Configured
+              <h2 className="text-sm font-semibold text-ink">
+                Stats integration not configured
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+              <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
                 {stats.reason}
               </p>
             </div>
@@ -360,7 +337,7 @@ export function StatsView({
           <>
             <section aria-label="Watch time summary">
               {stats.watchTime.length === 0 ? (
-                <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4 text-xs text-[var(--text-secondary)]">
+                <div className="rounded-card border border-line bg-card p-4 text-xs text-ink-secondary">
                   No watch time recorded yet.
                 </div>
               ) : (
@@ -375,13 +352,13 @@ export function StatsView({
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               <section
                 aria-label="Top players"
-                className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4"
+                className="rounded-card border border-line bg-card p-4"
               >
-                <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                  Top Players
+                <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+                  Top players
                 </h2>
                 {stats.topPlayers.length === 0 ? (
-                  <p className="text-xs text-[var(--text-muted)]">No player activity recorded yet.</p>
+                  <p className="text-xs text-ink-muted">No player activity recorded yet.</p>
                 ) : (
                   <ul className="space-y-3">
                     {stats.topPlayers.map((player) => (
@@ -397,13 +374,13 @@ export function StatsView({
 
               <section
                 aria-label="Recent activity"
-                className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4"
+                className="rounded-card border border-line bg-card p-4"
               >
-                <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                  Recent Activity
+                <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+                  Recent activity
                 </h2>
                 {stats.recentHistory.length === 0 ? (
-                  <p className="text-xs text-[var(--text-muted)]">No recent plays recorded yet.</p>
+                  <p className="text-xs text-ink-muted">No recent plays recorded yet.</p>
                 ) : (
                   <ul className="space-y-3">
                     {stats.recentHistory.map((item, idx) => (

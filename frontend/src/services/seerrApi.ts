@@ -34,69 +34,7 @@ import {
   type SeerrRequestRecord,
   type SeerrRequestsListResponse,
 } from '@homelobby/shared';
-import { ApiError } from './api';
-import { FEATURE_DISABLED_CODE, FEATURE_DISABLED_MESSAGE, detectFeatureDisabled } from './featureGate';
-
-async function extractErrorMessage(response: Response): Promise<string> {
-  try {
-    const body: unknown = await response.json();
-    if (
-      typeof body === 'object' &&
-      body !== null &&
-      'error' in body &&
-      typeof body.error === 'string' &&
-      body.error.trim().length > 0
-    ) {
-      return body.error;
-    }
-  } catch {
-    // Non-JSON or empty error body; fall back to HTTP status.
-  }
-
-  return response.statusText.trim().length > 0
-    ? `${response.status} ${response.statusText}`
-    : `HTTP ${response.status}`;
-}
-
-async function requestJson(
-  url: string,
-  init: RequestInit,
-  fetchImpl: typeof fetch = fetch,
-): Promise<unknown> {
-  const response = await fetchImpl(url, {
-    ...init,
-    credentials: 'same-origin',
-  });
-
-  if (!response.ok) {
-    if (await detectFeatureDisabled(response)) {
-      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
-    }
-    const message = await extractErrorMessage(response);
-    throw new ApiError(message, response.status);
-  }
-
-  return (await response.json()) as unknown;
-}
-
-async function requestVoid(
-  url: string,
-  init: RequestInit,
-  fetchImpl: typeof fetch = fetch,
-): Promise<void> {
-  const response = await fetchImpl(url, {
-    ...init,
-    credentials: 'same-origin',
-  });
-
-  if (!response.ok) {
-    if (await detectFeatureDisabled(response)) {
-      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
-    }
-    const message = await extractErrorMessage(response);
-    throw new ApiError(message, response.status);
-  }
-}
+import { mutationHeaders, requestJson, requestVoid } from './http';
 
 export async function fetchSeerrHome(
   fetchImpl: typeof fetch = fetch,
@@ -153,10 +91,7 @@ export async function submitSeerrMediaRequest(
     '/api/requests/media',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },
     fetchImpl,
@@ -173,9 +108,7 @@ export async function cancelSeerrRequest(
     `/api/requests/media/requests/${requestId}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -191,10 +124,7 @@ export async function updateSeerrRequestSeasons(
     `/api/requests/media/requests/${requestId}/seasons`,
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify({ seasons }),
     },
     fetchImpl,

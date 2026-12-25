@@ -23,7 +23,7 @@ export function PickArtistsBanner({
   return (
     <section
       aria-label="Make Discover yours"
-      className="relative overflow-hidden rounded-[4px] border border-line-subtle bg-card"
+      className="relative overflow-hidden rounded-card border border-line-subtle bg-card"
     >
       <button
         type="button"
@@ -31,12 +31,12 @@ export function PickArtistsBanner({
         disabled={isDismissing}
         aria-label="Not now"
         title="Not now"
-        className="absolute right-0 top-0 z-10 inline-flex h-11 w-11 items-center justify-center text-neutral-500 hover:text-neutral-200 disabled:opacity-50"
+        className="absolute right-0 top-0 z-10 inline-flex h-11 w-11 items-center justify-center text-ink-muted hover:text-ink/90 disabled:opacity-50"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>
       <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 p-2 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-x-4 sm:p-4">
-        <div className="relative flex h-28 w-28 items-center justify-center overflow-hidden rounded-[4px] border-2 border-amber/70 bg-obsidian shadow-xl sm:h-36 sm:w-36">
+        <div className="relative flex h-28 w-28 items-center justify-center overflow-hidden rounded-card border-2 border-amber/70 bg-obsidian shadow-xl sm:h-36 sm:w-36">
           {tiles.length >= 4 ? (
             <div className="grid h-full w-full grid-cols-2 grid-rows-2">
               {tiles.map((url) => (
@@ -59,11 +59,11 @@ export function PickArtistsBanner({
         <div className="flex min-w-0 flex-col justify-between gap-2 pr-8">
           <div className="min-w-0">
             <span className="font-mono text-micro uppercase tracking-widest text-amber">For you</span>
-            <h2 className="font-mono text-[17px] font-black leading-tight tracking-tight text-white sm:text-3xl">
+            <h2 className="font-mono text-lg font-black leading-tight tracking-tight text-ink sm:text-3xl">
               Make Discover yours
             </h2>
           </div>
-          <p className="text-sm text-neutral-300">
+          <p className="text-sm text-ink/85">
             {message ??
               (onStart
                 ? "Pick a few artists you love and we'll tune your picks and mixes."
@@ -102,7 +102,7 @@ export function PickArtistsBanner({
               <button
                 type="button"
                 onClick={listenBrainz.onSetup}
-                className={`tape-deck-btn min-h-[44px] w-full justify-center px-3 text-micro text-neutral-200 sm:min-h-[32px] ${
+                className={`tape-deck-btn min-h-[44px] w-full justify-center px-3 text-micro text-ink/90 sm:min-h-[32px] ${
                   onStart ? '' : 'col-span-2'
                 }`}
               >

@@ -1,4 +1,5 @@
 import type { IdentitySignInPolicy } from '../../db/index.js';
+import { PLEX_INTEGRATION, upsertIdentity } from '../identity/index.js';
 import type { PlexAuthClient } from '../plexAuth.js';
 import type { AuthProviderAdapter } from './types.js';
 
@@ -20,6 +21,21 @@ export function createPlexAuthProvider(
     isConfigured,
     canGrantAdmin: isConfigured,
     signInPolicy: () => PLEX_POLICY,
+    onSignIn(user, { db, logger }) {
+      if (user.plexUserId === null) return;
+      upsertIdentity(
+        db,
+        {
+          userId: user.id,
+          integration: PLEX_INTEGRATION,
+          externalId: user.plexUserId,
+          username: user.username,
+          email: user.email,
+          source: 'signin',
+        },
+        logger,
+      );
+    },
     async start({ forwardUrl }) {
       const pin = await plexAuth.createPin(forwardUrl ? { forwardUrl } : undefined);
       return {

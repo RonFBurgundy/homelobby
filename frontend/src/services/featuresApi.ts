@@ -7,6 +7,7 @@ import {
   type UpdateFeatureRequest,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
+import { mutationHeaders } from './http';
 
 /** Every feature with whether it is set up (`configured`) and switched on (`enabled`). */
 export async function fetchAdminFeatures(
@@ -28,7 +29,7 @@ export async function updateFeature(
     `/api/admin/features/${encodeURIComponent(id)}`,
     {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(body),
     },
     fetchImpl,
@@ -56,7 +57,7 @@ export async function setFeatureAccess(
     `/api/admin/feature-access/${encodeURIComponent(subject)}`,
     {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(body),
     },
     fetchImpl,

@@ -191,7 +191,7 @@ export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {
               Search the music library
             </label>
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
               aria-hidden="true"
             />
             <input
@@ -200,8 +200,8 @@ export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={mode === 'artists' ? 'Search artists...' : 'Search albums...'}
-              className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+              placeholder={mode === 'artists' ? 'Search artists…' : 'Search albums…'}
+              className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
             />
           </div>
         }
@@ -212,7 +212,7 @@ export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {
 
       <div className="min-h-0 flex-1 overflow-y-auto pt-4">
         {error ? (
-          <div role="alert" className="mb-4 rounded-[3px] border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber">
+          <div role="alert" className="mb-4 rounded-ctl border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber">
             {error}
           </div>
         ) : null}
@@ -233,7 +233,7 @@ export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {
           />
         ) : null}
         {empty && !loading && !error ? (
-          <div className="flex flex-col items-center gap-2 py-12 text-center text-xs text-[var(--text-muted)]">
+          <div className="flex flex-col items-center gap-2 py-12 text-center text-xs text-ink-muted">
             <Library className="h-8 w-8 text-amber/60" aria-hidden="true" />
             <p>
               {configured === false
@@ -245,8 +245,8 @@ export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {
           </div>
         ) : null}
         {loading && empty ? (
-          <p className="text-xs text-[var(--text-muted)]" role="status">
-            Loading music library...
+          <p className="text-xs text-ink-muted" role="status">
+            Loading music library…
           </p>
         ) : null}
         {hasMore && !loading ? (

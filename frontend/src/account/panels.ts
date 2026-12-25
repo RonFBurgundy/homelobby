@@ -38,6 +38,11 @@ export interface AccountPanelDef extends FeatureRequirement {
   readonly placement: AccountPanelPlacement;
   /** Ascending sort key within a placement. */
   readonly order: number;
+  /**
+   * When true, the panel fetches its own data and renders even when `summary.integrations[integration]`
+   * is absent (it receives `data: undefined` and hides itself when unavailable).
+   */
+  readonly standalone?: boolean;
   readonly render: (props: AccountPanelProps) => ReactNode;
 }
 
@@ -82,7 +87,7 @@ export function panelsWithData(
 ): readonly PanelEntry[] {
   return registry.list(placement, available).flatMap((def) => {
     const data = integrations[def.integration];
-    return data === undefined ? [] : [{ def, data }];
+    return data === undefined && !def.standalone ? [] : [{ def, data }];
   });
 }
 

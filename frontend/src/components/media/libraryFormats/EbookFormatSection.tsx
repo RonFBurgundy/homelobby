@@ -63,7 +63,7 @@ export function EbookFormatSection({ book, ctx }: EbookSectionProps): JSX.Elemen
     ctx.onOpenAccount !== undefined;
 
   return (
-    <FormatRow label="Ebook" icon={BookOpen} saveLabel="Save Book" save={save}>
+    <FormatRow label="Ebook" icon={BookOpen} saveLabel="Save book" save={save}>
       {canSend && (
         <button
           type="button"
@@ -72,7 +72,7 @@ export function EbookFormatSection({ book, ctx }: EbookSectionProps): JSX.Elemen
           className="tape-deck-btn h-9 px-3.5 text-xs text-amber"
         >
           <Send className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{ctx.sending ? 'Sending...' : 'Send to e-Reader'}</span>
+          <span>{ctx.sending ? 'Sending…' : 'Send to e-Reader'}</span>
         </button>
       )}
       {showManageEreaders && (
@@ -102,7 +102,7 @@ export function EbookFormatSection({ book, ctx }: EbookSectionProps): JSX.Elemen
           </a>
         ))
       ) : (
-        <span className="text-micro uppercase tracking-wider text-[var(--text-muted)]">
+        <span className="text-micro uppercase tracking-wider text-ink-muted">
           No downloadable formats
         </span>
       )}

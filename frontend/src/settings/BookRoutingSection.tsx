@@ -26,7 +26,7 @@ export const IDLE_BOOK_ROUTING_STATUS: BookRoutingStatus = {
 };
 
 const CONTROL_CLASS =
-  'h-11 w-full rounded-[3px] border border-line bg-elevated px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
+  'h-11 w-full rounded-ctl border border-line bg-elevated px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
 
 export interface BookRoutingFormProps {
   readonly data: AdminBookRoutingResponse;
@@ -57,7 +57,7 @@ export function BookRoutingForm({
   return (
     <section
       aria-labelledby="book-routing-title"
-      className="space-y-4 rounded-[4px] border border-line-subtle bg-card p-3"
+      className="space-y-4 rounded-card border border-line-subtle bg-card p-3"
     >
       <div className="space-y-1">
         <h3
@@ -139,7 +139,7 @@ export function BookRoutingForm({
           disabled={!changed || status.saving || !canSave}
           className="tape-deck-btn inline-flex h-11 w-full items-center justify-center px-4 text-micro text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
-          {status.saving ? 'Saving...' : 'Save'}
+          {status.saving ? 'Saving…' : 'Save'}
         </button>
         {status.saved ? (
           <span role="status" className="text-xs text-status-success">
@@ -151,7 +151,7 @@ export function BookRoutingForm({
       {status.error ? (
         <div
           role="alert"
-          className="break-words rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
         >
           {status.error}
         </div>
@@ -238,7 +238,7 @@ export function BookRoutingSection({ csrfToken }: BookRoutingSectionProps): JSX.
     return loadError ? (
       <div
         role="alert"
-        className="flex flex-wrap items-center gap-3 rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+        className="flex flex-wrap items-center gap-3 rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
       >
         <span className="min-w-0 break-words">{loadError}</span>
         <button
@@ -253,7 +253,7 @@ export function BookRoutingSection({ csrfToken }: BookRoutingSectionProps): JSX.
     ) : (
       <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
         <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading request routing...
+        Loading request routing…
       </div>
     );
   }

@@ -11,13 +11,9 @@ import {
   type TotpSetupResponse,
   type TotpStatusResponse,
 } from '@homelobby/shared';
-import { requestJson } from './trackseerrApi';
+import { mutationHeaders, requestJson } from './http';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
-
-function csrfHeaders(csrfToken: string): Record<string, string> {
-  return { ...JSON_HEADERS, 'X-CSRF-Token': csrfToken };
-}
 
 /** Second step of sign-in: the code (or a recovery code) for the pending ticket cookie. */
 export async function verifyMfa(
@@ -43,7 +39,7 @@ export async function startTotpSetup(
 ): Promise<TotpSetupResponse> {
   const data = await requestJson(
     '/api/account/totp/setup',
-    { method: 'POST', headers: csrfHeaders(csrfToken) },
+    { method: 'POST', headers: mutationHeaders(csrfToken) },
     fetchImpl,
   );
   return TotpSetupResponseSchema.parse(data);
@@ -56,7 +52,7 @@ export async function confirmTotpSetup(
 ): Promise<RecoveryCodesResponse> {
   const data = await requestJson(
     '/api/account/totp/confirm',
-    { method: 'POST', headers: csrfHeaders(csrfToken), body: JSON.stringify({ code }) },
+    { method: 'POST', headers: mutationHeaders(csrfToken), body: JSON.stringify({ code }) },
     fetchImpl,
   );
   return RecoveryCodesResponseSchema.parse(data);
@@ -69,7 +65,7 @@ export async function disableTotp(
 ): Promise<void> {
   await requestJson(
     '/api/account/totp/disable',
-    { method: 'POST', headers: csrfHeaders(csrfToken), body: JSON.stringify(proof) },
+    { method: 'POST', headers: mutationHeaders(csrfToken), body: JSON.stringify(proof) },
     fetchImpl,
   );
 }
@@ -81,7 +77,7 @@ export async function regenerateRecoveryCodes(
 ): Promise<RecoveryCodesResponse> {
   const data = await requestJson(
     '/api/account/totp/recovery-codes',
-    { method: 'POST', headers: csrfHeaders(csrfToken), body: JSON.stringify(proof) },
+    { method: 'POST', headers: mutationHeaders(csrfToken), body: JSON.stringify(proof) },
     fetchImpl,
   );
   return RecoveryCodesResponseSchema.parse(data);
@@ -99,7 +95,7 @@ export async function resetUserTotp(
 ): Promise<void> {
   await requestJson(
     `/api/admin/users/${encodeURIComponent(String(userId))}/totp/reset`,
-    { method: 'POST', headers: csrfHeaders(csrfToken) },
+    { method: 'POST', headers: mutationHeaders(csrfToken) },
     fetchImpl,
   );
 }

@@ -97,7 +97,7 @@ export function OverflowMenu({ label, items, className = '' }: OverflowMenuProps
         }}
         className="flex h-11 w-11 items-center justify-center focus:outline-none focus-visible:ring-1 focus-visible:ring-amber"
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-[3px] border border-line-subtle bg-obsidian/90 text-ink-secondary backdrop-blur-sm hover:text-amber">
+        <span className="flex h-7 w-7 items-center justify-center rounded-ctl border border-line-subtle bg-obsidian/90 text-ink-secondary backdrop-blur-sm hover:text-amber">
           <MoreVertical className="h-4 w-4" aria-hidden="true" />
         </span>
       </button>
@@ -108,7 +108,7 @@ export function OverflowMenu({ label, items, className = '' }: OverflowMenuProps
           aria-label={label}
           onKeyDown={onMenuKeyDown}
           style={placement}
-          className="fixed z-50 rounded-[4px] border border-line bg-surface py-1 shadow-xl"
+          className="fixed z-50 rounded-card border border-line bg-surface py-1 shadow-xl"
         >
           {items.map((item, index) => (
             <button
@@ -124,7 +124,7 @@ export function OverflowMenu({ label, items, className = '' }: OverflowMenuProps
                 item.onSelect();
                 close();
               }}
-              className="flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left text-xs text-white hover:bg-card-hover focus:bg-card-hover focus:outline-none disabled:opacity-50 sm:min-h-[36px]"
+              className="flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left text-xs text-ink hover:bg-card-hover focus:bg-card-hover focus:outline-none disabled:opacity-50 sm:min-h-[36px]"
             >
               {item.icon ? <span className="shrink-0">{item.icon}</span> : null}
               <span className="min-w-0 flex-1 break-words">{item.label}</span>

@@ -114,7 +114,7 @@ describe('music library components', () => {
     expect(html).toContain('Recently added');
     expect(html).toContain('Albums A-Z');
     expect(html).toContain('Artists A-Z');
-    expect(html).toContain('Search albums...');
+    expect(html).toContain('Search albums…');
     expect(html).toContain('aria-label="Refresh music library"');
   });
 });
@@ -158,13 +158,13 @@ describe('library availability on music discovery', () => {
 
   it('shows "In Library" on the card, but never over a more specific request status', () => {
     const plain = renderToStaticMarkup(<MusicCoverCard item={item} onOpenDetail={vi.fn()} inLibrary />);
-    expect(plain).toContain('In Library');
-    expect(renderToStaticMarkup(<MusicCoverCard item={item} onOpenDetail={vi.fn()} />)).not.toContain('In Library');
+    expect(plain).toContain('In library');
+    expect(renderToStaticMarkup(<MusicCoverCard item={item} onOpenDetail={vi.fn()} />)).not.toContain('In library');
     const requested = renderToStaticMarkup(
       <MusicCoverCard item={{ ...item, requestStatus: 'requested' }} onOpenDetail={vi.fn()} inLibrary />,
     );
     expect(requested).toContain('Requested');
-    expect(requested).not.toContain('In Library');
+    expect(requested).not.toContain('In library');
   });
 });
 

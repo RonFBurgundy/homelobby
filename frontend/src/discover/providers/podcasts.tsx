@@ -74,7 +74,7 @@ export function buildPodcastRows(
           ))}
           <SeeMoreCard
             variant="square"
-            label="Browse Podcasts"
+            label="Browse podcasts"
             subtitle="All shows"
             onClick={() => onNavigate('podcasts')}
           />

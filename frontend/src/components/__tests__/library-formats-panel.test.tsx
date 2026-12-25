@@ -115,9 +115,9 @@ describe('LibraryFormatsView', () => {
 
   it('shows a labelled skeleton row while a match is loading and hides the request slot', () => {
     const primary = ebookPrimary([AUDIOBOOK_MATCH]);
-    const html = renderView(primary, new Map(), createElement('button', null, 'Request Audiobook'));
+    const html = renderView(primary, new Map(), createElement('button', null, 'Request audiobook'));
     expect(html).toContain('aria-label="Loading Audiobook"');
-    expect(html).not.toContain('Request Audiobook');
+    expect(html).not.toContain('Request audiobook');
   });
 
   it('omits a match that resolved to null and keeps the request slot available', () => {
@@ -125,22 +125,22 @@ describe('LibraryFormatsView', () => {
     const html = renderView(
       primary,
       new Map([[matchKey(AUDIOBOOK_MATCH), done(null)]]),
-      createElement('button', null, 'Request Audiobook'),
+      createElement('button', null, 'Request audiobook'),
     );
     expect(html).not.toContain('data-library-format="audiobook"');
     expect(html).toContain('data-library-format="ebook"');
-    expect(html).toContain('Request Audiobook');
+    expect(html).toContain('Request audiobook');
   });
 
   it('shows the request slot when there are no matches and hides it when a section rendered', () => {
-    const slot = createElement('button', null, 'Request Audiobook');
-    expect(renderView(ebookPrimary([]), new Map(), slot)).toContain('Request Audiobook');
+    const slot = createElement('button', null, 'Request audiobook');
+    expect(renderView(ebookPrimary([]), new Map(), slot)).toContain('Request audiobook');
     const withMatch = renderView(
       ebookPrimary([AUDIOBOOK_MATCH]),
       new Map([[matchKey(AUDIOBOOK_MATCH), done(AUDIO_ENTRY)]]),
       slot,
     );
-    expect(withMatch).not.toContain('Request Audiobook');
+    expect(withMatch).not.toContain('Request audiobook');
   });
 
   it('skips a format with no registered section and warns once', () => {
@@ -236,7 +236,7 @@ describe('detail modals', () => {
     expect(out).toContain('aria-label="Formats"');
     expect(out).toContain('data-library-format="ebook"');
     expect(out).toContain('aria-label="Loading Audiobook"');
-    expect(out).not.toContain('In Audiobook Library');
+    expect(out).not.toContain('In audiobook library');
   });
 
   it('AudiobookDetailModal shows the Formats panel and no cross-format badge', () => {
@@ -248,13 +248,13 @@ describe('detail modals', () => {
     );
     expect(out).toContain('data-library-format="audiobook"');
     expect(out).toContain('aria-label="Loading Ebook"');
-    expect(out).not.toContain('In Ebook Library');
+    expect(out).not.toContain('In ebook library');
   });
 
   it('shows the request button inside the panel when the other format is absent', () => {
     const out = html(
       createElement(BookDetailModal, { book: { ...BOOK, hasAudiobook: false }, onClose: vi.fn(), csrfToken: 'c' }),
     );
-    expect(out).toContain('Request Audiobook');
+    expect(out).toContain('Request audiobook');
   });
 });

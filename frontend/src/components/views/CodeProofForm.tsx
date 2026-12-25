@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { MfaVerifyRequest } from '@homelobby/shared';
+import { TextInput } from '../ui';
 
 export interface CodeProofFormProps {
   /** Unique prefix for element ids (the form can appear twice on a page). */
@@ -14,8 +15,6 @@ export interface CodeProofFormProps {
   readonly onCancel?: () => void;
 }
 
-const INPUT_CLASS =
-  'mt-1 h-11 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] px-3 font-mono text-sm tracking-widest text-[var(--text-primary)] focus:border-amber focus:outline-none disabled:opacity-50';
 
 /** One-time code entry: a 6-digit authenticator code, or a recovery code. */
 export function CodeProofForm({
@@ -47,10 +46,12 @@ export function CodeProofForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-3" aria-label={submitLabel}>
       <div>
-        <label htmlFor={inputId} className="text-xs text-[var(--text-secondary)]">
+        <label htmlFor={inputId} className="text-xs text-ink-secondary">
           {usingRecovery ? 'Recovery code' : 'Authenticator code'}
         </label>
-        <input
+        <TextInput
+          size="lg"
+          className="mt-1 font-mono text-sm tracking-widest"
           id={inputId}
           name={usingRecovery ? 'recovery-code' : 'one-time-code'}
           type="text"
@@ -65,9 +66,8 @@ export function CodeProofForm({
           disabled={pending}
           aria-describedby={hintId}
           onChange={(event) => setValue(event.target.value)}
-          className={INPUT_CLASS}
         />
-        <p id={hintId} className="mt-1 text-micro text-[var(--text-secondary)]">
+        <p id={hintId} className="mt-1 text-micro text-ink-secondary">
           {usingRecovery
             ? 'Each recovery code works once.'
             : 'Enter the 6-digit code from your authenticator app.'}
@@ -77,9 +77,9 @@ export function CodeProofForm({
         <button
           type="submit"
           disabled={pending || !ready}
-          className="tape-deck-btn h-11 w-full px-4 text-xs text-[var(--text-primary)] disabled:opacity-50"
+          className="tape-deck-btn h-11 w-full px-4 text-xs text-ink disabled:opacity-50"
         >
-          {pending ? 'Checking...' : submitLabel}
+          {pending ? 'Checking…' : submitLabel}
         </button>
         {onCancel ? (
           <button

@@ -7,6 +7,9 @@ export const SIGNED_IN_MAX = 600;
 /** Requests per minute for everyone else, counted per client IP. */
 export const SIGNED_OUT_MAX = 120;
 
+/** Per-route cap for cover/art proxy routes: generous for grids, but not unbounded. */
+export const MEDIA_ART_RATE_LIMIT = { max: 2000, timeWindow: '1 minute' } as const;
+
 export interface RateLimitRouteOptions {
   readonly max: number;
   readonly timeWindow: string;

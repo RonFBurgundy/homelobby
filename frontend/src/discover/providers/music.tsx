@@ -113,7 +113,7 @@ export function buildMusicRows(
           })}
           <SeeMoreCard
             variant="square"
-            label="Browse Music"
+            label="Browse music"
             subtitle="All For-Me picks"
             onClick={() => setFilter('music')}
           />
@@ -441,7 +441,7 @@ export function useMusicDiscover(
   const picksErrorBanner = picksError ? (
     <div
       role="alert"
-      className="flex items-start justify-between gap-2 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+      className="flex items-start justify-between gap-2 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
     >
       <span>{picksError}</span>
       <button
@@ -520,10 +520,10 @@ export function useMusicDiscover(
         {notice ? (
           <div
             role={notice.tone === 'error' ? 'alert' : 'status'}
-            className={`flex items-start justify-between gap-2 rounded-[3px] border px-3 py-2 text-xs ${
+            className={`flex items-start justify-between gap-2 rounded-ctl border px-3 py-2 text-xs ${
               notice.tone === 'error'
                 ? 'border-status-error/40 bg-status-error/10 text-status-error'
-                : 'border-line-subtle bg-card text-neutral-200'
+                : 'border-line-subtle bg-card text-ink/90'
             }`}
           >
             <span className="min-w-0 break-words">{notice.message}</span>
@@ -641,7 +641,7 @@ export function renderMusicFilterView({
   }
   return (
     !musicConfigured ? (
-      <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--text-secondary)]">
+      <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
         TrackSeerr music discovery is not configured.
       </div>
     ) : expandedMusicRow ? (
@@ -650,12 +650,12 @@ export function renderMusicFilterView({
           <button
             type="button"
             onClick={() => setExpandedMusicRowKey(null)}
-            className="tape-deck-btn inline-flex h-8 items-center gap-1.5 px-3 text-micro text-neutral-200"
+            className="tape-deck-btn inline-flex h-8 items-center gap-1.5 px-3 text-micro text-ink/90"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Back to Music Rows
           </button>
-          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-white">
+          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-ink">
             {expandedMusicRow.title}
           </h2>
         </div>
@@ -687,8 +687,8 @@ export function renderMusicFilterView({
         {onboardingBanner}
         {renderFilteredRecent()}
         <div className="flex items-center justify-between gap-2">
-          <p className="font-mono text-micro uppercase tracking-wider text-[var(--text-secondary)]">
-            Personalized TrackSeerr Picks
+          <p className="font-mono text-micro uppercase tracking-wider text-ink-secondary">
+            Personalized TrackSeerr picks
           </p>
           <button
             type="button"
@@ -700,7 +700,7 @@ export function renderMusicFilterView({
               className={`h-3.5 w-3.5 ${refreshingPicks ? 'animate-spin' : ''}`}
               aria-hidden="true"
             />
-            Refresh Picks
+            Refresh picks
           </button>
         </div>
         {allMusicRows.map((row) => {
@@ -736,7 +736,7 @@ export function renderMusicFilterView({
               })}
               <SeeMoreCard
                 variant="square"
-                label="See All"
+                label="See all"
                 subtitle={`${row.items.length} picks`}
                 onClick={() => setExpandedMusicRowKey(row.key)}
               />

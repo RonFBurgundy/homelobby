@@ -101,7 +101,7 @@ export function toTrackRequest(track: MusicPlaylistTrack): CreateMusicRequest {
   return {
     itemType: 'track',
     title: track.title,
-    artist: track.artist || 'Unknown Artist',
+    artist: track.artist || 'Unknown artist',
     album: track.album,
     coverUrl: null,
     releaseDate: null,

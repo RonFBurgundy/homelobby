@@ -33,7 +33,12 @@ import {
   BOOKS_INTEGRATION,
   recordLocalRequest,
 } from '../../services/quotas/index.js';
-import { parseDigits, parseRequestIdParam } from '../../routes/shared.js';
+import {
+  errorMessage,
+  parseDigits,
+  parseRequestIdParam,
+  requireSession,
+} from '../../routes/shared.js';
 import type { BookDiscoverProvider, BookMetadataProvider } from '../../providers/index.js';
 import {
   extractFulfilmentErrorStatus,
@@ -43,6 +48,7 @@ import {
 } from '../../services/bookFulfilment/types.js';
 import type { RouteDeps } from '../types.js';
 import { sendFeatureDisabled } from '../../services/features/visibility.js';
+import { MEDIA_ART_RATE_LIMIT } from '../../security/rateLimit.js';
 
 /** Users with a book request POST currently running (quota guard against parallel submits). */
 const bookPostsInFlight = new Set<number>();
@@ -104,7 +110,7 @@ export async function registerHomelobbyRoutes(
         return BookDiscoverResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to load books discover rows',
         );
         return reply.code(502).send({ error: 'Unable to load books discover right now' });
@@ -137,7 +143,7 @@ export async function registerHomelobbyRoutes(
         return BookSearchResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to search book metadata',
         );
         return reply.code(502).send({ error: 'Unable to search books right now' });
@@ -150,7 +156,7 @@ export async function registerHomelobbyRoutes(
     {
       preHandler: [requireAuth],
       config: {
-        rateLimit: false,
+        rateLimit: MEDIA_ART_RATE_LIMIT,
       },
     },
     async (request, reply) => {
@@ -168,7 +174,7 @@ export async function registerHomelobbyRoutes(
           .send(cover.buffer);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
+          { err: errorMessage(err) },
           'Failed to proxy Shelfmark book cover',
         );
         return reply.code(502).send({ error: 'Unable to load book cover' });
@@ -199,10 +205,8 @@ export async function registerHomelobbyRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const rawLimit = request.query.limit;
       const rawOffset = request.query.offset;
       const paged = rawLimit !== undefined || rawOffset !== undefined;
@@ -227,7 +231,7 @@ export async function registerHomelobbyRoutes(
           }
         } catch (err) {
           request.log.warn(
-            { err: err instanceof Error ? err.message : 'Unknown error' },
+            { err: errorMessage(err) },
             'Failed to load Shelfmark queue for book download progress',
           );
         }
@@ -246,10 +250,8 @@ export async function registerHomelobbyRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = CreateBookRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid book request payload' });
@@ -312,7 +314,7 @@ export async function registerHomelobbyRoutes(
                   nextBackend: nextBackend.id,
                   kind: parsed.data.kind,
                   status,
-                  err: err instanceof Error ? err.message : 'Unknown error',
+                  err: errorMessage(err),
                 },
                 'Book fulfilment backend failed; falling back to next configured backend',
               );
@@ -323,7 +325,7 @@ export async function registerHomelobbyRoutes(
                 backend: backend.id,
                 kind: parsed.data.kind,
                 status,
-                err: err instanceof Error ? err.message : 'Unknown error',
+                err: errorMessage(err),
               },
               'Failed to submit book request to fulfilment backend',
             );
@@ -388,7 +390,7 @@ export async function registerHomelobbyRoutes(
             } catch (dbErr) {
               app.log.warn(
                 {
-                  err: dbErr instanceof Error ? dbErr.message : 'Unknown error',
+                  err: errorMessage(dbErr),
                   requestId: created.id,
                   backend: chosenBackend.id,
                 },
@@ -418,7 +420,7 @@ export async function registerHomelobbyRoutes(
               }
               app.log.warn(
                 {
-                  err: err instanceof Error ? err.message : 'Unknown error',
+                  err: errorMessage(err),
                   requestId: created.id,
                   backend: chosenBackend.id,
                 },
@@ -452,10 +454,8 @@ export async function registerHomelobbyRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const id = parseRequestIdParam(request.params.id);
       if (id === null) {
         return reply.code(400).send({ error: 'Invalid book request ID' });
@@ -482,10 +482,8 @@ export async function registerHomelobbyRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const issues = listMediaIssuesForUser(db, authSession.user);
       return LocalMediaIssuesResponseSchema.parse({ issues });
     },
@@ -497,10 +495,8 @@ export async function registerHomelobbyRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = CreateLocalMediaIssueRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid issue payload' });

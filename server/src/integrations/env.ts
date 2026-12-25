@@ -66,10 +66,8 @@ export function parseUrlEnv(env: IntegrationEnv, name: string, logger?: UrlEnvLo
   if (raw === '') return '';
   const result = validateServiceUrl(raw);
   if (!result.ok) {
-    // Reasons can quote part of the value (host, scheme); keep only the category before the colon.
     const fields = { variable: name, reason: (result.reason ?? 'Invalid URL').split(':')[0] };
-    if (logger) logger.warn(fields, 'Ignoring invalid service URL variable');
-    else console.warn('Ignoring invalid service URL variable', fields);
+    logger?.warn(fields, 'Ignoring invalid service URL variable');
     return '';
   }
   return raw.replace(/\/+$/, '');

@@ -122,7 +122,7 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
   }
 
   function allTemplates(): readonly OnboardingTemplate[] {
-    const custom = listCustomTemplates(db).map(
+    const custom = listCustomTemplates(db, log).map(
       (c): OnboardingTemplate => ({
         id: c.id,
         serviceSlug: c.serviceSlug,
@@ -141,7 +141,7 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
 
   return {
     async cardsFor(user, placement): Promise<OnboardingCard[]> {
-      const overrides = listOverrides(db);
+      const overrides = listOverrides(db, log);
       const dismissed = listDismissedTemplateIds(db, user.id);
       const ctx = contextFor(user);
       const candidates = allTemplates().filter(
@@ -202,7 +202,7 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
     },
 
     async adminList(user): Promise<OnboardingAdminResponse> {
-      const overrides = listOverrides(db);
+      const overrides = listOverrides(db, log);
       const ctx = contextFor(user);
       const entries = await Promise.all(
         allTemplates().map(async (t): Promise<[OnboardingTemplate, OnboardingAdminTemplate]> => {

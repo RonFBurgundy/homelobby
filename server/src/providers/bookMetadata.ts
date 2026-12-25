@@ -14,6 +14,8 @@ import {
   type RawShelfmarkRelease,
 } from './shelfmarkMatcher.js';
 import type { BookCoverPayload, BookMetadataProvider } from './types.js';
+import { isSafeUpstreamPath } from '../security/upstreamPath.js';
+import { readImageResponse } from './media.js';
 
 const SEARCH_TIMEOUT_MS = 10_000;
 const DEFAULT_RELEASE_SEARCH_TIMEOUT_MS = 60_000;
@@ -108,35 +110,14 @@ function normalizeCoverUrl(raw: string | null | undefined): string | null {
   if (trimmed.startsWith('https://')) {
     return trimmed;
   }
-  if (
-    trimmed.startsWith('/api/covers/') &&
-    trimmed.length <= MAX_COVER_PATH_LENGTH &&
-    !trimmed.includes('..') &&
-    !/[\s\r\n]/.test(trimmed)
-  ) {
-    return `/api/requests/books/cover?path=${encodeURIComponent(trimmed)}`;
+  if (!isValidShelfmarkCoverPath(trimmed)) {
+    return null;
   }
-  return null;
+  return `/api/requests/books/cover?path=${encodeURIComponent(trimmed)}`;
 }
 
 function isValidShelfmarkCoverPath(coverPath: string): boolean {
-  if (typeof coverPath !== 'string' || coverPath.length === 0 || coverPath.length > MAX_COVER_PATH_LENGTH) {
-    return false;
-  }
-  if (!coverPath.startsWith('/api/covers/')) {
-    return false;
-  }
-  if (
-    coverPath.includes('..') ||
-    coverPath.includes('\\') ||
-    coverPath.includes('\r') ||
-    coverPath.includes('\n') ||
-    coverPath.includes('@') ||
-    coverPath.includes('//')
-  ) {
-    return false;
-  }
-  return true;
+  return isSafeUpstreamPath(coverPath, ['/api/covers/'], MAX_COVER_PATH_LENGTH);
 }
 
 function extractRating(displayFields: RawShelfmarkDisplayField[] | undefined): string | null {
@@ -419,6 +400,7 @@ export function createBookMetadataClient(
       });
 
       if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
         logger?.warn(
           { status: response.status },
           'Shelfmark cover fetch returned non-OK status',
@@ -426,26 +408,15 @@ export function createBookMetadataClient(
         return null;
       }
 
-      const rawContentType = response.headers.get('content-type') ?? '';
-      const contentType = (rawContentType.split(';')[0] ?? '').trim().toLowerCase();
-      if (!contentType.startsWith('image/')) {
-        logger?.warn({ contentType }, 'Shelfmark cover response was not an image');
+      const cover = await readImageResponse(response, MAX_COVER_BYTES);
+      if (!cover) {
+        const rawContentType = response.headers.get('content-type') ?? '';
+        const contentType = (rawContentType.split(';')[0] ?? '').trim().toLowerCase();
+        logger?.warn({ contentType }, 'Shelfmark cover response was not a valid image');
         return null;
       }
 
-      const arrayBuffer = await response.arrayBuffer();
-      if (arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > MAX_COVER_BYTES) {
-        logger?.warn(
-          { byteLength: arrayBuffer.byteLength },
-          'Shelfmark cover payload size out of bounds',
-        );
-        return null;
-      }
-
-      return {
-        buffer: Buffer.from(arrayBuffer),
-        contentType,
-      };
+      return cover;
     } catch (err) {
       logger?.warn(
         { err: err instanceof Error ? err.message : 'Unknown error' },

@@ -158,7 +158,7 @@ describe('Studios row and adapter', () => {
       <CollectionPageView source={seerrStudiosSource} entityId="420" host={host} />,
     );
     expect(html).toContain('aria-label="Back to Discover"');
-    expect(html).toContain('Loading Studios...');
+    expect(html).toContain('Loading Studios…');
   });
 });
 

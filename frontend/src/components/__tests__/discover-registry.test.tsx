@@ -41,7 +41,7 @@ const fakeflix: DiscoverRowProvider = {
       label: 'Fakeflix',
       order: 60,
       recentScope: { domain: 'media', mediaType: 'movie' },
-      searchPlaceholder: 'Search Fakeflix...',
+      searchPlaceholder: 'Search Fakeflix…',
       render: (ctx) => <div>{`BODY:${ctx.view(FAKE_VIEW).titles.join(',')}`}</div>,
       activeRowKeys: (ctx) => ctx.view(FAKE_VIEW).titles.map(() => 'fakeflix_originals'),
     },
@@ -168,7 +168,7 @@ describe('A fake second integration (fakeflix) with no core edits', () => {
 
     const filtered = renderDiscover(registry, 'fakeflix');
     expect(filtered).toContain('BODY:Fakeflix Originals');
-    expect(filtered).toContain('Search Fakeflix...');
+    expect(filtered).toContain('Search Fakeflix…');
     expect(filtered).not.toContain('ROW:Fakeflix Originals');
 
     expect(registry.recentScopeFor('fakeflix')).toEqual({ domain: 'media', mediaType: 'movie' });
@@ -186,7 +186,7 @@ describe('A fake second integration (fakeflix) with no core edits', () => {
   it('shows the unified feed for a filter id nobody registered', () => {
     const html = renderDiscover(createDefaultDiscoverRegistry(), 'fakeflix');
     expect(html).not.toContain('BODY:');
-    expect(html).toContain('Search movies, TV, music &amp; books...');
+    expect(html).toContain('Search movies, TV, music &amp; books…');
   });
 
   it('round-trips #/discover/fakeflix only while registered', () => {
@@ -347,13 +347,13 @@ describe('DiscoverView by available features', () => {
     for (const label of ['Movies', 'TV', 'Music', 'Books', 'Audiobooks']) {
       expect(plexOnly).not.toContain(`>${label}<`);
     }
-    expect(plexOnly).toContain('placeholder="Search..."');
+    expect(plexOnly).toContain('placeholder="Search…"');
     expect(plexOnly).not.toContain('Seerr');
 
     const music = renderWith(featureSet(FEATURE_IDS.music));
     expect(music).toContain('>Music<');
     expect(music).not.toContain('>Movies<');
-    expect(music).toContain('Search music...');
+    expect(music).toContain('Search music…');
 
     const books = renderWith(featureSet(FEATURE_IDS.books));
     expect(books).toContain('>Books<');
@@ -362,11 +362,11 @@ describe('DiscoverView by available features', () => {
     const audiobooks = renderWith(featureSet(FEATURE_IDS.audiobooks));
     expect(audiobooks).toContain('>Audiobooks<');
     expect(audiobooks).not.toContain('>Books<');
-    expect(audiobooks).toContain('Search audiobooks...');
+    expect(audiobooks).toContain('Search audiobooks…');
   });
 
   it('shows the unified feed for a filter whose service is missing', () => {
     const html = renderWith(featureSet(FEATURE_IDS.moviesTv), 'music');
-    expect(html).toContain('Search movies &amp; TV...');
+    expect(html).toContain('Search movies &amp; TV…');
   });
 });

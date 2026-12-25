@@ -4,6 +4,7 @@ import { RecentRequestsQuerySchema, RecentRequestsResponseSchema } from '@homelo
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { FeatureGate } from '../services/features/visibility.js';
 import { buildRecentFeed, type RequestSourceRegistry } from '../services/requests/index.js';
+import { requireSession } from './shared.js';
 
 /**
  * Registry-driven request routes only. Each integration's own `/api/requests/<domain>/*` routes
@@ -35,10 +36,8 @@ export async function registerRequestsRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const parsedQuery = RecentRequestsQuerySchema.safeParse(request.query);
       if (!parsedQuery.success) {

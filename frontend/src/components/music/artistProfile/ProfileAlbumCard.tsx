@@ -25,7 +25,7 @@ export function ProfileAlbumCard({
     .filter(Boolean)
     .join(" / ");
   return (
-    <article className="flex flex-col overflow-hidden rounded-[4px] border border-line bg-card">
+    <article className="flex flex-col overflow-hidden rounded-card border border-line bg-card">
       <button
         type="button"
         onClick={() => onOpen(album)}
@@ -56,7 +56,7 @@ export function ProfileAlbumCard({
       <div className="flex flex-1 flex-col justify-between gap-2 p-2">
         <div className="min-w-0">
           <h5
-            className="truncate text-xs font-semibold text-white"
+            className="truncate text-xs font-semibold text-ink"
             title={album.title}
           >
             {album.title}

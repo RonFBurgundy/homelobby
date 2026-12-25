@@ -282,10 +282,10 @@ export function App(): JSX.Element {
   const awaitingLanding = auth.status === 'authenticated' && hashless && !appInfoSettled;
   if (auth.status === 'loading' || featuresLoading || awaitingLanding) {
     return (
-      <div className="flex h-dvh items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <div className="flex h-dvh items-center justify-center bg-obsidian text-ink">
         <div className="flex items-center gap-2.5 text-xs uppercase tracking-wider text-amber">
           <Radio className="h-4 w-4 animate-pulse" aria-hidden="true" />
-          <span>Checking session...</span>
+          <span>Checking session…</span>
         </div>
       </div>
     );
@@ -342,7 +342,7 @@ export function App(): JSX.Element {
 
   if (auth.mfaSetupRequired && auth.user.role === 'admin') {
     return (
-      <div className="flex min-h-dvh items-start justify-center bg-[var(--bg-canvas)] p-4 text-[var(--text-primary)]">
+      <div className="flex min-h-dvh items-start justify-center bg-obsidian p-4 text-ink">
         <div className="w-full space-y-4 sm:max-w-xl">
           <h1 className="text-base font-semibold uppercase tracking-wider">{appName}</h1>
           <ConnectedSecurityTab
@@ -400,7 +400,7 @@ export function App(): JSX.Element {
     <PreferencesProvider value={preferencesState}>
     <FeaturesProvider available={featuresState.available}>
     <DensityProvider density={preferencesState.preferences.density}>
-    <div className="flex h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="flex h-dvh flex-col bg-obsidian text-ink">
       <ReadOnlyBar readOnly={health?.readOnly === true} />
       <Header
         appName={appName}
@@ -440,7 +440,7 @@ export function App(): JSX.Element {
       {featuresState.status === 'error' && (
         <div
           role="alert"
-          className="flex shrink-0 items-center justify-center gap-3 border-b border-line-subtle bg-surface px-3 py-2 font-mono text-xs text-neutral-300"
+          className="flex shrink-0 items-center justify-center gap-3 border-b border-line-subtle bg-surface px-3 py-2 font-mono text-xs text-ink/85"
         >
           <span>Could not load which features are available</span>
           <button type="button" onClick={featuresState.retry} className="tape-deck-btn h-8 px-3 text-xs">

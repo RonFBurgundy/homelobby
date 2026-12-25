@@ -45,12 +45,12 @@ export function DiscoverFooter({ stats }: DiscoverFooterProps): JSX.Element {
               <li
                 key={stat.id}
                 title={stat.hint}
-                className="min-w-0 max-w-full rounded-[3px] border border-line bg-surface px-2.5 py-1.5"
+                className="min-w-0 max-w-full rounded-ctl border border-line bg-surface px-2.5 py-1.5"
               >
                 <p className="truncate font-mono text-micro uppercase tracking-wider text-ink-muted">
                   {stat.label}
                 </p>
-                <p className="break-words text-xs font-semibold text-white">{stat.value}</p>
+                <p className="break-words text-xs font-semibold text-ink">{stat.value}</p>
               </li>
             ))}
           </ul>

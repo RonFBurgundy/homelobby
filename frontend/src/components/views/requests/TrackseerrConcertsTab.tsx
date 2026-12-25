@@ -10,6 +10,7 @@ import {
   Star,
 } from 'lucide-react';
 import type { TrackseerrConcertShow } from '@homelobby/shared';
+import { safeHref } from '../../../lib';
 import {
   fetchTrackseerrConcertsNearMe,
   fetchTrackseerrSavedConcerts,
@@ -89,10 +90,10 @@ export function TrackseerrConcertsTab({
     return (
       <div
         key={show.id}
-        className="flex flex-col justify-between gap-3 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 transition-colors hover:border-amber/40 hover:bg-[var(--bg-card-hover)]"
+        className="flex flex-col justify-between gap-3 rounded-card border border-line-subtle bg-card p-3 transition-colors hover:border-amber/40 hover:bg-card-hover"
       >
         <div className="flex gap-3">
-          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]">
+          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-ctl border border-line-subtle bg-elevated">
             {show.imageUrl ? (
               <img
                 src={show.imageUrl}
@@ -111,7 +112,7 @@ export function TrackseerrConcertsTab({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-white">{show.name}</p>
+                <p className="truncate text-xs font-semibold text-ink">{show.name}</p>
                 {show.artistName && (
                   <p className="truncate text-micro font-medium text-amber">{show.artistName}</p>
                 )}
@@ -123,7 +124,7 @@ export function TrackseerrConcertsTab({
                 aria-label={show.saved ? `Unsave ${show.name}` : `Save ${show.name}`}
                 title={show.saved ? 'Remove from saved shows' : 'Save show'}
                 className={`tape-deck-btn h-7 w-7 shrink-0 p-0 ${
-                  show.saved ? 'border-amber/60 text-amber' : 'text-[var(--text-secondary)]'
+                  show.saved ? 'border-amber/60 text-amber' : 'text-ink-secondary'
                 }`}
               >
                 {busy ? (
@@ -137,26 +138,26 @@ export function TrackseerrConcertsTab({
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-[var(--text-secondary)]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-ink-secondary">
               <span className="inline-flex items-center gap-1">
                 <Calendar className="h-3 w-3 text-amber/80" aria-hidden="true" />
                 {formatConcertDate(show)}
               </span>
               {show.distanceKm !== null && (
-                <span className="font-mono text-neutral-300">
+                <span className="font-mono text-ink/85">
                   {show.distanceKm.toFixed(1)} km
                 </span>
               )}
             </div>
 
-            <p className="flex items-center gap-1 truncate text-micro text-[var(--text-muted)]">
+            <p className="flex items-center gap-1 truncate text-micro text-ink-muted">
               <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">{formatLocation(show)}</span>
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle pt-2">
           <a
             href={showCalendarUrl(show.id)}
             download
@@ -165,17 +166,20 @@ export function TrackseerrConcertsTab({
             <CalendarPlus className="h-3 w-3" aria-hidden="true" />
             <span>Add to calendar</span>
           </a>
-          {show.ticketUrl && (
-            <a
-              href={show.ticketUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="tape-deck-btn h-7 px-2.5 text-micro text-amber"
-            >
-              <span>Tickets</span>
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            </a>
-          )}
+          {(() => {
+            const ticketHref = safeHref(show.ticketUrl);
+            return ticketHref ? (
+              <a
+                href={ticketHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tape-deck-btn h-7 px-2.5 text-micro text-amber"
+              >
+                <span>Tickets</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            ) : null;
+          })()}
         </div>
       </div>
     );
@@ -185,10 +189,10 @@ export function TrackseerrConcertsTab({
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-neutral-200">
+          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
             Concerts &amp; Live Shows
           </h2>
-          <p className="text-micro text-[var(--text-secondary)]">
+          <p className="text-micro text-ink-secondary">
             Upcoming concerts near your location and your saved shows.
           </p>
         </div>
@@ -207,17 +211,17 @@ export function TrackseerrConcertsTab({
       {error && (
         <div
           role="alert"
-          className="rounded-[4px] border border-status-error/40 bg-status-error/10 px-4 py-2.5 text-xs text-status-error"
+          className="rounded-card border border-status-error/40 bg-status-error/10 px-4 py-2.5 text-xs text-status-error"
         >
           {error}
         </div>
       )}
 
       {!locationConfigured && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-amber/40 bg-amber/10 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-amber/40 bg-amber/10 p-4">
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-white">Concert Location Not Configured</p>
-            <p className="text-micro text-[var(--text-secondary)]">
+            <p className="text-xs font-semibold text-ink">Concert location not configured</p>
+            <p className="text-micro text-ink-secondary">
               Set your city or postal code in Account &rarr; Music &amp; Concerts to discover nearby shows.
             </p>
           </div>
@@ -234,22 +238,22 @@ export function TrackseerrConcertsTab({
       )}
 
       {/* Concerts Near Me */}
-      <section aria-label="Concerts Near Me" className="space-y-3">
+      <section aria-label="Concerts near me" className="space-y-3">
         <div className="flex items-center gap-2">
-          <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-neutral-200">
-            Concerts Near Me
+          <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
+            Concerts near me
           </h3>
-          <span className="rounded-[3px] border border-line bg-card px-1.5 py-0.5 font-mono text-micro font-bold text-neutral-300">
+          <span className="rounded-ctl border border-line bg-card px-1.5 py-0.5 font-mono text-micro font-bold text-ink/85">
             {nearMe.length}
           </span>
         </div>
 
         {loading && nearMe.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-            Loading nearby concerts...
+          <div className="rounded-card border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
+            Loading nearby concerts…
           </div>
         ) : nearMe.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
+          <div className="rounded-card border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
             {locationConfigured
               ? 'No upcoming concerts found near your configured location.'
               : 'Configure your location to see concerts near you.'}
@@ -262,18 +266,18 @@ export function TrackseerrConcertsTab({
       </section>
 
       {/* Saved Shows */}
-      <section aria-label="Saved Shows" className="space-y-3">
+      <section aria-label="Saved shows" className="space-y-3">
         <div className="flex items-center gap-2">
-          <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-neutral-200">
-            Saved Shows
+          <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
+            Saved shows
           </h3>
-          <span className="rounded-[3px] border border-line bg-card px-1.5 py-0.5 font-mono text-micro font-bold text-neutral-300">
+          <span className="rounded-ctl border border-line bg-card px-1.5 py-0.5 font-mono text-micro font-bold text-ink/85">
             {saved.length}
           </span>
         </div>
 
         {saved.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
+          <div className="rounded-card border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
             No saved shows yet. Star any concert above to save it here.
           </div>
         ) : (

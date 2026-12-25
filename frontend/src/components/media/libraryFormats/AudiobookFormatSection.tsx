@@ -1,5 +1,6 @@
 import { Download } from 'lucide-react';
 import type { AudiobookItem } from '@homelobby/shared';
+import { safeHref } from '../../../lib';
 import { deleteSavedItem, fetchSavedItems, saveItem } from '../../../services';
 import { AudiobookIcon } from '../AudiobookIcon';
 import { formatAudiobookDuration } from '../AudiobookCoverCard';
@@ -61,15 +62,22 @@ export function AudiobookFormatSection({ item, ctx }: AudiobookSectionProps): JS
       saveLabel="Save"
       save={save}
     >
-      <a
-        href={item.downloadUrl}
-        download
-        onClick={ctx.onDownloadClick}
-        className="tape-deck-btn h-9 px-3.5 text-xs text-amber"
-      >
-        <Download className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>Download</span>
-      </a>
+      {(() => {
+        const downloadHref = safeHref(item.downloadUrl);
+        return downloadHref ? (
+          <a
+            href={downloadHref}
+            download
+            onClick={ctx.onDownloadClick}
+            className="tape-deck-btn h-9 px-3.5 text-xs text-amber"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Download</span>
+          </a>
+        ) : (
+          <span className="text-xs text-ink-muted">Unavailable</span>
+        );
+      })()}
     </FormatRow>
   );
 }

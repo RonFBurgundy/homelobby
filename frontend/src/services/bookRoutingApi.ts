@@ -4,6 +4,7 @@ import {
   type UpdateBookRoutingRequest,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
+import { mutationHeaders } from './http';
 
 /** Current book & audiobook fulfilment routing settings and configured backends. */
 export async function fetchAdminBookRouting(
@@ -23,7 +24,7 @@ export async function updateAdminBookRouting(
     '/api/admin/book-routing',
     {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(patch),
     },
     fetchImpl,

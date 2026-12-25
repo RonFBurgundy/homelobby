@@ -114,8 +114,8 @@ export function SettingsView({
         type="search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search settings..."
-        className="h-8 w-full rounded-[3px] border border-line bg-surface pl-8 pr-2.5 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
+        placeholder="Search settings…"
+        className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-2.5 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
       />
     </div>
   );
@@ -209,7 +209,7 @@ export function SettingsView({
               })}
             </>
           ) : (
-            <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
+            <p className="rounded-card border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
               No settings sections match &ldquo;{query.trim()}&rdquo;.
             </p>
           )}

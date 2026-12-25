@@ -7,9 +7,12 @@ import {
   AudiobookSortSchema,
   AudiobooksResponseSchema,
 } from '@homelobby/shared';
-import type { AudiobookshelfClient } from '../providers/index.js';
+import type { AudiobookLibrarySourceRegistry } from '../services/bookLibrary/types.js';
 import type { LibraryIndexService } from '../services/libraryIndex/service.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
+import { contentDisposition } from '../providers/media.js';
+import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
+import { errorMessage } from './shared.js';
 
 const ITEM_ID_REGEX = /^[A-Za-z0-9_-]{1,128}$/;
 const DEFAULT_LIMIT = 24;
@@ -17,7 +20,7 @@ const MAX_LIMIT = 100;
 
 export interface AudiobooksRoutesOptions {
   readonly db: Database.Database;
-  readonly audiobookshelf: AudiobookshelfClient;
+  readonly sources: AudiobookLibrarySourceRegistry;
   readonly libraryIndex: LibraryIndexService;
   readonly sessionSecret?: string;
 }
@@ -57,8 +60,11 @@ export async function registerAudiobooksRoutes(
       const sort = sortParsed.success ? sortParsed.data : 'newest';
       const limit = parseLimit(request.query.limit);
 
+      const source = opts.sources.active();
       try {
-        const result = await opts.audiobookshelf.listAudiobooks({ q, sort, limit });
+        const result = source
+          ? await source.listAudiobooks({ q, sort, limit })
+          : { configured: false, items: [], total: 0 };
         const formats = opts.libraryIndex.lookup(
           result.items.map((item) => ({ title: item.title, authors: item.authors })),
         );
@@ -70,10 +76,10 @@ export async function registerAudiobooksRoutes(
         return AudiobooksResponseSchema.parse({ ...result, items });
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to fetch Audiobookshelf catalog',
+          { source: source?.label, err: errorMessage(err) },
+          'Failed to fetch audiobook catalog',
         );
-        return reply.code(502).send({ error: 'Unable to reach Audiobookshelf library' });
+        return reply.code(502).send({ error: 'Unable to reach the audiobook library' });
       }
     },
   );
@@ -84,17 +90,18 @@ export async function registerAudiobooksRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
+      const source = opts.sources.active();
       try {
-        const result = opts.audiobookshelf.listCollections
-          ? await opts.audiobookshelf.listCollections()
+        const result = source?.listCollections
+          ? await source.listCollections()
           : { configured: false, collections: [], series: [] };
         return AudiobookCollectionsResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to fetch Audiobookshelf collections',
+          { source: source?.label, err: errorMessage(err) },
+          'Failed to fetch audiobook collections',
         );
-        return reply.code(502).send({ error: 'Unable to reach Audiobookshelf library' });
+        return reply.code(502).send({ error: 'Unable to reach the audiobook library' });
       }
     },
   );
@@ -104,7 +111,7 @@ export async function registerAudiobooksRoutes(
     {
       preHandler: [requireAuth],
       config: {
-        rateLimit: false,
+        rateLimit: MEDIA_ART_RATE_LIMIT,
       },
     },
     async (request, reply) => {
@@ -113,8 +120,9 @@ export async function registerAudiobooksRoutes(
         return reply.code(400).send({ error: 'Invalid audiobook ID' });
       }
 
+      const source = opts.sources.active();
       try {
-        const cover = await opts.audiobookshelf.fetchCover(itemId);
+        const cover = source ? await source.fetchCover(itemId) : null;
         if (!cover) {
           return reply.code(404).send({ error: 'Cover not found' });
         }
@@ -125,8 +133,8 @@ export async function registerAudiobooksRoutes(
           .send(cover.buffer);
       } catch (err) {
         request.log.warn(
-          { itemId, err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to proxy Audiobookshelf cover',
+          { source: source?.label, itemId, err: errorMessage(err) },
+          'Failed to proxy audiobook cover',
         );
         return reply.code(502).send({ error: 'Unable to load audiobook cover' });
       }
@@ -147,6 +155,7 @@ export async function registerAudiobooksRoutes(
         return reply.code(400).send({ error: 'Invalid audiobook ID' });
       }
 
+      const source = opts.sources.active();
       const controller = new AbortController();
       const onClientClose = () => {
         if (!reply.raw.writableFinished) {
@@ -156,9 +165,9 @@ export async function registerAudiobooksRoutes(
       request.raw.once('close', onClientClose);
 
       try {
-        const payload = await opts.audiobookshelf.fetchDownloadStream(itemId, {
-          signal: controller.signal,
-        });
+        const payload = source
+          ? await source.fetchDownloadStream(itemId, { signal: controller.signal })
+          : null;
         if (!payload) {
           request.raw.off('close', onClientClose);
           return reply.code(404).send({ error: 'Audiobook not found' });
@@ -172,7 +181,7 @@ export async function registerAudiobooksRoutes(
         reply
           .code(200)
           .header('Content-Type', contentType)
-          .header('Content-Disposition', `attachment; filename="${payload.filename}"`)
+          .header('Content-Disposition', contentDisposition(payload.filename))
           .header('Cache-Control', 'private, no-store');
 
         if (contentLength && /^\d+$/.test(contentLength)) {
@@ -184,7 +193,7 @@ export async function registerAudiobooksRoutes(
             payload.body as unknown as NodeReadableStream<Uint8Array>,
           );
           nodeStream.on('error', (streamErr) => {
-            const message = streamErr instanceof Error ? streamErr.message : 'Unknown error';
+            const message = errorMessage(streamErr);
             request.log.warn({ itemId, err: message }, 'Audiobook download stream aborted');
           });
           return reply.send(nodeStream);
@@ -196,10 +205,10 @@ export async function registerAudiobooksRoutes(
       } catch (err) {
         request.raw.off('close', onClientClose);
         request.log.warn(
-          { itemId, err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to download audiobook from Audiobookshelf',
+          { source: source?.label, itemId, err: errorMessage(err) },
+          'Failed to download audiobook from the audiobook library',
         );
-        return reply.code(502).send({ error: 'Unable to download audiobook from Audiobookshelf' });
+        return reply.code(502).send({ error: 'Unable to download audiobook from the audiobook library' });
       }
     },
   );

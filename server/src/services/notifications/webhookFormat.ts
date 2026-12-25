@@ -39,6 +39,7 @@ export function formatWebhookRequest(
         headers: JSON_HEADERS,
         body: JSON.stringify({
           content: title,
+          allowed_mentions: { parse: [] },
           embeds: [
             {
               title,

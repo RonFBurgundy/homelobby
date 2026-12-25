@@ -156,9 +156,9 @@ export function MusicArtistProfile({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-3 rounded-[4px] border border-line bg-card p-3 sm:gap-4">
+      <div className="flex items-center gap-3 rounded-card border border-line bg-card p-3 sm:gap-4">
         <div className="flex shrink-0 flex-col items-center gap-1">
-        <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[4px] border-2 border-amber/70 bg-elevated sm:h-32 sm:w-32">
+        <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-card border-2 border-amber/70 bg-elevated sm:h-32 sm:w-32">
           {artist.imageUrl ? (
             <img
               src={artist.imageUrl}
@@ -182,7 +182,7 @@ export function MusicArtistProfile({
             <span className="text-micro font-semibold uppercase tracking-widest text-amber">
               Artist
             </span>
-            <h3 className="line-clamp-2 break-words text-lg font-black leading-tight text-white sm:text-2xl">
+            <h3 className="line-clamp-2 break-words text-lg font-black leading-tight text-ink sm:text-2xl">
               {artist.name}
             </h3>
           </div>
@@ -214,7 +214,7 @@ export function MusicArtistProfile({
       {topTracks.length > 0 && (
         <section aria-label="Top tracks">
           <SectionHeading title="Top tracks" count={topTracks.length} />
-          <ul className="divide-y divide-line-subtle overflow-hidden rounded-[4px] border border-line bg-card">
+          <ul className="divide-y divide-line-subtle overflow-hidden rounded-card border border-line bg-card">
             {topTracks.map((track, idx) => (
               <ProfileTrackRow
                 key={track.id}
@@ -267,7 +267,7 @@ export function MusicArtistProfile({
             title="Also in library"
             count={discography.libraryOnly.length}
           />
-          <ul className="divide-y divide-line-subtle overflow-hidden rounded-[4px] border border-line bg-card">
+          <ul className="divide-y divide-line-subtle overflow-hidden rounded-card border border-line bg-card">
             {discography.libraryOnly.map((item, idx) => (
               <li
                 key={`${item.title}-${idx}`}
@@ -278,7 +278,7 @@ export function MusicArtistProfile({
                   aria-hidden="true"
                 />
                 <span
-                  className="min-w-0 flex-1 truncate text-xs text-white"
+                  className="min-w-0 flex-1 truncate text-xs text-ink"
                   title={item.title}
                 >
                   {item.title}

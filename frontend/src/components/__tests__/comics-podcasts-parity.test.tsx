@@ -333,8 +333,8 @@ describe('Search providers for comics, podcasts, and music In-Library badge', ()
     const outcome = await executeSearch('saga', new AbortController().signal, registry, ALL_FEATURES);
     const comicGroup = outcome.groups.find((g) => g.id === 'library-comics');
     const podcastGroup = outcome.groups.find((g) => g.id === 'library-podcasts');
-    expect(comicGroup?.title).toBe('In Your Comics Library');
-    expect(podcastGroup?.title).toBe('In Your Podcasts');
+    expect(comicGroup?.title).toBe('In your comics library');
+    expect(podcastGroup?.title).toBe('In your podcasts');
 
     const state = await buildSearchState(registry, 'saga');
     const html = renderToStaticMarkup(
@@ -360,9 +360,9 @@ describe('Search providers for comics, podcasts, and music In-Library badge', ()
         canRequest
       />,
     );
-    expect(html).toContain('In Your Comics Library');
+    expect(html).toContain('In your comics library');
     expect(html).toContain('Saga');
-    expect(html).toContain('In Your Podcasts');
+    expect(html).toContain('In your podcasts');
     expect(html).toContain('Hardcore History');
   });
 
@@ -419,12 +419,12 @@ describe('Search providers for comics, podcasts, and music In-Library badge', ()
     const ownedHtml = renderToStaticMarkup(
       <DiscoverSearchResults {...baseProps} libraryFormats={ownedLookup} />,
     );
-    expect(ownedHtml).toContain('In Library');
+    expect(ownedHtml).toContain('In library');
 
     const unownedHtml = renderToStaticMarkup(
       <DiscoverSearchResults {...baseProps} libraryFormats={emptyLookup} />,
     );
-    expect(unownedHtml).not.toContain('In Library');
+    expect(unownedHtml).not.toContain('In library');
   });
 });
 
@@ -448,7 +448,7 @@ describe('Discover rows for comics and podcasts + detail providers', () => {
     const html = renderToStaticMarkup(rows[0]?.render(false, vi.fn()) ?? <div />);
     expect(html).toContain('Recently added comics');
     expect(html).toContain('Saga');
-    expect(html).toContain('Browse Comics');
+    expect(html).toContain('Browse comics');
   });
 
   it('builds New podcast episodes row with stable key and hides when empty or unconfigured', () => {
@@ -464,7 +464,7 @@ describe('Discover rows for comics and podcasts + detail providers', () => {
     expect(html).toContain('New podcast episodes');
     expect(html).toContain('Twilight of the Aesir');
     expect(html).toContain('Hardcore History');
-    expect(html).toContain('Browse Podcasts');
+    expect(html).toContain('Browse podcasts');
   });
 
   it('resolves comic and podcast detail refs in the default detail registry', () => {

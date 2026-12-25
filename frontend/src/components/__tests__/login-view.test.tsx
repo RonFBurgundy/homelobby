@@ -104,6 +104,6 @@ describe('LoginView providers', () => {
     expect(waiting).toContain('Open Settings, then Quick Connect.');
     expect(waiting).toContain('Code expires in');
     expect(waiting).toContain('Cancel');
-    expect(waiting).not.toContain('Open Sign-In Page');
+    expect(waiting).not.toContain('Open sign-in page');
   });
 });

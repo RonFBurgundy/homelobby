@@ -35,19 +35,17 @@ import {
   fetchAdminOnboarding,
   updateAdminOnboardingTemplate,
 } from '../../services/onboardingApi';
+import { ConfirmDialog, Select, TextInput, fieldLabelClass } from '../ui';
 
 export interface AdminOnboardingSectionProps {
   readonly csrfToken: string | null;
 }
 
-const INPUT_CLASS =
-  'h-9 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--text-primary)]';
-const LABEL_CLASS = 'text-xs font-semibold text-[var(--text-primary)]';
 
 function Counter({ state }: { readonly state: CounterState }): JSX.Element {
   return (
     <span
-      className={`font-mono text-micro ${state.over ? 'text-status-error' : 'text-[var(--text-secondary)]'}`}
+      className={`font-mono text-micro ${state.over ? 'text-status-error' : 'text-ink-secondary'}`}
     >
       {state.label}
     </span>
@@ -111,10 +109,10 @@ function ActionFieldsEditor({
     JSON.stringify(extraLinks) !== JSON.stringify(defaultExtraLinks);
 
   return (
-    <div className="space-y-3 rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/50 p-3">
+    <div className="space-y-3 rounded-ctl border border-line-subtle bg-surface/50 p-3">
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <label htmlFor={actionLabelId} className={LABEL_CLASS}>
+          <label htmlFor={actionLabelId} className={fieldLabelClass}>
             Primary button label
           </label>
           <span className="flex items-center gap-2">
@@ -132,7 +130,7 @@ function ActionFieldsEditor({
               )}
           </span>
         </div>
-        <input
+        <TextInput
           id={actionLabelId}
           name="actionLabel"
           type="text"
@@ -140,13 +138,12 @@ function ActionFieldsEditor({
           value={actionLabel}
           onChange={(event) => onActionLabelChange(event.target.value)}
           placeholder="Open app"
-          className={INPUT_CLASS}
         />
       </div>
 
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <span className={LABEL_CLASS}>Action</span>
+          <span className={fieldLabelClass}>Action</span>
           {onResetAction && actionChanged && (
             <button type="button" onClick={onResetAction} className="text-xs text-amber underline">
               Reset to default
@@ -158,7 +155,7 @@ function ActionFieldsEditor({
             <label htmlFor={actionTypeId} className="sr-only">
               Action type
             </label>
-            <select
+            <Select
               id={actionTypeId}
               name="actionType"
               value={action.type}
@@ -170,17 +167,16 @@ function ActionFieldsEditor({
                   onActionChange({ type: 'route', route: '#/' });
                 }
               }}
-              className={INPUT_CLASS}
             >
               <option value="link">Link</option>
               <option value="route">In-app route</option>
-            </select>
+            </Select>
           </div>
           <div>
             <label htmlFor={actionTargetId} className="sr-only">
               Action target
             </label>
-            <input
+            <TextInput
               id={actionTargetId}
               name="actionTarget"
               type="text"
@@ -194,7 +190,6 @@ function ActionFieldsEditor({
                 }
               }}
               placeholder={action.type === 'link' ? 'https://…' : '#/account'}
-              className={INPUT_CLASS}
             />
           </div>
         </div>
@@ -203,7 +198,7 @@ function ActionFieldsEditor({
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className={LABEL_CLASS}>Extra links</span>
+            <span className={fieldLabelClass}>Extra links</span>
             {onResetExtraLinks && extraLinksChanged && (
               <button
                 type="button"
@@ -221,7 +216,7 @@ function ActionFieldsEditor({
             className="tape-deck-btn h-8 px-2.5 text-micro text-amber disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Add Link</span>
+            <span>Add link</span>
           </button>
         </div>
 
@@ -239,7 +234,7 @@ function ActionFieldsEditor({
                     <label htmlFor={linkLabelId} className="sr-only">
                       Extra link {index + 1} label
                     </label>
-                    <input
+                    <TextInput
                       id={linkLabelId}
                       name={`extraLinks[${index}].label`}
                       type="text"
@@ -247,21 +242,19 @@ function ActionFieldsEditor({
                       value={link.label}
                       onChange={(event) => updateExtraLink(index, 'label', event.target.value)}
                       placeholder="Get the App"
-                      className={INPUT_CLASS}
                     />
                   </div>
                   <div>
                     <label htmlFor={linkUrlId} className="sr-only">
                       Extra link {index + 1} URL
                     </label>
-                    <input
+                    <TextInput
                       id={linkUrlId}
                       name={`extraLinks[${index}].url`}
                       type="text"
                       value={link.url}
                       onChange={(event) => updateExtraLink(index, 'url', event.target.value)}
                       placeholder="https://… or #/guides"
-                      className={INPUT_CLASS}
                     />
                   </div>
                   <button
@@ -299,6 +292,7 @@ export function TemplateEditor({
   const [draft, setDraft] = useState<TemplateDraft>(() => draftFromTemplate(template));
   const [saving, setSaving] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<boolean>(false);
+  const [confirmingDelete, setConfirmingDelete] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -334,13 +328,13 @@ export function TemplateEditor({
 
   const handleDelete = (): void => {
     if (!csrfToken || !template.custom) return;
-    if (typeof window !== 'undefined' && !window.confirm(`Delete custom card "${template.title}"?`)) {
-      return;
-    }
     setDeleting(true);
     setError(null);
     deleteAdminOnboardingTemplate(template.id, csrfToken)
-      .then(onDeleted)
+      .then(() => {
+        setConfirmingDelete(false);
+        onDeleted();
+      })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : 'Unable to delete this card.');
       })
@@ -349,15 +343,15 @@ export function TemplateEditor({
 
   return (
     <li
-      className={`space-y-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4 ${muted ? 'opacity-60' : ''}`}
+      className={`space-y-3 rounded-card border border-line bg-card p-4 ${muted ? 'opacity-60' : ''}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="font-mono text-micro uppercase tracking-wider text-[var(--text-secondary)]">
+          <p className="font-mono text-micro uppercase tracking-wider text-ink-secondary">
             {template.id} · {template.placements.join(', ')}
           </p>
           {muted && (
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            <p className="mt-0.5 text-xs text-ink-secondary">
               Not applicable — service not configured
             </p>
           )}
@@ -369,11 +363,11 @@ export function TemplateEditor({
             aria-checked={draft.enabled}
             aria-label={`Enable ${template.id}`}
             onClick={() => setDraft({ ...draft, enabled: !draft.enabled })}
-            className={`tape-deck-btn h-8 px-3 text-micro ${draft.enabled ? 'text-amber' : 'text-neutral-300'}`}
+            className={`tape-deck-btn h-8 px-3 text-micro ${draft.enabled ? 'text-amber' : 'text-ink/85'}`}
           >
             {draft.enabled ? 'On' : 'Off'}
           </button>
-          <span className="text-[var(--text-secondary)]">
+          <span className="text-ink-secondary">
             default: {template.enabledByDefault ? 'on' : 'off'}
           </span>
           {draft.enabled !== template.enabledByDefault && (
@@ -390,7 +384,7 @@ export function TemplateEditor({
 
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <label htmlFor={`${baseId}-title`} className={LABEL_CLASS}>
+          <label htmlFor={`${baseId}-title`} className={fieldLabelClass}>
             Title
           </label>
           <span className="flex items-center gap-2">
@@ -406,19 +400,18 @@ export function TemplateEditor({
             )}
           </span>
         </div>
-        <input
+        <TextInput
           id={`${baseId}-title`}
           name="title"
           type="text"
           value={draft.title}
           onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-          className={INPUT_CLASS}
         />
       </div>
 
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <label htmlFor={`${baseId}-body`} className={LABEL_CLASS}>
+          <label htmlFor={`${baseId}-body`} className={fieldLabelClass}>
             Body
           </label>
           <span className="flex items-center gap-2">
@@ -440,16 +433,16 @@ export function TemplateEditor({
           rows={4}
           value={draft.body}
           onChange={(event) => setDraft({ ...draft, body: event.target.value })}
-          className="w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-2 text-xs text-[var(--text-primary)]"
+          className="w-full rounded-ctl border border-line bg-surface p-2 text-xs text-ink"
         />
-        <p className="text-micro text-[var(--text-secondary)]">
+        <p className="text-micro text-ink-secondary">
           Supports **bold**, *italic*, - lists and [links](https://example.com) or [app routes](#/guides).
         </p>
       </div>
 
       {template.custom ? (
         <fieldset className="space-y-1.5">
-          <legend className={LABEL_CLASS}>Placements (1–{ONBOARDING_PLACEMENTS_MAX})</legend>
+          <legend className={fieldLabelClass}>Placements (1–{ONBOARDING_PLACEMENTS_MAX})</legend>
           <div className="flex flex-wrap gap-2">
             {ONBOARDING_PLACEMENTS.map((placement) => {
               const checkboxId = `${baseId}-placement-${placement}`;
@@ -458,7 +451,7 @@ export function TemplateEditor({
                 <label
                   key={placement}
                   htmlFor={checkboxId}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-micro text-[var(--text-primary)]"
+                  className="flex cursor-pointer items-center gap-1.5 rounded-ctl border border-line bg-surface px-2.5 py-1.5 font-mono text-micro text-ink"
                 >
                   <input
                     id={checkboxId}
@@ -466,7 +459,7 @@ export function TemplateEditor({
                     type="checkbox"
                     checked={checked}
                     onChange={() => togglePlacement(placement)}
-                    className="accent-[var(--accent-amber)]"
+                    className="accent-amber"
                   />
                   <span>{placement}</span>
                 </label>
@@ -475,7 +468,7 @@ export function TemplateEditor({
           </div>
         </fieldset>
       ) : (
-        <p className="text-xs text-[var(--text-secondary)]">
+        <p className="text-xs text-ink-secondary">
           Placements: {template.placements.join(', ')}
         </p>
       )}
@@ -497,14 +490,14 @@ export function TemplateEditor({
           onResetExtraLinks={() => setDraft(resetDraftField(template, draft, 'extraLinks'))}
         />
       ) : (
-        <p className="text-xs text-[var(--text-secondary)]">Action is fixed</p>
+        <p className="text-xs text-ink-secondary">Action is fixed</p>
       )}
 
-      <div aria-label="Preview" className="rounded-[3px] border border-amber/30 bg-card p-3">
-        <p className="font-mono text-xs font-bold uppercase tracking-wider text-white">
+      <div aria-label="Preview" className="rounded-ctl border border-amber/30 bg-card p-3">
+        <p className="font-mono text-xs font-bold uppercase tracking-wider text-ink">
           {draft.title}
         </p>
-        <div className="mt-1 text-xs text-[var(--text-secondary)]">
+        <div className="mt-1 text-xs text-ink-secondary">
           {renderLimitedMarkdown(draft.body)}
         </div>
       </div>
@@ -519,11 +512,11 @@ export function TemplateEditor({
         {template.custom && (
           <button
             type="button"
-            onClick={handleDelete}
+            onClick={() => setConfirmingDelete(true)}
             disabled={deleting || saving || !csrfToken}
             className="tape-deck-btn h-9 px-4 text-xs text-status-error disabled:opacity-50"
           >
-            {deleting ? 'Deleting...' : 'Delete'}
+            {deleting ? 'Deleting…' : 'Delete'}
           </button>
         )}
         <button
@@ -532,9 +525,19 @@ export function TemplateEditor({
           disabled={saving || deleting || !update || validation !== null || !csrfToken}
           className="tape-deck-btn h-9 px-4 text-xs text-amber disabled:opacity-50"
         >
-          {saving ? 'Saving...' : 'Save'}
+          {saving ? 'Saving…' : 'Save'}
         </button>
       </div>
+
+      <ConfirmDialog
+        open={confirmingDelete}
+        title="Delete custom card"
+        message={`Delete custom card "${template.title}"?`}
+        busy={deleting}
+        error={error}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmingDelete(false)}
+      />
     </li>
   );
 }
@@ -585,7 +588,7 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-3 rounded-[4px] border border-amber/40 bg-[var(--bg-card)] p-4"
+      className="space-y-3 rounded-card border border-amber/40 bg-card p-4"
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
@@ -597,7 +600,7 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
           aria-checked={draft.enabled}
           aria-label="Enable new card"
           onClick={() => setDraft({ ...draft, enabled: !draft.enabled })}
-          className={`tape-deck-btn h-8 px-3 text-micro ${draft.enabled ? 'text-amber' : 'text-neutral-300'}`}
+          className={`tape-deck-btn h-8 px-3 text-micro ${draft.enabled ? 'text-amber' : 'text-ink/85'}`}
         >
           {draft.enabled ? 'On' : 'Off'}
         </button>
@@ -606,12 +609,12 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor={`${baseId}-new-title`} className={LABEL_CLASS}>
+            <label htmlFor={`${baseId}-new-title`} className={fieldLabelClass}>
               Title
             </label>
             <Counter state={titleCounter(draft.title)} />
           </div>
-          <input
+          <TextInput
             id={`${baseId}-new-title`}
             name="title"
             type="text"
@@ -625,15 +628,14 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
               }));
             }}
             placeholder="Get the Plex App"
-            className={INPUT_CLASS}
           />
         </div>
 
         <div className="space-y-1">
-          <label htmlFor={`${baseId}-new-id`} className={LABEL_CLASS}>
+          <label htmlFor={`${baseId}-new-id`} className={fieldLabelClass}>
             Card ID
           </label>
-          <input
+          <TextInput
             id={`${baseId}-new-id`}
             name="id"
             type="text"
@@ -643,28 +645,26 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
               setDraft({ ...draft, id: event.target.value });
             }}
             placeholder="get-the-plex-app"
-            className={INPUT_CLASS}
           />
         </div>
 
         <div className="space-y-1">
-          <label htmlFor={`${baseId}-new-service`} className={LABEL_CLASS}>
+          <label htmlFor={`${baseId}-new-service`} className={fieldLabelClass}>
             Service slug
           </label>
-          <input
+          <TextInput
             id={`${baseId}-new-service`}
             name="serviceSlug"
             type="text"
             value={draft.serviceSlug}
             onChange={(event) => setDraft({ ...draft, serviceSlug: event.target.value })}
             placeholder="plex"
-            className={INPUT_CLASS}
           />
         </div>
       </div>
 
       <fieldset className="space-y-1.5">
-        <legend className={LABEL_CLASS}>Placements (1–{ONBOARDING_PLACEMENTS_MAX})</legend>
+        <legend className={fieldLabelClass}>Placements (1–{ONBOARDING_PLACEMENTS_MAX})</legend>
         <div className="flex flex-wrap gap-2">
           {ONBOARDING_PLACEMENTS.map((placement) => {
             const checkboxId = `${baseId}-placement-${placement}`;
@@ -673,7 +673,7 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
               <label
                 key={placement}
                 htmlFor={checkboxId}
-                className="flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-micro text-[var(--text-primary)]"
+                className="flex cursor-pointer items-center gap-1.5 rounded-ctl border border-line bg-surface px-2.5 py-1.5 font-mono text-micro text-ink"
               >
                 <input
                   id={checkboxId}
@@ -681,7 +681,7 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
                   type="checkbox"
                   checked={checked}
                   onChange={() => togglePlacement(placement)}
-                  className="accent-[var(--accent-amber)]"
+                  className="accent-amber"
                 />
                 <span>{placement}</span>
               </label>
@@ -692,7 +692,7 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
 
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <label htmlFor={`${baseId}-new-body`} className={LABEL_CLASS}>
+          <label htmlFor={`${baseId}-new-body`} className={fieldLabelClass}>
             Body
           </label>
           <Counter state={bodyCounter(draft.body)} />
@@ -703,9 +703,9 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
           rows={3}
           value={draft.body}
           onChange={(event) => setDraft({ ...draft, body: event.target.value })}
-          className="w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-2 text-xs text-[var(--text-primary)]"
+          className="w-full rounded-ctl border border-line bg-surface p-2 text-xs text-ink"
         />
-        <p className="text-micro text-[var(--text-secondary)]">
+        <p className="text-micro text-ink-secondary">
           Supports **bold**, *italic*, - lists and [links](https://example.com) or [app routes](#/guides).
         </p>
       </div>
@@ -731,7 +731,7 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
           type="button"
           onClick={onCancel}
           disabled={submitting}
-          className="tape-deck-btn h-9 px-4 text-xs text-neutral-300 disabled:opacity-50"
+          className="tape-deck-btn h-9 px-4 text-xs text-ink/85 disabled:opacity-50"
         >
           Cancel
         </button>
@@ -740,7 +740,7 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
           disabled={submitting || !csrfToken}
           className="tape-deck-btn h-9 px-4 text-xs text-amber disabled:opacity-50"
         >
-          {submitting ? 'Creating...' : 'Create card'}
+          {submitting ? 'Creating…' : 'Create card'}
         </button>
       </div>
     </form>
@@ -782,14 +782,14 @@ export function AdminOnboardingSection({ csrfToken }: AdminOnboardingSectionProp
   return (
     <section
       aria-label="Onboarding"
-      className="space-y-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-4"
+      className="space-y-3 rounded-card border border-line bg-surface p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-ink">
             Onboarding
           </h2>
-          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+          <p className="mt-0.5 text-xs text-ink-secondary">
             Cards shown to users until they act on or dismiss them. Toggle or reword each template.
           </p>
         </div>
@@ -819,7 +819,7 @@ export function AdminOnboardingSection({ csrfToken }: AdminOnboardingSectionProp
         </p>
       )}
       {data === null && !loadError && (
-        <p className="text-xs text-[var(--text-secondary)]">Loading...</p>
+        <p className="text-xs text-ink-secondary">Loading…</p>
       )}
       {data?.services.map((group) => (
         <div key={group.serviceSlug} className="space-y-2">

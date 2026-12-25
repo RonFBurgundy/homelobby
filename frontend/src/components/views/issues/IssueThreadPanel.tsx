@@ -66,12 +66,12 @@ export function IssueThreadBody({
           {thread.comments.map((comment) => (
             <li
               key={comment.id}
-              className={`rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 ${
+              className={`rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 ${
                 comment.isStaff ? 'border-l-2 border-l-amber/60' : ''
               }`}
             >
               <div className="flex flex-wrap items-center gap-1.5 text-micro text-ink-secondary">
-                <span className="font-semibold text-white">{authorLabel(comment)}</span>
+                <span className="font-semibold text-ink">{authorLabel(comment)}</span>
                 {comment.isStaff ? <StatusChip tone="info" label="Staff" /> : null}
                 <span className="font-mono">{formatCommentDate(comment.createdAt)}</span>
               </div>
@@ -84,7 +84,7 @@ export function IssueThreadBody({
       {error ? (
         <div
           role="alert"
-          className="rounded-[4px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {error}
         </div>
@@ -102,7 +102,7 @@ export function IssueThreadBody({
             maxLength={2000}
             value={draft}
             onChange={(e) => onDraftChange(e.target.value)}
-            className="w-full rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none"
+            className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
           />
         </div>
       ) : null}
@@ -228,7 +228,7 @@ export function IssueThreadPanel({
     return (
       <div
         role="alert"
-        className="mt-2 rounded-[4px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+        className="mt-2 rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
       >
         {loadError}
       </div>

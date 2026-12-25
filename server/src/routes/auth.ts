@@ -47,6 +47,7 @@ import { ipOnlyRateLimit } from '../security/rateLimit.js';
 import { createAdminBootstrap } from '../services/auth/adminBootstrap.js';
 import { adminMfaSetupRequired, readMfaPolicy } from '../security/mfaPolicy.js';
 import { createTotpService, type TotpService } from '../services/totp/index.js';
+import { errorMessage, parsePositiveIntParam, requireSession } from './shared.js';
 
 export const PLEX_PIN_COOKIE_NAME = 'homelobby_plex_pin';
 /** Pending-sign-in nonce cookie for every non-Plex provider (scoped by path to `/api/auth/<provider>`). */
@@ -68,7 +69,7 @@ export interface AuthRoutesOptions {
   readonly totp?: TotpService;
   /** App name used as the authenticator issuer label. */
   readonly appName?: () => string;
-  readonly onSignIn?: (user: AuthUser) => void;
+  readonly onSignIn?: (user: AuthUser, providerId: string) => void;
 }
 
 function pendingCookieName(providerId: string): string {
@@ -140,17 +141,6 @@ function validateForwardUrl(
   return { ok: true, url: parsedForward.toString() };
 }
 
-function parseUserIdParam(raw: unknown): number | null {
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
-    return null;
-  }
-  const id = Number(raw);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    return null;
-  }
-  return id;
-}
-
 /**
  * Makes a value safe for a response header: control characters are dropped and anything outside
  * ASCII is percent-encoded as UTF-8 (Node throws on characters above U+00FF).
@@ -184,6 +174,7 @@ export async function registerAuthRoutes(
       db: opts.db,
       sessionSecret: opts.config.sessionSecret,
       issuer: opts.appName ?? ((): string => opts.config.appName),
+      logger: app.log,
     });
   const registry = opts.authProviders ?? createAuthProviderRegistry();
   if (!registry.get(PLEX_PROVIDER_ID)) {
@@ -415,10 +406,10 @@ export async function registerAuthRoutes(
 
     if (opts.onSignIn) {
       try {
-        opts.onSignIn(user);
+        opts.onSignIn(user, providerId);
       } catch (hookError) {
         request.log.warn(
-          { err: hookError instanceof Error ? hookError.message : 'Unknown error' },
+          { err: errorMessage(hookError) },
           'Sign-in account linking hook failed',
         );
       }
@@ -469,7 +460,7 @@ export async function registerAuthRoutes(
       };
     } catch (error) {
       request.log.error(
-        { provider: adapter.id, err: error instanceof Error ? error.message : 'Unknown error' },
+        { provider: adapter.id, err: errorMessage(error) },
         'Failed to initiate sign-in',
       );
       reply.code(502).send({ error: `Unable to initiate ${adapter.label} sign-in` });
@@ -504,7 +495,7 @@ export async function registerAuthRoutes(
     } catch (error) {
       pendingStore.release(adapter.id, clientRef);
       request.log.error(
-        { provider: adapter.id, err: error instanceof Error ? error.message : 'Unknown error' },
+        { provider: adapter.id, err: errorMessage(error) },
         'Failed to complete sign-in',
       );
       return reply.code(502).send({ error: `Unable to verify ${adapter.label} sign-in` });
@@ -580,7 +571,7 @@ export async function registerAuthRoutes(
     } catch (error) {
       pendingStore.consume(adapter.id, state);
       request.log.error(
-        { provider: adapter.id, err: error instanceof Error ? error.message : 'Unknown error' },
+        { provider: adapter.id, err: errorMessage(error) },
         'Failed to complete sign-in callback',
       );
       return fail('provider_error');
@@ -630,7 +621,7 @@ export async function registerAuthRoutes(
           await adapter.refresh?.();
         } catch (error) {
           request.log.warn(
-            { provider: adapter.id, err: error instanceof Error ? error.message : 'Unknown error' },
+            { provider: adapter.id, err: errorMessage(error) },
             'Failed to refresh sign-in provider',
           );
         }
@@ -755,7 +746,7 @@ export async function registerAuthRoutes(
         });
       } catch (error) {
         request.log.error(
-          { provider: adapter.id, err: error instanceof Error ? error.message : 'Unknown error' },
+          { provider: adapter.id, err: errorMessage(error) },
           'Failed to verify credentials sign-in',
         );
         return reply.code(502).send({ error: `Unable to verify ${adapter.label} sign-in` });
@@ -923,10 +914,8 @@ export async function registerAuthRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       revokeSession(opts.db, authSession.rawToken, opts.config.sessionSecret);
       clearSessionCookie(request, reply, opts.config);
@@ -940,10 +929,8 @@ export async function registerAuthRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const revokedCount = revokeAllUserSessions(opts.db, authSession.user.id);
       clearSessionCookie(request, reply, opts.config);
@@ -957,7 +944,7 @@ export async function registerAuthRoutes(
       preHandler: [requireAuth, requireAdmin, requireCsrf],
     },
     async (request, reply) => {
-      const userId = parseUserIdParam(request.params.id);
+      const userId = parsePositiveIntParam(request.params.id);
       if (userId === null) {
         return reply.code(400).send({ error: 'Invalid user ID' });
       }

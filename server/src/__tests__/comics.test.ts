@@ -207,10 +207,10 @@ describe('Komga client', () => {
       baseUrl: BASE,
       apiKey: KEY,
       fetchImpl: vi.fn<typeof fetch>(
-        async () => new Response('x', { status: 200, headers: { 'content-length': String(6 * 1024 * 1024) } }),
+        async () => new Response('x', { status: 200, headers: { 'content-type': 'image/png', 'content-length': String(6 * 1024 * 1024) } }),
       ),
     });
-    await expect(big.fetchSeriesThumbnail('S1')).rejects.toThrow('maximum allowed size');
+    expect(await big.fetchSeriesThumbnail('S1')).toBeNull();
     expect(await client(h).health()).toBe(true);
     expect(h.calls.at(-1)?.url).toBe(`${BASE}/api/v1/claim`);
     const unconfigured = createKomgaClient({ baseUrl: '', apiKey: '' });
@@ -491,7 +491,9 @@ describe('comics routes', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('application/zip');
-    expect(res.headers['content-disposition']).toBe('attachment; filename="Test Series v01.cbz"');
+    expect(res.headers['content-disposition']).toBe(
+      `attachment; filename="Test Series v01.cbz"; filename*=UTF-8''Test%20Series%20v01.cbz`,
+    );
     expect(res.headers['cache-control']).toBe('private, no-store');
     expect(res.body).toBe('cbz-bytes');
     expect(h.harness.calls.map((c) => c.url)).toContain(`${BASE}/api/v1/books/B1/file`);
@@ -576,7 +578,9 @@ describe('comics routes', () => {
     });
     expect(dl.statusCode).toBe(200);
     expect(dl.body).toBe('fake-comic-bytes');
-    expect(dl.headers['content-disposition']).toBe('attachment; filename="issue _1_.cbz"');
+    expect(dl.headers['content-disposition']).toBe(
+      `attachment; filename="issue _1_.cbz"; filename*=UTF-8''issue%20%221%22.cbz`,
+    );
     expect(fake.downloads).toEqual(['fc1/fb1']);
 
     const features = await h.app.inject({ method: 'GET', url: '/api/features', headers: { cookie: h.cookie } });

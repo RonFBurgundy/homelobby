@@ -205,7 +205,7 @@ describe('music artist-album text-link navigation', () => {
         expect(html).toContain('aria-label="Request track One More Time"');
         expect(html).toContain('aria-label="Albums"');
         expect(html).toContain('aria-label="View album Discovery"');
-        expect(html).toContain('In Library');
+        expect(html).toContain('In library');
         expect(html).not.toContain('aria-label="Artist discography"');
       } finally {
         profileMock.state = { profile: null, loading: false, failed: true, refetch: async () => undefined };

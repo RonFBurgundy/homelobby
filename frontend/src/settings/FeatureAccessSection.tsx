@@ -26,7 +26,7 @@ export function UserAvatar({ username, thumb }: UserAvatarProps): JSX.Element {
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailedUrl(trimmedThumb)}
-        className="h-9 w-9 shrink-0 rounded-[4px] border border-line bg-elevated object-cover"
+        className="h-9 w-9 shrink-0 rounded-card border border-line bg-elevated object-cover"
       />
     );
   }
@@ -35,7 +35,7 @@ export function UserAvatar({ username, thumb }: UserAvatarProps): JSX.Element {
   return (
     <div
       aria-hidden="true"
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-line bg-elevated font-mono text-xs font-semibold text-ink-secondary"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-card border border-line bg-elevated font-mono text-xs font-semibold text-ink-secondary"
     >
       {initial}
     </div>
@@ -115,13 +115,13 @@ export function FeatureAccessList({
       {error ? (
         <div
           role="alert"
-          className="break-words rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
         >
           {error}
         </div>
       ) : null}
       {users.length === 0 ? (
-        <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
+        <p className="rounded-card border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
           No users found.
         </p>
       ) : (
@@ -133,7 +133,7 @@ export function FeatureAccessList({
             Users
           </h3>
           {!selectedUser ? (
-            <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
+            <p className="rounded-card border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
               Select a user to manage feature access.
             </p>
           ) : null}
@@ -154,7 +154,7 @@ export function FeatureAccessList({
                       aria-expanded={isSelected}
                       aria-controls={panelId}
                       onClick={() => onSelectUser(user.subject)}
-                      className="flex w-full items-center gap-1.5 truncate text-left text-sm font-semibold text-white focus:outline-none focus-visible:text-amber"
+                      className="flex w-full items-center gap-1.5 truncate text-left text-sm font-semibold text-ink focus:outline-none focus-visible:text-amber"
                     >
                       <ChevronDown
                         className={`h-4 w-4 shrink-0 text-amber transition-transform ${
@@ -192,7 +192,7 @@ export function FeatureAccessList({
                         {`Denied features for ${user.username}`}
                       </h4>
                       {configuredFeatures.length === 0 ? (
-                        <p className="rounded-[4px] border border-line-subtle bg-card p-3 text-xs text-ink-secondary">
+                        <p className="rounded-card border border-line-subtle bg-card p-3 text-xs text-ink-secondary">
                           No configured features to manage.
                         </p>
                       ) : (
@@ -322,7 +322,7 @@ export function FeatureAccessSection({ csrfToken }: FeatureAccessSectionProps): 
     return loadError ? (
       <div
         role="alert"
-        className="flex flex-wrap items-center gap-3 rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+        className="flex flex-wrap items-center gap-3 rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
       >
         <span className="min-w-0 break-words">{loadError}</span>
         <button
@@ -337,7 +337,7 @@ export function FeatureAccessSection({ csrfToken }: FeatureAccessSectionProps): 
     ) : (
       <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
         <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading feature access...
+        Loading feature access…
       </div>
     );
   }

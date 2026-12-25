@@ -4,7 +4,7 @@ import type { PageDef } from '../types';
 
 export const requestsPage: PageDef = {
   id: 'requests',
-  label: 'My Requests',
+  label: 'My requests',
   description: 'All your requests across every service',
   group: 'media',
   icon: Inbox,

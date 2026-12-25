@@ -6,6 +6,7 @@ import {
   type OnboardingCreate,
   type OnboardingExtraLink,
 } from '@homelobby/shared';
+import type { OnboardingLogger } from './types.js';
 
 export interface OnboardingOverride {
   readonly enabled: boolean | null;
@@ -54,55 +55,67 @@ export interface CustomTemplate {
   isApplicable(): boolean;
 }
 
-function safeJsonParseAction(raw: string, context: string): OnboardingAction | null {
+function safeJsonParseAction(
+  raw: string,
+  context: string,
+  logger?: OnboardingLogger,
+): OnboardingAction | null {
   try {
     const parsed: unknown = JSON.parse(raw);
     const validated = OnboardingActionSchema.safeParse(parsed);
     if (!validated.success) {
-      console.warn(`[onboarding/store] Invalid action JSON for ${context}`);
+      logger?.warn({ context }, '[onboarding/store] Invalid action JSON');
       return null;
     }
     return validated.data;
   } catch (err) {
-    console.warn(
-      `[onboarding/store] Failed to parse action JSON for ${context}:`,
-      err instanceof Error ? err.message : String(err),
+    logger?.warn(
+      { context, err: err instanceof Error ? err.message : String(err) },
+      '[onboarding/store] Failed to parse action JSON',
     );
     return null;
   }
 }
 
-function safeJsonParseExtraLinks(raw: string, context: string): readonly OnboardingExtraLink[] | null {
+function safeJsonParseExtraLinks(
+  raw: string,
+  context: string,
+  logger?: OnboardingLogger,
+): readonly OnboardingExtraLink[] | null {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
-      console.warn(`[onboarding/store] Invalid extra_links JSON for ${context}`);
+      logger?.warn({ context }, '[onboarding/store] Invalid extra_links JSON');
       return null;
     }
     const links: OnboardingExtraLink[] = [];
     for (const item of parsed) {
       const validated = OnboardingExtraLinkSchema.safeParse(item);
       if (!validated.success) {
-        console.warn(`[onboarding/store] Invalid extra_links entry for ${context}`);
+        logger?.warn({ context }, '[onboarding/store] Invalid extra_links entry');
         return null;
       }
       links.push(validated.data);
     }
     return links;
   } catch (err) {
-    console.warn(
-      `[onboarding/store] Failed to parse extra_links JSON for ${context}:`,
-      err instanceof Error ? err.message : String(err),
+    logger?.warn(
+      { context, err: err instanceof Error ? err.message : String(err) },
+      '[onboarding/store] Failed to parse extra_links JSON',
     );
     return null;
   }
 }
 
-function safeJsonParsePlacements(raw: string, context: string): string[] {
+function safeJsonParsePlacements(
+  raw: string,
+  context: string,
+  logger?: OnboardingLogger,
+): string[] {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
-      console.warn(`[onboarding/store] Invalid placements JSON for ${context}`);
+      logger?.warn({ context }, '[onboarding/store] Invalid placements JSON');
       return [];
     }
     const placements: string[] = [];
@@ -113,15 +126,18 @@ function safeJsonParsePlacements(raw: string, context: string): string[] {
     }
     return placements;
   } catch (err) {
-    console.warn(
-      `[onboarding/store] Failed to parse placements JSON for ${context}:`,
-      err instanceof Error ? err.message : String(err),
+    logger?.warn(
+      { context, err: err instanceof Error ? err.message : String(err) },
+      '[onboarding/store] Failed to parse placements JSON',
     );
     return [];
   }
 }
 
-export function listOverrides(db: Database.Database): Map<string, OnboardingOverride> {
+export function listOverrides(
+  db: Database.Database,
+  logger?: OnboardingLogger,
+): Map<string, OnboardingOverride> {
   const rows = db
     .prepare<[], OverrideRow>(
       `SELECT template_id, enabled, title_override, body_override,
@@ -137,11 +153,14 @@ export function listOverrides(db: Database.Database): Map<string, OnboardingOver
         title: r.title_override,
         body: r.body_override,
         actionLabel: r.action_label_override,
-        action: r.action_override === null ? null : safeJsonParseAction(r.action_override, r.template_id),
+        action:
+          r.action_override === null
+            ? null
+            : safeJsonParseAction(r.action_override, r.template_id, logger),
         extraLinks:
           r.extra_links_override === null
             ? null
-            : safeJsonParseExtraLinks(r.extra_links_override, r.template_id),
+            : safeJsonParseExtraLinks(r.extra_links_override, r.template_id, logger),
       },
     ]),
   );
@@ -159,8 +178,9 @@ export function saveOverride(
     action?: OnboardingAction | null;
     extraLinks?: readonly OnboardingExtraLink[] | null;
   },
+  logger?: OnboardingLogger,
 ): void {
-  const current = listOverrides(db).get(templateId) ?? {
+  const current = listOverrides(db, logger).get(templateId) ?? {
     enabled: null,
     title: null,
     body: null,
@@ -213,7 +233,10 @@ export function saveOverride(
   );
 }
 
-export function listCustomTemplates(db: Database.Database): CustomTemplate[] {
+export function listCustomTemplates(
+  db: Database.Database,
+  logger?: OnboardingLogger,
+): CustomTemplate[] {
   const rows = db
     .prepare<[], CustomTemplateRow>(
       `SELECT template_id, service_slug, placements, title, body, action_label,
@@ -224,15 +247,15 @@ export function listCustomTemplates(db: Database.Database): CustomTemplate[] {
     .all();
   const result: CustomTemplate[] = [];
   for (const r of rows) {
-    const action = safeJsonParseAction(r.action, r.template_id);
+    const action = safeJsonParseAction(r.action, r.template_id, logger);
     if (!action) {
       continue;
     }
-    const placements = safeJsonParsePlacements(r.placements, r.template_id);
+    const placements = safeJsonParsePlacements(r.placements, r.template_id, logger);
     if (placements.length === 0) {
       continue;
     }
-    const extraLinks = safeJsonParseExtraLinks(r.extra_links, r.template_id) ?? [];
+    const extraLinks = safeJsonParseExtraLinks(r.extra_links, r.template_id, logger) ?? [];
     result.push({
       id: r.template_id,
       serviceSlug: r.service_slug,

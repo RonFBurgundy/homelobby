@@ -47,10 +47,10 @@ export function PlaylistTrackList({
 
   return (
     <div>
-      <p className="pb-2 text-micro text-[var(--text-secondary)]" aria-live="polite">
+      <p className="pb-2 text-micro text-ink-secondary" aria-live="polite">
         {summary.inLibrary} of {summary.total} in library · {summary.missing} missing
       </p>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-2">
         <div className="flex items-center gap-2">
           <input
             id={selectAllId}
@@ -61,10 +61,10 @@ export function PlaylistTrackList({
             onChange={onToggleAll}
             className="h-4 w-4 accent-amber"
           />
-          <label htmlFor={selectAllId} className="text-micro text-[var(--text-secondary)]">
+          <label htmlFor={selectAllId} className="text-micro text-ink-secondary">
             Select all
           </label>
-          <span className="text-micro text-[var(--text-muted)]" aria-live="polite">
+          <span className="text-micro text-ink-muted" aria-live="polite">
             {count} selected
           </span>
         </div>
@@ -83,13 +83,13 @@ export function PlaylistTrackList({
             label={`Request selected (${count})`}
             variant="accent"
             busy={batchBusy}
-            busyLabel="Requesting..."
+            busyLabel="Requesting…"
             disabled={count === 0 || overLimit}
             onClick={onRequestSelected}
           />
         </div>
       </div>
-      <ul className="max-h-64 divide-y divide-[var(--border-subtle)] overflow-y-auto">
+      <ul className="max-h-64 divide-y divide-line-subtle overflow-y-auto">
         {entries.map((entry) => {
           const { key, track } = entry;
           const busy = requestingId === key;
@@ -113,10 +113,10 @@ export function PlaylistTrackList({
                 <span className="h-4 w-4 shrink-0" aria-hidden="true" />
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium text-[var(--text-primary)]">
+                <p className="truncate text-xs font-medium text-ink">
                   {track.title}
                 </p>
-                <p className="truncate text-micro text-[var(--text-secondary)]">
+                <p className="truncate text-micro text-ink-secondary">
                   {track.artist}
                   {track.album ? ` · ${track.album}` : ''}
                 </p>
@@ -130,7 +130,7 @@ export function PlaylistTrackList({
                   className="tape-deck-btn h-7 shrink-0 px-2 text-micro text-amber"
                 >
                   <Plus className="h-3 w-3" aria-hidden="true" />
-                  <span>{busy ? '...' : 'Request Track'}</span>
+                  <span>{busy ? '…' : 'Request track'}</span>
                 </button>
               )}
             </li>

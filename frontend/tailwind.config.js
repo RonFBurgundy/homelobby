@@ -14,6 +14,7 @@ export default {
         line: {
           DEFAULT: 'rgb(var(--c-border-default) / <alpha-value>)',
           subtle: 'rgb(var(--c-border-subtle) / <alpha-value>)',
+          hover: 'rgb(var(--c-accent) / 0.45)',
         },
         ink: {
           DEFAULT: 'rgb(var(--c-text-primary) / <alpha-value>)',
@@ -24,9 +25,16 @@ export default {
           DEFAULT: 'rgb(var(--c-accent) / <alpha-value>)',
           glow: 'rgb(var(--c-accent) / 0.25)',
         },
+        paper: 'rgb(var(--c-white) / <alpha-value>)',
+        scrim: 'rgb(var(--c-black) / <alpha-value>)',
         'status-success': 'rgb(var(--c-success) / <alpha-value>)',
         'status-error': 'rgb(var(--c-error) / <alpha-value>)',
         'status-info': 'rgb(var(--c-info) / <alpha-value>)',
+      },
+      borderRadius: {
+        hair: '2px',
+        ctl: '3px',
+        card: '4px',
       },
       boxShadow: {
         'led-amber': '0 0 6px rgb(var(--c-accent) / 0.8)',

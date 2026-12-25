@@ -34,7 +34,7 @@ describe('playlist selection helpers', () => {
   it('buildBatchItems matches the single-request mapping', () => {
     expect(buildBatchItems(tracks)).toEqual([
       { itemType: 'track', title: 'One', artist: 'Alpha', album: 'First', coverUrl: null, releaseDate: null, foreignId: null },
-      { itemType: 'track', title: 'Two', artist: 'Unknown Artist', album: null, coverUrl: null, releaseDate: null, foreignId: null },
+      { itemType: 'track', title: 'Two', artist: 'Unknown artist', album: null, coverUrl: null, releaseDate: null, foreignId: null },
     ]);
   });
 

@@ -6,7 +6,10 @@ import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { getUserPreferences, openDatabase, updateUserPreferences, upsertUser } from '../db/index.js';
 import { createAppriseSetup, appriseDescriptor } from '../integrations/apprise.js';
+import { createDefaultIntegrationRegistry } from '../integrations/descriptors.js';
 import { createIntegrationEnv } from '../integrations/env.js';
+import { createIntegrationRegistry } from '../integrations/registry.js';
+import type { IntegrationDescriptor } from '../integrations/types.js';
 import { createSession, CSRF_HEADER_NAME, SESSION_COOKIE_NAME } from '../security/sessions.js';
 import {
   AppriseError,
@@ -18,6 +21,7 @@ import {
   parseAppriseTags,
   type NotificationChannel,
   type NotificationLogger,
+  type NotificationService,
 } from '../services/notifications/index.js';
 
 const KEY = 'hl-secret-key';
@@ -463,5 +467,104 @@ describe('Apprise account routes', () => {
     const b = await blocked.app.inject({ method: 'GET', url: URL_PATH, headers: { cookie: blocked.user.cookie } });
     expect(b.json<{ available: boolean }>().available).toBe(false);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('Integration-contributed notification channels', () => {
+  let app: FastifyInstance | undefined;
+  let db: Database.Database | undefined;
+
+  afterEach(async () => {
+    await app?.close();
+    app = undefined;
+    db?.close();
+    db = undefined;
+  });
+
+  it('delivers through a fake descriptor channel after email and webhook, and omits Apprise when unconfigured', async () => {
+    const delivered: string[] = [];
+    let capturedService: NotificationService | undefined;
+
+    const fakePushDescriptor: IntegrationDescriptor = {
+      slug: 'fake-push',
+      name: 'Fake Push',
+      description: 'Test push notification channel',
+      categories: ['utilities'],
+      icon: 'radio',
+      envKeys: [],
+      capabilities: [],
+      register: {
+        notificationChannels: (registry, { core }) => {
+          capturedService = core.notifications;
+          registry.register({
+            id: 'fake-push',
+            isAvailable: () => true,
+            isEnabled: () => true,
+            async deliver() {
+              delivered.push('fake-push');
+            },
+          });
+        },
+      },
+      create: () => ({}),
+    };
+
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      COOKIE_SECURE: 'false',
+      APP_ORIGIN: 'https://home.example.com',
+    });
+    const database = openDatabase(':memory:');
+    db = database;
+    const user = upsertUser(database, {
+      plexUserId: '7777',
+      username: 'pushuser',
+      email: 'push@example.com',
+      thumb: null,
+      role: 'user',
+    });
+    const session = createSession(database, { userId: user.id, ttlDays: 7 }, config.sessionSecret);
+    updateUserPreferences(database, user.id, { notificationEmail: { books: true } });
+
+    const integrations = createIntegrationRegistry([
+      ...createDefaultIntegrationRegistry().list(),
+      fakePushDescriptor,
+    ]);
+
+    app = await buildApp({
+      config,
+      db: database,
+      logger: false,
+      integrations,
+      smtpMailer: {
+        isConfigured: true,
+        async sendText() {
+          delivered.push('email');
+        },
+        async sendBookAttachment() {
+          // unused in this test
+        },
+      },
+    });
+
+    expect(capturedService).toBeDefined();
+    expect(capturedService?.channels.map((c) => c.id)).toEqual(['email', 'webhook', 'fake-push']);
+
+    const sent = await capturedService!.notify(user.id, {
+      source: 'books',
+      kind: 'available',
+      title: 'Book available',
+      body: 'Your requested book is ready.',
+    });
+    expect(sent).toBe(true);
+    expect(delivered).toEqual(['email', 'fake-push']);
+
+    const appriseRes = await app.inject({
+      method: 'GET',
+      url: '/api/account/notifications/apprise',
+      headers: { cookie: `${SESSION_COOKIE_NAME}=${session.rawToken}` },
+    });
+    expect(appriseRes.statusCode).toBe(200);
+    expect(appriseRes.json()).toEqual({ available: false, tags: [], selected: [] });
   });
 });

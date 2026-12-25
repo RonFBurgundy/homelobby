@@ -11,6 +11,7 @@ import {
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import { validateServiceUrl } from '../security/ssrf.js';
+import { readImageResponse } from './media.js';
 
 const OPDS_TIMEOUT_MS = 10_000;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
@@ -443,26 +444,15 @@ export function createCalibreWebClient(
     });
 
     if (response.status === 404) {
+      await response.body?.cancel().catch(() => undefined);
       return null;
     }
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       throw new Error(`Calibre-Web cover returned HTTP ${response.status}`);
     }
 
-    const contentType = response.headers.get('content-type') ?? '';
-    if (!contentType.toLowerCase().startsWith('image/')) {
-      return null;
-    }
-
-    const arrayBuffer = await response.arrayBuffer();
-    if (arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > MAX_COVER_BYTES) {
-      return null;
-    }
-
-    return {
-      buffer: Buffer.from(arrayBuffer),
-      contentType,
-    };
+    return readImageResponse(response, MAX_COVER_BYTES);
   }
 
   async function fetchDownload(

@@ -1,10 +1,10 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { z } from 'zod';
-import { BrandingResponseSchema, type BrandingResponse } from '@homelobby/shared';
+import { BrandingResponseSchema, LogoScaleRequestSchema, type BrandingResponse } from '@homelobby/shared';
 import { ipOnlyRateLimit } from '../security/rateLimit.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { BrandingAssetError, type BrandingAssets } from '../services/brandingAssets.js';
+import { errorMessage } from './shared.js';
 
 export interface BrandingRoutesOptions {
   readonly db: Database.Database;
@@ -13,8 +13,6 @@ export interface BrandingRoutesOptions {
 }
 
 type BrandingKind = 'logo' | 'login-art';
-
-const LogoScaleBodySchema = z.object({ scale: z.number().min(0.5).max(2.5) });
 
 function isMultipartClientError(err: unknown): boolean {
   if (typeof err !== 'object' || err === null) return false;
@@ -60,7 +58,7 @@ export async function registerBrandingRoutes(
         return reply.code(err.statusCode).send({ error: err.message });
       }
       if (isMultipartClientError(err)) {
-        const message = err instanceof Error ? err.message : 'Invalid multipart upload';
+        const message = errorMessage(err, 'Invalid multipart upload');
         return reply.code(400).send({ error: message });
       }
       throw err;
@@ -115,7 +113,7 @@ export async function registerBrandingRoutes(
     '/api/admin/branding/logo-scale',
     { preHandler: [requireAuth, requireAdmin, requireCsrf] },
     async (request, reply) => {
-      const parsed = LogoScaleBodySchema.safeParse(request.body);
+      const parsed = LogoScaleRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'scale must be a number between 0.5 and 2.5' });
       }

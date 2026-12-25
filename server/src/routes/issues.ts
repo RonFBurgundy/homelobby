@@ -19,6 +19,7 @@ import {
   type IssueProvider,
   type IssueProviderRegistry,
 } from '../services/issues/index.js';
+import { requireSession, errorMessage } from './shared.js';
 
 export interface IssuesRoutesOptions {
   readonly db: Database.Database;
@@ -78,10 +79,8 @@ export async function registerIssuesRoutes(
   const { requireAuth, requireCsrf } = createAuthPreHandlers(opts.db, opts.sessionSecret);
 
   app.get('/api/issues', { preHandler: [requireAuth] }, async (request, reply) => {
-    const authSession = request.authSession;
-    if (!authSession) {
-      return reply.code(401).send({ error: 'Authentication required' });
-    }
+    const authSession = requireSession(request, reply);
+    if (!authSession) return;
     const result = await listIssues(opts.issueProviders, {
       viewer: authSession.user,
       allUsers: authSession.user.role === 'admin',
@@ -95,10 +94,8 @@ export async function registerIssuesRoutes(
     '/api/issues/:provider',
     { preHandler: [requireAuth, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const provider = resolveProvider(opts.issueProviders, request.params.provider, 'create', reply, opts.features, authSession.user);
       if (!provider?.create) return reply;
       const parsed = CreateIssueRequestSchema.safeParse(request.body);
@@ -121,7 +118,7 @@ export async function registerIssuesRoutes(
         return reply.code(201).send(IssueSummarySchema.parse(created));
       } catch (err) {
         request.log.warn(
-          { provider: provider.id, err: err instanceof Error ? err.message : 'Unknown error' },
+          { provider: provider.id, err: errorMessage(err) },
           'Failed to submit issue',
         );
         if (err instanceof IssueProviderError) {
@@ -136,10 +133,8 @@ export async function registerIssuesRoutes(
     '/api/issues/:provider/:id/thread',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const provider = resolveProvider(opts.issueProviders, request.params.provider, 'threads', reply, opts.features, authSession.user);
       if (!provider?.thread) return reply;
       if (!provider.isValidId(request.params.id)) {
@@ -150,7 +145,7 @@ export async function registerIssuesRoutes(
         return IssueThreadResponseSchema.parse(thread);
       } catch (err) {
         request.log.warn(
-          { provider: provider.id, err: err instanceof Error ? err.message : 'Unknown error' },
+          { provider: provider.id, err: errorMessage(err) },
           'Failed to fetch issue thread',
         );
         const mapped = mapIssueError(err);
@@ -163,10 +158,8 @@ export async function registerIssuesRoutes(
     '/api/issues/:provider/:id/comments',
     { preHandler: [requireAuth, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const provider = resolveProvider(opts.issueProviders, request.params.provider, 'comment', reply, opts.features, authSession.user);
       if (!provider?.comment) return reply;
       if (!provider.isValidId(request.params.id)) {
@@ -181,7 +174,7 @@ export async function registerIssuesRoutes(
         return reply.code(201).send(IssueCommentSchema.parse(comment));
       } catch (err) {
         request.log.warn(
-          { provider: provider.id, err: err instanceof Error ? err.message : 'Unknown error' },
+          { provider: provider.id, err: errorMessage(err) },
           'Failed to add issue comment',
         );
         const mapped = mapIssueError(err);
@@ -194,10 +187,8 @@ export async function registerIssuesRoutes(
     '/api/issues/:provider/:id/status',
     { preHandler: [requireAuth, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const provider = resolveProvider(opts.issueProviders, request.params.provider, 'setStatus', reply, opts.features, authSession.user);
       if (!provider?.setStatus) return reply;
       if (!provider.isValidId(request.params.id)) {
@@ -212,7 +203,7 @@ export async function registerIssuesRoutes(
         return IssueThreadResponseSchema.parse(thread);
       } catch (err) {
         request.log.warn(
-          { provider: provider.id, err: err instanceof Error ? err.message : 'Unknown error' },
+          { provider: provider.id, err: errorMessage(err) },
           'Failed to update issue status',
         );
         const mapped = mapIssueError(err);

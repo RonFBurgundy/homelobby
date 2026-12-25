@@ -294,7 +294,7 @@ describe('DiscoverView progressive row rendering', () => {
 
     let tree = renderDiscoverOnce(props);
     expect(findToolbarRefreshing(tree)).toBe(true);
-    expect(collectText(tree)).toContain('Loading Discover Feed...');
+    expect(collectText(tree)).toContain('Loading Discover feed…');
     expect(applyLog).toEqual([]);
 
     // Resolve only the fast provider: its row should apply and render immediately.
@@ -305,7 +305,7 @@ describe('DiscoverView progressive row rendering', () => {
     tree = renderDiscoverOnce(props);
     const fastText = collectText(tree);
     expect(fastText).toContain('ROW:Fast Row');
-    expect(fastText).not.toContain('Loading Discover Feed...');
+    expect(fastText).not.toContain('Loading Discover feed…');
     expect(fastText).not.toContain('ROW:Slow Row');
     expect(findToolbarRefreshing(tree)).toBe(true);
 

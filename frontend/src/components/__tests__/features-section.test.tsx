@@ -65,9 +65,9 @@ describe('FeatureList', () => {
     const gamma = html.slice(html.indexOf('Label gamma'));
     expect(html).toMatch(/aria-checked="false"[^>]*aria-labelledby="feature-label-gamma"/);
     expect(html).toMatch(/aria-labelledby="feature-label-gamma" disabled=""/);
-    expect(gamma).toContain('See Connections');
+    expect(gamma).toContain('See connections');
     // Only the unconfigured row carries the shortcut.
-    expect(html.match(/See Connections/g)).toHaveLength(1);
+    expect(html.match(/See connections/g)).toHaveLength(1);
   });
 
   it('keeps sizes and colours to the project tokens, with a 44 px switch target', () => {

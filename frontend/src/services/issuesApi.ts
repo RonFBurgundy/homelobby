@@ -12,6 +12,7 @@ import {
   type UpdateIssueStatusRequest,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
+import { mutationHeaders } from './http';
 
 /** Provider ids are opaque slugs registered on the server. */
 export type IssueProviderId = string;
@@ -27,7 +28,7 @@ function issueUrl(provider: IssueProviderId, issueId: string, suffix: 'thread' |
 function mutationInit(payload: unknown, csrfToken: string): RequestInit {
   return {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+    headers: mutationHeaders(csrfToken),
     body: JSON.stringify(payload),
   };
 }

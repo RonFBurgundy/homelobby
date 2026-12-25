@@ -210,9 +210,9 @@ describe('account tabs hide unconfigured integrations', () => {
   it('renders no TrackSeerr status block in Profile when unconfigured', () => {
     const html = renderTab('profile', {});
     expect(html).not.toContain('not configured');
-    expect(html).not.toContain('TrackSeerr Music Status');
+    expect(html).not.toContain('TrackSeerr music status');
     const linked = renderTab('profile', { trackseerr: trackseerrData });
-    expect(linked).toContain('TrackSeerr Music Status');
+    expect(linked).toContain('TrackSeerr music status');
     expect(linked).toContain('require a non-admin Plex gateway user');
   });
 });

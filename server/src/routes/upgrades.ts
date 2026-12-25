@@ -21,21 +21,11 @@ import {
 } from '../db/upgrades.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { validateServiceUrl } from '../security/ssrf.js';
+import { parsePositiveIntParam } from './shared.js';
 
 export interface UpgradesRoutesOptions {
   readonly db: Database.Database;
   readonly sessionSecret?: string;
-}
-
-function parseIdParam(raw: unknown): number | null {
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
-    return null;
-  }
-  const id = Number(raw);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    return null;
-  }
-  return id;
 }
 
 export async function registerUpgradesRoutes(
@@ -97,7 +87,7 @@ export async function registerUpgradesRoutes(
       preHandler: [requireAuth, requireAdmin, requireCsrf],
     },
     async (request, reply) => {
-      const id = parseIdParam(request.params.id);
+      const id = parsePositiveIntParam(request.params.id);
       if (id === null) {
         return reply.code(400).send({ error: 'Invalid upgrade goal ID' });
       }
@@ -124,7 +114,7 @@ export async function registerUpgradesRoutes(
       preHandler: [requireAuth, requireAdmin, requireCsrf],
     },
     async (request, reply) => {
-      const id = parseIdParam(request.params.id);
+      const id = parsePositiveIntParam(request.params.id);
       if (id === null) {
         return reply.code(400).send({ error: 'Invalid upgrade goal ID' });
       }
@@ -167,7 +157,7 @@ export async function registerUpgradesRoutes(
       preHandler: [requireAuth, requireAdmin, requireCsrf],
     },
     async (request, reply) => {
-      const id = parseIdParam(request.params.id);
+      const id = parsePositiveIntParam(request.params.id);
       if (id === null) {
         return reply.code(400).send({ error: 'Invalid donation link ID' });
       }
@@ -201,7 +191,7 @@ export async function registerUpgradesRoutes(
       preHandler: [requireAuth, requireAdmin, requireCsrf],
     },
     async (request, reply) => {
-      const id = parseIdParam(request.params.id);
+      const id = parsePositiveIntParam(request.params.id);
       if (id === null) {
         return reply.code(400).send({ error: 'Invalid donation link ID' });
       }

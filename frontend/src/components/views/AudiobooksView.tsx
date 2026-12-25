@@ -1,8 +1,22 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { ArrowLeft, Bookmark, Eye, FolderOpen, Layers, Search, X } from 'lucide-react';
-import type { AudiobookCollection, AudiobookItem, AudiobookSort, SavedItem } from '@homelobby/shared';
-import { EBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
-import { deleteSavedItem, fetchAudiobooks, fetchSavedItems, saveItem } from '../../services';
+import type {
+  AudiobookCollection,
+  AudiobookItem,
+  AudiobooksResponse,
+  AudiobookSort,
+  SavedItem,
+} from '@homelobby/shared';
+import {
+  type CatalogPageRequest,
+  EBOOK_FORMAT,
+  fetchWithSignal,
+  useLibraryFormats,
+  useLibraryGenres,
+  usePagedCatalog,
+  useSavedItems,
+} from '../../hooks';
+import { fetchAudiobooks } from '../../services';
 import { fetchAudiobookCollections } from '../../services/collectionsApi';
 import { AudiobookCoverCard, AudiobookDetailModal, AudiobookIcon } from '../media';
 import { sortAudiobooksBySeriesPosition } from '../media/AudiobookDetailModal';
@@ -54,13 +68,8 @@ export interface AudiobooksViewProps {
 }
 
 export function AudiobooksView({ userId, csrfToken, isAdmin = false }: AudiobooksViewProps): JSX.Element {
-  const [audiobooks, setAudiobooks] = useState<AudiobookItem[]>([]);
-  const [audiobooksConfigured, setAudiobooksConfigured] = useState<boolean | null>(null);
-  const [audiobooksLoading, setAudiobooksLoading] = useState<boolean>(false);
-  const [audiobooksError, setAudiobooksError] = useState<string | null>(null);
   const [audiobookSort, setAudiobookSort] = useState<AudiobookSort>('newest');
   const [audiobookQuery, setAudiobookQuery] = useState<string>('');
-  const [debouncedAudiobookQuery, setDebouncedAudiobookQuery] = useState<string>('');
   const [audiobooksRefreshTick, setAudiobooksRefreshTick] = useState<number>(0);
   const [selectedAudiobook, setSelectedAudiobook] = useState<AudiobookItem | null>(null);
   const [authorAudiobooks, setAuthorAudiobooks] = useState<AudiobookItem[]>([]);
@@ -70,8 +79,6 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
     useState<AudiobookCollection | null>(null);
   const [showCollectionFilter, setShowCollectionFilter] = useState<boolean>(false);
   const [collectionFilterQuery, setCollectionFilterQuery] = useState<string>('');
-  const [savedItems, setSavedItems] = useState<SavedItem[]>([]);
-  const [savedError, setSavedError] = useState<string | null>(null);
   const [showSaved, setShowSaved] = useState<boolean>(false);
   const [showGenres, setShowGenres] = useState<boolean>(false);
   const [showGaps, setShowGaps] = useState<boolean>(false);
@@ -83,79 +90,27 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
     setCollectionFilterQuery('');
   }, [userId]);
 
-  useEffect(() => {
-    if (userId === null) {
-      setSavedItems([]);
-      return;
-    }
-    let cancelled = false;
-    void fetchSavedItems()
-      .then((items) => {
-        if (!cancelled) {
-          setSavedItems(items.filter((entry) => entry.kind === 'audiobook'));
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          console.warn('[AudiobooksView] Failed to load saved audiobooks:', err);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, audiobooksRefreshTick]);
-
-  const savedIds = useMemo(
-    () => new Set(savedItems.map((entry) => entry.itemId)),
-    [savedItems],
-  );
+  const savedState = useSavedItems('audiobook', {
+    userId,
+    csrfToken,
+    refreshKey: audiobooksRefreshTick,
+    noun: 'audiobook',
+    logTag: 'AudiobooksView',
+  });
+  const { saved: savedItems, savedIds, error: savedError } = savedState;
 
   const toggleSaved = useCallback(
-    async (item: AudiobookItem): Promise<void> => {
-      if (!csrfToken) {
-        return;
-      }
-      setSavedError(null);
-      try {
-        const items = savedIds.has(item.id)
-          ? await deleteSavedItem('audiobook', item.id, csrfToken)
-          : await saveItem(
-              {
-                kind: 'audiobook',
-                itemId: item.id,
-                title: item.title,
-                authors: item.authors,
-                coverUrl: item.coverUrl || null,
-              },
-              csrfToken,
-            );
-        setSavedItems(items.filter((entry) => entry.kind === 'audiobook'));
-      } catch (err: unknown) {
-        setSavedError(
-          err instanceof Error ? err.message : 'Unable to update saved audiobooks.',
-        );
-      }
-    },
-    [csrfToken, savedIds],
+    (item: AudiobookItem): Promise<void> =>
+      savedState.toggle({
+        kind: 'audiobook',
+        itemId: item.id,
+        title: item.title,
+        authors: item.authors,
+        coverUrl: item.coverUrl || null,
+      }),
+    [savedState.toggle],
   );
-
-  const handleUnsave = useCallback(
-    async (itemId: string): Promise<void> => {
-      if (!csrfToken) {
-        return;
-      }
-      setSavedError(null);
-      try {
-        const items = await deleteSavedItem('audiobook', itemId, csrfToken);
-        setSavedItems(items.filter((entry) => entry.kind === 'audiobook'));
-      } catch (err: unknown) {
-        setSavedError(
-          err instanceof Error ? err.message : 'Unable to remove saved audiobook.',
-        );
-      }
-    },
-    [csrfToken],
-  );
+  const handleUnsave = savedState.remove;
 
   useEffect(() => {
     if (userId === null) {
@@ -182,35 +137,27 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
     };
   }, [userId, audiobooksRefreshTick]);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDebouncedAudiobookQuery(audiobookQuery.trim());
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [audiobookQuery]);
-
-  const loadAudiobooks = useCallback(async (): Promise<void> => {
-    setAudiobooksLoading(true);
-    setAudiobooksError(null);
-    try {
-      const response = await fetchAudiobooks({
-        q: debouncedAudiobookQuery || undefined,
-        sort: audiobookSort,
-      });
-      setAudiobooksConfigured(response.configured);
-      setAudiobooks(response.items);
-    } catch (err: unknown) {
-      setAudiobooksError(
-        err instanceof Error ? err.message : 'Unable to load audiobooks from Audiobookshelf.',
-      );
-    } finally {
-      setAudiobooksLoading(false);
-    }
-  }, [audiobookSort, debouncedAudiobookQuery]);
-
-  useEffect(() => {
-    void loadAudiobooks();
-  }, [loadAudiobooks, audiobooksRefreshTick]);
+  const fetchAudiobooksPage = useCallback(
+    ({ query: q, signal }: CatalogPageRequest) =>
+      fetchAudiobooks({ q: q || undefined, sort: audiobookSort }, fetchWithSignal(signal)),
+    [audiobookSort],
+  );
+  const {
+    items: audiobooks,
+    configured: audiobooksConfigured,
+    loading: audiobooksLoading,
+    error: audiobooksError,
+    debouncedQuery: debouncedAudiobookQuery,
+  } = usePagedCatalog<AudiobookItem, AudiobooksResponse>({
+    fetchPage: fetchAudiobooksPage,
+    query: audiobookQuery,
+    debounceMs: 250,
+    trimQuery: true,
+    refreshKey: audiobooksRefreshTick,
+    getKey: (item) => item.id,
+    loadError: 'Unable to load audiobooks from Audiobookshelf.',
+    loadMoreError: 'Unable to load audiobooks from Audiobookshelf.',
+  });
 
   const isGenresActive =
     showGenres &&
@@ -313,7 +260,7 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
                 Search audiobooks
               </label>
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
                 aria-hidden="true"
               />
               <input
@@ -331,8 +278,8 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
                   setShowGaps(false);
                   setAudiobookQuery(event.target.value);
                 }}
-                placeholder="Search audiobooks..."
-                className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+                placeholder="Search audiobooks…"
+                className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
               />
             </div>
             {(audiobookCollections.length > 0 || audiobookSeries.length > 0) && (
@@ -487,7 +434,7 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
         {savedError && (
           <div
             role="alert"
-            className="mb-4 rounded-[3px] border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
+            className="mb-4 rounded-ctl border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
           >
             {savedError}
           </div>
@@ -673,14 +620,14 @@ export function AudiobookCollectionFilterDropdown({
     <div
       role="region"
       aria-label="Collections and series filter"
-      className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] p-2 shadow-lg sm:w-80"
+      className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-card border border-line bg-elevated p-2 shadow-lg sm:w-80"
     >
       <div className="relative">
         <label htmlFor={filterSearchId} className="sr-only">
           Filter collections and series
         </label>
         <Search
-          className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+          className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
           aria-hidden="true"
         />
         <input
@@ -690,8 +637,8 @@ export function AudiobookCollectionFilterDropdown({
           aria-label="Filter collections and series"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
-          placeholder="Filter collections & series..."
-          className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+          placeholder="Filter collections & series…"
+          className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
         />
       </div>
       {selected !== null && (
@@ -713,7 +660,7 @@ export function AudiobookCollectionFilterDropdown({
             onSelect={onSelect}
           />
         ) : (
-          <p className="px-2 py-3 text-center text-xs text-[var(--text-muted)]">
+          <p className="px-2 py-3 text-center text-xs text-ink-muted">
             No matching collections or series.
           </p>
         )}
@@ -803,7 +750,7 @@ function AudiobookCollectionView({
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-card px-4 py-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             {collection.kind === 'collection' ? (
@@ -811,12 +758,12 @@ function AudiobookCollectionView({
             ) : (
               <Layers className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
             )}
-            <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+            <h2 className="truncate text-sm font-semibold text-ink">
               {prefix}: {collection.name}
             </h2>
           </div>
           {collection.description && collection.description.trim().length > 0 && (
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">{collection.description}</p>
+            <p className="mt-1 text-xs text-ink-secondary">{collection.description}</p>
           )}
         </div>
         <button
@@ -830,8 +777,8 @@ function AudiobookCollectionView({
       </div>
 
       {collection.items.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-          <p className="text-sm font-medium text-[var(--text-primary)]">
+        <div className="rounded-card border border-line bg-card p-6 text-center">
+          <p className="text-sm font-medium text-ink">
             No audiobooks in this {collection.kind} yet
           </p>
         </div>
@@ -867,10 +814,10 @@ export function SavedAudiobooksGrid({
   const density = useDensity();
   if (items.length === 0) {
     return (
-      <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
+      <div className="rounded-card border border-line bg-card p-6 text-center">
         <Bookmark className="mx-auto h-7 w-7 text-amber/60" aria-hidden="true" />
-        <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">Nothing saved yet.</p>
-        <p className="mt-1 text-xs text-[var(--text-secondary)]">
+        <p className="mt-2 text-sm font-medium text-ink">Nothing saved yet.</p>
+        <p className="mt-1 text-xs text-ink-secondary">
           Save any audiobook from the library or detail view to keep your listening list here.
         </p>
       </div>
@@ -887,7 +834,7 @@ export function SavedAudiobooksGrid({
           imageAlt={`Cover for ${item.title}`}
           placeholderIcon={<AudiobookIcon className="h-10 w-10 text-amber/60" aria-hidden="true" />}
           title={item.title}
-          subtitle={item.authors.join(', ') || 'Unknown Author'}
+          subtitle={item.authors.join(', ') || 'Unknown author'}
           tag={<StatusChip tone="neutral" label="AUDIOBOOK" />}
           tools={
             <ToolButton
@@ -933,33 +880,33 @@ function AudiobooksGridSection({
       {error && (
         <div
           role="alert"
-          className="mb-4 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="mb-4 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {error}
         </div>
       )}
 
       {configured === false ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
+        <div className="rounded-card border border-line bg-card p-6 text-center">
           <AudiobookIcon className="mx-auto h-8 w-8 text-amber/70" aria-hidden="true" />
-          <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">
+          <p className="mt-2 text-sm font-medium text-ink">
             Audiobookshelf is not configured yet
           </p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          <p className="mt-1 text-xs text-ink-secondary">
             Set AUDIOBOOKSHELF_URL and AUDIOBOOKSHELF_API_KEY on the Home Lobby container to
             browse and download audiobooks directly here.
           </p>
         </div>
       ) : loading && items.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-          Loading audiobooks...
+        <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
+          Loading audiobooks…
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
-          <p className="text-sm font-medium text-[var(--text-primary)]">
+        <div className="rounded-card border border-line bg-card p-6 text-center">
+          <p className="text-sm font-medium text-ink">
             {showingSearch ? 'No matching audiobooks found' : 'No audiobooks in library yet'}
           </p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          <p className="mt-1 text-xs text-ink-secondary">
             {showingSearch
               ? 'Try a different title, author, narrator, or clear the search box.'
               : 'Check back once audiobooks are added to your Audiobookshelf library.'}

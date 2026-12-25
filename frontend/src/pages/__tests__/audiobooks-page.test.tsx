@@ -183,13 +183,13 @@ describe('audiobooks and books top-level page decoupling', () => {
     const registry = createDefaultPageRegistry();
     const html = renderToStaticMarkup(<>{registry.get('audiobooks')?.render(context())}</>);
 
-    expect(html).toContain('Search audiobooks...');
+    expect(html).toContain('Search audiobooks…');
     expect(html).toContain('aria-label="Refresh audiobooks"');
     expect(html).toContain('aria-label="Audiobook sort"');
     expect(html).toContain('Newest');
     expect(html).toContain('Title');
     expect(html).toContain('Author');
     expect(html).not.toContain('aria-label="Books section"');
-    expect(html).not.toContain('Search eBooks...');
+    expect(html).not.toContain('Search eBooks…');
   });
 });

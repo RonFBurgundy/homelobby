@@ -1,4 +1,5 @@
-import type { UserRole } from '@homelobby/shared';
+import type { AuthUser, UserRole } from '@homelobby/shared';
+import type Database from 'better-sqlite3';
 import type { IdentitySignInPolicy } from '../../db/index.js';
 
 /** The verified identity an adapter hands to the core after a successful sign-in. */
@@ -103,6 +104,13 @@ export interface AuthProviderAdapter {
   start?(ctx: AuthStartContext): Promise<AuthStartResult>;
   complete?(ctx: AuthCompleteContext): Promise<AuthCompleteResult>;
   verifyCredentials?(ctx: AuthCredentialsContext): Promise<AuthCredentialsResult>;
+  /** Runs after a successful sign-in with this provider, for the identity rows the provider owns. */
+  onSignIn?(user: AuthUser, ctx: AuthSignInContext): void;
+}
+
+export interface AuthSignInContext {
+  readonly db: Database.Database;
+  readonly logger: { info(obj: Record<string, unknown>, msg: string): void };
 }
 
 export interface AuthProviderRegistry {

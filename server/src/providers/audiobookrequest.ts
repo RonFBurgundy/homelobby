@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UpstreamError, createUpstreamClient } from './upstreamClient.js';
 import type { BookSearchResult } from '@homelobby/shared';
 
 /**
@@ -11,6 +12,13 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 /** Audible lookups behind ABR's search are slow. */
 const SEARCH_TIMEOUT_MS = 25_000;
 const MAX_NOTE_LENGTH = 2000;
+
+export const AUDIOBOOKREQUEST_PROBE = {
+  path: '/api/requests/manual',
+  headers: (values: Readonly<Record<string, string>>): Readonly<Record<string, string>> => ({
+    Authorization: `Bearer ${values['AUDIOBOOKREQUEST_API_KEY'] ?? ''}`,
+  }),
+} as const;
 
 const AsinSchema = z.string().min(1).max(32);
 
@@ -81,12 +89,10 @@ export interface AudiobookRequestClient {
 }
 
 /** An upstream failure. The message never carries the URL, the key or the upstream body. */
-export class AudiobookRequestError extends Error {
-  readonly status: number | null;
+export class AudiobookRequestError extends UpstreamError {
   constructor(message: string, status: number | null = null) {
-    super(message);
+    super(message, status, 'AudioBookRequest');
     this.name = 'AudiobookRequestError';
-    this.status = status;
   }
 }
 
@@ -110,61 +116,16 @@ export function createAudiobookRequestClient(
   const fetchImpl = options.fetchImpl ?? fetch;
   const isConfigured = baseUrl !== '' && apiKey !== '';
 
-  async function call(
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
-    path: string,
-    init: { readonly query?: Record<string, string>; readonly body?: unknown; readonly timeoutMs?: number } = {},
-  ): Promise<Response> {
-    if (!isConfigured) {
-      throw new AudiobookRequestError('AudioBookRequest is not configured');
-    }
-    const target = new URL(`${baseUrl}${path}`);
-    for (const [key, value] of Object.entries(init.query ?? {})) {
-      target.searchParams.set(key, value);
-    }
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    };
-    if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-    try {
-      return await fetchImpl(target.toString(), {
-        method,
-        headers,
-        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(init.timeoutMs ?? DEFAULT_TIMEOUT_MS),
-      });
-    } catch (err) {
-      // The fetch error can quote the URL; keep only its category.
-      throw new AudiobookRequestError(
-        `AudioBookRequest request failed (${err instanceof Error ? err.name : 'network error'})`,
-      );
-    }
-  }
-
-  async function readJson<T>(
-    response: Response,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
-  ): Promise<T> {
-    if (!response.ok) {
-      throw new AudiobookRequestError(
-        `AudioBookRequest returned HTTP ${response.status}`,
-        response.status,
-      );
-    }
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      throw new AudiobookRequestError('AudioBookRequest returned a non-JSON response', response.status);
-    }
-    const parsed = schema.safeParse(payload);
-    if (!parsed.success) {
-      throw new AudiobookRequestError('AudioBookRequest returned an unexpected payload', response.status);
-    }
-    return parsed.data;
-  }
+  const upstream = createUpstreamClient({
+    label: 'AudioBookRequest',
+    baseUrl,
+    isConfigured: () => isConfigured,
+    authHeaders: () => AUDIOBOOKREQUEST_PROBE.headers({ AUDIOBOOKREQUEST_API_KEY: apiKey }),
+    defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
+    fetchImpl,
+    makeError: (message, status) => new AudiobookRequestError(message, status),
+  });
+  const { call, readJsonOrThrow: readJson } = upstream;
 
   const toManual = (rows: z.infer<typeof ManualRequestListSchema>): AudiobookRequestManualEntry[] =>
     rows.map((row) => ({
@@ -226,7 +187,7 @@ export function createAudiobookRequestClient(
     },
 
     async listManualRequests() {
-      const response = await call('GET', '/api/requests/manual');
+      const response = await call('GET', AUDIOBOOKREQUEST_PROBE.path);
       return toManual(await readJson(response, ManualRequestListSchema));
     },
 

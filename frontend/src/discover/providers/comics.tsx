@@ -44,7 +44,7 @@ export function buildComicsRows(
           ))}
           <SeeMoreCard
             variant="poster"
-            label="Browse Comics"
+            label="Browse comics"
             subtitle="All series"
             onClick={() => onNavigate('comics')}
           />

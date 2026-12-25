@@ -28,11 +28,7 @@ export function RecentRequestCard({
       onOpen(req);
       return;
     }
-    if (req.domain === 'books') {
-      onNavigate('books');
-      return;
-    }
-    onNavigate('requests');
+    onNavigate(domainPresentation(req.domain, req.mediaType).page ?? 'requests');
   };
 
   const PlaceholderIcon = domainPresentation(req.domain, req.mediaType).icon;

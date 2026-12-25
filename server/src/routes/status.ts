@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { StatusOverviewResponseSchema } from '@homelobby/shared';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { StatusEngine } from '../services/statusEngine.js';
+import { requireSession } from './shared.js';
 
 export interface StatusRoutesOptions {
   readonly db: Database.Database;
@@ -25,10 +26,8 @@ export async function registerStatusRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       return StatusOverviewResponseSchema.parse(
         opts.statusEngine.getStatusForUser(authSession.user),
       );
@@ -41,10 +40,8 @@ export async function registerStatusRoutes(
       preHandler: [requireAuth, requireAdmin, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       await opts.statusEngine.runOnce();
       return StatusOverviewResponseSchema.parse(
         opts.statusEngine.getStatusForUser(authSession.user),

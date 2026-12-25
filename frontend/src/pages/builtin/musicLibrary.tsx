@@ -5,7 +5,7 @@ import type { PageDef } from '../types';
 
 export const musicLibraryPage: PageDef = {
   id: 'music-library',
-  label: 'Music Library',
+  label: 'Music library',
   description: 'Albums and artists you own',
   group: 'media',
   icon: Library,

@@ -16,7 +16,7 @@ export function AuthenticatorResetList({ users, busyUserId, canSave, error, onRe
   return (
     <section
       aria-labelledby="authenticator-reset-title"
-      className="space-y-3 rounded-[4px] border border-line-subtle bg-card p-3"
+      className="space-y-3 rounded-card border border-line-subtle bg-card p-3"
     >
       <h3 id="authenticator-reset-title" className="text-sm font-semibold text-ink">
         Authenticator resets
@@ -27,7 +27,7 @@ export function AuthenticatorResetList({ users, busyUserId, canSave, error, onRe
       {error ? (
         <div
           role="alert"
-          className="break-words rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
         >
           {error}
         </div>
@@ -50,7 +50,7 @@ export function AuthenticatorResetList({ users, busyUserId, canSave, error, onRe
                     aria-label={`Reset authenticator for ${user.username}`}
                     className="tape-deck-btn inline-flex h-11 items-center px-3 text-micro text-status-error disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {busyUserId === user.userId ? 'Resetting...' : 'Reset'}
+                    {busyUserId === user.userId ? 'Resetting…' : 'Reset'}
                   </button>
                 </div>
               }
@@ -112,7 +112,7 @@ export function AuthenticatorResetSection({ csrfToken }: AuthenticatorResetSecti
 
   if (!users) {
     return error ? (
-      <div role="alert" className="rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error">
+      <div role="alert" className="rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error">
         {error}
       </div>
     ) : null;

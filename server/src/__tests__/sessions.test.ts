@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
@@ -10,6 +10,7 @@ import {
   createSession,
   CSRF_HEADER_NAME,
   getSessionByToken,
+  LAST_SEEN_WRITE_INTERVAL_MS,
   pruneExpiredSessions,
   revokeAllUserSessions,
   revokeSession,
@@ -430,5 +431,41 @@ describe('db and sessions', () => {
     expect(revokeSession(db, created.rawToken, secretB)).toBe(false);
     expect(revokeSession(db, created.rawToken, secretA)).toBe(true);
     expect(getSessionByToken(db, created.rawToken, now, secretA)).toBeNull();
+  });
+
+  it('throttles last_seen_at writes to at most once per minute', () => {
+    db = openDatabase(':memory:');
+    const user = upsertUser(db, {
+      plexUserId: 'plex-throttle',
+      username: 'throttle-user',
+      email: null,
+      thumb: null,
+      role: 'user',
+    });
+
+    const created = createSession(db, { userId: user.id, ttlDays: 14 });
+    const t0 = new Date('2026-06-01T12:00:00.000Z');
+    db.prepare('UPDATE sessions SET last_seen_at = ?').run(t0.toISOString());
+
+    const prepareSpy = vi.spyOn(db, 'prepare');
+
+    // Two lookups within 60 s should not issue any last_seen_at UPDATE
+    expect(getSessionByToken(db, created.rawToken, new Date(t0.getTime() + 10_000))).not.toBeNull();
+    expect(getSessionByToken(db, created.rawToken, new Date(t0.getTime() + 50_000))).not.toBeNull();
+    const withinWindowUpdates = prepareSpy.mock.calls.filter(([sql]) =>
+      String(sql).includes('UPDATE sessions SET last_seen_at'),
+    );
+    expect(withinWindowUpdates).toHaveLength(0);
+
+    // A lookup at or past 60 s issues one UPDATE, and another right after does not
+    const tPast = new Date(t0.getTime() + LAST_SEEN_WRITE_INTERVAL_MS);
+    expect(getSessionByToken(db, created.rawToken, tPast)).not.toBeNull();
+    expect(getSessionByToken(db, created.rawToken, new Date(tPast.getTime() + 5_000))).not.toBeNull();
+    const totalUpdates = prepareSpy.mock.calls.filter(([sql]) =>
+      String(sql).includes('UPDATE sessions SET last_seen_at'),
+    );
+    expect(totalUpdates).toHaveLength(1);
+    const stored = db.prepare<[], { last_seen_at: string }>('SELECT last_seen_at FROM sessions').get();
+    expect(stored?.last_seen_at).toBe(tPast.toISOString());
   });
 });

@@ -4,6 +4,8 @@ import { loadConfig } from '../config.js';
 import { openDatabase, upsertUser } from '../db/index.js';
 import { createService } from '../db/services.js';
 import { createStatusEngine } from '../services/statusEngine.js';
+import { createUptimeSourceRegistry, createUptimeKumaUptimeSource } from '../services/status/index.js';
+import type { UptimeSource } from '../services/status/index.js';
 
 function makeTestConfig(overrides: Record<string, string | undefined> = {}) {
   return loadConfig({
@@ -11,6 +13,15 @@ function makeTestConfig(overrides: Record<string, string | undefined> = {}) {
     STATUS_PROBE_INTERVAL_MS: '60000',
     STATUS_PROBE_TIMEOUT_MS: '2000',
     ...overrides,
+  });
+}
+
+function kumaSource(config: ReturnType<typeof makeTestConfig>, fetchImpl: typeof fetch): UptimeSource {
+  return createUptimeKumaUptimeSource({
+    getUrl: () => config.uptimeKumaUrl,
+    getSlug: () => config.uptimeKumaSlug,
+    timeoutMs: config.statusProbeTimeoutMs,
+    fetchImpl,
   });
 }
 
@@ -108,7 +119,7 @@ describe('statusEngine', () => {
       await engine.runOnce();
       const status = engine.getStatusForUser(admin);
 
-      expect(status.source).toBe('probes');
+      expect(status.uptimeProviders).toEqual([]);
       expect(status.incident).toBeNull();
       expect(status.summary).toEqual({
         overall: 'offline',
@@ -260,19 +271,21 @@ describe('statusEngine', () => {
         return new Response('ok', { status: 200 });
       });
 
-      const engine = createStatusEngine({
-        db,
-        config: makeTestConfig({
+      const config = makeTestConfig({
           UPTIME_KUMA_URL: 'http://192.168.1.20:3001/',
           UPTIME_KUMA_SLUG: 'homelobby',
-        }),
+        });
+      const engine = createStatusEngine({
+        db,
+        config,
+        uptimeSources: () => [kumaSource(config, mockFetch)],
         fetchImpl: mockFetch,
       });
 
       await engine.runOnce();
       const status = engine.getStatusForUser(admin);
 
-      expect(status.source).toBe('probes+uptime_kuma');
+      expect(status.uptimeProviders).toEqual([{ id: 'uptime-kuma', name: 'Uptime Kuma' }]);
       expect(status.incident).toEqual({
         title: 'Scheduled NAS Maintenance',
         content: 'Array scrub running until 04:00 UTC.',
@@ -319,12 +332,14 @@ describe('statusEngine', () => {
       });
       const warn = vi.fn();
 
-      const engine = createStatusEngine({
-        db,
-        config: makeTestConfig({
+      const config = makeTestConfig({
           UPTIME_KUMA_URL: 'http://192.168.1.20:3001',
           UPTIME_KUMA_SLUG: 'homelobby',
-        }),
+        });
+      const engine = createStatusEngine({
+        db,
+        config,
+        uptimeSources: () => [kumaSource(config, mockFetch)],
         fetchImpl: mockFetch,
         logger: { warn },
       });
@@ -333,7 +348,7 @@ describe('statusEngine', () => {
       const status = engine.getStatusForUser(admin);
 
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(status.source).toBe('probes');
+      expect(status.uptimeProviders).toEqual([]);
       expect(status.incident).toBeNull();
       expect(status.summary.overall).toBe('online');
       expect(status.services[0]?.uptime24h).toBeNull();
@@ -421,6 +436,94 @@ describe('statusEngine', () => {
       });
       expect(userStatus.services.map((s) => s.slug)).toEqual(['plex']);
       expect('healthProbeUrl' in (userStatus.services[0] ?? {})).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('merges several registered uptime sources: first value wins, throwing sources are skipped', async () => {
+    const db = openDatabase(':memory:');
+    try {
+      const admin = upsertUser(db, {
+        plexUserId: 'admin-1',
+        username: 'admin',
+        email: null,
+        thumb: null,
+        role: 'admin',
+      });
+      for (const [slug, name] of [
+        ['plex', 'Plex'],
+        ['overseerr', 'Overseerr'],
+      ] as const) {
+        createService(
+          db,
+          CreateServiceRequestSchema.parse({
+            slug,
+            name,
+            category: 'media',
+            launchUrl: `https://${slug}.example.com`,
+            healthProbeUrl: `http://192.168.1.10:${slug === 'plex' ? 32400 : 5055}/`,
+          }),
+        );
+      }
+      const fixedIncident = { title: 'Late', content: 'c', style: 'info', createdDate: null };
+      const registry = createUptimeSourceRegistry();
+      registry.register({
+        id: 'first',
+        name: 'First',
+        isConfigured: () => true,
+        fetch: async () => ({ uptimeByKey: new Map([['plex', 90]]), incident: null }),
+      });
+      registry.register({
+        id: 'fake-uptime',
+        name: 'Fake Uptime',
+        isConfigured: () => true,
+        fetch: async () => ({
+          uptimeByKey: new Map([
+            ['plex', 10],
+            ['overseerr', 42],
+          ]),
+          incident: fixedIncident,
+        }),
+      });
+      registry.register({
+        id: 'broken',
+        name: 'Broken',
+        isConfigured: () => true,
+        fetch: async () => {
+          throw new Error('boom');
+        },
+      });
+      registry.register({
+        id: 'off',
+        name: 'Off',
+        isConfigured: () => false,
+        fetch: async () => {
+          throw new Error('must not be called');
+        },
+      });
+      const warn = vi.fn();
+      const engine = createStatusEngine({
+        db,
+        config: makeTestConfig(),
+        fetchImpl: vi.fn<typeof fetch>(async () => new Response('ok', { status: 200 })),
+        uptimeSources: () => registry.sources(),
+        logger: { warn },
+      });
+
+      await expect(engine.runOnce()).resolves.toBeUndefined();
+      const status = engine.getStatusForUser(admin);
+
+      const bySlug = new Map(status.services.map((s) => [s.slug, s]));
+      expect(bySlug.get('plex')?.uptime24h).toBe(90);
+      expect(bySlug.get('overseerr')?.uptime24h).toBe(42);
+      expect(status.incident).toEqual(fixedIncident);
+      expect(status.uptimeProviders).toEqual([
+        { id: 'first', name: 'First' },
+        { id: 'fake-uptime', name: 'Fake Uptime' },
+      ]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toMatchObject({ sourceId: 'broken' });
     } finally {
       db.close();
     }

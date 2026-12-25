@@ -40,11 +40,9 @@ import { DiscoverView } from '../views/DiscoverView';
 import { IssuesView } from '../views/IssuesView';
 import { IssueListRow } from '../views/IssuesView';
 import { buildBookReport, buildMusicReport, type ReportIssueDescriptor } from '../views/issues/issuesRegistry';
-import { BookRequestListRow } from '../views/requests/ShelfmarkBooksPanel';
 import { RequestGroupRow, RequestListRow, type UnifiedRequestItem } from '../views/MyRequestsView';
 import { MusicDetailModal } from '../views/requests/MusicDetailModal';
 import { SeerrRequestsPanel } from '../views/requests/SeerrRequestsPanel';
-import { ShelfmarkBooksPanel } from '../views/requests/ShelfmarkBooksPanel';
 import { TrackseerrRequestsPanel } from '../views/requests/TrackseerrRequestsPanel';
 import { ALL_FEATURES } from './all-features';
 
@@ -148,7 +146,7 @@ describe('Shared media primitives', () => {
     );
     expect(html).toContain('Discovery');
     expect(html).toContain('Daft Punk');
-    expect(html).toContain('In Library');
+    expect(html).toContain('In library');
   });
 
   it('renders BookCoverCard and BookDetailModal with Manage e-Readers shortcut when no devices configured', () => {
@@ -198,7 +196,7 @@ describe('Shared media primitives', () => {
       />,
     );
     expect(modalHtml).toContain('Dune');
-    expect(modalHtml).toContain('Save Book');
+    expect(modalHtml).toContain('Save book');
     expect(modalHtml).toContain('Manage e-Readers');
     expect(modalHtml).toContain('EPUB');
   });
@@ -237,7 +235,7 @@ describe('Shared media primitives', () => {
     expect(html).toContain('Request Note (Optional)');
     expect(html).toContain('name="book-request-note"');
     expect(html).toContain('Request eBook');
-    expect(html).toContain('Request Audiobook');
+    expect(html).toContain('Request audiobook');
 
     const olHtml = renderToStaticMarkup(
       <BookRequestModal
@@ -257,7 +255,7 @@ describe('Shared media primitives', () => {
       rows: [
         {
           key: 'trending',
-          title: 'Trending Books',
+          title: 'Trending books',
           items: [
             {
               id: 'hc-1',
@@ -443,7 +441,7 @@ describe('Cleaned-up service panels (zero duplicate sub-tabs)', () => {
       />,
     );
     expect(html).toContain('Random Access Memories');
-    expect(html).toContain('Report Issue');
+    expect(html).toContain('Report issue');
   });
 
   it('MusicDetailModal offers Report Issue for artists again', () => {
@@ -472,7 +470,7 @@ describe('Cleaned-up service panels (zero duplicate sub-tabs)', () => {
         onRequestCustom={vi.fn()}
       />,
     );
-    expect(html).toContain('Report Issue');
+    expect(html).toContain('Report issue');
   });
 
   it('BooksView renders eBooks library views with uniform sizing and omits Audiobooks switcher, Request Books, and e-Readers', () => {
@@ -486,15 +484,15 @@ describe('Cleaned-up service panels (zero duplicate sub-tabs)', () => {
       />,
     );
     expect(html).not.toContain('aria-label="Books section"');
-    expect(html).not.toContain('Search audiobooks...');
-    expect(html).not.toContain('Request Books');
-    expect(html).toContain('Search eBooks...');
+    expect(html).not.toContain('Search audiobooks…');
+    expect(html).not.toContain('Request books');
+    expect(html).toContain('Search eBooks…');
     expect(html).toContain('h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs');
     expect(html).toContain('New');
     expect(html).toContain('Popular');
-    expect(html).toContain('All Books');
+    expect(html).toContain('All books');
     expect(html).toContain('Saved');
-    expect(html).toContain('My Downloads');
+    expect(html).toContain('My downloads');
     expect(html).not.toContain('e-Readers');
   });
 
@@ -507,31 +505,14 @@ describe('Cleaned-up service panels (zero duplicate sub-tabs)', () => {
         userId={1}
       />,
     );
-    expect(html).toContain('Search audiobooks...');
+    expect(html).toContain('Search audiobooks…');
     expect(html).toContain('aria-label="Audiobook sort"');
     expect(html).toContain('Newest');
     expect(html).toContain('Title');
     expect(html).toContain('Author');
     expect(html).not.toContain('aria-label="Books section"');
-    expect(html).not.toContain('Search eBooks...');
+    expect(html).not.toContain('Search eBooks…');
     expect(html).not.toContain('Target e-reader device');
-  });
-
-  it('ShelfmarkBooksPanel hides standalone header and renders compact sort pills when hideHeader is true', () => {
-    const html = renderToStaticMarkup(
-      <ShelfmarkBooksPanel
-        active={false}
-        isAdmin={true}
-        csrfToken="csrf-1"
-        userId={1}
-        externalSearchQuery=""
-        hideHeader={true}
-      />,
-    );
-    expect(html).not.toContain('name="shelfmarkSearch"');
-    expect(html).toContain('aria-label="Sort book search results"');
-    expect(html).toContain('Relevance');
-    expect(html).toContain('Series Order');
   });
 });
 
@@ -588,8 +569,8 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
         hasAudiobook={false}
       />,
     );
-    expect(requestableHtml).toContain('Request Audiobook');
-    expect(requestableHtml).not.toContain('In Audiobook Library');
+    expect(requestableHtml).toContain('Request audiobook');
+    expect(requestableHtml).not.toContain('In audiobook library');
 
     const ownedHtml = renderToStaticMarkup(
       <BookDetailModal
@@ -599,9 +580,9 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
         hasAudiobook={true}
       />,
     );
-    expect(ownedHtml).not.toContain('In Audiobook Library');
+    expect(ownedHtml).not.toContain('In audiobook library');
     expect(ownedHtml).toContain('aria-label="Formats"');
-    expect(ownedHtml).not.toContain('Request Audiobook');
+    expect(ownedHtml).not.toContain('Request audiobook');
   });
 
   it('AudiobookDetailModal renders Request Ebook when csrfToken is set and In Ebook Library when owned', () => {
@@ -613,8 +594,8 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
         hasEbook={false}
       />,
     );
-    expect(requestableHtml).toContain('Request Ebook');
-    expect(requestableHtml).not.toContain('In Ebook Library');
+    expect(requestableHtml).toContain('Request ebook');
+    expect(requestableHtml).not.toContain('In ebook library');
 
     const ownedHtml = renderToStaticMarkup(
       <AudiobookDetailModal
@@ -624,9 +605,9 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
         hasEbook={true}
       />,
     );
-    expect(ownedHtml).not.toContain('In Ebook Library');
+    expect(ownedHtml).not.toContain('In ebook library');
     expect(ownedHtml).toContain('aria-label="Formats"');
-    expect(ownedHtml).not.toContain('Request Ebook');
+    expect(ownedHtml).not.toContain('Request ebook');
   });
 
   it('BookRequestModal renders independent library badges while keeping the missing format requestable', () => {
@@ -639,9 +620,9 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
         onClose={vi.fn()}
       />,
     );
-    expect(ebookOwnedHtml).toContain('In Ebook Library');
-    expect(ebookOwnedHtml).toContain('Request Audiobook');
-    expect(ebookOwnedHtml).not.toContain('In Audiobook Library');
+    expect(ebookOwnedHtml).toContain('In ebook library');
+    expect(ebookOwnedHtml).toContain('Request audiobook');
+    expect(ebookOwnedHtml).not.toContain('In audiobook library');
     expect(ebookOwnedHtml).not.toContain('Request eBook');
 
     const audiobookOwnedHtml = renderToStaticMarkup(
@@ -653,10 +634,10 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
         onClose={vi.fn()}
       />,
     );
-    expect(audiobookOwnedHtml).toContain('In Audiobook Library');
+    expect(audiobookOwnedHtml).toContain('In audiobook library');
     expect(audiobookOwnedHtml).toContain('Request eBook');
-    expect(audiobookOwnedHtml).not.toContain('In Ebook Library');
-    expect(audiobookOwnedHtml).not.toContain('Request Audiobook');
+    expect(audiobookOwnedHtml).not.toContain('In ebook library');
+    expect(audiobookOwnedHtml).not.toContain('Request audiobook');
   });
 
   it('DiscoverView renders Audiobooks filter tab and initialFilter="audiobooks" view', () => {
@@ -672,7 +653,7 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
       />,
     );
     expect(html).toContain('>Audiobooks<');
-    expect(html).toContain('Search audiobooks...');
+    expect(html).toContain('Search audiobooks…');
     expect(html).toContain('Audiobookshelf and book discovery are not configured.');
   });
 
@@ -724,10 +705,10 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
       />,
     );
     expect(html).toContain('Audiobooks (2)');
-    expect(html).toContain('In Your Audiobook Library');
-    expect(html).toContain('Request Audiobooks');
-    expect(html).toContain('Request Audiobook');
-    expect(html).not.toContain('In Book Library');
+    expect(html).toContain('In your audiobook library');
+    expect(html).toContain('Request audiobooks');
+    expect(html).toContain('Request audiobook');
+    expect(html).not.toContain('In book library');
   });
 });
 
@@ -817,11 +798,11 @@ describe('Unified hybrid issues UI', () => {
     const wrap = (node: JSX.Element): string =>
       renderToStaticMarkup(<FeaturesProvider available={off}>{node}</FeaturesProvider>);
     expect(wrap(<BookDetailModal book={sampleBook} onClose={vi.fn()} csrfToken="csrf-1" />)).not.toContain(
-      'Report Issue',
+      'Report issue',
     );
     expect(
       wrap(<AudiobookDetailModal item={sampleAudiobook} onClose={vi.fn()} csrfToken="csrf-1" />),
-    ).not.toContain('Report Issue');
+    ).not.toContain('Report issue');
     const withIssues = new Set<string>(['issues']);
     expect(
       renderToStaticMarkup(
@@ -829,7 +810,7 @@ describe('Unified hybrid issues UI', () => {
           <BookDetailModal book={sampleBook} onClose={vi.fn()} csrfToken="csrf-1" />
         </FeaturesProvider>,
       ),
-    ).toContain('Report Issue');
+    ).toContain('Report issue');
   });
 
   it('hides the music Report Issue block while the issues feature is off', () => {
@@ -861,7 +842,7 @@ describe('Unified hybrid issues UI', () => {
       </FeaturesProvider>,
     );
     expect(html).toContain('Radiohead');
-    expect(html).not.toContain('Report Issue');
+    expect(html).not.toContain('Report issue');
   });
 
   it('BooksView is ebooks-only and never renders the legacy Books section switcher', () => {
@@ -874,8 +855,8 @@ describe('Unified hybrid issues UI', () => {
       />,
     );
     expect(html).not.toContain('aria-label="Books section"');
-    expect(html).toContain('Search eBooks...');
-    expect(html).not.toContain('Search audiobooks...');
+    expect(html).toContain('Search eBooks…');
+    expect(html).not.toContain('Search audiobooks…');
   });
 
   it('BooksView offers sending to an e-reader only with the ereader_delivery feature', () => {
@@ -914,22 +895,22 @@ describe('Unified hybrid issues UI', () => {
     const bookWithCsrf = renderToStaticMarkup(
       <BookDetailModal book={sampleBook} onClose={vi.fn()} csrfToken="csrf-1" />,
     );
-    expect(bookWithCsrf).toContain('Report Issue');
+    expect(bookWithCsrf).toContain('Report issue');
 
     const bookWithoutCsrf = renderToStaticMarkup(
       <BookDetailModal book={sampleBook} onClose={vi.fn()} csrfToken={null} />,
     );
-    expect(bookWithoutCsrf).not.toContain('Report Issue');
+    expect(bookWithoutCsrf).not.toContain('Report issue');
 
     const audioWithCsrf = renderToStaticMarkup(
       <AudiobookDetailModal item={sampleAudiobook} onClose={vi.fn()} csrfToken="csrf-1" />,
     );
-    expect(audioWithCsrf).toContain('Report Issue');
+    expect(audioWithCsrf).toContain('Report issue');
 
     const audioWithoutCsrf = renderToStaticMarkup(
       <AudiobookDetailModal item={sampleAudiobook} onClose={vi.fn()} csrfToken={null} />,
     );
-    expect(audioWithoutCsrf).not.toContain('Report Issue');
+    expect(audioWithoutCsrf).not.toContain('Report issue');
   });
 
   it('IssuesView renders only the All chip until providers load (chips come from the server)', () => {
@@ -1235,23 +1216,6 @@ describe('Issues and book request rows', () => {
       <IssueListRow issue={issue} provider={booksProvider} isAdmin={false} canToggle isUpdating={false} onToggle={vi.fn()} expanded={false} onToggleThread={vi.fn()} csrfToken="t" onThreadStatusChange={vi.fn()} />,
     );
     expect(html).not.toContain('aria-label="Resolve"');
-  });
-
-  it('renders a pending book request with status chip and cancel tool', () => {
-    const req = {
-      id: 3,
-      title: 'Hyperion',
-      authors: ['Simmons'],
-      kind: 'ebook',
-      status: 'pending',
-      coverUrl: null,
-    } as unknown as Parameters<typeof BookRequestListRow>[0]['req'];
-    const html = renderToStaticMarkup(
-      <BookRequestListRow req={req} shelfmarkSearchHref={null} onCancel={vi.fn()} />,
-    );
-    expect(html).toContain('Pending');
-    expect(html).toContain('aria-label="Cancel"');
-    expect(html.indexOf('Pending')).toBeLessThan(html.indexOf('aria-label="Cancel"'));
   });
 });
 

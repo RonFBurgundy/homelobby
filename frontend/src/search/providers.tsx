@@ -172,13 +172,13 @@ function calibreBooksProvider(deps: SearchProviderDeps): SearchProvider {
       const items: readonly BookItem[] = res.configured ? res.books : [];
       const group: SearchGroup = {
         id: 'library-books',
-        title: 'In Book Library',
+        title: 'In book library',
         providerId,
         items,
         render: (ctx) => (
           <FeedRowFrame
             rowKey={rowKeyOf('library-books')}
-            title="In Book Library"
+            title="In book library"
             isFocused={ctx.focusedKey === rowKeyOf('library-books')}
             registerRowRef={ctx.registerRowRef}
             cardDensity="poster"
@@ -214,14 +214,14 @@ function audiobookshelfProvider(deps: SearchProviderDeps): SearchProvider {
       const items: readonly AudiobookItem[] = res.configured ? res.items : [];
       const group: SearchGroup = {
         id: 'library-audiobooks',
-        title: 'In Your Audiobook Library',
+        title: 'In your audiobook library',
         providerId,
         domains: ['books', 'audiobooks'],
         items,
         render: (ctx) => (
           <FeedRowFrame
             rowKey={rowKeyOf('library-audiobooks')}
-            title="In Your Audiobook Library"
+            title="In your audiobook library"
             isFocused={ctx.focusedKey === rowKeyOf('library-audiobooks')}
             registerRowRef={ctx.registerRowRef}
             cardDensity="square"
@@ -253,7 +253,7 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
   return (
     <div
       key={`search-req-book-${book.externalId}`}
-      className="group snap-start flex flex-col overflow-hidden rounded-[4px] border border-line-subtle bg-card transition-colors hover:border-amber/45 hover:bg-card-hover"
+      className="group snap-start flex flex-col overflow-hidden rounded-card border border-line-subtle bg-card transition-colors hover:border-amber/45 hover:bg-card-hover"
     >
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-elevated">
         {book.coverUrl ? (
@@ -274,7 +274,7 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
           </div>
         )}
 
-        <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-[3px] border border-line bg-obsidian/90 px-1.5 py-0.5 font-mono text-micro font-semibold uppercase text-neutral-200">
+        <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-ctl border border-line bg-obsidian/90 px-1.5 py-0.5 font-mono text-micro font-semibold uppercase text-ink/90">
           {isAudiobook ? (
             <AudiobookIcon className="h-2.5 w-2.5 text-amber" aria-hidden="true" />
           ) : (
@@ -284,7 +284,7 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
         </span>
 
         {book.publishYear !== null && (
-          <span className="absolute right-1.5 top-1.5 rounded-[3px] border border-line bg-obsidian/90 px-1.5 py-0.5 font-mono text-micro text-neutral-300">
+          <span className="absolute right-1.5 top-1.5 rounded-ctl border border-line bg-obsidian/90 px-1.5 py-0.5 font-mono text-micro text-ink/85">
             {book.publishYear}
           </span>
         )}
@@ -292,10 +292,10 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
 
       <div className="flex flex-1 flex-col justify-between gap-2 p-2">
         <div>
-          <p className="line-clamp-2 text-xs font-semibold leading-tight text-white">
+          <p className="line-clamp-2 text-xs font-semibold leading-tight text-ink">
             {book.title}
           </p>
-          <p className="mt-0.5 truncate text-micro text-[var(--text-secondary)]">{authorText}</p>
+          <p className="mt-0.5 truncate text-micro text-ink-secondary">{authorText}</p>
         </div>
 
         <button
@@ -304,7 +304,7 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
           onClick={() => {
             void ctx.onRequestBook(book, kind);
           }}
-          className={`inline-flex h-7 w-full items-center justify-center gap-1 rounded-[3px] border font-mono text-micro font-semibold uppercase tracking-wider transition-colors ${
+          className={`inline-flex h-7 w-full items-center justify-center gap-1 rounded-ctl border font-mono text-micro font-semibold uppercase tracking-wider transition-colors ${
             isRequested
               ? 'border-status-success/40 bg-status-success/10 text-status-success'
               : 'border-line bg-elevated text-amber hover:border-amber/50 hover:bg-card-hover disabled:cursor-not-allowed disabled:opacity-50'
@@ -323,7 +323,7 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
           ) : (
             <>
               <Plus className="h-3 w-3" aria-hidden="true" />
-              {ctx.domainFilter === 'audiobooks' ? 'Request Audiobook' : 'Request'}
+              {ctx.domainFilter === 'audiobooks' ? 'Request audiobook' : 'Request'}
             </>
           )}
         </button>
@@ -336,7 +336,7 @@ function bookRequestsProvider(deps: SearchProviderDeps): SearchProvider {
   const providerId = 'book-requests';
   return {
     id: providerId,
-    label: 'Book Requests',
+    label: 'Book requests',
     domain: 'books',
     order: 50,
     requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks],
@@ -355,7 +355,7 @@ function bookRequestsProvider(deps: SearchProviderDeps): SearchProvider {
             rowKey={rowKeyOf('requestable-books')}
             title={
               ctx.domainFilter === 'audiobooks'
-                ? 'Request Audiobooks'
+                ? 'Request audiobooks'
                 : 'Request Books & Audiobooks'
             }
             isFocused={ctx.focusedKey === rowKeyOf('requestable-books')}
@@ -386,13 +386,13 @@ function libraryComicsProvider(deps: SearchProviderDeps): SearchProvider {
       const items: readonly ComicSeries[] = res.configured ? res.items : [];
       const group: SearchGroup = {
         id: 'library-comics',
-        title: 'In Your Comics Library',
+        title: 'In your comics library',
         providerId,
         items,
         render: (ctx) => (
           <FeedRowFrame
             rowKey={rowKeyOf('library-comics')}
-            title="In Your Comics Library"
+            title="In your comics library"
             isFocused={ctx.focusedKey === rowKeyOf('library-comics')}
             registerRowRef={ctx.registerRowRef}
             cardDensity="poster"
@@ -427,13 +427,13 @@ function libraryPodcastsProvider(deps: SearchProviderDeps): SearchProvider {
       const items: readonly PodcastSummary[] = res.configured ? res.items : [];
       const group: SearchGroup = {
         id: 'library-podcasts',
-        title: 'In Your Podcasts',
+        title: 'In your podcasts',
         providerId,
         items,
         render: (ctx) => (
           <FeedRowFrame
             rowKey={rowKeyOf('library-podcasts')}
-            title="In Your Podcasts"
+            title="In your podcasts"
             isFocused={ctx.focusedKey === rowKeyOf('library-podcasts')}
             registerRowRef={ctx.registerRowRef}
             cardDensity="square"

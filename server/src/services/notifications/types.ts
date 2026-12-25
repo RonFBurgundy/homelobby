@@ -86,6 +86,12 @@ export interface NotificationChannel {
   deliver(ctx: ChannelContext, notification: StoredNotification): Promise<void>;
 }
 
+export interface NotificationChannelRegistry {
+  register(channel: NotificationChannel): void;
+  list(): readonly NotificationChannel[];
+  get(id: string): NotificationChannel | undefined;
+}
+
 export interface NotificationService {
   readonly sources: NotificationSourceRegistry;
   readonly channels: readonly NotificationChannel[];

@@ -15,6 +15,7 @@ import {
   type LibraryItemResolverRegistry,
 } from '../services/libraryIndex/index.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
+import { errorMessage } from './shared.js';
 
 const ExternalIdParamSchema = z.string().min(1).max(200).regex(/^[A-Za-z0-9_.-]+$/);
 const GenreParamSchema = z.string().trim().min(1).max(200);
@@ -102,7 +103,7 @@ export async function registerLibraryIndexRoutes(
           });
         } catch (err) {
           request.log.warn(
-            { sourceId, err: err instanceof Error ? err.message : 'Unknown error' },
+            { sourceId, err: errorMessage(err) },
             'Failed to fetch library item',
           );
           return reply.code(502).send({ error: 'Unable to reach the library source' });

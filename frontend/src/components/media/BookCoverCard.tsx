@@ -22,7 +22,7 @@ export function BookCover({
   if (!hasCover || failed) {
     return (
       <div
-        className={`flex h-full w-full items-center justify-center bg-[var(--bg-surface-elevated)] text-[var(--text-muted)] ${className}`}
+        className={`flex h-full w-full items-center justify-center bg-elevated text-ink-muted ${className}`}
       >
         <BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />
       </div>
@@ -70,7 +70,7 @@ export function BookCoverCard({
       imageAlt={`Cover for ${book.title}`}
       placeholderIcon={<BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />}
       title={book.title}
-      subtitle={book.authors.join(', ') || 'Unknown Author'}
+      subtitle={book.authors.join(', ') || 'Unknown author'}
       tag={
         showFormats && book.formats.length > 0 ? (
           <>

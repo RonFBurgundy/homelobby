@@ -150,10 +150,10 @@ export function LibraryFormatsView({
           key={matchKey(match)}
           role="status"
           aria-label={`Loading ${section.label}`}
-          className="flex h-[54px] animate-pulse items-center gap-2 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-card)] px-3"
+          className="flex h-[54px] animate-pulse items-center gap-2 rounded-ctl border border-line bg-card px-3"
         >
-          <section.icon className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <section.icon className="h-4 w-4 shrink-0 text-ink-muted" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
             {section.label}
           </span>
         </div>,
@@ -171,8 +171,8 @@ export function LibraryFormatsView({
   }
 
   return (
-    <section aria-label="Formats" className="mt-5 space-y-2 border-t border-[var(--border-subtle)] pt-4">
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+    <section aria-label="Formats" className="mt-5 space-y-2 border-t border-line-subtle pt-4">
+      <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
         Formats
       </h4>
       {primarySection ? <div key={primaryKey}>{primarySection.render(primary, ctx)}</div> : null}

@@ -18,7 +18,7 @@ import {
 } from './announcementForm';
 
 const CONTROL_CLASS =
-  'h-11 w-full rounded-[3px] border border-line bg-elevated px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
+  'h-11 w-full rounded-ctl border border-line bg-elevated px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
 const BUTTON_CLASS =
   'tape-deck-btn inline-flex h-11 items-center justify-center gap-1.5 px-4 text-micro text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50';
 
@@ -103,7 +103,7 @@ export function AnnouncementEditor({
           value={draft.body}
           disabled={saving}
           onChange={(e) => set('body', e.target.value)}
-          className="w-full rounded-[3px] border border-line bg-elevated p-3 text-xs text-ink focus:border-amber focus:outline-none disabled:opacity-50"
+          className="w-full rounded-ctl border border-line bg-elevated p-3 text-xs text-ink focus:border-amber focus:outline-none disabled:opacity-50"
         />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -146,7 +146,7 @@ export function AnnouncementEditor({
       {shown ? (
         <div
           role="alert"
-          className="break-words rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
         >
           {shown}
         </div>
@@ -247,7 +247,7 @@ export function AnnouncementsSection({ csrfToken }: AnnouncementsSectionProps): 
     return loadError ? (
       <div
         role="alert"
-        className="flex flex-wrap items-center gap-3 rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+        className="flex flex-wrap items-center gap-3 rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
       >
         <span className="min-w-0 break-words">{loadError}</span>
         <button type="button" onClick={load} className={BUTTON_CLASS}>
@@ -258,7 +258,7 @@ export function AnnouncementsSection({ csrfToken }: AnnouncementsSectionProps): 
     ) : (
       <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
         <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading announcements...
+        Loading announcements…
       </div>
     );
   }
@@ -271,7 +271,7 @@ export function AnnouncementsSection({ csrfToken }: AnnouncementsSectionProps): 
         their own.
       </p>
       {editing === 'new' ? (
-        <div className="rounded-[4px] border border-line-subtle bg-card p-3">
+        <div className="rounded-card border border-line-subtle bg-card p-3">
           <AnnouncementEditor
             idPrefix="announcement-new"
             initial={EMPTY_ANNOUNCEMENT_DRAFT}
@@ -296,7 +296,7 @@ export function AnnouncementsSection({ csrfToken }: AnnouncementsSectionProps): 
         </button>
       )}
       {items.length === 0 ? (
-        <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
+        <p className="rounded-card border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
           No announcements yet.
         </p>
       ) : (
@@ -348,7 +348,7 @@ export function AnnouncementsSection({ csrfToken }: AnnouncementsSectionProps): 
         </ul>
       )}
       {editing === null && saveError ? (
-        <div role="alert" className="break-words rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error">
+        <div role="alert" className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error">
           {saveError}
         </div>
       ) : null}

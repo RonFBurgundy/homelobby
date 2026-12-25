@@ -79,9 +79,9 @@ describe('BrandingForm rendering', () => {
     expect(html.match(/<button[^>]*disabled=""[^>]*>.*?Remove.*?<\/button>/g)).toHaveLength(1);
   });
 
-  it('shows Uploading... and locks controls while busy', () => {
+  it('shows Uploading… and locks controls while busy', () => {
     const html = render({ busy: 'logo', logoUrl: '/api/branding/asset/logo.png' });
-    expect(html).toContain('Uploading...');
+    expect(html).toContain('Uploading…');
     expect(html.match(/<input[^>]*disabled=""/g)).toHaveLength(3);
   });
 

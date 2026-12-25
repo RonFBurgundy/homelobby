@@ -86,7 +86,7 @@ function discoverProvider(api: PanelarrApi): DiscoverRowProvider {
         label: 'Panelarr',
         order: 70,
         requiresAnyFeature: FEATURE,
-        searchPlaceholder: 'Search panelarr...',
+        searchPlaceholder: 'Search panelarr…',
         render: () => <div>BODY:panelarr</div>,
       },
     ],

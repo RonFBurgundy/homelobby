@@ -92,9 +92,9 @@ describe('BooksModeTabs', () => {
     );
     expect(html).toContain('New');
     expect(html).toContain('Popular');
-    expect(html).toContain('All Books');
+    expect(html).toContain('All books');
     expect(html).toContain('Saved (3)');
-    expect(html).toContain('My Downloads (2)');
+    expect(html).toContain('My downloads (2)');
     expect(html).toContain('data-active="true"');
   });
 });

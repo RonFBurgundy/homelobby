@@ -6,6 +6,7 @@ import {
   type UpdateOidcConfig,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
+import { mutationHeaders } from './http';
 
 export async function fetchOidcConfig(fetchImpl: typeof fetch = fetch): Promise<AdminOidcConfig> {
   const data = await requestJson('/api/admin/auth-providers/oidc', { method: 'GET' }, fetchImpl);
@@ -21,7 +22,7 @@ export async function updateOidcConfig(
     '/api/admin/auth-providers/oidc',
     {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(patch),
     },
     fetchImpl,
@@ -38,7 +39,7 @@ export async function testOidcDiscovery(
     '/api/admin/auth-providers/oidc/test',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(issuer ? { issuer } : {}),
     },
     fetchImpl,

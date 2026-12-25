@@ -18,13 +18,13 @@ const FORMAT_COPY: Record<
     aspect: 'book',
     plural: 'books',
     genreNoun: 'eBook',
-    fallbackSubtitle: 'Unknown Author',
+    fallbackSubtitle: 'Unknown author',
   },
   audiobook: {
     aspect: 'square',
     plural: 'audiobooks',
     genreNoun: 'audiobook',
-    fallbackSubtitle: 'Unknown Author',
+    fallbackSubtitle: 'Unknown author',
   },
   comic: {
     aspect: 'book',
@@ -90,13 +90,13 @@ export function LibraryGenresPanel({
     const formatItems = items.filter((item) => item.format === format);
     return (
       <div>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] px-4 py-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-card px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
+            <h2 className="truncate text-sm font-semibold text-ink">
               {selectedGenre}
             </h2>
             {!itemsLoading && !itemsError && (
-              <span className="rounded-[3px] border border-line bg-surface px-1.5 py-0.5 font-mono text-micro font-bold text-neutral-300">
+              <span className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 font-mono text-micro font-bold text-ink/85">
                 {formatItems.length}
               </span>
             )}
@@ -114,18 +114,18 @@ export function LibraryGenresPanel({
         {itemsError && (
           <div
             role="alert"
-            className="mb-4 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            className="mb-4 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
             {itemsError}
           </div>
         )}
 
         {itemsLoading ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-            Loading {selectedGenre}...
+          <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
+            Loading {selectedGenre}…
           </div>
         ) : formatItems.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
+          <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
             No {copy.plural} found in {selectedGenre}.
           </div>
         ) : (
@@ -152,18 +152,18 @@ export function LibraryGenresPanel({
       {error && (
         <div
           role="alert"
-          className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {error}
         </div>
       )}
 
       {loading && filteredGenres.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-          Loading genres...
+        <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
+          Loading genres…
         </div>
       ) : filteredGenres.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
+        <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
           No {copy.genreNoun} genres indexed yet.
         </div>
       ) : (
@@ -174,9 +174,9 @@ export function LibraryGenresPanel({
                 type="button"
                 onClick={() => onSelectGenre(genre.name)}
                 aria-label={`Browse ${genre.name} (${genre.itemCount})`}
-                className="group flex w-48 shrink-0 flex-col justify-between rounded-[4px] border border-line-subtle bg-card p-3 text-left transition-colors hover:border-amber/45 hover:bg-card-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-amber"
+                className="group flex w-48 shrink-0 flex-col justify-between rounded-card border border-line-subtle bg-card p-3 text-left transition-colors hover:border-amber/45 hover:bg-card-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-amber"
               >
-                <span className="line-clamp-2 text-xs font-semibold text-white">
+                <span className="line-clamp-2 text-xs font-semibold text-ink">
                   {genre.name}
                 </span>
                 <span className="mt-2 font-mono text-micro text-amber">

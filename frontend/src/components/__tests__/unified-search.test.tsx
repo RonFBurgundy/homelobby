@@ -338,8 +338,8 @@ describe('DiscoverView & DiscoverSearchResults unified search UI', () => {
     );
 
     expect(html).toContain('<form');
-    expect(html).toContain('Search movies, TV, music &amp; books...');
-    expect(html).not.toContain('Clear Search');
+    expect(html).toContain('Search movies, TV, music &amp; books…');
+    expect(html).not.toContain('Clear search');
   });
 
   it('renders summary bar, domain filter chips, and all 5 result rows using shared primitives', async () => {
@@ -381,13 +381,13 @@ describe('DiscoverView & DiscoverSearchResults unified search UI', () => {
     expect(html).toContain('Movies &amp; TV (1)');
     expect(html).toContain('Music (1)');
     expect(html).toContain('Books (3)');
-    expect(html).toContain('Clear Search');
+    expect(html).toContain('Clear search');
 
     expect(html).toContain('Dune: Part Two');
     expect(html).toContain('Random Access Memories');
     expect(html).toContain('Frank Herbert');
-    expect(html).toContain('In Book Library');
-    expect(html).toContain('In Your Audiobook Library');
+    expect(html).toContain('In book library');
+    expect(html).toContain('In your audiobook library');
     expect(html).toContain('Dune: Audiobook Edition');
     expect(html).toContain('Request Books &amp; Audiobooks');
     expect(html).toContain('Children of Dune');
@@ -419,7 +419,7 @@ describe('DiscoverView & DiscoverSearchResults unified search UI', () => {
       />,
     );
 
-    expect(html).toContain('No Results Found');
-    expect(html).toContain('Clear Search');
+    expect(html).toContain('No results found');
+    expect(html).toContain('Clear search');
   });
 });

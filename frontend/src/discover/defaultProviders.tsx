@@ -219,7 +219,7 @@ const seerrProvider: DiscoverRowProvider = {
       searchTopic: 'movies',
       order: 10,
       recentScope: { domain: 'media', mediaType: 'movie' },
-      searchPlaceholder: 'Search movies...',
+      searchPlaceholder: 'Search movies…',
       ownsSearch: true,
       hasOnboarding: true,
       render: (ctx) => renderSeerrFilter('movie', ctx),
@@ -231,7 +231,7 @@ const seerrProvider: DiscoverRowProvider = {
       searchTopic: 'TV',
       order: 20,
       recentScope: { domain: 'media', mediaType: 'tv' },
-      searchPlaceholder: 'Search TV shows...',
+      searchPlaceholder: 'Search TV shows…',
       ownsSearch: true,
       hasOnboarding: true,
       render: (ctx) => renderSeerrFilter('tv', ctx),
@@ -315,7 +315,7 @@ const musicProvider: DiscoverRowProvider = {
       searchTopic: 'music',
       order: 30,
       recentScope: { domain: 'music' },
-      searchPlaceholder: 'Search music...',
+      searchPlaceholder: 'Search music…',
       searchDomain: 'music',
       hasOnboarding: true,
       render: (ctx) =>
@@ -398,7 +398,7 @@ const booksProvider: DiscoverRowProvider = {
       searchTopic: 'books',
       order: 40,
       recentScope: { domain: 'books' },
-      searchPlaceholder: 'Search books...',
+      searchPlaceholder: 'Search books…',
       searchDomain: 'books',
       hasOnboarding: true,
       render: (ctx) => {
@@ -454,7 +454,7 @@ const audiobooksProvider: DiscoverRowProvider = {
       label: 'Audiobooks',
       order: 50,
       recentScope: { domain: 'books', mediaType: 'audiobook' },
-      searchPlaceholder: 'Search audiobooks...',
+      searchPlaceholder: 'Search audiobooks…',
       searchDomain: 'audiobooks',
       render: (ctx) => {
         const openers = createDetailOpeners(ctx.openDetail);

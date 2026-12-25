@@ -29,12 +29,12 @@ export function buildAudiobookRows(
   if (audiobooksConfigured && newAudiobooks.length > 0) {
     entries.push({
       key: 'audiobooks_new',
-      title: 'New Audiobooks',
+      title: 'New audiobooks',
       render: (isFocused, registerRow) => (
         <FeedRowFrame
           key="audiobooks_new"
           rowKey="audiobooks_new"
-          title="New Audiobooks"
+          title="New audiobooks"
           isFocused={isFocused}
           registerRowRef={registerRow}
           cardDensity="square"
@@ -49,7 +49,7 @@ export function buildAudiobookRows(
           ))}
           <SeeMoreCard
             variant="square"
-            label="Browse Audiobooks"
+            label="Browse audiobooks"
             subtitle="Audiobookshelf"
             onClick={() => onNavigate('books')}
           />
@@ -128,11 +128,11 @@ export function renderAudiobooksFilterView({
   } = audiobooks;
   return (
     !audiobooksConfigured && audiobookTabDiscoverRows.length === 0 ? (
-      <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--text-secondary)]">
+      <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
         Audiobookshelf and book discovery are not configured.
       </div>
     ) : newAudiobooks.length === 0 && audiobookTabDiscoverRows.length === 0 ? (
-      <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--text-secondary)]">
+      <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
         No audiobooks or discovery rows available yet.
       </div>
     ) : (
@@ -141,7 +141,7 @@ export function renderAudiobooksFilterView({
         {audiobooksConfigured && newAudiobooks.length > 0 && (
           <FeedRowFrame
             rowKey="audiobooks-tab-new"
-            title="New Audiobooks"
+            title="New audiobooks"
             isFocused={focusedKey === 'audiobooks-tab-new'}
             registerRowRef={registerRowRef}
             cardDensity="square"
@@ -156,7 +156,7 @@ export function renderAudiobooksFilterView({
             ))}
             <SeeMoreCard
               variant="square"
-              label="Browse Audiobooks"
+              label="Browse audiobooks"
               subtitle="Audiobookshelf"
               onClick={() => onNavigate('books')}
             />
@@ -185,7 +185,7 @@ export function renderAudiobooksFilterView({
               ))}
               <SeeMoreCard
                 variant="poster"
-                label="Request Audiobooks"
+                label="Request audiobooks"
                 subtitle="Search & request"
                 onClick={() => onNavigate('books')}
               />

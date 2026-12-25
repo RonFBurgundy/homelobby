@@ -157,7 +157,7 @@ describe('BookRequestModal existing-request mode', () => {
     expect(html).toContain('View request');
     expect(html).toContain('Processing');
     expect(html).not.toContain('Request eBook');
-    expect(html).not.toContain('Request Audiobook');
+    expect(html).not.toContain('Request audiobook');
     expect(html).not.toContain('Open Library');
     expect(html).not.toContain('Open in library');
     expect(html).not.toContain('book-request-note');

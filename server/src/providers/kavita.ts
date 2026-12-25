@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { UpstreamError, createUpstreamClient } from './upstreamClient.js';
 import { openUpstreamDownload, type UpstreamDownloadPayload } from './downloadStream.js';
 import { stripHtml } from './audiobookshelfPodcasts.js';
+import { readImageResponse } from './media.js';
 
 /**
  * Kavita client (0.9.x), read-only. Authentication is one user-scoped "Auth Key" sent in the
@@ -14,6 +16,13 @@ import { stripHtml } from './audiobookshelfPodcasts.js';
 const API_TIMEOUT_MS = 15_000;
 const MAX_COVER_BYTES = 5 * 1024 * 1024;
 const MAX_PAGE_SIZE = 100;
+
+export const KAVITA_PROBE = {
+  path: '/api/Library/libraries',
+  headers: (values: Readonly<Record<string, string>>): Readonly<Record<string, string>> => ({
+    'x-api-key': values['KAVITA_API_KEY'] ?? '',
+  }),
+} as const;
 /** Kavita's sentinel for "no number" (a volume with no chapter number, or a loose chapter). */
 const NO_NUMBER = -100_000;
 /** `SeriesFilterV2` enum values, verified against Kavita 0.9.2. */
@@ -156,12 +165,10 @@ export interface KavitaClient {
 }
 
 /** An upstream failure. The message never carries the URL, the key or the upstream body. */
-export class KavitaError extends Error {
-  readonly status: number | null;
+export class KavitaError extends UpstreamError {
   constructor(message: string, status: number | null = null) {
-    super(message);
+    super(message, status, 'Kavita');
     this.name = 'KavitaError';
-    this.status = status;
   }
 }
 
@@ -328,62 +335,28 @@ export function createKavitaClient(options: CreateKavitaClientOptions): KavitaCl
     if (!isConfigured) throw new KavitaError('Kavita is not configured');
   }
 
-  async function call(
-    method: 'GET' | 'POST',
-    path: string,
-    init: { readonly query?: Record<string, string>; readonly body?: unknown; readonly accept?: string; readonly auth?: boolean } = {},
-  ): Promise<Response> {
-    ensureConfigured();
-    const target = new URL(`${baseUrl}${path}`);
-    for (const [key, value] of Object.entries(init.query ?? {})) {
-      target.searchParams.set(key, value);
-    }
-    const headers: Record<string, string> = { Accept: init.accept ?? 'application/json' };
-    if (init.auth !== false) headers['x-api-key'] = apiKey;
-    if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-    try {
-      return await fetchImpl(target.toString(), {
-        method,
-        headers,
-        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(API_TIMEOUT_MS),
-      });
-    } catch (err) {
-      // The fetch error can quote the URL; keep only its category.
-      throw new KavitaError(`Kavita request failed (${err instanceof Error ? err.name : 'network error'})`);
-    }
-  }
+  const upstream = createUpstreamClient({
+    label: 'Kavita',
+    baseUrl,
+    isConfigured: () => isConfigured,
+    authHeaders: () => KAVITA_PROBE.headers({ KAVITA_API_KEY: apiKey }),
+    defaultTimeoutMs: API_TIMEOUT_MS,
+    fetchImpl,
+    makeError: (message, status) => new KavitaError(message, status),
+  });
+  const { call } = upstream;
 
   async function release(response: Response): Promise<void> {
     await response.body?.cancel().catch(() => undefined);
   }
 
   /** Parses a JSON response; `null` for 404 so callers can map "gone" to a not-found result. */
-  async function readJson<T>(
+  function readJson<T>(
     response: Response,
     schema: z.ZodType<T, z.ZodTypeDef, unknown>,
     allowNotFound = false,
   ): Promise<T | null> {
-    if (response.status === 404 && allowNotFound) {
-      await release(response);
-      return null;
-    }
-    if (!response.ok) {
-      await release(response);
-      throw new KavitaError(`Kavita returned HTTP ${response.status}`, response.status);
-    }
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      throw new KavitaError('Kavita returned a non-JSON response', response.status);
-    }
-    const parsed = schema.safeParse(payload);
-    if (!parsed.success) {
-      throw new KavitaError('Kavita returned an unexpected payload', response.status);
-    }
-    return parsed.data;
+    return upstream.readJson(response, schema, { allowNotFound });
   }
 
   async function readCover(response: Response): Promise<KavitaCover | null> {
@@ -395,17 +368,7 @@ export function createKavitaClient(options: CreateKavitaClientOptions): KavitaCl
       await release(response);
       throw new KavitaError(`Kavita cover responded with HTTP ${response.status}`, response.status);
     }
-    const declared = Number.parseInt(response.headers.get('content-length') ?? '', 10);
-    if (Number.isFinite(declared) && declared > MAX_COVER_BYTES) {
-      await release(response);
-      throw new KavitaError('Kavita cover exceeds the maximum allowed size');
-    }
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.byteLength > MAX_COVER_BYTES) {
-      throw new KavitaError('Kavita cover exceeds the maximum allowed size');
-    }
-    const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() || 'image/png';
-    return { buffer, contentType };
+    return readImageResponse(response, MAX_COVER_BYTES);
   }
 
   async function seriesMetadata(seriesId: string): Promise<z.infer<typeof SeriesMetadataSchema> | null> {
@@ -422,7 +385,7 @@ export function createKavitaClient(options: CreateKavitaClientOptions): KavitaCl
     isConfigured,
 
     async listLibraries() {
-      const rows = await readJson(await call('GET', '/api/Library/libraries'), z.array(LibrarySchema));
+      const rows = await readJson(await call('GET', KAVITA_PROBE.path), z.array(LibrarySchema));
       return (rows ?? []).map((row) => ({ id: String(row.id), name: row.name }));
     },
 
@@ -531,7 +494,7 @@ export function createKavitaClient(options: CreateKavitaClientOptions): KavitaCl
     async health() {
       if (!isConfigured) return false;
       try {
-        const response = await call('GET', '/api/health', { auth: false, accept: 'text/plain' });
+        const response = await call('GET', '/api/health', { skipAuth: true, accept: 'text/plain' });
         await release(response);
         return response.ok;
       } catch (err) {

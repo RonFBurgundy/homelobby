@@ -221,7 +221,7 @@ describe('BookRoutingForm rendering', () => {
     const data = routingResponse();
     const base = draftFromBookRouting(data);
     const saveDisabled = (html: string): boolean =>
-      /<button[^>]*disabled=""[^>]*>(Save|Saving\.\.\.)/.test(html);
+      /<button[^>]*disabled=""[^>]*>(Save|Saving…)/.test(html);
 
     expect(saveDisabled(renderForm(data))).toBe(true);
     const changed = withKindChoice(base, 'audiobook', 'shelfmark');

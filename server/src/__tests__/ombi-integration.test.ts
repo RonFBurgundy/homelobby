@@ -373,6 +373,35 @@ describe('Ombi as a movie and TV request backend', () => {
       expect(discover).not.toHaveBeenCalled();
       expect(ombi.state.calls.some((c) => c.path.startsWith('/api/v2/Search/Movie/Popular'))).toBe(true);
     });
+
+    it('keeps Seerr issue routes closed (404) while Ombi is the active backend', async () => {
+      const { provider } = seerrDouble();
+      const listMyIssues = vi.fn();
+      const createIssue = vi.fn();
+      Object.assign(provider, { listMyIssues, createIssue });
+      const { app: server, alice } = await setup({ seerr: provider, env: { OMBI_PREFERRED: 'true' } });
+      const list = await server.inject({ method: 'GET', url: '/api/requests/media/issues', headers: alice.headers });
+      const make = await server.inject({
+        method: 'POST',
+        url: '/api/requests/media/issues',
+        headers: alice.headers,
+        payload: { mediaDbId: 5, issueType: 'video', message: 'Black screen' },
+      });
+      const thread = await server.inject({
+        method: 'GET',
+        url: '/api/requests/media/issues/101/comments',
+        headers: alice.headers,
+      });
+      const comment = await server.inject({
+        method: 'POST',
+        url: '/api/requests/media/issues/101/comments',
+        headers: alice.headers,
+        payload: { body: 'x' },
+      });
+      expect([list.statusCode, make.statusCode, thread.statusCode, comment.statusCode]).toEqual([404, 404, 404, 404]);
+      expect(listMyIssues).not.toHaveBeenCalled();
+      expect(createIssue).not.toHaveBeenCalled();
+    });
   });
 });
 

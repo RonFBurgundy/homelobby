@@ -66,7 +66,7 @@ export function ArtCard({
   return (
     <div
       ref={cardRef}
-      className={`group relative snap-start flex flex-col overflow-hidden rounded-[4px] border border-line-subtle bg-card transition-colors hover:border-amber/45 hover:bg-card-hover ${className}`}
+      className={`group relative snap-start flex flex-col overflow-hidden rounded-card border border-line-subtle bg-card transition-colors hover:border-amber/45 hover:bg-card-hover ${className}`}
     >
       <div className={`relative w-full overflow-hidden bg-obsidian ${ASPECT_CLASSES[aspect]}`}>
         {showImage ? (
@@ -79,7 +79,7 @@ export function ArtCard({
             className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-[var(--bg-surface-elevated)] text-ink-muted">
+          <div className="flex h-full w-full items-center justify-center bg-elevated text-ink-muted">
             {placeholderIcon}
           </div>
         )}
@@ -112,9 +112,9 @@ export function ArtCard({
       </div>
 
       <div className={`flex flex-1 flex-col gap-0.5 ${compact ? 'p-1.5' : 'p-2.5'}`}>
-        <h3 className="line-clamp-2 text-xs font-semibold leading-snug text-white">{title}</h3>
+        <h3 className="line-clamp-2 text-xs font-semibold leading-snug text-ink">{title}</h3>
         {subtitle ? (
-          <div className="truncate text-micro text-[var(--text-secondary)]">{subtitle}</div>
+          <div className="truncate text-micro text-ink-secondary">{subtitle}</div>
         ) : null}
         {meta ? <div className="text-micro text-ink-secondary">{meta}</div> : null}
       </div>

@@ -13,6 +13,9 @@ import {
 } from '@homelobby/shared';
 import type { ComicCover, ComicSource, ComicSourceRegistry } from '../services/comics/index.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
+import { contentDisposition } from '../providers/media.js';
+import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
+import { errorMessage } from './shared.js';
 
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 100;
@@ -34,16 +37,6 @@ function parseBoundedInt(raw: unknown, fallback: number, min: number, max: numbe
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isSafeInteger(parsed) || parsed < min) return fallback;
   return Math.min(parsed, max);
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : 'Unknown error';
-}
-
-/** `Content-Disposition` filename: ASCII-safe, no quotes or separators. */
-function safeAttachmentName(raw: string): string {
-  const cleaned = raw.replace(/[^\x20-\x7e]/g, '_').replace(/["\\/;]/g, '_').trim();
-  return cleaned.length > 0 ? cleaned : 'comic';
 }
 
 export async function registerComicsRoutes(
@@ -206,7 +199,7 @@ export async function registerComicsRoutes(
 
   app.get<{ Params: { sourceId: string; seriesId: string } }>(
     '/api/comics/:sourceId/:seriesId/cover',
-    { preHandler: [requireAuth], config: { rateLimit: false } },
+    { preHandler: [requireAuth], config: { rateLimit: MEDIA_ART_RATE_LIMIT } },
     async (request, reply) => {
       const resolved = resolveSource(request.params.sourceId, request.params.seriesId);
       if (!resolved) return reply.code(404).send({ error: 'Cover not found' });
@@ -226,7 +219,7 @@ export async function registerComicsRoutes(
 
   app.get<{ Params: { sourceId: string; seriesId: string; bookId: string } }>(
     '/api/comics/:sourceId/:seriesId/books/:bookId/cover',
-    { preHandler: [requireAuth], config: { rateLimit: false } },
+    { preHandler: [requireAuth], config: { rateLimit: MEDIA_ART_RATE_LIMIT } },
     async (request, reply) => {
       const resolved = resolveSource(request.params.sourceId, request.params.seriesId);
       const bookId = ComicExternalIdSchema.safeParse(request.params.bookId);
@@ -286,7 +279,7 @@ export async function registerComicsRoutes(
         reply
           .code(200)
           .header('Content-Type', contentType)
-          .header('Content-Disposition', `attachment; filename="${safeAttachmentName(payload.filename)}"`)
+          .header('Content-Disposition', contentDisposition(payload.filename, 'comic'))
           .header('Cache-Control', 'private, no-store');
         if (contentLength && /^\d+$/.test(contentLength)) {
           reply.header('Content-Length', contentLength);

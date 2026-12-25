@@ -15,11 +15,13 @@ import {
   type LookupAllFn,
   type WebhookTransport,
 } from '../../security/publicUrl.js';
+import { openSecret, sealSecret } from '../../security/secretBox.js';
 import { insertNotification } from './store.js';
 import { formatWebhookRequest, type WebhookPayload } from './webhookFormat.js';
 import type { NotificationLogger } from './types.js';
 
 export const WEBHOOK_DISABLE_AFTER_FAILURES = 5;
+const WEBHOOK_URL_PURPOSE = 'user-webhook-url';
 
 interface WebhookRow {
   readonly id: number;
@@ -60,15 +62,15 @@ export function maskWebhookTarget(rawUrl: string): string {
   return `${url.hostname}${prefix}${suffix}`;
 }
 
-function toItem(row: WebhookRow): UserWebhookItem {
+function toItem(row: WebhookRow, plainUrl: string | null): UserWebhookItem {
   return {
     id: row.id,
     label: row.label,
     format: row.format,
-    target: maskWebhookTarget(row.url),
+    target: plainUrl !== null ? maskWebhookTarget(plainUrl) : 'unavailable',
     lastStatus: row.last_status,
     lastErrorAt: row.last_error_at,
-    disabled: row.disabled_at !== null,
+    disabled: row.disabled_at !== null || plainUrl === null,
     createdAt: row.created_at,
   };
 }
@@ -87,6 +89,7 @@ export interface WebhookServiceOptions {
   readonly db: Database.Database;
   readonly enabled: boolean;
   readonly allowedHosts: readonly string[];
+  readonly sessionSecret: string;
   readonly logger: NotificationLogger;
   /** Injected in tests; defaults to the system resolver. */
   readonly lookup?: LookupAllFn;
@@ -133,13 +136,48 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     }
   }
 
+  function readRowUrl(row: WebhookRow): string | null {
+    const opened = openSecret(row.url, options.sessionSecret, WEBHOOK_URL_PURPOSE);
+    if (opened !== null) {
+      return opened;
+    }
+
+    // Legacy plaintext rows written before at-rest sealing are upgraded lazily on first read
+    // because DB migrations in db/index.ts do not receive SESSION_SECRET.
+    let isLegacyHttps = false;
+    try {
+      isLegacyHttps = new URL(row.url).protocol === 'https:';
+    } catch {
+      isLegacyHttps = false;
+    }
+    if (isLegacyHttps) {
+      const sealed = sealSecret(row.url, options.sessionSecret, WEBHOOK_URL_PURPOSE);
+      db.prepare<[string, number]>('UPDATE user_webhooks SET url = ? WHERE id = ?').run(
+        sealed,
+        row.id,
+      );
+      return row.url;
+    }
+
+    logger.warn(
+      { userId: row.user_id, webhookId: row.id },
+      'Personal webhook URL could not be opened; treating as disabled',
+    );
+    return null;
+  }
+
   function recordSuccess(row: WebhookRow): void {
     db.prepare<[number]>(
       `UPDATE user_webhooks SET last_status = 'ok', failure_count = 0, disabled_at = NULL WHERE id = ?`,
     ).run(row.id);
   }
 
-  function recordFailure(row: WebhookRow, status: string, countsTowardDisable: boolean): void {
+  function recordFailure(
+    row: WebhookRow,
+    plainUrl: string,
+    status: string,
+    countsTowardDisable: boolean,
+  ): void {
     const at = now().toISOString();
     // Increment in SQL (not from the row read before the send) so concurrent failures all count.
     const { failures, disable } = db.transaction((): { failures: number; disable: boolean } => {
@@ -164,7 +202,7 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
       return { failures: updated.failure_count, disable: shouldDisable };
     })();
     logger.warn(
-      { userId: row.user_id, webhookId: row.id, host: hostOf(row.url), status, failures },
+      { userId: row.user_id, webhookId: row.id, host: hostOf(plainUrl), status, failures },
       'Personal webhook delivery failed',
     );
     if (disable) {
@@ -177,21 +215,25 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
         dedupeKey: `webhook-disabled-${row.id}-${at}`,
       });
       logger.warn(
-        { userId: row.user_id, webhookId: row.id, host: hostOf(row.url) },
+        { userId: row.user_id, webhookId: row.id, host: hostOf(plainUrl) },
         'Personal webhook disabled after repeated failures',
       );
     }
   }
 
-  async function send(row: WebhookRow, payload: WebhookPayload): Promise<string | null> {
+  async function send(
+    row: WebhookRow,
+    plainUrl: string,
+    payload: WebhookPayload,
+  ): Promise<string | null> {
     const request = formatWebhookRequest(row.format, payload);
     try {
-      await postToPublicUrl(row.url, request, deps);
+      await postToPublicUrl(plainUrl, request, deps);
       return null;
     } catch (err) {
       if (err instanceof WebhookSendError) return err.status;
       logger.warn(
-        { webhookId: row.id, host: hostOf(row.url), errorName: err instanceof Error ? err.name : typeof err },
+        { webhookId: row.id, host: hostOf(plainUrl), errorName: err instanceof Error ? err.name : typeof err },
         'Personal webhook delivery failed with an unexpected error',
       );
       return 'error';
@@ -208,17 +250,16 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
           `SELECT ${COLUMNS} FROM user_webhooks WHERE user_id = ? ORDER BY id`,
         )
         .all(userId)
-        .map(toItem);
+        .map((row) => toItem(row, readRowUrl(row)));
     },
 
     hasActive(userId) {
-      return (
-        db
-          .prepare<[number], { n: number }>(
-            'SELECT COUNT(*) AS n FROM user_webhooks WHERE user_id = ? AND disabled_at IS NULL',
-          )
-          .get(userId)?.n ?? 0
-      ) > 0;
+      return db
+        .prepare<[number], WebhookRow>(
+          `SELECT ${COLUMNS} FROM user_webhooks WHERE user_id = ? AND disabled_at IS NULL ORDER BY id`,
+        )
+        .all(userId)
+        .some((row) => readRowUrl(row) !== null);
     },
 
     async create(userId, input) {
@@ -247,9 +288,10 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
         throw new WebhookRequestError(reason, 400);
       }
       const createdAt = now().toISOString();
-      // Store the normalised URL (no fragment) so what is validated is what is used.
+      // Store the normalised URL (no fragment) sealed at rest so what is validated is what is used.
       const stored = new URL(validation.url.href);
       stored.hash = '';
+      const sealedUrl = sealSecret(stored.href, options.sessionSecret, WEBHOOK_URL_PURPOSE);
       // The DNS check above is async, so re-count and insert atomically to honour the cap.
       const insertedId = db.transaction((): number => {
         const current =
@@ -267,14 +309,14 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
             `INSERT INTO user_webhooks (user_id, label, format, url, created_at)
              VALUES (?, ?, ?, ?, ?)`,
           )
-          .run(userId, input.label, input.format, stored.href, createdAt);
+          .run(userId, input.label, input.format, sealedUrl, createdAt);
         return Number(result.lastInsertRowid);
       })();
       const row = getRow(userId, insertedId);
       if (!row) {
         throw new Error('Webhook insert did not persist');
       }
-      return toItem(row);
+      return toItem(row, stored.href);
     },
 
     remove(userId, id) {
@@ -291,7 +333,11 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
       }
       const row = getRow(userId, id);
       if (!row) return null;
-      const failure = await send(row, {
+      const plainUrl = readRowUrl(row);
+      if (plainUrl === null) {
+        return { ok: false, status: 'unavailable' };
+      }
+      const failure = await send(row, plainUrl, {
         source: 'test',
         kind: 'test',
         title: 'Home Lobby test notification',
@@ -303,7 +349,7 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
         recordSuccess(row);
         return { ok: true, status: 'ok' };
       }
-      recordFailure(row, failure, false);
+      recordFailure(row, plainUrl, failure, false);
       return { ok: false, status: failure };
     },
 
@@ -315,11 +361,13 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
         )
         .all(userId);
       for (const row of rows) {
-        const failure = await send(row, payload);
+        const plainUrl = readRowUrl(row);
+        if (plainUrl === null) continue;
+        const failure = await send(row, plainUrl, payload);
         if (failure === null) {
           recordSuccess(row);
         } else {
-          recordFailure(row, failure, true);
+          recordFailure(row, plainUrl, failure, true);
         }
       }
     },

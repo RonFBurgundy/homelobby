@@ -1,3 +1,7 @@
+import type {
+  AudiobookLibrarySourceRegistry,
+  EbookLibrarySourceRegistry,
+} from './services/bookLibrary/types.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import cookie from '@fastify/cookie';
@@ -15,10 +19,7 @@ import {
   FEATURE_IDS,
   HealthResponseSchema,
   type HealthResponse,
-  type UserRole,
 } from '@homelobby/shared';
-import { appriseDescriptor, createAppriseSetup } from './integrations/apprise.js';
-import { integrationEnvFor } from './integrations/env.js';
 import { createPrettyStream } from './logging/prettyStream.js';
 import { registerRequestLog } from './logging/requestLog.js';
 import { buildStartupReport, type StartupReport } from './services/startupReport.js';
@@ -35,7 +36,6 @@ import {
 import { registerIssuesRoutes } from './routes/issues.js';
 import { registerOnboardingRoutes } from './routes/onboarding.js';
 import {
-  createAppriseChannel,
   createEmailChannel,
   createNotificationDefaults,
   createWebhookChannel,
@@ -137,8 +137,6 @@ import {
 import { registerBannerRoutes } from './routes/banners.js';
 import {
   createAnnouncementBannerSource,
-  createBannerRegistry,
-  createUptimeKumaBannerSource,
   type BannerSource,
 } from './services/banners/index.js';
 import { registerStatusRoutes } from './routes/status.js';
@@ -159,13 +157,8 @@ import {
   type StatsProvider,
 } from './providers/index.js';
 import {
-  createAuthProviderRegistry,
-  createEmbyAuthProvider,
-  createJellyfinAuthProvider,
-  createJellyfinQuickConnectProvider,
   createOidcAuthProvider,
   createOidcSettingsStore,
-  createPlexAuthProvider,
   oidcRedirectUri,
   type AuthProviderAdapter,
 } from './services/auth/index.js';
@@ -175,7 +168,7 @@ import type { EmbyClient } from './providers/emby.js';
 import type { JellyfinClient } from './providers/jellyfin.js';
 import { createPlexAuthClient, type PlexAuthClient } from './services/plexAuth.js';
 import { createAccountLinking } from './services/accountLinking.js';
-import { PLEX_INTEGRATION, resolveUser, upsertIdentity } from './services/identity/index.js';
+import { resolveUser } from './services/identity/index.js';
 import { createSmtpMailer, type SmtpMailer } from './services/smtpClient.js';
 import {
   createCapabilityRegistries,
@@ -300,6 +293,9 @@ export interface BuildAppOptions {
   readonly startBackgroundWorkers?: boolean;
   /** Override the inbound webhook adapter registry (tests register extra adapters). */
   readonly webhookAdapters?: WebhookAdapterRegistry;
+  /** Override the ebook / audiobook library registries (tests register extra sources). */
+  readonly ebookLibrarySources?: EbookLibrarySourceRegistry;
+  readonly audiobookLibrarySources?: AudiobookLibrarySourceRegistry;
   /** Env read for `INBOUND_WEBHOOK_SECRET_*`; defaults to `process.env`. */
   readonly inboundWebhookEnv?: Record<string, string | undefined>;
   /** Override the collect kind list (tests register extra kinds). */
@@ -572,52 +568,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     sessionSecret: config.sessionSecret,
     issuer: () => generalSettings.appName(),
-  });
-  const authProviders = createAuthProviderRegistry([
-    createPlexAuthProvider(
-      plexAuth,
-      () => config.plexServerUrl.length > 0 && config.plexServerToken.length > 0,
-    ),
-    ...(jellyfin
-      ? [
-          createJellyfinAuthProvider(jellyfin, app.log),
-          createJellyfinQuickConnectProvider(jellyfin, { logger: app.log }),
-        ]
-      : []),
-    ...(emby ? [createEmbyAuthProvider(emby, app.log)] : []),
-    oidcProvider,
-    ...(options.authProviders ?? []),
-  ]);
-  await registerAuthRoutes(app, {
-    db,
-    config,
-    plexAuth,
-    authProviders,
-    totp: totpService,
-    onSignIn: (user) => {
-      if (user.plexUserId !== null) {
-        upsertIdentity(
-          db,
-          {
-            userId: user.id,
-            integration: PLEX_INTEGRATION,
-            externalId: user.plexUserId,
-            username: user.username,
-            email: user.email,
-            source: 'signin',
-          },
-          app.log,
-        );
-      }
-      void accountLinking.ensureAll(user);
-    },
-  });
-  await registerAuthProviderAdminRoutes(app, {
-    db,
-    config,
-    registry: authProviders,
-    oidcSettings,
-    oidcClient: oidcProvider.client,
+    logger: app.log,
   });
   await registerServiceRoutes(app, { db, config, sessionSecret: config.sessionSecret, integrations });
 
@@ -626,21 +577,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     enabled: config.userWebhooksEnabled,
     allowedHosts: config.userWebhookAllowedHosts,
+    sessionSecret: config.sessionSecret,
     logger: app.log,
     ...(options.webhookLookup ? { lookup: options.webhookLookup } : {}),
     ...(options.webhookTransport ? { transport: options.webhookTransport } : {}),
   });
-
-  const apprise = createAppriseSetup(integrationEnvFor(appriseDescriptor, config), {
-    logger: app.log,
-    ...(options.appriseFetch ? { fetchImpl: options.appriseFetch } : {}),
-  });
-  const appriseHasTags = apprise.policy.userTags.length + apprise.policy.adminTags.length > 0;
-  if (apprise.client.isConfigured && !appriseHasTags) {
-    app.log.warn({}, 'Apprise is configured but APPRISE_TAGS and APPRISE_ADMIN_TAGS are empty; the channel is off');
-  }
-  const appriseRoleOf = (userId: number): UserRole | null =>
-    db.prepare<[number], { role: UserRole }>('SELECT role FROM users WHERE id = ?').get(userId)?.role ?? null;
 
   const bookRoutingSettings = createBookRoutingSettings({ db, logger: app.log });
 
@@ -649,6 +590,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const onboardingLinkHosts = resolveOnboardingLinkHosts(options.onboardingEnv ?? process.env);
   const capabilities = createCapabilityRegistries({
     onboarding: { linkHosts: onboardingLinkHosts, log: app.log },
+    bannerLogger: app.log,
     bookFulfilment: { getRouting: () => bookRoutingSettings.current() },
     provided: {
       quotas: options.quotaRegistry,
@@ -662,6 +604,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       candidateSources: options.candidateSources,
       issueProviders: options.issueProviders,
       webhookAdapters: options.webhookAdapters,
+      ebookLibrarySources: options.ebookLibrarySources,
+      audiobookLibrarySources: options.audiobookLibrarySources,
       onboarding: options.onboardingRegistry,
     },
   });
@@ -680,25 +624,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const notificationService = createNotificationService({
     db,
     sources: registries.notificationSources,
-    channels: [
-      createEmailChannel({
-        mailer: smtpMailer,
-        appOrigin: config.appOrigin,
-        appName: () => generalSettings.appName(),
-        emailDefaultFor: notificationDefaults.emailDefaultFor,
-      }),
-      createWebhookChannel({ service: webhookService, appOrigin: config.appOrigin }),
-      ...(apprise.client.isConfigured && appriseHasTags
-        ? [
-            createAppriseChannel({
-              client: apprise.client,
-              policy: apprise.policy,
-              roleOf: appriseRoleOf,
-              appOrigin: config.appOrigin,
-            }),
-          ]
-        : []),
-    ].map((channel) => (config.readOnly ? suppressDelivery(channel, app.log) : channel)),
+    channels: () => {
+      const list = registries.notificationChannels.list();
+      return config.readOnly ? list.map((channel) => suppressDelivery(channel, app.log)) : list;
+    },
     prefs: (userId) => getUserPreferences(db, userId),
     logger: app.log,
   });
@@ -737,6 +666,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     kinds: options.collectKinds ?? ['audiobook', 'comic', 'podcast'],
   });
   featureService = features;
+  const coreFetches: Readonly<Record<string, typeof fetch | undefined>> = {
+    apprise: options.appriseFetch,
+    'uptime-kuma': options.bannerFetch,
+  };
   const core: CoreServices = {
     config,
     db,
@@ -750,8 +683,46 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     mediaAvailability: createMediaAvailabilityService({ sources: registries.mediaAvailability, logger: app.log }),
     requestStatusWatcher,
     features,
+    plexAuth,
+    fetchFor: (slug) => coreFetches[slug],
   };
+  // Core delivery channels come first, ahead of every integration's channels.
+  registries.notificationChannels.register(
+    createEmailChannel({
+      mailer: smtpMailer,
+      appOrigin: config.appOrigin,
+      appName: () => generalSettings.appName(),
+      emailDefaultFor: notificationDefaults.emailDefaultFor,
+    }),
+  );
+  registries.notificationChannels.register(
+    createWebhookChannel({ service: webhookService, appOrigin: config.appOrigin }),
+  );
+  // Announcements are Home Lobby's own and come first, ahead of every integration's banners.
+  registries.bannerSources.register(createAnnouncementBannerSource(db));
   capabilities.populate(descriptors, { clients: instances.clients, core });
+  const authProviders = registries.authProviders;
+  // OIDC is Home Lobby's own sign-in method: it follows the integrations' providers on the login page.
+  authProviders.register(oidcProvider);
+  for (const adapter of options.authProviders ?? []) authProviders.register(adapter);
+  await registerAuthRoutes(app, {
+    db,
+    config,
+    plexAuth,
+    authProviders,
+    totp: totpService,
+    onSignIn: (user, providerId) => {
+      authProviders.get(providerId)?.onSignIn?.(user, { db, logger: app.log });
+      void accountLinking.ensureAll(user);
+    },
+  });
+  await registerAuthProviderAdminRoutes(app, {
+    db,
+    config,
+    registry: authProviders,
+    oidcSettings,
+    oidcClient: oidcProvider.client,
+  });
   // Register podcast sources before building library title sources so every registered source
   // (including test/extra sources) is indexed automatically with no core edit.
   podcastSources.register(createAudiobookshelfPodcastSource(providers.audiobookshelf));
@@ -815,7 +786,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     },
   });
 
-  const statusEngine = options.statusEngine ?? createStatusEngine({ db, config, logger: app.log });
+  const statusEngine = options.statusEngine ?? createStatusEngine({
+      db,
+      config,
+      logger: app.log,
+      uptimeSources: () => registries.uptimeSources.sources(),
+    });
   // A read-only copy never runs background jobs, whatever the caller asked for.
   const shouldStartWorkers =
     !config.readOnly && (options.startBackgroundWorkers ?? config.nodeEnv !== 'test');
@@ -867,17 +843,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   await registerStatusRoutes(app, { db, statusEngine, sessionSecret: config.sessionSecret });
 
-  const banners = createBannerRegistry(app.log);
-  banners.register(createAnnouncementBannerSource(db));
-  banners.register(
-    createUptimeKumaBannerSource({
-      getUrl: () => config.uptimeKumaUrl,
-      getSlug: () => config.uptimeKumaSlug,
-      timeoutMs: config.statusProbeTimeoutMs,
-      fetchImpl: options.bannerFetch,
-      logger: app.log,
-    }),
-  );
+  const banners = registries.bannerSources;
   for (const source of options.extraBannerSources ?? []) banners.register(source);
   await registerBannerRoutes(app, { db, banners, sessionSecret: config.sessionSecret });
 
@@ -895,7 +861,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerUpgradesRoutes(app, { db, sessionSecret: config.sessionSecret });
   await registerBooksRoutes(app, {
     db,
-    calibreWeb: providers.bookLibrary,
+    sources: registries.ebookLibrarySources,
     libraryIndex,
     smtpMailer,
     sessionSecret: config.sessionSecret,
@@ -1013,7 +979,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerPodcastsRoutes(app, { db, sources: podcastSources, sessionSecret: config.sessionSecret });
   await registerAudiobooksRoutes(app, {
     db,
-    audiobookshelf: providers.audiobookshelf,
+    sources: registries.audiobookLibrarySources,
     libraryIndex,
     sessionSecret: config.sessionSecret,
   });
@@ -1072,7 +1038,6 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     notifications: notificationService,
     emailDefaultFor: notificationDefaults.emailDefaultFor,
     webhooks: webhookService,
-    apprise: apprise.client.isConfigured && appriseHasTags ? apprise.policy : null,
     accountLinking,
     sessionSecret: config.sessionSecret,
   });

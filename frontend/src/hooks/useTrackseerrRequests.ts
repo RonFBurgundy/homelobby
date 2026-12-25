@@ -665,7 +665,7 @@ export function useTrackseerrRequests(
           {
             itemType: item.itemType,
             title: item.title,
-            artist: item.artist || 'Unknown Artist',
+            artist: item.artist || 'Unknown artist',
             album: item.album,
             coverUrl: item.coverUrl,
             releaseDate: item.releaseDate,

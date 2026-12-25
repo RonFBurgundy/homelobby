@@ -36,7 +36,7 @@ function buildFilteredDiscoveryRows(
     result.push({
       key: `trending-${mediaType}`,
       feed: 'trending',
-      title: mediaType === 'movie' ? 'Trending Movies' : 'Trending TV',
+      title: mediaType === 'movie' ? 'Trending movies' : 'Trending TV',
       items: trendingItems,
     });
   }
@@ -162,15 +162,15 @@ export function SeerrRequestsPanel({
                 type="search"
                 value={effectiveSearchQuery}
                 onChange={(event) => state.setSearchQuery(event.target.value)}
-                placeholder="Search movies & TV shows..."
-                className="h-8 w-full rounded-[3px] border border-line bg-surface pl-9 pr-9 text-xs text-white placeholder:text-ink-muted focus:border-amber focus:outline-none"
+                placeholder="Search movies & TV shows…"
+                className="h-8 w-full rounded-ctl border border-line bg-surface pl-9 pr-9 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
               />
               {effectiveSearchQuery.length > 0 && (
                 <button
                   type="button"
                   onClick={() => state.setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[3px] text-ink-secondary hover:text-white"
+                  className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-ctl text-ink-secondary hover:text-ink"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -197,7 +197,7 @@ export function SeerrRequestsPanel({
       {/* Main scrollable region */}
       <div ref={scrollContainerRef} className={`flex-1 min-h-0 overflow-y-auto ${hideToolbar ? 'pt-2' : 'pt-4'}`}>
         {state.configured === false ? (
-          <div className="rounded-[4px] border border-line bg-card p-6 text-center text-xs text-ink-secondary">
+          <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
             Seerr is not configured. Ask an administrator to add Seerr in Services.
           </div>
         ) : (
@@ -212,10 +212,10 @@ export function SeerrRequestsPanel({
                       key={genre.id}
                       type="button"
                       onClick={() => state.selectGenre(genre)}
-                      className={`h-7 shrink-0 whitespace-nowrap rounded-[3px] border px-2.5 text-micro font-semibold transition-colors ${
+                      className={`h-7 shrink-0 whitespace-nowrap rounded-ctl border px-2.5 text-micro font-semibold transition-colors ${
                         activeGenre
                           ? 'border-amber bg-amber/15 text-amber'
-                          : 'border-line bg-elevated text-ink-secondary hover:border-amber/40 hover:text-white'
+                          : 'border-line bg-elevated text-ink-secondary hover:border-amber/40 hover:text-ink'
                       }`}
                     >
                       {genre.name}
@@ -230,7 +230,7 @@ export function SeerrRequestsPanel({
             {state.error && (
               <div
                 role="alert"
-                className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+                className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
               >
                 {state.error}
               </div>
@@ -241,7 +241,7 @@ export function SeerrRequestsPanel({
               state.searchResults.length === 0 && (
                 <div className="flex items-center justify-center gap-2 py-12 text-xs text-ink-secondary">
                   <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-                  <span>Loading discovery...</span>
+                  <span>Loading discovery…</span>
                 </div>
               )}
 
@@ -251,14 +251,14 @@ export function SeerrRequestsPanel({
               state.homeRows.length === 0 && (
                 <div className="flex items-center justify-center gap-2 py-12 text-xs text-ink-secondary">
                   <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-                  <span>Loading discovery...</span>
+                  <span>Loading discovery…</span>
                 </div>
               )}
 
             {/* Search results grid */}
             {trimmedQuery.length > 0 ? (
               state.searchResults.length === 0 && !state.loading ? (
-                <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
+                <div className="rounded-card border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
                   No results found for &ldquo;{trimmedQuery}&rdquo;.
                 </div>
               ) : (
@@ -287,7 +287,7 @@ export function SeerrRequestsPanel({
                           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                         )}
                         <span>
-                          {state.loadingMoreSearch ? 'Loading...' : 'Load More Results'}
+                          {state.loadingMoreSearch ? 'Loading…' : 'Load more results'}
                         </span>
                       </button>
                     </div>
@@ -306,7 +306,7 @@ export function SeerrRequestsPanel({
                     <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Back to Discover</span>
                   </button>
-                  <span className="font-mono text-xs font-bold uppercase tracking-wider text-white">
+                  <span className="font-mono text-xs font-bold uppercase tracking-wider text-ink">
                     {state.genreMediaType === 'movie' ? 'Movies' : 'TV'} &middot;{' '}
                     {state.selectedGenre.name}
                   </span>
@@ -315,10 +315,10 @@ export function SeerrRequestsPanel({
                 {state.genreLoading && state.genreResults.length === 0 ? (
                   <div className="flex items-center justify-center gap-2 py-12 text-xs text-ink-secondary">
                     <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-                    <span>Loading {state.selectedGenre.name}...</span>
+                    <span>Loading {state.selectedGenre.name}…</span>
                   </div>
                 ) : state.genreResults.length === 0 ? (
-                  <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
+                  <div className="rounded-card border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
                     No titles found for {state.selectedGenre.name}.
                   </div>
                 ) : (
@@ -346,7 +346,7 @@ export function SeerrRequestsPanel({
                           {state.loadingMoreGenre && (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                           )}
-                          <span>{state.loadingMoreGenre ? 'Loading...' : 'Load More'}</span>
+                          <span>{state.loadingMoreGenre ? 'Loading…' : 'Load more'}</span>
                         </button>
                       </div>
                     )}
@@ -360,14 +360,14 @@ export function SeerrRequestsPanel({
                   row.items.length === 0 ? (
                     <section key={row.key} aria-label={row.title} className="space-y-2.5">
                       <div className="flex items-center justify-between">
-                        <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-neutral-200">
+                        <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
                           {row.title}
                         </h3>
-                        <span className="rounded-[3px] border border-line bg-card px-1.5 py-0.5 font-mono text-micro font-bold text-neutral-300">
+                        <span className="rounded-ctl border border-line bg-card px-1.5 py-0.5 font-mono text-micro font-bold text-ink/85">
                           0
                         </span>
                       </div>
-                      <div className="rounded-[4px] border border-line-subtle bg-card px-4 py-3 text-xs text-ink-muted">
+                      <div className="rounded-card border border-line-subtle bg-card px-4 py-3 text-xs text-ink-muted">
                         No items available in this row.
                       </div>
                     </section>

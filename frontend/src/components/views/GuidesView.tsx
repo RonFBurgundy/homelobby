@@ -10,6 +10,7 @@ import {
   Smartphone,
   TabletSmartphone,
 } from 'lucide-react';
+import { safeHref } from '../../lib';
 import { copyText } from '../../services/clipboard';
 import { PageFrame } from '../layout';
 import { consumePendingOnboardingGuide } from '../../onboarding';
@@ -82,7 +83,7 @@ function SenderBox({ senderEmail }: { readonly senderEmail: string | null }): JS
   };
 
   return (
-    <div className="rounded-[4px] border border-line-subtle bg-surface p-3">
+    <div className="rounded-card border border-line-subtle bg-surface p-3">
       <p className="mb-2 text-micro font-semibold uppercase tracking-wider text-ink-secondary">
         Home Lobby sender address
       </p>
@@ -90,7 +91,7 @@ function SenderBox({ senderEmail }: { readonly senderEmail: string | null }): JS
         <p className="text-xs text-ink-secondary">{ASK_ADMIN_SENDER_TEXT}.</p>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <code className="min-w-0 break-all rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-amber">
+          <code className="min-w-0 break-all rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-amber">
             {senderEmail}
           </code>
           <ToolButton
@@ -122,38 +123,45 @@ function StepList({
       {steps.map((step, index) => (
         <li
           key={step.id}
-          className="flex gap-3 rounded-[3px] border border-line-subtle bg-card px-3 py-2.5"
+          className="flex gap-3 rounded-ctl border border-line-subtle bg-card px-3 py-2.5"
         >
           <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border border-amber/40 bg-amber/10 font-mono text-xs font-bold text-amber"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-ctl border border-amber/40 bg-amber/10 font-mono text-xs font-bold text-amber"
             aria-hidden="true"
           >
             {index + 1}
           </span>
           <div className="min-w-0 flex-1 space-y-1">
-            <h3 className="text-xs font-semibold text-white">{step.title}</h3>
+            <h3 className="text-xs font-semibold text-ink">{step.title}</h3>
             <p className="text-xs leading-relaxed text-ink-secondary">{step.text}</p>
             {step.links && step.links.length > 0 && (
               <ul className="flex flex-wrap gap-x-4 gap-y-1 pt-1" aria-label={`Links for ${step.title}`}>
-                {step.links.map((link) => (
-                  <li key={link.url}>
-                    <a
-                      href={link.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs text-amber underline underline-offset-2 hover:text-white"
-                    >
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
+                {step.links.map((link) => {
+                  const href = safeHref(link.url);
+                  return (
+                    <li key={link.url}>
+                      {href ? (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-amber underline underline-offset-2 hover:text-ink"
+                        >
+                          {link.label}
+                        </a>
+                      ) : (
+                        <span className="text-xs text-ink-secondary">{link.label}</span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {step.action === 'open-security' && (
               <div className="pt-1">
                 <ToolButton
                   icon={<ShieldCheck />}
-                  label="Open Security"
+                  label="Open security"
                   variant="accent"
                   onClick={() => onOpenAccountSection('security')}
                 />
@@ -242,7 +250,7 @@ export function GuidesView({
   return (
     <PageFrame nav={nav} ariaLabel="Setup guides">
       <div className="space-y-4 pb-4">
-        {ereader && loading && !config && <p className="text-xs text-ink-secondary">Loading guide...</p>}
+        {ereader && loading && !config && <p className="text-xs text-ink-secondary">Loading guide…</p>}
         {ereader && error && (
           <p role="alert" className="text-xs text-status-error">
             {error}
@@ -253,7 +261,7 @@ export function GuidesView({
             {ereader && config && !config.ereaderSendingEnabled && (
               <div
                 role="note"
-                className="rounded-[4px] border border-amber/40 bg-amber/10 px-3 py-2.5 text-xs text-amber"
+                className="rounded-card border border-amber/40 bg-amber/10 px-3 py-2.5 text-xs text-amber"
               >
                 Email sending isn't set up on this server, so only the download and USB route applies.
               </div>
@@ -284,7 +292,7 @@ export function GuidesView({
                   const headingId = `guide-kobo-${section.id}-heading`;
                   return (
                     <section key={section.id} aria-labelledby={headingId} className="space-y-2">
-                      <h3 id={headingId} className="text-sm font-semibold text-white">
+                      <h3 id={headingId} className="text-sm font-semibold text-ink">
                         {section.heading}
                       </h3>
                       <StepList steps={sectionSteps} onOpenAccountSection={onOpenAccountSection} />

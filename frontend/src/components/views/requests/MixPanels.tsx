@@ -68,7 +68,7 @@ export function MixErrorCallout({ code, onOpenAccount }: MixErrorCalloutProps): 
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-status-error/40 bg-status-error/10 px-4 py-2.5 text-xs text-status-error"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-status-error/40 bg-status-error/10 px-4 py-2.5 text-xs text-status-error"
     >
       <span>{mixErrorMessage(code)}</span>
       {code === 'insufficient_history' && onOpenAccount && (
@@ -86,7 +86,7 @@ export function MixErrorCallout({ code, onOpenAccount }: MixErrorCalloutProps): 
 
 export function MixTrackList({ tracks }: { readonly tracks: ReadonlyArray<MusicMixTrack> }): JSX.Element {
   if (tracks.length === 0) {
-    return <p className="text-xs text-[var(--text-secondary)]">No tracks.</p>;
+    return <p className="text-xs text-ink-secondary">No tracks.</p>;
   }
   return (
     <ul className="divide-y divide-line-subtle">
@@ -95,7 +95,7 @@ export function MixTrackList({ tracks }: { readonly tracks: ReadonlyArray<MusicM
           key={`${track.artist}-${track.title}-${index}`}
           className="flex items-center justify-between gap-2 py-1.5 text-xs"
         >
-          <span className="min-w-0 truncate text-white">
+          <span className="min-w-0 truncate text-ink">
             {track.artist} — {track.title}
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
@@ -114,7 +114,7 @@ function PanelShell({ children, label }: { readonly children: ReactNode; readonl
   return (
     <div
       aria-label={label}
-      className="rounded-[4px] border border-line-subtle bg-obsidian p-3"
+      className="rounded-card border border-line-subtle bg-obsidian p-3"
     >
       {children}
     </div>
@@ -146,7 +146,7 @@ export function MixResultPanel({
     <PanelShell label="Mix result">
       {generating && (
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-[var(--text-secondary)]">
+          <p className="text-xs text-ink-secondary">
             Generating… this can take a few minutes.
           </p>
           {onCheckResult && (
@@ -156,17 +156,17 @@ export function MixResultPanel({
               disabled={checking}
               className="tape-deck-btn h-8 px-3 text-micro text-amber disabled:opacity-50"
             >
-              {checking ? 'Checking...' : 'Check result'}
+              {checking ? 'Checking…' : 'Check result'}
             </button>
           )}
         </div>
       )}
       {result === null ? (
-        <p className="text-xs text-[var(--text-secondary)]">Not generated yet.</p>
+        <p className="text-xs text-ink-secondary">Not generated yet.</p>
       ) : (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs text-white">{formatResultSummary(result)}</p>
+            <p className="text-xs text-ink">{formatResultSummary(result)}</p>
             {result.synced && <StatusChip tone="success" label="Synced to Plex" />}
           </div>
           {result.syncError !== null && (

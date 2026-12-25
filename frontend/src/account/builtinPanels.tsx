@@ -1,4 +1,5 @@
 import { FEATURE_IDS } from '@homelobby/shared';
+import { AppriseTagsSection } from '../components/views/account/AppriseTagsSection';
 import { SeerrDiscoveryPanel } from '../components/views/account/SeerrDiscoveryPanel';
 import { SeerrNotificationsPanel } from '../components/views/account/SeerrNotificationsPanel';
 import { TrackseerrNotificationsPanel } from '../components/views/account/TrackseerrNotificationsPanel';
@@ -16,6 +17,14 @@ export function getDefaultAccountPanels(): AccountPanelRegistry {
 /** Registry with every built-in account panel. */
 export function createDefaultAccountPanels(): AccountPanelRegistry {
   const registry = createAccountPanelRegistry();
+  registry.register({
+    id: 'apprise.tags',
+    integration: 'apprise',
+    placement: 'notifications',
+    order: 5,
+    standalone: true,
+    render: ({ csrfToken }) => <AppriseTagsSection csrfToken={csrfToken} />,
+  });
   registry.register({
     id: 'seerr.notifications',
     integration: 'seerr',

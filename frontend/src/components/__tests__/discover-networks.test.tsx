@@ -78,7 +78,7 @@ describe('Networks row (EntityLogoCard / BrowseEntityRow)', () => {
       <EntityLogoCard name="Netflix" logoUrl={null} onOpen={vi.fn()} />,
     );
     expect(html).toContain('hover:border-amber/45');
-    expect(html).toContain('rounded-[4px]');
+    expect(html).toContain('rounded-card');
   });
 });
 
@@ -183,7 +183,7 @@ describe('CollectionPageView', () => {
       <CollectionPageView source={seerrNetworksSource} entityId="213" host={host} />,
     );
     expect(html).toContain('aria-label="Back to Discover"');
-    expect(html).toContain('Loading Networks...');
+    expect(html).toContain('Loading Networks…');
     expect(html).toContain('role="status"');
   });
 });

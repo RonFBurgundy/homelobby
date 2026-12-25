@@ -48,10 +48,10 @@ export function MarkAllReadButton({
       type="button"
       disabled={mutating || !csrfToken || unread === 0}
       onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-[11px] text-amber hover:bg-elevated disabled:opacity-50"
+      className="inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-tiny text-amber hover:bg-elevated disabled:opacity-50"
     >
       <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-      <span>Mark All Read</span>
+      <span>Mark all read</span>
     </button>
   );
 }
@@ -235,7 +235,7 @@ export function NotificationBell({
         {unread > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-[3px] bg-amber px-1 text-[10px] font-bold leading-none text-obsidian shadow-led-amber"
+            className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-ctl bg-amber px-1 text-micro font-bold leading-none text-obsidian shadow-led-amber"
           >
             {unread > 99 ? '99+' : unread}
           </span>
@@ -245,11 +245,11 @@ export function NotificationBell({
       {open && (
         <div
           role="dialog"
-          aria-label="Notifications Inbox"
-          className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-[4px] border border-line bg-surface shadow-2xl sm:w-96"
+          aria-label="Notifications inbox"
+          className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-card border border-line bg-surface shadow-2xl sm:w-96"
         >
           <div className="flex items-center justify-between border-b border-line-subtle px-3 py-2.5">
-            <span className="text-xs font-semibold uppercase tracking-wider text-white">
+            <span className="text-xs font-semibold uppercase tracking-wider text-ink">
               Notifications
             </span>
             <MarkAllReadButton
@@ -262,17 +262,17 @@ export function NotificationBell({
 
           <div className="max-h-80 overflow-y-auto">
             {failedSources.length > 0 && (
-              <p role="alert" className="border-b border-line-subtle p-2 text-[11px] text-status-error">
+              <p role="alert" className="border-b border-line-subtle p-2 text-tiny text-status-error">
                 Could not load: {failedSources.join(', ')}.
               </p>
             )}
             {actionError && (
-              <p role="alert" className="border-b border-line-subtle p-2 text-[11px] text-status-error">
+              <p role="alert" className="border-b border-line-subtle p-2 text-tiny text-status-error">
                 {actionError}
               </p>
             )}
             {loadingInbox && items.length === 0 ? (
-              <p className="p-4 text-xs text-ink-secondary">Loading notifications...</p>
+              <p className="p-4 text-xs text-ink-secondary">Loading notifications…</p>
             ) : items.length === 0 ? (
               <p className="p-4 text-center text-xs text-ink-muted">No notifications yet.</p>
             ) : (
@@ -290,12 +290,12 @@ export function NotificationBell({
                             className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber"
                           />
                         )}
-                        <p className="truncate font-semibold text-white">{item.title}</p>
+                        <p className="truncate font-semibold text-ink">{item.title}</p>
                       </div>
-                      <p className="mt-0.5 text-[11px] text-ink-secondary">{item.body}</p>
+                      <p className="mt-0.5 text-tiny text-ink-secondary">{item.body}</p>
                       <div className="mt-1 flex items-center gap-2">
                         <StatusChip tone="neutral" label={item.sourceLabel} />
-                        <span className="text-[10px] text-ink-muted">
+                        <span className="text-micro text-ink-muted">
                           {formatRelativeDate(item.createdAt)}
                         </span>
                       </div>
@@ -328,7 +328,7 @@ export function NotificationBell({
                               disabled={mutating || !csrfToken}
                               onClick={() => void handleMarkRead(item.key)}
                               aria-label={`Mark ${item.title} as read`}
-                              className="rounded-[3px] p-1 text-ink-secondary hover:bg-line-subtle hover:text-amber disabled:opacity-50"
+                              className="rounded-ctl p-1 text-ink-secondary hover:bg-line-subtle hover:text-amber disabled:opacity-50"
                             >
                               <Check className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -339,7 +339,7 @@ export function NotificationBell({
                               disabled={mutating || !csrfToken}
                               onClick={() => void handleDelete(item.key)}
                               aria-label={`Delete ${item.title}`}
-                              className="rounded-[3px] p-1 text-ink-secondary hover:bg-line-subtle hover:text-status-error disabled:opacity-50"
+                              className="rounded-ctl p-1 text-ink-secondary hover:bg-line-subtle hover:text-status-error disabled:opacity-50"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -360,10 +360,10 @@ export function NotificationBell({
                 setOpen(false);
                 onOpenNotificationSettings();
               }}
-              className="tape-deck-btn flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] text-ink-secondary hover:text-white"
+              className="tape-deck-btn flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-tiny text-ink-secondary hover:text-ink"
             >
               <Settings className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-              <span>Notification Settings</span>
+              <span>Notification settings</span>
             </button>
           </div>
         </div>

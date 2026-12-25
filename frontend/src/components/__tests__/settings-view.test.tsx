@@ -59,7 +59,7 @@ describe('SettingsView features tab', () => {
   it('opens the Features section by deep link without a second visible heading', () => {
     const html = render({ initialSection: 'features' });
     expect(html).toContain('<h2 class="sr-only">Features</h2>');
-    expect(html).toContain('Loading features...');
+    expect(html).toContain('Loading features…');
     expect(html).not.toContain('Services are set up with environment variables');
   });
 
@@ -158,10 +158,10 @@ describe('SettingsView', () => {
   it('shows General by default with Launchpad and Onboarding content only', () => {
     const html = render();
     expect(html).toContain('<h2 class="sr-only">General</h2>');
-    expect(html).not.toContain('Loading site identity...');
-    expect(html).not.toContain('Loading general settings...');
+    expect(html).not.toContain('Loading site identity…');
+    expect(html).not.toContain('Loading general settings…');
     expect(html).toContain('Launchpad cards');
-    expect(html).toContain('Add Service');
+    expect(html).toContain('Add service');
     expect(html).not.toContain('Services are set up with environment variables on your server');
     expect(html).toContain('title="Welcome cards and launchpad."');
   });
@@ -170,8 +170,8 @@ describe('SettingsView', () => {
     const html = render({ initialSection: 'users' });
     expect(html).toContain('title="Members, feature access, and request limits."');
     expect(html).toContain('<h2 class="sr-only">Users</h2>');
-    expect(html).toContain('Loading feature access...');
-    expect(html).toContain('Loading request limits...');
+    expect(html).toContain('Loading feature access…');
+    expect(html).toContain('Loading request limits…');
   });
 
   it('lists Notifications between Users and Branding and opens it by deep link', () => {
@@ -180,7 +180,7 @@ describe('SettingsView', () => {
     expect(html.indexOf('>Notifications<')).toBeLessThan(html.indexOf('>Branding<'));
     expect(html).toContain('title="Which notifications are emailed by default."');
     expect(html).toContain('<h2 class="sr-only">Notifications</h2>');
-    expect(html).toContain('Loading notification defaults...');
+    expect(html).toContain('Loading notification defaults…');
   });
 
   it('opens Connections by deep link', () => {
@@ -215,8 +215,8 @@ describe('SettingsView', () => {
     expect(html).toContain('<h2 class="sr-only">Branding</h2>');
     expect(html).toContain('title="Theme, logo, and site identity."');
     const themeAt = html.indexOf('aria-label="Theme"');
-    const siteIdentityAt = html.indexOf('Loading site identity...');
-    const brandingAt = html.indexOf('Loading branding assets...');
+    const siteIdentityAt = html.indexOf('Loading site identity…');
+    const brandingAt = html.indexOf('Loading branding assets…');
     expect(themeAt).toBeGreaterThan(-1);
     expect(siteIdentityAt).toBeGreaterThan(themeAt);
     expect(brandingAt).toBeGreaterThan(siteIdentityAt);

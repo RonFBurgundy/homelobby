@@ -1419,19 +1419,20 @@ export const StatusSummarySchema = z.object({
 });
 export type StatusSummary = z.infer<typeof StatusSummarySchema>;
 
-export const UptimeKumaIncidentSchema = z.object({
+export const StatusIncidentSchema = z.object({
   title: z.string(),
   content: z.string(),
   style: z.string(),
   createdDate: z.string().nullable(),
 });
-export type UptimeKumaIncident = z.infer<typeof UptimeKumaIncidentSchema>;
+export type StatusIncident = z.infer<typeof StatusIncidentSchema>;
 
 export const StatusOverviewResponseSchema = z.object({
   summary: StatusSummarySchema,
   services: z.array(ServiceStatusEntrySchema),
-  incident: UptimeKumaIncidentSchema.nullable(),
-  source: z.enum(['probes', 'probes+uptime_kuma']),
+  incident: StatusIncidentSchema.nullable(),
+  /** Uptime sources that answered this run; empty means probes only. */
+  uptimeProviders: z.array(z.object({ id: z.string(), name: z.string() })),
   updatedAt: z.string(),
 });
 export type StatusOverviewResponse = z.infer<typeof StatusOverviewResponseSchema>;
@@ -1849,7 +1850,7 @@ export const TrackseerrConcertShowSchema = z.object({
   region: z.string().nullable(),
   countryCode: z.string().nullable(),
   distanceKm: z.number().nullable(),
-  ticketUrl: z.string().nullable(),
+  ticketUrl: HttpUrlSchema.nullable(),
   imageUrl: z.string().nullable(),
   saved: z.boolean(),
 });
@@ -2650,3 +2651,28 @@ export const AdminUserDirectoryResponseSchema = z.object({
   users: z.array(DirectoryUserEntrySchema),
 });
 export type AdminUserDirectoryResponse = z.infer<typeof AdminUserDirectoryResponseSchema>;
+
+// --- Route Request / Query Schemas ---
+
+export const StatsQuerySchema = z.object({
+  refresh: z.string().optional(),
+});
+export type StatsQuery = z.infer<typeof StatsQuerySchema>;
+
+export const HistoryQuerySchema = z.object({
+  start: z.coerce.number().int().min(0).max(100_000).optional().default(0),
+  length: z.coerce.number().int().min(1).max(50).optional().default(25),
+});
+export type HistoryQuery = z.infer<typeof HistoryQuerySchema>;
+
+export const LogoScaleRequestSchema = z.object({
+  scale: z.number().min(0.5).max(2.5),
+});
+export type LogoScaleRequest = z.infer<typeof LogoScaleRequestSchema>;
+
+export const UpdateTrackseerrNotificationPrefsRequestSchema = z.object({
+  prefs: z.array(TrackseerrNotificationPrefItemSchema).max(100),
+});
+export type UpdateTrackseerrNotificationPrefsRequest = z.infer<
+  typeof UpdateTrackseerrNotificationPrefsRequestSchema
+>;

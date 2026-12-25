@@ -15,6 +15,7 @@ import {
   type PlaylistTracksTotals,
   type TrackseerrSubTab,
 } from '../../../hooks';
+import { safeHref } from '../../../lib';
 import { OnboardingBanner, ViewToolbar } from '../../../components/ui';
 import { consumeRequestsFocus } from '../../../navigation/requestsFocus';
 import { AddPlaylistModal } from './AddPlaylistModal';
@@ -53,12 +54,12 @@ const SUB_TABS: ReadonlyArray<{
 
 function NotConfiguredCard(): JSX.Element {
   return (
-    <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
+    <div className="rounded-card border border-line bg-card p-6 text-center">
       <Music className="mx-auto h-8 w-8 text-amber/70" aria-hidden="true" />
-      <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">
+      <p className="mt-2 text-sm font-medium text-ink">
         TrackSeerr is not configured yet
       </p>
-      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+      <p className="mt-1 text-xs text-ink-secondary">
         Set TRACKSEERR_URL and TRACKSEERR_API_KEY on the Home Lobby container to browse playlists
         and concerts here.
       </p>
@@ -159,33 +160,36 @@ function MusicPlaylistsSection({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
           Synced Playlists ({playlists.length})
         </h2>
-        {trackseerrUrl && (
-          <a
-            href={trackseerrUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="tape-deck-btn h-8 px-2.5 text-micro text-amber"
-          >
-            <span>Open in TrackSeerr</span>
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-          </a>
-        )}
+        {(() => {
+          const safeTrackseerrUrl = safeHref(trackseerrUrl);
+          return safeTrackseerrUrl ? (
+            <a
+              href={safeTrackseerrUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tape-deck-btn h-8 px-2.5 text-micro text-amber"
+            >
+              <span>Open in TrackSeerr</span>
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          ) : null;
+        })()}
       </div>
 
       {feedback && (
         <div
           role="status"
-          className="flex items-center justify-between gap-2 rounded-[4px] border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
+          className="flex items-center justify-between gap-2 rounded-card border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
         >
           <span>{feedback}</span>
           <button
             type="button"
             onClick={onClearFeedback}
             aria-label="Dismiss playlist feedback"
-            className="rounded-[3px] p-0.5 text-amber hover:bg-amber/20"
+            className="rounded-ctl p-0.5 text-amber hover:bg-amber/20"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -193,13 +197,13 @@ function MusicPlaylistsSection({
       )}
 
       {loading && playlists.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
-          Loading playlists...
+        <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
+          Loading playlists…
         </div>
       ) : playlists.length === 0 ? (
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
+        <div className="rounded-card border border-line bg-card p-6 text-center">
           <ListMusic className="mx-auto h-7 w-7 text-amber/60" aria-hidden="true" />
-          <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">
+          <p className="mt-2 text-sm font-medium text-ink">
             No synced playlists found
           </p>
         </div>
@@ -221,16 +225,16 @@ function MusicPlaylistsSection({
             return (
               <div
                 key={pl.id}
-                className={`flex flex-col rounded-[4px] border bg-[var(--bg-card)] ${
-                  isSelected ? 'border-amber/60' : 'border-[var(--border-default)]'
+                className={`flex flex-col rounded-card border bg-card ${
+                  isSelected ? 'border-amber/60' : 'border-line'
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => onSelectPlaylist(pl.id)}
-                  className="flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-[var(--bg-card-hover)]"
+                  className="flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-card-hover"
                 >
-                  <div className="aspect-square w-14 shrink-0 overflow-hidden rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                  <div className="aspect-square w-14 shrink-0 overflow-hidden rounded-ctl border border-line-subtle bg-surface">
                     {pl.posterUrl ? (
                       <img
                         src={pl.posterUrl}
@@ -239,7 +243,7 @@ function MusicPlaylistsSection({
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-[var(--bg-surface-elevated)]">
+                      <div className="flex h-full w-full items-center justify-center bg-elevated">
                         <ListMusic className="h-6 w-6 text-amber/60" aria-hidden="true" />
                       </div>
                     )}
@@ -247,35 +251,35 @@ function MusicPlaylistsSection({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                      <span className="truncate text-xs font-semibold text-ink">
                         {pl.name}
                       </span>
-                      <span className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-micro uppercase tracking-wider text-[var(--text-secondary)]">
+                      <span className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
                         {pl.service}
                       </span>
                       <span
-                        className={`rounded-[3px] border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${
+                        className={`rounded-ctl border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${
                           pl.enabled
                             ? 'border-status-success/40 bg-status-success/10 text-status-success'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                            : 'border-line-subtle bg-surface text-ink-muted'
                         }`}
                       >
                         {pl.enabled ? 'Enabled' : 'Paused'}
                       </span>
                     </div>
-                    <p className="mt-1 text-micro text-[var(--text-secondary)]">
+                    <p className="mt-1 text-micro text-ink-secondary">
                       {countsLine ??
                         `${pl.trackCount} ${pl.trackCount === 1 ? 'track' : 'tracks'}`}
                     </p>
                     {pl.description && (
-                      <p className="mt-0.5 line-clamp-1 text-micro text-[var(--text-muted)]">
+                      <p className="mt-0.5 line-clamp-1 text-micro text-ink-muted">
                         {pl.description}
                       </p>
                     )}
                   </div>
                 </button>
 
-                <div className="flex items-center justify-end gap-1.5 border-t border-[var(--border-subtle)] px-3 py-2">
+                <div className="flex items-center justify-end gap-1.5 border-t border-line-subtle px-3 py-2">
                   <button
                     type="button"
                     disabled={mutating}
@@ -307,13 +311,13 @@ function MusicPlaylistsSection({
                 </div>
 
                 {isSelected && (
-                  <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+                  <div className="border-t border-line-subtle bg-surface p-3">
                     {playlistTracksLoading ? (
-                      <p className="text-center text-micro text-[var(--text-secondary)]">
-                        Loading tracks...
+                      <p className="text-center text-micro text-ink-secondary">
+                        Loading tracks…
                       </p>
                     ) : playlistTracks.length === 0 ? (
-                      <p className="text-center text-micro text-[var(--text-muted)]">
+                      <p className="text-center text-micro text-ink-muted">
                         No tracks in this playlist.
                       </p>
                     ) : (
@@ -427,7 +431,7 @@ export function TrackseerrRequestsPanel({
               className="tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-micro text-amber"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Add Playlist</span>
+              <span>Add playlist</span>
             </button>
           ) : undefined
         }
@@ -441,7 +445,7 @@ export function TrackseerrRequestsPanel({
       {state.error && (
         <div
           role="alert"
-          className="rounded-[4px] border border-status-error/40 bg-status-error/10 px-4 py-2.5 text-xs text-status-error"
+          className="rounded-card border border-status-error/40 bg-status-error/10 px-4 py-2.5 text-xs text-status-error"
         >
           {state.error}
         </div>

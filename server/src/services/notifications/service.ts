@@ -14,7 +14,7 @@ export interface CreateNotificationServiceOptions {
   readonly db: Database.Database;
   readonly sources: NotificationSourceRegistry;
   /** Delivery channels beyond the in-app inbox, which is always written first. */
-  readonly channels: readonly NotificationChannel[];
+  readonly channels: readonly NotificationChannel[] | (() => readonly NotificationChannel[]);
   readonly prefs: (userId: number) => ChannelPreferences;
   readonly logger: NotificationLogger;
 }
@@ -23,6 +23,7 @@ export function createNotificationService(
   options: CreateNotificationServiceOptions,
 ): NotificationService {
   const { db, sources, channels, prefs, logger } = options;
+  const listChannels = typeof channels === 'function' ? channels : (): readonly NotificationChannel[] => channels;
 
   function loadRecipient(userId: number): NotificationRecipient | null {
     const row = db
@@ -35,7 +36,9 @@ export function createNotificationService(
 
   return {
     sources,
-    channels,
+    get channels(): readonly NotificationChannel[] {
+      return listChannels();
+    },
     async notify(userId: number, input: NotificationInput): Promise<boolean> {
       const source = sources.get(input.source);
       if (!source) {
@@ -50,7 +53,7 @@ export function createNotificationService(
       if (!recipient) {
         return true;
       }
-      for (const channel of channels) {
+      for (const channel of listChannels()) {
         try {
           if (!channel.isAvailable()) continue;
           const ctx = { recipient, source, prefs: prefs(userId) };

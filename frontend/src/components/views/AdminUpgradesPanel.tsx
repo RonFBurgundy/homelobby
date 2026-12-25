@@ -12,7 +12,8 @@ import {
   type UpgradeGoal,
   type UpgradeGoalStatus,
 } from '@homelobby/shared';
-import { useHistoryLayer } from '../../hooks/useHistoryLayer';
+import { ConfirmDialog, Select, TextArea, TextInput, fieldLabelClass } from '../ui';
+import { formatDollars } from '../../lib';
 
 export interface AdminUpgradesPanelProps {
   readonly goals: UpgradeGoal[];
@@ -105,13 +106,6 @@ function parseDollarsToCents(raw: string): number | null {
   return Math.round(parsed * 100);
 }
 
-function formatDollars(cents: number): string {
-  const dollars = cents / 100;
-  return Number.isInteger(dollars)
-    ? `$${dollars.toLocaleString()}`
-    : `$${dollars.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
 function goalFormFromItem(goal: UpgradeGoal): GoalFormState {
   return {
     title: goal.title,
@@ -134,10 +128,6 @@ function donationFormFromItem(link: DonationLink): DonationFormState {
   };
 }
 
-const inputClass =
-  'w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none';
-const labelClass =
-  'mb-1 block text-micro font-semibold uppercase tracking-wider text-[var(--text-secondary)]';
 
 export function AdminUpgradesPanel({
   goals,
@@ -163,7 +153,6 @@ export function AdminUpgradesPanel({
   const [donationFormError, setDonationFormError] = useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
-  useHistoryLayer(deleteTarget !== null, () => setDeleteTarget(null));
 
   const baseId = useId();
   const goalTitleId = `${baseId}-goal-title`;
@@ -180,7 +169,6 @@ export function AdminUpgradesPanel({
   const donationUrlId = `${baseId}-donation-url`;
   const donationDescriptionId = `${baseId}-donation-description`;
 
-  const deleteTitleId = `${baseId}-delete-title`;
 
   const openCreateGoal = (): void => {
     setEditingGoalId(null);
@@ -346,13 +334,13 @@ export function AdminUpgradesPanel({
       onSubmit={(event) => {
         void handleGoalSubmit(event);
       }}
-      className={`rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4${
+      className={`rounded-card border border-line bg-card p-4${
         editingGoalId !== null ? ' mt-3' : ''
       }`}
     >
-      <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+      <div className="mb-3 flex items-center justify-between border-b border-line-subtle pb-2">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
-          {editingGoalId === null ? 'New Upgrade Goal' : 'Edit Upgrade Goal'}
+          {editingGoalId === null ? 'New upgrade goal' : 'Edit upgrade goal'}
         </h3>
         <button
           type="button"
@@ -367,7 +355,7 @@ export function AdminUpgradesPanel({
       {goalFormError && (
         <div
           role="alert"
-          className="mb-3 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="mb-3 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {goalFormError}
         </div>
@@ -375,10 +363,10 @@ export function AdminUpgradesPanel({
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         <div>
-          <label htmlFor={goalTitleId} className={labelClass}>
+          <label htmlFor={goalTitleId} className={fieldLabelClass}>
             Title
           </label>
-          <input
+          <TextInput
             id={goalTitleId}
             name="title"
             type="text"
@@ -388,15 +376,14 @@ export function AdminUpgradesPanel({
               setGoalForm((prev) => ({ ...prev, title: event.target.value }));
             }}
             placeholder="18TB Parity Drive"
-            className={inputClass}
           />
         </div>
 
         <div>
-          <label htmlFor={goalStatusId} className={labelClass}>
+          <label htmlFor={goalStatusId} className={fieldLabelClass}>
             Status
           </label>
-          <select
+          <Select
             id={goalStatusId}
             name="status"
             value={goalForm.status}
@@ -406,21 +393,20 @@ export function AdminUpgradesPanel({
                 setGoalForm((prev) => ({ ...prev, status: parsed.data }));
               }
             }}
-            className={inputClass}
           >
             {UpgradeGoalStatusSchema.options.map((status) => (
               <option key={status} value={status}>
                 {GOAL_STATUS_LABELS[status]}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div>
-          <label htmlFor={goalPriorityId} className={labelClass}>
+          <label htmlFor={goalPriorityId} className={fieldLabelClass}>
             Priority
           </label>
-          <input
+          <TextInput
             id={goalPriorityId}
             name="priority"
             type="number"
@@ -430,15 +416,14 @@ export function AdminUpgradesPanel({
             onChange={(event) => {
               setGoalForm((prev) => ({ ...prev, priority: event.target.value }));
             }}
-            className={inputClass}
           />
         </div>
 
         <div>
-          <label htmlFor={goalTargetId} className={labelClass}>
+          <label htmlFor={goalTargetId} className={fieldLabelClass}>
             Target Amount (USD)
           </label>
-          <input
+          <TextInput
             id={goalTargetId}
             name="targetDollars"
             type="number"
@@ -449,15 +434,14 @@ export function AdminUpgradesPanel({
             onChange={(event) => {
               setGoalForm((prev) => ({ ...prev, targetDollars: event.target.value }));
             }}
-            className={inputClass}
           />
         </div>
 
         <div>
-          <label htmlFor={goalCurrentId} className={labelClass}>
+          <label htmlFor={goalCurrentId} className={fieldLabelClass}>
             Current Funded (USD)
           </label>
-          <input
+          <TextInput
             id={goalCurrentId}
             name="currentDollars"
             type="number"
@@ -468,15 +452,14 @@ export function AdminUpgradesPanel({
             onChange={(event) => {
               setGoalForm((prev) => ({ ...prev, currentDollars: event.target.value }));
             }}
-            className={inputClass}
           />
         </div>
 
         <div className="col-span-full">
-          <label htmlFor={goalDescriptionId} className={labelClass}>
+          <label htmlFor={goalDescriptionId} className={fieldLabelClass}>
             Description
           </label>
-          <textarea
+          <TextArea
             id={goalDescriptionId}
             name="description"
             rows={2}
@@ -485,11 +468,10 @@ export function AdminUpgradesPanel({
               setGoalForm((prev) => ({ ...prev, description: event.target.value }));
             }}
             placeholder="Replace aging 8TB parity drive to unlock 18TB array expansion."
-            className={inputClass}
           />
         </div>
 
-        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
+        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle pt-3">
           <button
             type="button"
             onClick={closeGoalForm}
@@ -505,7 +487,7 @@ export function AdminUpgradesPanel({
             className="tape-deck-btn h-9 px-4 text-xs text-amber"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{mutating ? 'Saving...' : 'Save Goal'}</span>
+            <span>{mutating ? 'Saving…' : 'Save goal'}</span>
           </button>
         </div>
       </div>
@@ -518,13 +500,13 @@ export function AdminUpgradesPanel({
       onSubmit={(event) => {
         void handleDonationSubmit(event);
       }}
-      className={`rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-4${
+      className={`rounded-card border border-line bg-card p-4${
         editingDonationId !== null ? ' mt-3' : ''
       }`}
     >
-      <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+      <div className="mb-3 flex items-center justify-between border-b border-line-subtle pb-2">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
-          {editingDonationId === null ? 'New Donation Link' : 'Edit Donation Link'}
+          {editingDonationId === null ? 'New donation link' : 'Edit donation link'}
         </h3>
         <button
           type="button"
@@ -539,7 +521,7 @@ export function AdminUpgradesPanel({
       {donationFormError && (
         <div
           role="alert"
-          className="mb-3 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="mb-3 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {donationFormError}
         </div>
@@ -547,10 +529,10 @@ export function AdminUpgradesPanel({
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         <div>
-          <label htmlFor={donationLabelId} className={labelClass}>
+          <label htmlFor={donationLabelId} className={fieldLabelClass}>
             Label
           </label>
-          <input
+          <TextInput
             id={donationLabelId}
             name="label"
             type="text"
@@ -560,15 +542,14 @@ export function AdminUpgradesPanel({
               setDonationForm((prev) => ({ ...prev, label: event.target.value }));
             }}
             placeholder="Support on Ko-fi"
-            className={inputClass}
           />
         </div>
 
         <div>
-          <label htmlFor={donationProviderId} className={labelClass}>
+          <label htmlFor={donationProviderId} className={fieldLabelClass}>
             Provider
           </label>
-          <select
+          <Select
             id={donationProviderId}
             name="provider"
             value={donationForm.provider}
@@ -578,21 +559,20 @@ export function AdminUpgradesPanel({
                 setDonationForm((prev) => ({ ...prev, provider: parsed.data }));
               }
             }}
-            className={inputClass}
           >
             {DonationProviderSchema.options.map((provider) => (
               <option key={provider} value={provider}>
                 {PROVIDER_LABELS[provider]}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div>
-          <label htmlFor={donationSortId} className={labelClass}>
-            Sort Order
+          <label htmlFor={donationSortId} className={fieldLabelClass}>
+            Sort order
           </label>
-          <input
+          <TextInput
             id={donationSortId}
             name="sortOrder"
             type="number"
@@ -602,7 +582,6 @@ export function AdminUpgradesPanel({
             onChange={(event) => {
               setDonationForm((prev) => ({ ...prev, sortOrder: event.target.value }));
             }}
-            className={inputClass}
           />
         </div>
 
@@ -615,21 +594,21 @@ export function AdminUpgradesPanel({
             onChange={(event) => {
               setDonationForm((prev) => ({ ...prev, enabled: event.target.checked }));
             }}
-            className="h-4 w-4 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] accent-amber"
+            className="h-4 w-4 rounded-ctl border border-line bg-surface accent-amber"
           />
           <label
             htmlFor={donationEnabledId}
-            className="text-xs font-medium text-[var(--text-primary)]"
+            className="text-xs font-medium text-ink"
           >
             Enabled for users
           </label>
         </div>
 
         <div className="col-span-full">
-          <label htmlFor={donationUrlId} className={labelClass}>
+          <label htmlFor={donationUrlId} className={fieldLabelClass}>
             Donation URL
           </label>
-          <input
+          <TextInput
             id={donationUrlId}
             name="url"
             type="url"
@@ -639,15 +618,14 @@ export function AdminUpgradesPanel({
               setDonationForm((prev) => ({ ...prev, url: event.target.value }));
             }}
             placeholder="https://ko-fi.com/homelobby"
-            className={inputClass}
           />
         </div>
 
         <div className="col-span-full">
-          <label htmlFor={donationDescriptionId} className={labelClass}>
+          <label htmlFor={donationDescriptionId} className={fieldLabelClass}>
             Description
           </label>
-          <textarea
+          <TextArea
             id={donationDescriptionId}
             name="description"
             rows={2}
@@ -656,11 +634,10 @@ export function AdminUpgradesPanel({
               setDonationForm((prev) => ({ ...prev, description: event.target.value }));
             }}
             placeholder="One-time contributions toward storage and transcoding upgrades."
-            className={inputClass}
           />
         </div>
 
-        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
+        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle pt-3">
           <button
             type="button"
             onClick={closeDonationForm}
@@ -676,7 +653,7 @@ export function AdminUpgradesPanel({
             className="tape-deck-btn h-9 px-4 text-xs text-amber"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{mutating ? 'Saving...' : 'Save Link'}</span>
+            <span>{mutating ? 'Saving…' : 'Save link'}</span>
           </button>
         </div>
       </div>
@@ -688,7 +665,7 @@ export function AdminUpgradesPanel({
       {error && (
         <div
           role="alert"
-          className="rounded-[4px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {error}
         </div>
@@ -698,10 +675,10 @@ export function AdminUpgradesPanel({
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-              Upgrade Goals
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-ink">
+              Upgrade goals
             </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            <p className="mt-0.5 text-xs text-ink-secondary">
               Configure server hardware goals, funding targets, and completion status.
             </p>
           </div>
@@ -712,23 +689,23 @@ export function AdminUpgradesPanel({
             className="tape-deck-btn h-9 px-3 text-xs text-amber"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Add Goal</span>
+            <span>Add goal</span>
           </button>
         </div>
 
         {editingGoalId === null ? goalFormNode : null}
 
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)]">
+        <div className="rounded-card border border-line bg-card">
           {loading && goals.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
-              Loading upgrade goals...
+            <div className="p-6 text-center text-xs text-ink-secondary">
+              Loading upgrade goals…
             </div>
           ) : goals.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
+            <div className="p-6 text-center text-xs text-ink-secondary">
               No upgrade goals configured yet. Use Add Goal to create the first milestone.
             </div>
           ) : (
-            <ul className="divide-y divide-[var(--border-subtle)]">
+            <ul className="divide-y divide-line-subtle">
               {goals.map((goal) => {
                 const isEditing = showGoalForm && editingGoalId === goal.id;
                 return (
@@ -736,21 +713,21 @@ export function AdminUpgradesPanel({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      <span className="truncate text-sm font-semibold text-ink">
                         {goal.title}
                       </span>
-                      <span className="rounded-[3px] border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro uppercase tracking-wider text-amber">
+                      <span className="rounded-ctl border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro uppercase tracking-wider text-amber">
                         {GOAL_STATUS_LABELS[goal.status]}
                       </span>
-                      <span className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono text-micro text-[var(--text-secondary)]">
+                      <span className="rounded-ctl border border-line bg-elevated px-1.5 py-0.5 font-mono text-micro text-ink-secondary">
                         {formatDollars(goal.currentCents)} / {formatDollars(goal.targetCents)}
                       </span>
-                      <span className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-micro text-[var(--text-muted)]">
+                      <span className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro text-ink-muted">
                         P{goal.priority}
                       </span>
                     </div>
                     {goal.description && (
-                      <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
+                      <p className="mt-1 truncate text-xs text-ink-secondary">
                         {goal.description}
                       </p>
                     )}
@@ -789,13 +766,13 @@ export function AdminUpgradesPanel({
       </section>
 
       {/* Donation Links Section */}
-      <section className="space-y-3 border-t border-[var(--border-subtle)] pt-5">
+      <section className="space-y-3 border-t border-line-subtle pt-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]">
-              Donation Links
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-ink">
+              Donation links
             </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            <p className="mt-0.5 text-xs text-ink-secondary">
               Manage external support channels displayed on the Server Upgrades page.
             </p>
           </div>
@@ -806,23 +783,23 @@ export function AdminUpgradesPanel({
             className="tape-deck-btn h-9 px-3 text-xs text-amber"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Add Donation Link</span>
+            <span>Add donation link</span>
           </button>
         </div>
 
         {editingDonationId === null ? donationFormNode : null}
 
-        <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)]">
+        <div className="rounded-card border border-line bg-card">
           {loading && donationLinks.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
-              Loading donation links...
+            <div className="p-6 text-center text-xs text-ink-secondary">
+              Loading donation links…
             </div>
           ) : donationLinks.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
+            <div className="p-6 text-center text-xs text-ink-secondary">
               No donation links configured yet. Use Add Donation Link to create the first entry.
             </div>
           ) : (
-            <ul className="divide-y divide-[var(--border-subtle)]">
+            <ul className="divide-y divide-line-subtle">
               {donationLinks.map((link) => {
                 const isEditing = showDonationForm && editingDonationId === link.id;
                 return (
@@ -830,23 +807,23 @@ export function AdminUpgradesPanel({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      <span className="truncate text-sm font-semibold text-ink">
                         {link.label}
                       </span>
-                      <span className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 text-micro uppercase tracking-wider text-[var(--text-secondary)]">
+                      <span className="rounded-ctl border border-line bg-elevated px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
                         {PROVIDER_LABELS[link.provider]}
                       </span>
                       <span
-                        className={`rounded-[3px] border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${
+                        className={`rounded-ctl border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${
                           link.enabled
                             ? 'border-status-success/40 bg-status-success/10 text-status-success'
-                            : 'border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
+                            : 'border-line bg-surface text-ink-muted'
                         }`}
                       >
                         {link.enabled ? 'Enabled' : 'Disabled'}
                       </span>
                     </div>
-                    <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
+                    <p className="mt-1 truncate text-xs text-ink-secondary">
                       {link.url}
                     </p>
                   </div>
@@ -883,56 +860,23 @@ export function AdminUpgradesPanel({
         </div>
       </section>
 
-      {deleteTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={deleteTitleId}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-0 sm:p-4"
-        >
-          <div className="m-0 flex h-full w-full max-w-none flex-col justify-between rounded-none border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:max-w-lg sm:rounded-[4px]">
-            <div>
-              <h3
-                id={deleteTitleId}
-                className="text-sm font-semibold uppercase tracking-wider text-[var(--text-primary)]"
-              >
-                {deleteTarget.kind === 'goal' ? 'Delete Upgrade Goal' : 'Delete Donation Link'}
-              </h3>
-              <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                Are you sure you want to remove{' '}
-                <span className="font-semibold text-[var(--text-primary)]">
-                  {deleteTarget.kind === 'goal'
-                    ? deleteTarget.item.title
-                    : deleteTarget.item.label}
-                </span>
-                ? This action cannot be undone.
-              </p>
-            </div>
-
-            <div className="mt-6 flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                disabled={mutating}
-                className="tape-deck-btn h-9 px-4 text-xs"
-              >
-                <span>Cancel</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void confirmDelete();
-                }}
-                disabled={mutating}
-                className="tape-deck-btn h-9 px-4 text-xs text-status-error"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{mutating ? 'Deleting...' : 'Delete'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={deleteTarget?.kind === 'donation' ? 'Delete donation link' : 'Delete upgrade goal'}
+        message={
+          deleteTarget
+            ? `Are you sure you want to remove ${
+                deleteTarget.kind === 'goal' ? deleteTarget.item.title : deleteTarget.item.label
+              }? This action cannot be undone.`
+            : ''
+        }
+        confirmLabel={mutating ? 'Deleting…' : 'Delete'}
+        busy={mutating}
+        onConfirm={() => {
+          void confirmDelete();
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

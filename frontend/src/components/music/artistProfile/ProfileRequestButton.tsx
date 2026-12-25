@@ -25,7 +25,7 @@ export function ProfileRequestButton({
   if (busy || state === "processing") {
     return (
       <span
-        className={`inline-flex h-7 items-center justify-center gap-1 rounded-[3px] border border-line-subtle bg-surface px-2 text-micro uppercase tracking-wider text-ink-muted ${className}`}
+        className={`inline-flex h-7 items-center justify-center gap-1 rounded-ctl border border-line-subtle bg-surface px-2 text-micro uppercase tracking-wider text-ink-muted ${className}`}
       >
         <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
         <span>Processing</span>
@@ -37,7 +37,7 @@ export function ProfileRequestButton({
       badgeFor(status, requestStatus, null, null)?.label ?? "Requested";
     return (
       <span
-        className={`inline-flex h-7 items-center justify-center gap-1 rounded-[3px] border border-line-subtle bg-surface px-2 text-micro uppercase tracking-wider text-ink-muted ${className}`}
+        className={`inline-flex h-7 items-center justify-center gap-1 rounded-ctl border border-line-subtle bg-surface px-2 text-micro uppercase tracking-wider text-ink-muted ${className}`}
       >
         <Check className="h-3 w-3" aria-hidden="true" />
         <span>{text}</span>

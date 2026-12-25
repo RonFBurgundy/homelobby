@@ -17,7 +17,7 @@ export function CollectionUnavailableView({
       />
       <div
         role="alert"
-        className="mt-4 rounded-[4px] border border-status-error/40 bg-[var(--bg-surface)] p-6 text-center text-xs text-status-error"
+        className="mt-4 rounded-card border border-status-error/40 bg-surface p-6 text-center text-xs text-status-error"
       >
         {message}
       </div>

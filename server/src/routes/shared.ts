@@ -1,4 +1,5 @@
-import type { FastifyReply } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { AuthSession } from '../security/sessions.js';
 import {
   TrackseerrAccountMissingError,
   TrackseerrAuthRequiredError,
@@ -19,7 +20,16 @@ export function parseDigits(raw: unknown): number | null {
   return Number.parseInt(raw, 10);
 }
 
-export function parseRequestIdParam(raw: unknown): number | null {
+export function requireSession(request: FastifyRequest, reply: FastifyReply): AuthSession | null {
+  const authSession = request.authSession;
+  if (!authSession) {
+    reply.code(401).send({ error: 'Authentication required' });
+    return null;
+  }
+  return authSession;
+}
+
+export function parsePositiveIntParam(raw: unknown): number | null {
   if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
     return null;
   }
@@ -28,6 +38,14 @@ export function parseRequestIdParam(raw: unknown): number | null {
     return null;
   }
   return id;
+}
+
+export function parseRequestIdParam(raw: unknown): number | null {
+  return parsePositiveIntParam(raw);
+}
+
+export function errorMessage(err: unknown, fallback = 'Unknown error'): string {
+  return err instanceof Error ? err.message : fallback;
 }
 
 function isThreaded(provider: IssueProvider): provider is ThreadedIssueProvider {
@@ -49,7 +67,7 @@ export function threadedIssueProvider(
   id: string,
 ): ThreadedIssueProvider {
   const provider = registry.get(id);
-  if (!provider || !isThreaded(provider)) {
+  if (!provider || !provider.isConfigured() || !isThreaded(provider)) {
     throw new IssueProviderError(404, 'Unknown issue provider');
   }
   return provider;
@@ -80,7 +98,7 @@ export function handleTrackseerrError(
   if (err instanceof Error && err.message.startsWith('Invalid ')) {
     return reply.code(400).send({ error: err.message });
   }
-  logWarn({ err: err instanceof Error ? err.message : 'Unknown error' }, context);
+  logWarn({ err: errorMessage(err) }, context);
   return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
 }
 

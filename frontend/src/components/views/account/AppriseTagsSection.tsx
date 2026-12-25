@@ -3,6 +3,7 @@ import type { AppriseSettingsResponse, AppriseTagOption } from '@homelobby/share
 import { Radio } from 'lucide-react';
 import { fetchAppriseSettings, updateAppriseTags } from '../../../services';
 import { toggleAppriseTag } from './appriseTags';
+import { SettingsCard, ToggleRow } from '../../ui';
 
 export interface AppriseTagListProps {
   readonly tags: readonly AppriseTagOption[];
@@ -19,21 +20,18 @@ export function AppriseTagList({ tags, selected, disabled, onToggle }: AppriseTa
       {tags.map((option) => {
         const id = `${baseId}-${option.tag}`;
         return (
-          <li
-            key={option.tag}
-            className="flex items-center justify-between gap-3 rounded-[3px] border border-line-subtle bg-card px-3 py-2 text-xs"
-          >
-            <label htmlFor={id} className="min-w-0 flex-1 text-white">
-              {option.tag}
-              {option.adminOnly ? <span className="ml-2 text-ink-muted">(admins only)</span> : null}
-            </label>
-            <input
+          <li key={option.tag}>
+            <ToggleRow
               id={id}
-              type="checkbox"
+              label={
+                <>
+                  {option.tag}
+                  {option.adminOnly ? <span className="ml-2 text-ink-muted">(admins only)</span> : null}
+                </>
+              }
               checked={selected.includes(option.tag)}
               disabled={disabled}
-              onChange={(event) => onToggle(option.tag, event.target.checked)}
-              className="h-4 w-4 accent-amber"
+              onChange={(checked) => onToggle(option.tag, checked)}
             />
           </li>
         );
@@ -84,11 +82,7 @@ export function AppriseTagsSection({ csrfToken }: AppriseTagsSectionProps): JSX.
 
   if (!settings?.available || settings.tags.length === 0) return null;
   return (
-    <section className="rounded-[4px] border border-line-subtle bg-surface p-4">
-      <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-        <Radio className="h-4 w-4 text-amber" aria-hidden="true" />
-        Apprise destinations
-      </h2>
+    <SettingsCard icon={<Radio className="h-4 w-4 text-amber" aria-hidden="true" />} title="Apprise destinations">
       <p className="mb-3 text-xs text-ink-muted">
         Pick where Apprise sends your notifications. Turn the Apprise switch on for a notification type in
         Notification channels above.
@@ -100,10 +94,10 @@ export function AppriseTagsSection({ csrfToken }: AppriseTagsSectionProps): JSX.
         onToggle={handleToggle}
       />
       {error ? (
-        <p role="alert" className="mt-3 text-xs text-red-400">
+        <p role="alert" className="mt-3 text-xs text-status-error">
           {error}
         </p>
       ) : null}
-    </section>
+    </SettingsCard>
   );
 }

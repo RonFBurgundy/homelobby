@@ -7,6 +7,7 @@ import { Bell, CheckCircle2 } from 'lucide-react';
 import { runPanelSave, useMounted } from '../../../account/panelActions';
 import { parsePanelData, type AccountPanelProps } from '../../../account/panels';
 import { updateSeerrNotifications } from '../../../services/accountApi';
+import { SettingsCard, ToggleRow } from '../../ui';
 
 export interface SeerrNotificationsFormProps {
   readonly notifications: SeerrUserNotificationSettings | null;
@@ -49,11 +50,7 @@ export function SeerrNotificationsForm({
   };
 
   return (
-    <section className="rounded-[4px] border border-line-subtle bg-surface p-4">
-      <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-        <Bell className="h-4 w-4 text-amber" aria-hidden="true" />
-        Movies &amp; TV (Seerr)
-      </h2>
+    <SettingsCard icon={<Bell className="h-4 w-4 text-amber" aria-hidden="true" />} title={<>Movies &amp; TV (Seerr)</>}>
 
       {!notifications ? (
         <p className="text-xs text-ink-muted">
@@ -61,43 +58,30 @@ export function SeerrNotificationsForm({
         </p>
       ) : (
         <form onSubmit={(e) => void handleSave(e)} className="space-y-3">
-          <label
-            htmlFor={`${formId}-seerr-email`}
-            className="flex items-center justify-between rounded-[3px] border border-line-subtle bg-card px-3 py-2 text-xs text-white"
-          >
-            <span>Email Notifications</span>
-            <input
-              id={`${formId}-seerr-email`}
-              name="seerrEmailEnabled"
-              type="checkbox"
-              checked={emailEnabled}
-              onChange={(e) => setEmailEnabled(e.target.checked)}
-              className="h-4 w-4 accent-amber"
-            />
-          </label>
+          <ToggleRow
+            id={`${formId}-seerr-email`}
+            name="seerrEmailEnabled"
+            label="Email notifications"
+            checked={emailEnabled}
+            onChange={setEmailEnabled}
+          />
 
-          <div className="space-y-2 rounded-[3px] border border-line-subtle bg-card px-3 py-2">
-            <label
-              htmlFor={`${formId}-seerr-discord`}
-              className="flex items-center justify-between text-xs text-white"
-            >
-              <span>Discord Notifications</span>
-              <input
-                id={`${formId}-seerr-discord`}
-                name="seerrDiscordEnabled"
-                type="checkbox"
-                checked={discordEnabled}
-                onChange={(e) => setDiscordEnabled(e.target.checked)}
-                className="h-4 w-4 accent-amber"
-              />
-            </label>
+          <div className="space-y-2 rounded-ctl border border-line-subtle bg-card px-3 py-2">
+            <ToggleRow
+              id={`${formId}-seerr-discord`}
+              name="seerrDiscordEnabled"
+              label="Discord notifications"
+              variant="bare"
+              checked={discordEnabled}
+              onChange={setDiscordEnabled}
+            />
             {discordEnabled && (
               <div>
                 <label
                   htmlFor={`${formId}-seerr-discord-id`}
-                  className="mb-1 block text-[11px] text-ink-secondary"
+                  className="mb-1 block text-tiny text-ink-secondary"
                 >
-                  Discord User ID
+                  Discord user ID
                 </label>
                 <input
                   id={`${formId}-seerr-discord-id`}
@@ -106,53 +90,39 @@ export function SeerrNotificationsForm({
                   value={discordIds}
                   onChange={(e) => setDiscordIds(e.target.value)}
                   placeholder="e.g. 123456789012345678"
-                  className="w-full rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none"
+                  className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
                 />
               </div>
             )}
           </div>
 
-          <label
-            htmlFor={`${formId}-seerr-telegram`}
-            className="flex items-center justify-between rounded-[3px] border border-line-subtle bg-card px-3 py-2 text-xs text-white"
-          >
-            <span>Telegram Notifications</span>
-            <input
-              id={`${formId}-seerr-telegram`}
-              name="seerrTelegramEnabled"
-              type="checkbox"
-              checked={telegramEnabled}
-              onChange={(e) => setTelegramEnabled(e.target.checked)}
-              className="h-4 w-4 accent-amber"
-            />
-          </label>
+          <ToggleRow
+            id={`${formId}-seerr-telegram`}
+            name="seerrTelegramEnabled"
+            label="Telegram notifications"
+            checked={telegramEnabled}
+            onChange={setTelegramEnabled}
+          />
 
-          <label
-            htmlFor={`${formId}-seerr-webpush`}
-            className="flex items-center justify-between rounded-[3px] border border-line-subtle bg-card px-3 py-2 text-xs text-white"
-          >
-            <span>Web Push Notifications</span>
-            <input
-              id={`${formId}-seerr-webpush`}
-              name="seerrWebPushEnabled"
-              type="checkbox"
-              checked={webPushEnabled}
-              onChange={(e) => setWebPushEnabled(e.target.checked)}
-              className="h-4 w-4 accent-amber"
-            />
-          </label>
+          <ToggleRow
+            id={`${formId}-seerr-webpush`}
+            name="seerrWebPushEnabled"
+            label="Web push notifications"
+            checked={webPushEnabled}
+            onChange={setWebPushEnabled}
+          />
 
           <button
             type="submit"
             disabled={saving}
-            className="tape-deck-btn inline-flex items-center gap-2 px-4 py-2 text-xs text-white disabled:opacity-50"
+            className="tape-deck-btn inline-flex items-center gap-2 px-4 py-2 text-xs text-ink disabled:opacity-50"
           >
             <CheckCircle2 className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-            Save Seerr Notifications
+            Save Seerr notifications
           </button>
         </form>
       )}
-    </section>
+    </SettingsCard>
   );
 }
 

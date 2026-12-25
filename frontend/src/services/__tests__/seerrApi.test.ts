@@ -253,7 +253,7 @@ describe('seerrApi client', () => {
     });
   });
 
-  it('fetchSeerrGenreDiscover requests /api/requests/media/genre/:mediaType/:genreId?page=...', async () => {
+  it('fetchSeerrGenreDiscover requests /api/requests/media/genre/:mediaType/:genreId?page=…', async () => {
     const sample: SeerrDiscoverResponse = {
       configured: true,
       feed: 'tv',

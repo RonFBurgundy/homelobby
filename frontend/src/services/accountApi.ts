@@ -55,72 +55,10 @@ import {
   type TrackseerrScrobbleConfigUpdate,
   type UpdateTrackseerrConcertLocation,
 } from '@homelobby/shared';
-import { ApiError } from './api';
-import { FEATURE_DISABLED_CODE, FEATURE_DISABLED_MESSAGE, detectFeatureDisabled } from './featureGate';
+import { ApiError, mutationHeaders, requestJson, requestVoid } from './http';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
-}
-
-async function extractErrorMessage(response: Response): Promise<string> {
-  try {
-    const body: unknown = await response.json();
-    if (
-      typeof body === 'object' &&
-      body !== null &&
-      'error' in body &&
-      typeof body.error === 'string' &&
-      body.error.trim().length > 0
-    ) {
-      return body.error;
-    }
-  } catch {
-    // Non-JSON or empty error body; fall back to HTTP status.
-  }
-
-  return response.statusText.trim().length > 0
-    ? `${response.status} ${response.statusText}`
-    : `HTTP ${response.status}`;
-}
-
-async function requestJson(
-  url: string,
-  init: RequestInit,
-  fetchImpl: typeof fetch = fetch,
-): Promise<unknown> {
-  const response = await fetchImpl(url, {
-    ...init,
-    credentials: 'same-origin',
-  });
-
-  if (!response.ok) {
-    if (await detectFeatureDisabled(response)) {
-      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
-    }
-    const message = await extractErrorMessage(response);
-    throw new ApiError(message, response.status);
-  }
-
-  return (await response.json()) as unknown;
-}
-
-async function requestVoid(
-  url: string,
-  init: RequestInit,
-  fetchImpl: typeof fetch = fetch,
-): Promise<void> {
-  const response = await fetchImpl(url, {
-    ...init,
-    credentials: 'same-origin',
-  });
-
-  if (!response.ok) {
-    if (await detectFeatureDisabled(response)) {
-      throw new ApiError(FEATURE_DISABLED_MESSAGE, 403, FEATURE_DISABLED_CODE);
-    }
-    const message = await extractErrorMessage(response);
-    throw new ApiError(message, response.status);
-  }
 }
 
 export async function fetchAccountSummary(
@@ -139,10 +77,7 @@ export async function updateSeerrNotifications(
     '/api/account/seerr/notifications',
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(patch),
     },
     fetchImpl,
@@ -166,10 +101,7 @@ export async function updateSeerrDiscoverPrefs(
     '/api/account/seerr/discover-prefs',
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(patch),
     },
     fetchImpl,
@@ -206,10 +138,7 @@ export async function updateTrackseerrScrobbles(
     '/api/account/trackseerr/scrobbles',
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(patch),
     },
     fetchImpl,
@@ -246,10 +175,7 @@ export async function updateTrackseerrLocation(
     '/api/account/trackseerr/location',
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(loc),
     },
     fetchImpl,
@@ -265,9 +191,7 @@ export async function deleteTrackseerrLocation(
     '/api/account/trackseerr/location',
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -317,9 +241,7 @@ export async function markTrackseerrNotificationRead(
     `/api/account/trackseerr/notifications/inbox/${encodeURIComponent(id)}/read`,
     {
       method: 'POST',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -333,9 +255,7 @@ export async function markAllTrackseerrNotificationsRead(
     '/api/account/trackseerr/notifications/inbox/read-all',
     {
       method: 'POST',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -350,9 +270,7 @@ export async function deleteTrackseerrNotification(
     `/api/account/trackseerr/notifications/inbox/${encodeURIComponent(id)}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -392,10 +310,7 @@ export async function updateTrackseerrNotificationPrefs(
     '/api/account/trackseerr/notifications/prefs',
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify({ prefs }),
     },
     fetchImpl,
@@ -450,10 +365,7 @@ export async function createTrackseerrNotificationChannel(
     '/api/account/trackseerr/notifications/channels',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(payload),
     },
     fetchImpl,
@@ -470,9 +382,7 @@ export async function deleteTrackseerrNotificationChannel(
     `/api/account/trackseerr/notifications/channels/${encodeURIComponent(id)}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -487,10 +397,7 @@ export async function testTrackseerrNotificationChannel(
     '/api/account/trackseerr/notifications/channels/test',
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(payload),
     },
     fetchImpl,
@@ -520,10 +427,7 @@ export async function saveDiscoverLayout(
     '/api/account/discover-layout',
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify({ rows }),
     },
     fetchImpl,
@@ -547,10 +451,7 @@ export async function updateUserPreferences(
     '/api/account/preferences',
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(patch),
     },
     fetchImpl,
@@ -616,10 +517,7 @@ export async function saveFavoriteArtists(
     '/api/account/music/favorite-artists',
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(update),
     },
     fetchImpl,
@@ -635,7 +533,7 @@ export async function skipMusicOnboarding(
     '/api/account/music/onboarding/skip',
     {
       method: 'POST',
-      headers: { 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );
@@ -708,7 +606,7 @@ export async function markLocalNotificationRead(
 ): Promise<void> {
   await requestVoid(
     `/api/account/notifications/inbox/${encodeURIComponent(String(id))}/read`,
-    { method: 'POST', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'POST', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
 }
@@ -719,7 +617,7 @@ export async function markAllLocalNotificationsRead(
 ): Promise<void> {
   await requestVoid(
     '/api/account/notifications/inbox/read-all',
-    { method: 'POST', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'POST', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
 }
@@ -753,7 +651,7 @@ export async function createUserWebhook(
     WEBHOOKS_URL,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(payload),
     },
     fetchImpl,
@@ -768,7 +666,7 @@ export async function deleteUserWebhook(
 ): Promise<void> {
   await requestVoid(
     `${WEBHOOKS_URL}/${encodeURIComponent(String(id))}`,
-    { method: 'DELETE', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'DELETE', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
 }
@@ -780,7 +678,7 @@ export async function testUserWebhook(
 ): Promise<UserWebhookTestResponse> {
   const data = await requestJson(
     `${WEBHOOKS_URL}/${encodeURIComponent(String(id))}/test`,
-    { method: 'POST', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'POST', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
   return UserWebhookTestResponseSchema.parse(data);
@@ -804,7 +702,7 @@ export async function updateAppriseTags(
     APPRISE_URL,
     {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify({ tags }),
     },
     fetchImpl,

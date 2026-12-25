@@ -31,7 +31,7 @@ export function MusicViewToggle({ mode, onChange }: MusicViewToggleProps): JSX.E
             title={`${label} view`}
             data-active={active ? 'true' : undefined}
             onClick={() => onChange(id)}
-            className={`tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center gap-1.5 px-2.5 text-micro ${active ? 'text-amber' : 'text-neutral-200'}`}
+            className={`tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center gap-1.5 px-2.5 text-micro ${active ? 'text-amber' : 'text-ink/90'}`}
           >
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">{label}</span>

@@ -6,12 +6,8 @@ import {
   type AnnouncementInput,
   type Banner,
 } from '@homelobby/shared';
+import { mutationHeaders } from './http';
 import { requestJson, requestVoid } from './trackseerrApi';
-
-const jsonHeaders = (csrfToken: string): Record<string, string> => ({
-  'Content-Type': 'application/json',
-  'X-CSRF-Token': csrfToken,
-});
 
 export async function fetchBanners(fetchImpl: typeof fetch = fetch): Promise<Banner[]> {
   const data = await requestJson('/api/banners', { method: 'GET' }, fetchImpl);
@@ -26,7 +22,7 @@ export async function dismissBanner(
 ): Promise<void> {
   await requestVoid(
     `/api/banners/${encodeURIComponent(bannerId)}/dismiss`,
-    { method: 'POST', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'POST', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
 }
@@ -43,7 +39,7 @@ export async function createAnnouncement(
 ): Promise<Announcement> {
   const data = await requestJson(
     '/api/admin/announcements',
-    { method: 'POST', headers: jsonHeaders(csrfToken), body: JSON.stringify(input) },
+    { method: 'POST', headers: mutationHeaders(csrfToken), body: JSON.stringify(input) },
     fetchImpl,
   );
   return AnnouncementSchema.parse(data);
@@ -57,7 +53,7 @@ export async function updateAnnouncement(
 ): Promise<Announcement> {
   const data = await requestJson(
     `/api/admin/announcements/${id}`,
-    { method: 'PUT', headers: jsonHeaders(csrfToken), body: JSON.stringify(input) },
+    { method: 'PUT', headers: mutationHeaders(csrfToken), body: JSON.stringify(input) },
     fetchImpl,
   );
   return AnnouncementSchema.parse(data);
@@ -70,7 +66,7 @@ export async function deleteAnnouncement(
 ): Promise<void> {
   await requestVoid(
     `/api/admin/announcements/${id}`,
-    { method: 'DELETE', headers: { 'X-CSRF-Token': csrfToken } },
+    { method: 'DELETE', headers: mutationHeaders(csrfToken, false) },
     fetchImpl,
   );
 }

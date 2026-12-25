@@ -50,10 +50,10 @@ export function CollectionPageView({
               <img
                 src={page.logoUrl}
                 alt=""
-                className="h-7 max-w-[8rem] shrink-0 rounded-[3px] bg-card object-contain p-1"
+                className="h-7 max-w-[8rem] shrink-0 rounded-ctl bg-card object-contain p-1"
               />
             ) : null}
-            <h1 className="min-w-0 truncate text-sm font-black uppercase tracking-wide text-white">
+            <h1 className="min-w-0 truncate text-sm font-black uppercase tracking-wide text-ink">
               {heading}
             </h1>
           </>
@@ -63,15 +63,15 @@ export function CollectionPageView({
         {loading ? (
           <div
             role="status"
-            className="flex flex-col items-center justify-center gap-3 py-16 text-[var(--text-secondary)]"
+            className="flex flex-col items-center justify-center gap-3 py-16 text-ink-secondary"
           >
             <Loader2 className="h-6 w-6 animate-spin text-amber" aria-hidden="true" />
-            <p className="font-mono text-xs uppercase tracking-wider">Loading {heading}...</p>
+            <p className="font-mono text-xs uppercase tracking-wider">Loading {heading}…</p>
           </div>
         ) : failedFirstPage ? (
           <div
             role="alert"
-            className="rounded-[4px] border border-status-error/40 bg-[var(--bg-surface)] p-6 text-center text-xs text-status-error"
+            className="rounded-card border border-status-error/40 bg-surface p-6 text-center text-xs text-status-error"
           >
             <p>{error}</p>
             <button
@@ -83,7 +83,7 @@ export function CollectionPageView({
             </button>
           </div>
         ) : page.items.length === 0 ? (
-          <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--text-secondary)]">
+          <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
             Nothing to show here yet.
           </div>
         ) : (
@@ -115,7 +115,7 @@ export function CollectionPageView({
                   disabled={loadingMore}
                   className="tape-deck-btn px-4 py-2 text-xs text-amber disabled:opacity-50"
                 >
-                  {loadingMore ? 'Loading...' : 'Load more'}
+                  {loadingMore ? 'Loading…' : 'Load more'}
                 </button>
               </div>
             ) : null}

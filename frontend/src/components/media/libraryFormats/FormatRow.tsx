@@ -24,15 +24,15 @@ export function FormatRow({
   return (
     <div
       data-library-format={label.toLowerCase()}
-      className="flex flex-col gap-2 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-card)] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-2 rounded-ctl border border-line bg-card px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex min-w-0 items-center gap-2">
         <Icon className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+        <span className="text-xs font-semibold uppercase tracking-wider text-ink">
           {label}
         </span>
         {meta ? (
-          <span className="min-w-0 truncate font-mono text-micro text-[var(--text-muted)]">{meta}</span>
+          <span className="min-w-0 truncate font-mono text-micro text-ink-muted">{meta}</span>
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">

@@ -13,6 +13,8 @@ import {
 } from '@homelobby/shared';
 import type { MusicLibrarySource, MusicLibrarySourceRegistry } from '../services/musicLibrary/index.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
+import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
+import { errorMessage } from './shared.js';
 
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 100;
@@ -29,10 +31,6 @@ function parseBoundedInt(raw: unknown, fallback: number, min: number, max: numbe
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isSafeInteger(parsed) || parsed < min) return fallback;
   return Math.min(parsed, max);
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : 'Unknown error';
 }
 
 export async function registerMusicLibraryRoutes(
@@ -168,7 +166,7 @@ export async function registerMusicLibraryRoutes(
 
   app.get<{ Params: { sourceId: string; coverId: string } }>(
     '/api/music-library/:sourceId/cover/:coverId',
-    { preHandler: [requireAuth], config: { rateLimit: false } },
+    { preHandler: [requireAuth], config: { rateLimit: MEDIA_ART_RATE_LIMIT } },
     async (request, reply) => {
       const resolved = resolveSource(request.params.sourceId, request.params.coverId);
       if (!resolved) return reply.code(404).send({ error: 'Cover not found' });

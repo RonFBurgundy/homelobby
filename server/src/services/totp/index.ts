@@ -53,12 +53,18 @@ export interface TotpService {
   listEnabledUserIds(): number[];
 }
 
+export interface TotpLogger {
+  warn(obj: Record<string, unknown>, msg: string): void;
+  error(obj: Record<string, unknown>, msg: string): void;
+}
+
 export interface CreateTotpServiceOptions {
   readonly db: Database.Database;
   readonly sessionSecret: string;
   readonly issuer: () => string;
   readonly now?: () => number;
   readonly secretBox?: SecretBox;
+  readonly logger?: TotpLogger;
 }
 
 interface TotpRow {
@@ -105,7 +111,7 @@ export function createTotpService(opts: CreateTotpServiceOptions): TotpService {
     } catch (err) {
       if (err instanceof SecretBoxError) {
         // Sealed under a different SESSION_SECRET or corrupted: treat as unusable rather than crash.
-        console.error('[mfa] stored authenticator secret could not be opened', { reason: err.message });
+        opts.logger?.error({ reason: err.message }, '[mfa] stored authenticator secret could not be opened');
         return null;
       }
       throw err;

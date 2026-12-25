@@ -11,6 +11,7 @@ import {
   regenerateRecoveryCodes,
   startTotpSetup,
 } from '../../../services';
+import { safeHref } from '../../../lib';
 import { StatusChip } from '../../ui';
 import { CodeProofForm } from '../CodeProofForm';
 import { buildStaticGuideSteps } from '../guides';
@@ -48,9 +49,9 @@ export interface SecurityPanelProps {
   readonly onProof: (proof: MfaVerifyRequest) => void;
 }
 
-const CARD_CLASS = 'space-y-4 rounded-[4px] border border-line-subtle bg-card p-4';
+const CARD_CLASS = 'space-y-4 rounded-card border border-line-subtle bg-card p-4';
 const ERROR_CLASS =
-  'break-words rounded-[4px] border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error';
+  'break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error';
 
 function recoveryCodesText(codes: readonly string[]): string {
   return `Home Lobby recovery codes\nEach code works once. Keep them somewhere safe.\n\n${codes.join('\n')}\n`;
@@ -71,7 +72,7 @@ function downloadRecoveryCodes(codes: readonly string[]): void {
 export function AuthenticatorHelp(): JSX.Element {
   const steps = buildStaticGuideSteps('authenticator').filter((step) => step.action === undefined);
   return (
-    <details className="rounded-[3px] border border-line bg-elevated px-3 py-2 text-xs text-ink-secondary">
+    <details className="rounded-ctl border border-line bg-elevated px-3 py-2 text-xs text-ink-secondary">
       <summary className="cursor-pointer text-amber">How do I set this up?</summary>
       <ol className="mt-2 list-decimal space-y-1.5 pl-5">
         {steps.map((step) => (
@@ -79,18 +80,25 @@ export function AuthenticatorHelp(): JSX.Element {
             <span className="font-semibold text-ink">{step.title}.</span> {step.text}
             {step.links && step.links.length > 0 ? (
               <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                {step.links.map((link) => (
-                  <li key={link.url}>
-                    <a
-                      href={link.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-amber underline underline-offset-2"
-                    >
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
+                {step.links.map((link) => {
+                  const href = safeHref(link.url);
+                  return (
+                    <li key={link.url}>
+                      {href ? (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-amber underline underline-offset-2"
+                        >
+                          {link.label}
+                        </a>
+                      ) : (
+                        <span className="text-ink-secondary">{link.label}</span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             ) : null}
           </li>
@@ -138,7 +146,7 @@ export function SecurityPanel({
   return (
     <div className="space-y-4">
       {required ? (
-        <div role="status" className="rounded-[4px] border border-amber/40 bg-amber/10 p-3 text-xs text-amber">
+        <div role="status" className="rounded-card border border-amber/40 bg-amber/10 p-3 text-xs text-amber">
           An admin on this site must set up an authenticator app before using the rest of the app.
         </div>
       ) : null}
@@ -154,7 +162,7 @@ export function SecurityPanel({
 
         {view.kind === 'loading' ? (
           <p role="status" className="text-xs text-ink-secondary">
-            Loading...
+            Loading…
           </p>
         ) : null}
 
@@ -179,7 +187,7 @@ export function SecurityPanel({
               disabled={pending}
               className="tape-deck-btn inline-flex h-11 w-full items-center justify-center px-4 text-micro text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
-              {pending ? 'Working...' : 'Set up authenticator app'}
+              {pending ? 'Working…' : 'Set up authenticator app'}
             </button>
           </>
         ) : null}
@@ -196,7 +204,7 @@ export function SecurityPanel({
                 <p className="text-micro uppercase tracking-wider text-ink-muted">Key for manual entry</p>
                 <code
                   aria-label="Setup key"
-                  className="block break-all rounded-[3px] border border-line bg-elevated px-2 py-1.5 font-mono text-xs text-ink"
+                  className="block break-all rounded-ctl border border-line bg-elevated px-2 py-1.5 font-mono text-xs text-ink"
                 >
                   {view.secretBase32.replace(/(.{4})/g, '$1 ').trim()}
                 </code>
@@ -223,7 +231,7 @@ export function SecurityPanel({
             </p>
             <ul
               aria-label="Recovery codes"
-              className="grid grid-cols-1 gap-1 rounded-[3px] border border-line bg-elevated p-3 font-mono text-sm text-ink sm:grid-cols-2"
+              className="grid grid-cols-1 gap-1 rounded-ctl border border-line bg-elevated p-3 font-mono text-sm text-ink sm:grid-cols-2"
             >
               {view.recoveryCodes.map((code) => (
                 <li key={code}>{code}</li>
@@ -334,7 +342,7 @@ export function QrImage({ uri }: { readonly uri: string }): JSX.Element {
     return <p className="text-xs text-ink-secondary">The QR code could not be drawn. Use the key instead.</p>;
   }
   if (!src) {
-    return <div aria-hidden="true" className="h-48 w-48 shrink-0 animate-pulse rounded-[3px] bg-elevated" />;
+    return <div aria-hidden="true" className="h-48 w-48 shrink-0 animate-pulse rounded-ctl bg-elevated" />;
   }
   return (
     <img
@@ -342,7 +350,7 @@ export function QrImage({ uri }: { readonly uri: string }): JSX.Element {
       alt="QR code for your authenticator app"
       width={192}
       height={192}
-      className="h-48 w-48 shrink-0 rounded-[3px] border border-line bg-white"
+      className="h-48 w-48 shrink-0 rounded-ctl border border-line bg-paper"
     />
   );
 }

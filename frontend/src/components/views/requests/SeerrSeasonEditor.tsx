@@ -27,7 +27,7 @@ export function SeerrSeasonEditorView({
   const baseId = useId();
   const state = seasonEditState(seasons, current, selected);
   return (
-    <fieldset className="mt-2 space-y-2 rounded-[4px] border border-line-subtle bg-obsidian p-3">
+    <fieldset className="mt-2 space-y-2 rounded-card border border-line-subtle bg-obsidian p-3">
       <legend className="px-1 text-micro uppercase tracking-wider text-ink-secondary">Seasons</legend>
       <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2 xl:grid-cols-3">
         {seasons.map((season) => {
@@ -37,7 +37,7 @@ export function SeerrSeasonEditorView({
           // Available seasons cannot be (re)requested; a requested+available season stays locked on.
           const checked = selected.includes(season.seasonNumber);
           return (
-            <li key={season.seasonNumber} className="flex items-center gap-2 text-xs text-white">
+            <li key={season.seasonNumber} className="flex items-center gap-2 text-xs text-ink">
               <input
                 id={id}
                 name={`season-${season.seasonNumber}`}
@@ -70,7 +70,7 @@ export function SeerrSeasonEditorView({
           onClick={onSave}
           disabled={!state.canSave || saving}
           aria-busy={saving ? 'true' : undefined}
-          className="tape-deck-btn min-h-[40px] px-3 py-1 text-xs text-white disabled:opacity-50 sm:min-h-0"
+          className="tape-deck-btn min-h-[40px] px-3 py-1 text-xs text-ink disabled:opacity-50 sm:min-h-0"
         >
           {saving ? 'Saving\u2026' : 'Save'}
         </button>

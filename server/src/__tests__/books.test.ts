@@ -262,7 +262,7 @@ describe('/api/books routes', () => {
     });
     expect(dlRes.statusCode).toBe(200);
     expect(dlRes.headers['content-type']).toBe('application/epub+zip');
-    expect(dlRes.headers['content-disposition']).toBe('attachment; filename="Dune.epub"');
+    expect(dlRes.headers['content-disposition']).toBe(`attachment; filename="Dune.epub"; filename*=UTF-8''Dune.epub`);
     expect(dlRes.rawPayload).toEqual(fakeEpub);
 
     // Unsupported format rejected with 400

@@ -26,28 +26,20 @@ import {
   upsertBookBookmark,
 } from '../db/books.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
-import type { BookLibraryProvider } from '../providers/index.js';
+import type { EbookLibrarySource, EbookLibrarySourceRegistry } from '../services/bookLibrary/types.js';
 import type { LibraryIndexService } from '../services/libraryIndex/service.js';
 import type { IndexedSeriesEntry } from '../services/libraryIndex/store.js';
 import type { SmtpMailer } from '../services/smtpClient.js';
+import { contentDisposition } from '../providers/media.js';
+import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
+import { errorMessage, parsePositiveIntParam, requireSession } from './shared.js';
 
 export interface BooksRoutesOptions {
   readonly db: Database.Database;
-  readonly calibreWeb: BookLibraryProvider;
+  readonly sources: EbookLibrarySourceRegistry;
   readonly libraryIndex: LibraryIndexService;
   readonly smtpMailer?: SmtpMailer;
   readonly sessionSecret?: string;
-}
-
-function parseBookIdParam(raw: unknown): number | null {
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
-    return null;
-  }
-  const id = Number(raw);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    return null;
-  }
-  return id;
 }
 
 function resolveBookSeries(
@@ -81,10 +73,8 @@ export async function registerBooksRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       return BookActivityResponseSchema.parse(
         getBookActivityForUser(opts.db, authSession.user.id),
       );
@@ -97,10 +87,8 @@ export async function registerBooksRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = UpsertBookBookmarkRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid bookmark payload' });
@@ -118,11 +106,9 @@ export async function registerBooksRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
-      const bookId = parseBookIdParam(request.params.bookId);
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+      const bookId = parsePositiveIntParam(request.params.bookId);
       if (bookId === null) {
         return reply.code(400).send({ error: 'Invalid book ID' });
       }
@@ -137,10 +123,8 @@ export async function registerBooksRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const devices = listEreaderDevicesForUser(opts.db, authSession.user.id);
       return EreaderSettingsResponseSchema.parse({
         smtpConfigured: Boolean(opts.smtpMailer?.isConfigured),
@@ -155,10 +139,8 @@ export async function registerBooksRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = CreateEreaderDeviceRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid e-reader device payload' });
@@ -169,7 +151,7 @@ export async function registerBooksRoutes(
           device: EreaderDeviceSchema.parse(device),
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unable to save e-reader device';
+        const message = errorMessage(err, 'Unable to save e-reader device');
         if (message.includes('Maximum of 10')) {
           return reply.code(400).send({ error: message });
         }
@@ -184,11 +166,9 @@ export async function registerBooksRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
-      const deviceId = parseBookIdParam(request.params.id);
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+      const deviceId = parsePositiveIntParam(request.params.id);
       if (deviceId === null) {
         return reply.code(400).send({ error: 'Invalid device ID' });
       }
@@ -209,16 +189,14 @@ export async function registerBooksRoutes(
       },
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       if (!opts.smtpMailer?.isConfigured) {
         return reply.code(503).send({ error: 'Email delivery is not configured on this server' });
       }
 
-      const bookId = parseBookIdParam(request.params.id);
+      const bookId = parsePositiveIntParam(request.params.id);
       if (bookId === null) {
         return reply.code(400).send({ error: 'Invalid book ID' });
       }
@@ -240,15 +218,21 @@ export async function registerBooksRoutes(
         return reply.code(400).send({ error: 'No e-reader device configured' });
       }
 
-      let payload: Awaited<ReturnType<BookLibraryProvider['fetchDownload']>>;
+      const source = opts.sources.active();
+      let payload: Awaited<ReturnType<EbookLibrarySource['fetchDownload']>> = null;
       try {
-        payload = await opts.calibreWeb.fetchDownload(bookId, parsed.data.format);
+        payload = source ? await source.fetchDownload(bookId, parsed.data.format) : null;
       } catch (err) {
         request.log.warn(
-          { bookId, format: parsed.data.format, err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to fetch book from Calibre-Web for e-reader delivery',
+          {
+            source: source?.label,
+            bookId,
+            format: parsed.data.format,
+            err: errorMessage(err),
+          },
+          'Failed to fetch book from the ebook library for e-reader delivery',
         );
-        return reply.code(502).send({ error: 'Unable to fetch book from Calibre-Web' });
+        return reply.code(502).send({ error: 'Unable to fetch book from the ebook library' });
       }
 
       if (!payload) {
@@ -271,7 +255,7 @@ export async function registerBooksRoutes(
         });
       } catch (err) {
         request.log.warn(
-          { bookId, format: parsed.data.format, err: err instanceof Error ? err.message : 'Unknown error' },
+          { bookId, format: parsed.data.format, err: errorMessage(err) },
           'Failed to send book to e-reader via SMTP',
         );
         return reply.code(502).send({ error: 'Unable to send book via email' });
@@ -311,14 +295,24 @@ export async function registerBooksRoutes(
           : 0;
       const offset = Number.isSafeInteger(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
 
+      const source = opts.sources.active();
       try {
-        const result = await opts.calibreWeb.listBooks({ feed, query, offset });
+        const result = source
+          ? await source.listBooks({ feed, query, offset })
+          : {
+              configured: false,
+              feed,
+              query,
+              books: [],
+              hasMore: false,
+              nextOffset: null,
+            };
         const formats = opts.libraryIndex.lookup(
           result.books.map((b) => ({ title: b.title, authors: b.authors })),
         );
         const seriesById =
-          result.books.length > 0
-            ? opts.libraryIndex.seriesByExternalId('calibre-web')
+          result.books.length > 0 && source
+            ? opts.libraryIndex.seriesByExternalId(source.sourceId)
             : new Map<string, IndexedSeriesEntry>();
         const books = result.books.map((book, i) => {
           const { seriesName, seriesPosition } = resolveBookSeries(
@@ -337,10 +331,10 @@ export async function registerBooksRoutes(
         return BooksListResponseSchema.parse({ ...result, books });
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to fetch Calibre-Web books',
+          { source: source?.label, err: errorMessage(err) },
+          'Failed to fetch ebook library books',
         );
-        return reply.code(502).send({ error: 'Unable to reach Calibre-Web library' });
+        return reply.code(502).send({ error: 'Unable to reach the ebook library' });
       }
     },
   );
@@ -351,17 +345,18 @@ export async function registerBooksRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
+      const source = opts.sources.active();
       try {
-        const result = opts.calibreWeb.listCollections
-          ? await opts.calibreWeb.listCollections()
+        const result = source?.listCollections
+          ? await source.listCollections()
           : { configured: false, shelves: [], series: [] };
         return BookCollectionsResponseSchema.parse(result);
       } catch (err) {
         request.log.warn(
-          { err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to fetch Calibre-Web collections',
+          { source: source?.label, err: errorMessage(err) },
+          'Failed to fetch ebook library collections',
         );
-        return reply.code(502).send({ error: 'Unable to reach Calibre-Web library' });
+        return reply.code(502).send({ error: 'Unable to reach the ebook library' });
       }
     },
   );
@@ -380,9 +375,10 @@ export async function registerBooksRoutes(
         return reply.code(400).send({ error: 'Invalid collection ID' });
       }
 
+      const source = opts.sources.active();
       try {
-        const result = opts.calibreWeb.listCollectionBooks
-          ? await opts.calibreWeb.listCollectionBooks(kindParsed.data, request.params.id)
+        const result = source?.listCollectionBooks
+          ? await source.listCollectionBooks(kindParsed.data, request.params.id)
           : {
               configured: false,
               feed: 'all' as const,
@@ -392,8 +388,8 @@ export async function registerBooksRoutes(
               nextOffset: null,
             };
         const seriesById =
-          result.books.length > 0
-            ? opts.libraryIndex.seriesByExternalId('calibre-web')
+          result.books.length > 0 && source
+            ? opts.libraryIndex.seriesByExternalId(source.sourceId)
             : new Map<string, IndexedSeriesEntry>();
         const books = result.books.map((book) => {
           const { seriesName, seriesPosition } = resolveBookSeries(
@@ -411,13 +407,14 @@ export async function registerBooksRoutes(
       } catch (err) {
         request.log.warn(
           {
+            source: source?.label,
             kind: kindParsed.data,
             collectionId: request.params.id,
-            err: err instanceof Error ? err.message : 'Unknown error',
+            err: errorMessage(err),
           },
-          'Failed to fetch Calibre-Web collection books',
+          'Failed to fetch ebook library collection books',
         );
-        return reply.code(502).send({ error: 'Unable to reach Calibre-Web library' });
+        return reply.code(502).send({ error: 'Unable to reach the ebook library' });
       }
     },
   );
@@ -427,17 +424,18 @@ export async function registerBooksRoutes(
     {
       preHandler: [requireAuth],
       config: {
-        rateLimit: false,
+        rateLimit: MEDIA_ART_RATE_LIMIT,
       },
     },
     async (request, reply) => {
-      const bookId = parseBookIdParam(request.params.id);
+      const bookId = parsePositiveIntParam(request.params.id);
       if (bookId === null) {
         return reply.code(400).send({ error: 'Invalid book ID' });
       }
 
+      const source = opts.sources.active();
       try {
-        const cover = await opts.calibreWeb.fetchCover(bookId);
+        const cover = source ? await source.fetchCover(bookId) : null;
         if (!cover) {
           return reply.code(404).send({ error: 'Cover not found' });
         }
@@ -448,8 +446,8 @@ export async function registerBooksRoutes(
           .send(cover.buffer);
       } catch (err) {
         request.log.warn(
-          { bookId, err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to proxy Calibre-Web cover',
+          { source: source?.label, bookId, err: errorMessage(err) },
+          'Failed to proxy ebook cover',
         );
         return reply.code(502).send({ error: 'Unable to load book cover' });
       }
@@ -465,12 +463,10 @@ export async function registerBooksRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
-      const bookId = parseBookIdParam(request.params.id);
+      const bookId = parsePositiveIntParam(request.params.id);
       if (bookId === null) {
         return reply.code(400).send({ error: 'Invalid book ID' });
       }
@@ -480,8 +476,9 @@ export async function registerBooksRoutes(
         return reply.code(400).send({ error: 'Unsupported book format' });
       }
 
+      const source = opts.sources.active();
       try {
-        const payload = await opts.calibreWeb.fetchDownload(bookId, formatParsed.data);
+        const payload = source ? await source.fetchDownload(bookId, formatParsed.data) : null;
         if (!payload) {
           return reply.code(404).send({ error: 'Book file not found' });
         }
@@ -507,15 +504,20 @@ export async function registerBooksRoutes(
         return reply
           .code(200)
           .header('Content-Type', payload.contentType)
-          .header('Content-Disposition', `attachment; filename="${payload.filename}"`)
+          .header('Content-Disposition', contentDisposition(payload.filename))
           .header('Cache-Control', 'private, no-store')
           .send(payload.buffer);
       } catch (err) {
         request.log.warn(
-          { bookId, format: formatParsed.data, err: err instanceof Error ? err.message : 'Unknown error' },
-          'Failed to download book from Calibre-Web',
+          {
+            source: source?.label,
+            bookId,
+            format: formatParsed.data,
+            err: errorMessage(err),
+          },
+          'Failed to download book from the ebook library',
         );
-        return reply.code(502).send({ error: 'Unable to download book from Calibre-Web' });
+        return reply.code(502).send({ error: 'Unable to download book from the ebook library' });
       }
     },
   );

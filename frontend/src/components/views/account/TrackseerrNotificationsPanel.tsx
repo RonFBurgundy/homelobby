@@ -17,6 +17,7 @@ import {
   testTrackseerrNotificationChannel,
   updateTrackseerrNotificationPrefs,
 } from '../../../services/accountApi';
+import { ConfirmDialog, SettingsCard, ToggleRow } from '../../ui';
 
 // Channel types that are configured with a single URL; TrackSeerr's other types need extra fields.
 const CHANNEL_TYPES = ['discord', 'webhook'] as const;
@@ -56,6 +57,7 @@ export function TrackseerrNotificationsView({
   const [channelName, setChannelName] = useState('');
   const [channelType, setChannelType] = useState<ChannelType>('discord');
   const [channelUrl, setChannelUrl] = useState('');
+  const [pendingRemove, setPendingRemove] = useState<TrackseerrNotificationChannelItem | null>(null);
 
   useEffect(() => {
     setPrefsDraft([...prefs]);
@@ -81,34 +83,36 @@ export function TrackseerrNotificationsView({
     }
   };
 
+  const confirmRemove = async (): Promise<void> => {
+    if (!pendingRemove) return;
+    await onRemoveChannel(pendingRemove.id);
+    setPendingRemove(null);
+  };
+
   return (
-    <section className="rounded-[4px] border border-line-subtle bg-surface p-4">
-      <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-        <Bell className="h-4 w-4 text-amber" aria-hidden="true" />
-        Music (TrackSeerr)
-      </h2>
+    <SettingsCard icon={<Bell className="h-4 w-4 text-amber" aria-hidden="true" />} title="Music (TrackSeerr)">
 
       {requiresUserAuth ? (
-        <div className="rounded-[4px] border border-amber/40 bg-amber/10 p-3 text-xs text-amber">
+        <div className="rounded-card border border-amber/40 bg-amber/10 p-3 text-xs text-amber">
           Per-user TrackSeerr notification settings require a non-admin Plex gateway user.
         </div>
       ) : !loaded ? (
-        <p className="text-xs text-ink-muted">Loading music notification settings...</p>
+        <p className="text-xs text-ink-muted">Loading music notification settings…</p>
       ) : (
         <div className="space-y-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-                Event Preferences
+                Event preferences
               </h3>
               {prefsDraft.length > 0 && (
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => void onSavePrefs(prefsDraft)}
-                  className="tape-deck-btn px-3 py-1 text-[11px] text-white disabled:opacity-50"
+                  className="tape-deck-btn px-3 py-1 text-tiny text-ink disabled:opacity-50"
                 >
-                  Save Prefs
+                  Save prefs
                 </button>
               )}
             </div>
@@ -116,42 +120,30 @@ export function TrackseerrNotificationsView({
             {prefsDraft.length === 0 ? (
               <p className="text-xs text-ink-muted">No configurable TrackSeerr events found.</p>
             ) : (
-              <div className="divide-y divide-line-subtle rounded-[3px] border border-line-subtle bg-card">
+              <div className="divide-y divide-line-subtle rounded-ctl border border-line-subtle bg-card">
                 {prefsDraft.map((pref) => (
                   <div
                     key={pref.event}
                     className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                   >
-                    <span className="truncate font-medium text-white">{pref.event}</span>
+                    <span className="truncate font-medium text-ink">{pref.event}</span>
                     <div className="flex items-center gap-4">
-                      <label
-                        htmlFor={`${formId}-pref-${pref.event}-inapp`}
-                        className="flex items-center gap-1.5 text-ink-secondary"
-                      >
-                        <input
-                          id={`${formId}-pref-${pref.event}-inapp`}
-                          name={`pref_${pref.event}_inApp`}
-                          type="checkbox"
-                          checked={pref.inApp}
-                          onChange={() => togglePref(pref.event, 'inApp')}
-                          className="h-3.5 w-3.5 accent-amber"
-                        />
-                        In-App
-                      </label>
-                      <label
-                        htmlFor={`${formId}-pref-${pref.event}-ext`}
-                        className="flex items-center gap-1.5 text-ink-secondary"
-                      >
-                        <input
-                          id={`${formId}-pref-${pref.event}-ext`}
-                          name={`pref_${pref.event}_external`}
-                          type="checkbox"
-                          checked={pref.external}
-                          onChange={() => togglePref(pref.event, 'external')}
-                          className="h-3.5 w-3.5 accent-amber"
-                        />
-                        External
-                      </label>
+                      <ToggleRow
+                        id={`${formId}-pref-${pref.event}-inapp`}
+                        name={`pref_${pref.event}_inApp`}
+                        variant="compact"
+                        label="In-App"
+                        checked={pref.inApp}
+                        onChange={() => togglePref(pref.event, 'inApp')}
+                      />
+                      <ToggleRow
+                        id={`${formId}-pref-${pref.event}-ext`}
+                        name={`pref_${pref.event}_external`}
+                        variant="compact"
+                        label="External"
+                        checked={pref.external}
+                        onChange={() => togglePref(pref.event, 'external')}
+                      />
                     </div>
                   </div>
                 ))}
@@ -161,7 +153,7 @@ export function TrackseerrNotificationsView({
 
           <div className="space-y-2 border-t border-line-subtle pt-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-              Delivery Channels
+              Delivery channels
             </h3>
 
             {channels.length > 0 && (
@@ -169,20 +161,20 @@ export function TrackseerrNotificationsView({
                 {channels.map((ch) => (
                   <li
                     key={ch.id}
-                    className="flex items-center justify-between rounded-[3px] border border-line-subtle bg-card px-3 py-2 text-xs"
+                    className="flex items-center justify-between rounded-ctl border border-line-subtle bg-card px-3 py-2 text-xs"
                   >
                     <div className="min-w-0">
-                      <span className="font-medium text-white">{ch.name}</span>
-                      <span className="ml-2 rounded-[3px] border border-line bg-elevated px-1.5 py-0.5 text-[10px] uppercase text-ink-secondary">
+                      <span className="font-medium text-ink">{ch.name}</span>
+                      <span className="ml-2 rounded-ctl border border-line bg-elevated px-1.5 py-0.5 text-micro uppercase text-ink-secondary">
                         {ch.type}
                       </span>
                     </div>
                     <button
                       type="button"
                       disabled={saving}
-                      onClick={() => void onRemoveChannel(ch.id)}
+                      onClick={() => setPendingRemove(ch)}
                       aria-label={`Delete ${ch.name}`}
-                      className="rounded-[3px] p-1 text-ink-secondary hover:bg-card-hover hover:text-status-error disabled:opacity-50"
+                      className="rounded-ctl p-1 text-ink-secondary hover:bg-card-hover hover:text-status-error disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -194,7 +186,7 @@ export function TrackseerrNotificationsView({
             <form onSubmit={(e) => void handleAddChannel(e)} className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div>
                 <label htmlFor={`${formId}-ch-name`} className="sr-only">
-                  Channel Name
+                  Channel name
                 </label>
                 <input
                   id={`${formId}-ch-name`}
@@ -204,12 +196,12 @@ export function TrackseerrNotificationsView({
                   value={channelName}
                   onChange={(e) => setChannelName(e.target.value)}
                   placeholder="Channel name"
-                  className="w-full rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none"
+                  className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
                 />
               </div>
               <div>
                 <label htmlFor={`${formId}-ch-type`} className="sr-only">
-                  Channel Type
+                  Channel type
                 </label>
                 <select
                   id={`${formId}-ch-type`}
@@ -218,7 +210,7 @@ export function TrackseerrNotificationsView({
                   onChange={(e) => {
                     if (isChannelType(e.target.value)) setChannelType(e.target.value);
                   }}
-                  className="w-full rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none"
+                  className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
                 >
                   {CHANNEL_TYPES.map((t) => (
                     <option key={t} value={t}>
@@ -238,18 +230,18 @@ export function TrackseerrNotificationsView({
                   required
                   value={channelUrl}
                   onChange={(e) => setChannelUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full rounded-[3px] border border-line bg-obsidian px-2.5 py-1.5 text-xs text-white focus:border-amber focus:outline-none"
+                  placeholder="https://…"
+                  className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
                 />
               </div>
               <div className="flex flex-wrap gap-2 sm:col-span-3">
                 <button
                   type="submit"
                   disabled={saving}
-                  className="tape-deck-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-white disabled:opacity-50"
+                  className="tape-deck-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-ink disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-                  Add Channel
+                  Add channel
                 </button>
                 <button
                   type="button"
@@ -263,14 +255,24 @@ export function TrackseerrNotificationsView({
                   className="tape-deck-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-ink-secondary disabled:opacity-50"
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                  Test Channel
+                  Test channel
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-    </section>
+
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        title="Remove channel"
+        message={`Remove the ${pendingRemove?.name ?? ''} channel? Notifications will no longer be sent to it.`}
+        confirmLabel="Remove"
+        busy={saving}
+        onConfirm={() => void confirmRemove()}
+        onCancel={() => setPendingRemove(null)}
+      />
+    </SettingsCard>
   );
 }
 

@@ -86,8 +86,8 @@ export function resolveMusicDetailTarget(item: MusicDiscoveryItem): {
 }
 
 const MUSIC_STATUS_LABELS: Readonly<Record<string, string>> = {
-  available: 'In Library',
-  in_library: 'In Library',
+  available: 'In library',
+  in_library: 'In library',
   requested: 'Requested',
   pending: 'Requested',
   approved: 'Requested',
@@ -105,7 +105,7 @@ function musicItemState(item: MusicDiscoveryItem, inLibrary: boolean): {
   const status = (item.status ?? item.requestStatus ?? '').toLowerCase();
   const led = ledForMusicItemStatus(status);
   if (led === null) {
-    if (inLibrary) return { label: 'In Library', led: 'available', requestable: false };
+    if (inLibrary) return { label: 'In library', led: 'available', requestable: false };
     return { label: '', led: null, requestable: item.itemType !== 'artist' };
   }
   return {
@@ -138,7 +138,7 @@ export function MusicCoverCard({
     item.itemType === 'album' ||
     item.itemType === 'artist';
   const openDetail = (): void => onOpenDetail(target.kind, target.id);
-  const artistLabel = item.artist || 'Unknown Artist';
+  const artistLabel = item.artist || 'Unknown artist';
   const artistDiscoveryId =
     item.itemType !== 'artist' && item.artistDiscoveryId ? item.artistDiscoveryId : null;
   const subtitle: ReactNode = artistDiscoveryId ? (
@@ -149,7 +149,7 @@ export function MusicCoverCard({
         onOpenArtist?.(artistDiscoveryId);
       }}
       aria-label={`View artist ${artistLabel}`}
-      className="relative z-20 max-w-full truncate text-left text-micro text-[var(--text-secondary)] underline decoration-transparent underline-offset-2 transition-colors hover:text-amber hover:decoration-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
+      className="relative z-20 max-w-full truncate text-left text-micro text-ink-secondary underline decoration-transparent underline-offset-2 transition-colors hover:text-amber hover:decoration-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
     >
       {artistLabel}
     </button>
@@ -166,7 +166,7 @@ export function MusicCoverCard({
           label="Request"
           variant="accent"
           busy={busy}
-          busyLabel="Requesting..."
+          busyLabel="Requesting…"
           onClick={() => {
             void onRequest(item);
           }}

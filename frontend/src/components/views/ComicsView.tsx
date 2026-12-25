@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { Bookmark, BookOpenText, Search } from 'lucide-react';
-import type { ComicBook, ComicLibrary, ComicSeries, SavedItem } from '@homelobby/shared';
-import { useLibraryGenres } from '../../hooks';
+import type { ComicBook, ComicLibrary, ComicSeries, ComicsResponse, SavedItem } from '@homelobby/shared';
 import {
-  deleteSavedItem,
-  fetchComicSeries,
-  fetchComics,
-  fetchSavedItems,
-  saveItem,
-} from '../../services';
+  type CatalogPageRequest,
+  fetchWithSignal,
+  messageOf,
+  useLibraryGenres,
+  usePagedCatalog,
+  useSavedItems,
+} from '../../hooks';
+import { fetchComicSeries, fetchComics } from '../../services';
 import { ArtCard, OnboardingBanner, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { ComicSeriesDetailModal, ComicSeriesGrid, comicSavedId } from './comics/ComicParts';
@@ -16,10 +17,6 @@ import { ComicSeriesDetailModal, ComicSeriesGrid, comicSavedId } from './comics/
 const PAGE_SIZE = 24;
 const BOOK_PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 300;
-
-function messageOf(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message : fallback;
-}
 
 function libraryValue(library: ComicLibrary): string {
   return `${library.sourceId}:${library.id}`;
@@ -43,19 +40,9 @@ export function ComicsView({
   const libraryId = useId();
   const [activeTab, setActiveTab] = useState<ComicsTab>(initialTab);
   const [query, setQuery] = useState<string>('');
-  const [debouncedQuery, setDebouncedQuery] = useState<string>('');
   const [library, setLibrary] = useState<string>('');
   const [libraries, setLibraries] = useState<ComicLibrary[]>([]);
   const [refreshTick, setRefreshTick] = useState<number>(0);
-  const [series, setSeries] = useState<ComicSeries[]>([]);
-  const [configured, setConfigured] = useState<boolean | null>(null);
-  const [hasMore, setHasMore] = useState<boolean>(false);
-  const [page, setPage] = useState<number>(0);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const [savedItems, setSavedItems] = useState<SavedItem[]>([]);
-  const [savedError, setSavedError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<ComicSeries | null>(null);
   const [books, setBooks] = useState<ComicBook[]>([]);
@@ -64,128 +51,60 @@ export function ComicsView({
   const [booksLoading, setBooksLoading] = useState<boolean>(false);
   const [booksError, setBooksError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (userId === null) {
-      setSavedItems([]);
-      return;
-    }
-    let cancelled = false;
-    void fetchSavedItems()
-      .then((items) => {
-        if (!cancelled) {
-          setSavedItems(items.filter((entry) => entry.kind === 'comic'));
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          console.warn('[ComicsView] Failed to load saved comics:', err);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, refreshTick]);
-
-  const savedIds = useMemo(
-    () => new Set(savedItems.map((entry) => entry.itemId)),
-    [savedItems],
-  );
+  const savedState = useSavedItems('comic', {
+    userId,
+    csrfToken,
+    refreshKey: refreshTick,
+    noun: 'comic',
+    logTag: 'ComicsView',
+  });
+  const { saved: savedItems, savedIds, error: savedError } = savedState;
 
   const toggleSaved = useCallback(
-    async (entry: ComicSeries): Promise<void> => {
-      if (!csrfToken) {
-        return;
-      }
-      const itemId = comicSavedId(entry);
-      setSavedError(null);
-      try {
-        const items = savedIds.has(itemId)
-          ? await deleteSavedItem('comic', itemId, csrfToken)
-          : await saveItem(
-              {
-                kind: 'comic',
-                itemId,
-                title: entry.title,
-                authors: entry.authors,
-                coverUrl: entry.coverUrl,
-              },
-              csrfToken,
-            );
-        setSavedItems(items.filter((saved) => saved.kind === 'comic'));
-      } catch (err: unknown) {
-        setSavedError(messageOf(err, 'Unable to update saved comics.'));
-      }
-    },
-    [csrfToken, savedIds],
+    (entry: ComicSeries): Promise<void> =>
+      savedState.toggle({
+        kind: 'comic',
+        itemId: comicSavedId(entry),
+        title: entry.title,
+        authors: entry.authors,
+        coverUrl: entry.coverUrl,
+      }),
+    [savedState.toggle],
   );
+  const handleUnsave = savedState.remove;
 
-  const handleUnsave = useCallback(
-    async (itemId: string): Promise<void> => {
-      if (!csrfToken) {
-        return;
-      }
-      setSavedError(null);
-      try {
-        const items = await deleteSavedItem('comic', itemId, csrfToken);
-        setSavedItems(items.filter((saved) => saved.kind === 'comic'));
-      } catch (err: unknown) {
-        setSavedError(messageOf(err, 'Unable to remove saved comic.'));
-      }
-    },
-    [csrfToken],
+  const fetchComicsPage = useCallback(
+    ({ query: q, page, signal }: CatalogPageRequest) =>
+      fetchComics(
+        { q, page, limit: PAGE_SIZE, ...(library ? { library } : {}) },
+        fetchWithSignal(signal),
+      ),
+    [library],
   );
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(query), SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [query]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    void fetchComics({ q: debouncedQuery, page: 0, limit: PAGE_SIZE, ...(library ? { library } : {}) })
-      .then((result) => {
-        if (cancelled) return;
-        setSeries(result.items);
-        setLibraries(result.libraries);
-        setConfigured(result.configured);
-        setHasMore(result.hasMore);
-        setPage(0);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setError(messageOf(err, 'Unable to load comics.'));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedQuery, library, refreshTick]);
+  const {
+    items: series,
+    configured,
+    loading,
+    error,
+    hasMore,
+    debouncedQuery,
+    loadMore: loadMoreSeries,
+  } = usePagedCatalog<ComicSeries, ComicsResponse>({
+    fetchPage: fetchComicsPage,
+    query,
+    debounceMs: SEARCH_DEBOUNCE_MS,
+    refreshKey: refreshTick,
+    getKey: comicSavedId,
+    loadError: 'Unable to load comics.',
+    loadMoreError: 'Unable to load more comics.',
+    onFirstPage: (result) => setLibraries(result.libraries),
+  });
 
   const isGenresActive = activeTab === 'genres' && configured !== false;
   const libraryGenres = useLibraryGenres({
     enabled: isGenresActive,
     refreshTick,
   });
-
-  const loadMoreSeries = useCallback((): void => {
-    const nextPage = page + 1;
-    setLoading(true);
-    void fetchComics({ q: debouncedQuery, page: nextPage, limit: PAGE_SIZE, ...(library ? { library } : {}) })
-      .then((result) => {
-        setSeries((prev) => {
-          const seen = new Set(prev.map((s) => comicSavedId(s)));
-          return [...prev, ...result.items.filter((s) => !seen.has(comicSavedId(s)))];
-        });
-        setHasMore(result.hasMore);
-        setPage(nextPage);
-      })
-      .catch((err: unknown) => setError(messageOf(err, 'Unable to load more comics.')))
-      .finally(() => setLoading(false));
-  }, [debouncedQuery, library, page]);
 
   const loadBooks = useCallback((entry: ComicSeries, offset: number): void => {
     setBooksLoading(true);
@@ -233,7 +152,7 @@ export function ComicsView({
                   setActiveTab('all');
                   setLibrary(event.target.value);
                 }}
-                className="h-8 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--text-primary)] focus:border-amber focus:outline-none"
+                className="h-8 rounded-ctl border border-line bg-surface px-2 text-xs text-ink focus:border-amber focus:outline-none"
               >
                 <option value="">All libraries</option>
                 {libraries.map((entry) => (
@@ -251,7 +170,7 @@ export function ComicsView({
               Search comics
             </label>
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
               aria-hidden="true"
             />
             <input
@@ -263,8 +182,8 @@ export function ComicsView({
                 setActiveTab('all');
                 setQuery(event.target.value);
               }}
-              placeholder="Search comics..."
-              className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface)] pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+              placeholder="Search comics…"
+              className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
             />
           </div>
         }
@@ -318,7 +237,7 @@ export function ComicsView({
         {savedError ? (
           <div
             role="alert"
-            className="mb-4 rounded-[3px] border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
+            className="mb-4 rounded-ctl border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
           >
             {savedError}
           </div>
@@ -350,7 +269,7 @@ export function ComicsView({
             {error ? (
               <div
                 role="alert"
-                className="mb-4 rounded-[3px] border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
+                className="mb-4 rounded-ctl border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
               >
                 {error}
               </div>
@@ -367,7 +286,7 @@ export function ComicsView({
                 saveDisabled={!csrfToken}
               />
             ) : !loading && !error ? (
-              <div className="flex flex-col items-center gap-2 py-12 text-center text-xs text-[var(--text-muted)]">
+              <div className="flex flex-col items-center gap-2 py-12 text-center text-xs text-ink-muted">
                 <BookOpenText className="h-8 w-8 text-amber/60" aria-hidden="true" />
                 <p>
                   {configured === false
@@ -379,8 +298,8 @@ export function ComicsView({
               </div>
             ) : null}
             {loading && series.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)]" role="status">
-                Loading comics...
+              <p className="text-xs text-ink-muted" role="status">
+                Loading comics…
               </p>
             ) : null}
             {hasMore && !loading ? (
@@ -433,10 +352,10 @@ export function SavedComicsGrid({
   const density = useDensity();
   if (items.length === 0) {
     return (
-      <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center">
+      <div className="rounded-card border border-line bg-card p-6 text-center">
         <Bookmark className="mx-auto h-7 w-7 text-amber/60" aria-hidden="true" />
-        <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">Nothing saved yet.</p>
-        <p className="mt-1 text-xs text-[var(--text-secondary)]">
+        <p className="mt-2 text-sm font-medium text-ink">Nothing saved yet.</p>
+        <p className="mt-1 text-xs text-ink-secondary">
           Save any comic series from the library or detail view to keep your reading list here.
         </p>
       </div>

@@ -22,6 +22,10 @@ import type {
   AvailabilityListenerRegistry,
 } from '../services/availability/types.js';
 import type { ComicSourceRegistry } from '../services/comics/types.js';
+import type {
+  AudiobookLibrarySourceRegistry,
+  EbookLibrarySourceRegistry,
+} from '../services/bookLibrary/types.js';
 import type { MusicLibrarySourceRegistry } from '../services/musicLibrary/types.js';
 import type { MediaAvailabilityService } from '../services/mediaAvailability/service.js';
 import type { MediaAvailabilitySourceRegistry } from '../services/mediaAvailability/types.js';
@@ -31,11 +35,16 @@ import type { LibraryTitleSourceRegistry } from '../services/libraryIndex/types.
 import type { FeatureService } from '../services/features/index.js';
 import type { BookReconciler } from '../services/bookReconcile.js';
 import type { BookFulfilmentRegistry } from '../services/bookFulfilment/types.js';
+import type { BannerRegistry } from '../services/banners/types.js';
+import type { AuthProviderRegistry } from '../services/auth/types.js';
+import type { PlexAuthClient } from '../services/plexAuth.js';
+import type { UptimeSourceRegistry } from '../services/status/types.js';
 import type { CollectionGapSourceRegistry } from '../services/collectionGaps/types.js';
 import type { MusicTasteSourceRegistry } from '../services/musicTaste/types.js';
 import type { MediaBackendRegistry } from '../services/mediaBackends/types.js';
 import type {
   AvailabilityWatcher,
+  NotificationChannelRegistry,
   NotificationService,
   NotificationSourceRegistry,
   WatcherRegistry,
@@ -105,6 +114,8 @@ export interface CapabilityRegistries {
   readonly nativeQuotas: NativeQuotaRegistry;
   readonly quotas: QuotaRegistry;
   readonly notificationSources: NotificationSourceRegistry;
+  /** Outbound notification delivery channels beyond the in-app inbox (core channels first, then integrations). */
+  readonly notificationChannels: NotificationChannelRegistry;
   readonly watchers: WatcherRegistry;
   readonly availabilityCheckers: AvailabilityCheckerRegistry;
   readonly libraryTitleSources: LibraryTitleSourceRegistry;
@@ -119,6 +130,10 @@ export interface CapabilityRegistries {
   readonly accountData: AccountDataRegistry;
   readonly bookFulfilment: BookFulfilmentRegistry;
   readonly comicSources: ComicSourceRegistry;
+  /** Ebook libraries (Calibre-Web, ...); the first available one serves /api/books. */
+  readonly ebookLibrarySources: EbookLibrarySourceRegistry;
+  /** Audiobook libraries (Audiobookshelf, ...); the first available one serves /api/audiobooks. */
+  readonly audiobookLibrarySources: AudiobookLibrarySourceRegistry;
   /** Movie and TV request backends (Seerr, Ombi, ...); one is active at a time. */
   readonly mediaBackends: MediaBackendRegistry;
   readonly musicLibrarySources: MusicLibrarySourceRegistry;
@@ -127,6 +142,12 @@ export interface CapabilityRegistries {
   /** Services that can say which volumes of the library's series are missing. */
   readonly collectionGaps: CollectionGapSourceRegistry;
   readonly musicTaste: MusicTasteSourceRegistry;
+  /** Services that report 24h uptime and incidents for the status page (Uptime Kuma, ...). */
+  readonly uptimeSources: UptimeSourceRegistry;
+  /** Everything that can raise a banner at the top of Discover (announcements, Uptime Kuma, ...). */
+  readonly bannerSources: BannerRegistry;
+  /** Sign-in methods on the login page, in registration order (Plex, Jellyfin, Emby, OIDC, ...). */
+  readonly authProviders: AuthProviderRegistry;
 }
 
 /** Minimal logger the capability hooks may use; every service logger in the app satisfies it. */
@@ -162,8 +183,12 @@ export interface CoreServices {
   readonly mediaAvailability: MediaAvailabilityService;
   readonly requestStatusWatcher: AvailabilityWatcher;
   readonly features: FeatureService;
+  /** plex.tv sign-in client; the Plex descriptor builds its sign-in adapter from it. */
+  readonly plexAuth: PlexAuthClient;
   /** Clock override for tests. */
   readonly now?: () => Date;
+  /** Per-integration outbound fetch override keyed by descriptor slug (tests). */
+  readonly fetchFor?: (slug: string) => typeof fetch | undefined;
 }
 
 /** What `registerCapability` hands to every register hook, whatever the registry. */

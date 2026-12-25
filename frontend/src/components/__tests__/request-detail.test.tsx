@@ -197,7 +197,6 @@ describe('request detail modal', () => {
         requestingKey={null}
         canRequest
         focusLabel="Open pack"
-        titleId="t"
         onClose={vi.fn()}
         onViewRequest={vi.fn()}
         onOpenFocus={vi.fn()}
@@ -222,7 +221,6 @@ describe('request detail modal', () => {
         requestingKey={null}
         canRequest={false}
         focusLabel={null}
-        titleId="t"
         onClose={vi.fn()}
         onViewRequest={vi.fn()}
         onOpenFocus={null}
@@ -240,7 +238,6 @@ describe('request detail modal', () => {
         requestingKey={null}
         canRequest
         focusLabel={null}
-        titleId="t"
         onClose={vi.fn()}
         onViewRequest={vi.fn()}
         onOpenFocus={null}

@@ -1,0 +1,238 @@
+import type {
+  AuthUser,
+  CreateMusicBatchResponse,
+  CreateMusicRequest,
+  CreateMusicRequestResponse,
+  MusicRequestRecord,
+  MusicRequestsListResponse,
+} from '@homelobby/shared';
+import { TrackseerrForbiddenError } from './errors.js';
+import {
+  normalizeItemType,
+  normalizeOptionalString,
+  normalizeTrackseerrCoverUrl,
+} from './normalize/common.js';
+import { normalizeRequestGroup, type RawTrackseerrRequest } from './normalize/requests.js';
+import type { TrackseerrContext } from './transport.js';
+
+const REQUEST_ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
+const DELETE_LOOKUP_PAGE_SIZE = 200;
+const DELETE_LOOKUP_MAX_PAGES = 50;
+
+function toUpstreamMusicRequest(input: CreateMusicRequest): Record<string, unknown> {
+  return {
+    item_type: input.itemType,
+    title: input.title,
+    artist: input.artist,
+    album: input.album ?? (input.itemType === 'album' ? input.title : null),
+    cover_url: input.coverUrl,
+    release_date: input.releaseDate,
+    foreign_id: input.foreignId,
+  };
+}
+
+export function createTrackseerrRequests(ctx: TrackseerrContext) {
+  async function createBatchRequest(
+    user: AuthUser,
+    items: readonly CreateMusicRequest[],
+  ): Promise<CreateMusicBatchResponse> {
+    if (!ctx.isConfigured) {
+      throw new Error('TrackSeerr is not configured');
+    }
+
+    const created = await ctx.requestJson<{ count?: number }>(user, '/api/requests/batch', {
+      method: 'POST',
+      body: { requests: items.map(toUpstreamMusicRequest) },
+    });
+
+    const count =
+      typeof created?.count === 'number' && Number.isInteger(created.count) && created.count >= 0
+        ? Math.min(created.count, items.length)
+        : 0;
+    return { ok: true, requested: count, skipped: items.length - count };
+  }
+
+  async function createRequest(
+    user: AuthUser,
+    input: CreateMusicRequest,
+  ): Promise<CreateMusicRequestResponse> {
+    if (!ctx.isConfigured) {
+      throw new Error('TrackSeerr is not configured');
+    }
+
+    const created = await ctx.requestJson<{ id?: string; status?: string }>(user, '/api/requests', {
+      method: 'POST',
+      body: toUpstreamMusicRequest(input),
+    });
+
+    return {
+      ok: true,
+      requestId: typeof created.id === 'string' ? created.id : null,
+      status: typeof created.status === 'string' ? created.status : 'pending',
+    };
+  }
+
+  async function listRequests(
+    user: AuthUser,
+    params: {
+      readonly allUsers?: boolean;
+      readonly page?: number;
+      readonly pageSize?: number;
+    } = {},
+  ): Promise<MusicRequestsListResponse> {
+    const adminTrackseerrUrl =
+      user.role === 'admin' && ctx.trimmedUrl.length > 0 ? ctx.trimmedUrl : null;
+
+    if (!ctx.isConfigured) {
+      return {
+        configured: false,
+        scope: 'mine',
+        requests: [],
+        total: null,
+        hasMore: false,
+        trackseerrUrl: adminTrackseerrUrl,
+      };
+    }
+
+    if (ctx.linkedPlexId(user) === null) {
+      return {
+        configured: true,
+        scope: 'mine',
+        requests: [],
+        total: null,
+        hasMore: false,
+        trackseerrUrl: adminTrackseerrUrl,
+      };
+    }
+
+    const paged = params.page !== undefined || params.pageSize !== undefined;
+    const page = Math.max(Math.floor(params.page ?? 1), 1);
+    const pageSize = Math.min(Math.max(Math.floor(params.pageSize ?? 20), 1), 100);
+    const searchParams: Record<string, string> | undefined = paged
+      ? { page: String(page), page_size: String(pageSize) }
+      : undefined;
+
+    const payload = await ctx.requestJson<
+      | {
+          readonly requests?: RawTrackseerrRequest[];
+          readonly total?: number;
+        }
+      | RawTrackseerrRequest[]
+    >(user, '/api/requests', searchParams ? { searchParams } : {});
+
+    const rawRequests = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload.requests)
+        ? payload.requests
+        : [];
+
+    const requests: MusicRequestRecord[] = [];
+    for (const raw of rawRequests) {
+      const id = raw.id !== undefined && raw.id !== null ? String(raw.id).trim() : '';
+      const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+      if (id.length === 0 || title.length === 0) {
+        continue;
+      }
+
+      const rawUserId =
+        raw.user_id !== undefined && raw.user_id !== null ? String(raw.user_id).trim() : null;
+      const userId = rawUserId && rawUserId.length > 0 ? rawUserId : null;
+
+      if (params.allUsers !== true && userId !== user.plexUserId) {
+        continue;
+      }
+
+      requests.push({
+        id,
+        userId,
+        itemType: normalizeItemType(raw.item_type),
+        title,
+        artist: typeof raw.artist === 'string' ? raw.artist.trim() : '',
+        album: normalizeOptionalString(raw.album),
+        coverUrl: normalizeTrackseerrCoverUrl(raw.cover_url),
+        status: typeof raw.status === 'string' && raw.status.length > 0 ? raw.status : 'pending',
+        currentQuality: normalizeOptionalString(raw.current_quality),
+        statusMessage: normalizeOptionalString(raw.status_message),
+        createdAt: typeof raw.created_at === 'string' ? raw.created_at : '',
+        group: normalizeRequestGroup(raw),
+      });
+    }
+
+    let total: number | null = null;
+    let hasMore = false;
+    if (paged) {
+      const rawTotal = Array.isArray(payload) ? undefined : payload.total;
+      if (typeof rawTotal === 'number' && Number.isFinite(rawTotal) && rawTotal >= 0) {
+        total = Math.floor(rawTotal);
+        hasMore = page * pageSize < total;
+      } else {
+        hasMore = rawRequests.length === pageSize;
+      }
+    }
+
+    return {
+      configured: true,
+      scope: 'mine',
+      requests,
+      total,
+      hasMore,
+      trackseerrUrl: adminTrackseerrUrl,
+    };
+  }
+
+  async function deleteRequest(user: AuthUser, requestId: string): Promise<{ readonly ok: true }> {
+    if (!ctx.isConfigured) {
+      throw new Error('TrackSeerr is not configured');
+    }
+    if (!REQUEST_ID_RE.test(requestId)) {
+      throw new Error('Invalid request ID');
+    }
+
+    // TrackSeerr has no GET /api/requests/{id}; page through the caller's list (bounded).
+    let target: RawTrackseerrRequest | undefined;
+    for (let page = 1; page <= DELETE_LOOKUP_MAX_PAGES && !target; page += 1) {
+      const payload = await ctx.requestJson<
+        | { readonly requests?: RawTrackseerrRequest[]; readonly total?: number }
+        | RawTrackseerrRequest[]
+      >(user, '/api/requests', {
+        searchParams: { page: String(page), page_size: String(DELETE_LOOKUP_PAGE_SIZE) },
+      });
+      const rawRequests = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload.requests)
+          ? payload.requests
+          : [];
+      target = rawRequests.find(
+        (r) => r.id !== undefined && r.id !== null && String(r.id).trim() === requestId,
+      );
+      const total =
+        !Array.isArray(payload) && typeof payload.total === 'number' ? payload.total : null;
+      const exhausted =
+        rawRequests.length < DELETE_LOOKUP_PAGE_SIZE ||
+        (total !== null && page * DELETE_LOOKUP_PAGE_SIZE >= total);
+      if (exhausted) {
+        break;
+      }
+    }
+    const ownerId =
+      target && target.user_id !== undefined && target.user_id !== null
+        ? String(target.user_id).trim()
+        : null;
+    if (!target || ownerId === null || ownerId !== ctx.linkedPlexId(user)) {
+      throw new TrackseerrForbiddenError('Not allowed to remove this request');
+    }
+
+    await ctx.requestJson<unknown>(user, `/api/requests/${encodeURIComponent(requestId)}`, {
+      method: 'DELETE',
+    });
+
+    return { ok: true };
+  }
+
+  return {
+    createRequest,
+    createBatchRequest,
+    listRequests,
+    deleteRequest,
+  };
+}

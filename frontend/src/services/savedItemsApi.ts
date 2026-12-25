@@ -4,6 +4,7 @@ import {
   type SavedItem,
 } from '@homelobby/shared';
 import { requestJson } from './trackseerrApi';
+import { mutationHeaders } from './http';
 
 export async function fetchSavedItems(
   fetchImpl: typeof fetch = fetch,
@@ -21,10 +22,7 @@ export async function saveItem(
     '/api/saved',
     {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken),
       body: JSON.stringify(request),
     },
     fetchImpl,
@@ -42,9 +40,7 @@ export async function deleteSavedItem(
     `/api/saved/${encodeURIComponent(kind)}/${encodeURIComponent(itemId)}`,
     {
       method: 'DELETE',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
+      headers: mutationHeaders(csrfToken, false),
     },
     fetchImpl,
   );

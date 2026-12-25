@@ -11,6 +11,7 @@ import { adminMfaSetupRequired } from './mfaPolicy.js';
 
 export const SESSION_COOKIE_NAME = 'homelobby_session';
 export const CSRF_HEADER_NAME = 'x-csrf-token';
+export const LAST_SEEN_WRITE_INTERVAL_MS = 60_000;
 
 export interface AuthSession {
   readonly user: AuthUser;
@@ -52,6 +53,7 @@ interface SessionJoinRow {
   readonly csrf_token: string;
   readonly created_at: string;
   readonly expires_at: string;
+  readonly last_seen_at: string | null;
   readonly user_id: number;
   readonly plex_user_id: string | null;
   readonly email_verified: number;
@@ -132,6 +134,7 @@ export function getSessionByToken(
         s.csrf_token,
         s.created_at,
         s.expires_at,
+        s.last_seen_at,
         u.id AS user_id,
         u.plex_user_id,
         u.auth_provider,
@@ -158,10 +161,13 @@ export function getSessionByToken(
     return null;
   }
 
-  db.prepare<[string, string]>('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(
-    now.toISOString(),
-    tokenHash,
-  );
+  const lastSeenMs = row.last_seen_at ? Date.parse(row.last_seen_at) : Number.NaN;
+  if (!Number.isFinite(lastSeenMs) || nowMs - lastSeenMs >= LAST_SEEN_WRITE_INTERVAL_MS) {
+    db.prepare<[string, string]>('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?').run(
+      now.toISOString(),
+      tokenHash,
+    );
+  }
 
   return {
     user: {

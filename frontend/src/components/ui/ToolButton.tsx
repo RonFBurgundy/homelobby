@@ -46,7 +46,7 @@ export function ToolButton({
       aria-pressed={ariaPressed}
       disabled={disabled || busy}
       onClick={onClick}
-      className={`tape-deck-btn inline-flex min-h-[40px] sm:min-h-0 items-center gap-1 px-2.5 py-1 text-[11px] disabled:opacity-50 ${VARIANT_CLASSES[variant]}`}
+      className={`tape-deck-btn inline-flex min-h-[40px] sm:min-h-0 items-center gap-1 px-2.5 py-1 text-tiny disabled:opacity-50 ${VARIANT_CLASSES[variant]}`}
     >
       <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
         {icon}

@@ -153,7 +153,7 @@ const musicRows: MusicDiscoveryRow[] = [
 ];
 
 const bookDiscoverRows: BookDiscoverRow[] = [
-  bookRow('trending', 'Trending Books', [bookDiscoverItem('b1')]),
+  bookRow('trending', 'Trending books', [bookDiscoverItem('b1')]),
   bookRow('scifi', 'Sci-Fi', [bookDiscoverItem('b2')]),
 ];
 
@@ -256,9 +256,9 @@ describe('Discover unified (all) row keys', () => {
       'audiobooks_new',
     ]);
     expect(entries.map((e) => e.title)).toEqual([
-      'Recently Requested',
-      'Your Watchlist',
-      'Trending Movies',
+      'Recently requested',
+      'Your watchlist',
+      'Trending movies',
       'Popular Movies',
       'Trending TV',
       'Popular TV',
@@ -266,9 +266,9 @@ describe('Discover unified (all) row keys', () => {
       'Test Source',
       'Row A',
       'Row B',
-      'Trending Books',
+      'Trending books',
       'New in Library',
-      'New Audiobooks',
+      'New audiobooks',
     ]);
   });
 

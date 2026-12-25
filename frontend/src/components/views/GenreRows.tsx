@@ -104,7 +104,7 @@ export function GenreRows<T extends GenreRowItem>({
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-secondary)]">
+      <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
         {emptyText}
       </div>
     );

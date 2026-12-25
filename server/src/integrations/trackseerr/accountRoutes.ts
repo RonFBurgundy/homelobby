@@ -11,11 +11,11 @@ import {
   TrackseerrConcertLocationSchema,
   TrackseerrNotificationChannelItemSchema,
   TrackseerrNotificationInboxResponseSchema,
-  TrackseerrNotificationPrefItemSchema,
   TrackseerrPlaceSuggestionSchema,
   TrackseerrScrobbleConfigSchema,
   TrackseerrScrobbleConfigUpdateSchema,
   UpdateTrackseerrConcertLocationSchema,
+  UpdateTrackseerrNotificationPrefsRequestSchema,
 } from '@homelobby/shared';
 import type { MusicRequestProvider } from '../../providers/index.js';
 import {
@@ -28,7 +28,11 @@ import {
   validatePublicWebhookUrl,
   type LookupAllFn,
 } from '../../security/publicUrl.js';
-import { handleTrackseerrError, isTrackseerrAuthError } from '../../routes/shared.js';
+import {
+  handleTrackseerrError,
+  isTrackseerrAuthError,
+  requireSession,
+} from '../../routes/shared.js';
 import { recordDismissal, TRACKSEERR_PICKS_TEMPLATE_ID } from '../../services/onboarding/index.js';
 import type { RouteDeps } from '../types.js';
 
@@ -60,10 +64,6 @@ async function rejectUnsafeChannelUrl(
   return null;
 }
 
-const UpdateNotificationPrefsBodySchema = z.object({
-  prefs: z.array(TrackseerrNotificationPrefItemSchema).max(100),
-});
-
 /**
  * TrackSeerr per-user account routes under `/api/account/trackseerr`: scrobbles, concert
  * location, and the notification inbox, prefs and channels (with the channel URL SSRF guard).
@@ -88,10 +88,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return { configured: false, requiresUserAuth: false, config: null };
       }
@@ -123,10 +121,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const parsed = TrackseerrScrobbleConfigUpdateSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -158,10 +154,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return { configured: false, requiresUserAuth: false, location: null };
       }
@@ -193,10 +187,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
 
       const parsed = UpdateTrackseerrConcertLocationSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -226,10 +218,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return reply.code(503).send({ error: 'TrackSeerr is not configured' });
       }
@@ -253,10 +243,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const query = typeof request.query.q === 'string' ? request.query.q.trim().slice(0, 120) : '';
       if (!trackseerr.isConfigured) {
         return { configured: false, items: [] };
@@ -287,10 +275,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         const result = await trackseerr.getNotificationInbox(authSession.user);
         return TrackseerrNotificationInboxResponseSchema.parse(result);
@@ -320,10 +306,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         return await trackseerr.getNotificationUnreadCount(authSession.user);
       } catch (err) {
@@ -346,10 +330,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return reply.code(503).send({ error: 'TrackSeerr is not configured' });
       }
@@ -372,10 +354,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return reply.code(503).send({ error: 'TrackSeerr is not configured' });
       }
@@ -398,10 +378,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return reply.code(503).send({ error: 'TrackSeerr is not configured' });
       }
@@ -424,10 +402,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         return await trackseerr.getNotificationPrefs(authSession.user);
       } catch (err) {
@@ -450,11 +426,9 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
-      const parsed = UpdateNotificationPrefsBodySchema.safeParse(request.body);
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+      const parsed = UpdateTrackseerrNotificationPrefsRequestSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid notification preferences payload' });
       }
@@ -480,10 +454,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       try {
         return await trackseerr.listNotificationChannels(authSession.user);
       } catch (err) {
@@ -506,10 +478,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = CreateTrackseerrNotificationChannelSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid notification channel payload' });
@@ -548,10 +518,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return reply.code(503).send({ error: 'TrackSeerr is not configured' });
       }
@@ -577,10 +545,8 @@ export async function registerTrackseerrAccountRoutes(
       preHandler: [requireAuth, requireCsrf],
     },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = TestTrackseerrNotificationChannelSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid notification channel test payload' });
@@ -624,10 +590,8 @@ export async function registerTrackseerrAccountRoutes(
     '/api/account/music/favorite-artists',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return FavoriteArtistsResponseSchema.parse({
           configured: false,
@@ -660,10 +624,8 @@ export async function registerTrackseerrAccountRoutes(
     '/api/account/music/favorite-artists',
     { preHandler: [requireAuth, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const parsed = FavoriteArtistsUpdateSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.code(400).send({
@@ -693,10 +655,8 @@ export async function registerTrackseerrAccountRoutes(
     '/api/account/music/onboarding/skip',
     { preHandler: [requireAuth, requireCsrf] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return reply.code(503).send({ error: 'TrackSeerr is not configured' });
       }
@@ -721,10 +681,8 @@ export async function registerTrackseerrAccountRoutes(
     '/api/account/music/favorite-artists/suggestions',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return { items: [] };
       }
@@ -754,10 +712,8 @@ export async function registerTrackseerrAccountRoutes(
     '/api/account/music/listens',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return { configured: false, items: [], hasMore: false };
       }
@@ -786,10 +742,8 @@ export async function registerTrackseerrAccountRoutes(
     '/api/account/music/favorite-artists/ratings',
     { preHandler: [requireAuth] },
     async (request, reply) => {
-      const authSession = request.authSession;
-      if (!authSession) {
-        return reply.code(401).send({ error: 'Authentication required' });
-      }
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       if (!trackseerr.isConfigured) {
         return { items: [] };
       }

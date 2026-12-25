@@ -32,6 +32,7 @@ import {
   ViewToolbar,
   toneForIssueStatus,
 } from '../ui';
+import { formatDate } from '../../lib';
 
 export interface IssuesViewProps {
   readonly active: boolean;
@@ -56,12 +57,6 @@ export function iconForIssue(issue: Pick<IssueSummary, 'target'>, domain: string
   const byKind = issue.target ? KIND_ICONS[issue.target.kind] : undefined;
   if (byKind) return byKind;
   return (domain !== null ? DOMAIN_ICONS[domain] : undefined) ?? Flag;
-}
-
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export interface IssueListRowProps {
@@ -103,7 +98,7 @@ export function IssueListRow({
   const statusLabel = isResolved ? 'Resolved' : 'Open';
   const DomainIcon = iconForIssue(issue, provider?.domain ?? null);
   const media = (
-    <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-[3px] border border-line bg-elevated text-amber">
+    <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-ctl border border-line bg-elevated text-amber">
       <DomainIcon className="h-4 w-4" aria-hidden="true" />
     </div>
   );
@@ -299,12 +294,12 @@ export function IssuesView({
   );
 
   return (
-    <PageFrame nav={nav} ariaLabel="Reported Issues">
+    <PageFrame nav={nav} ariaLabel="Reported issues">
       <div className="space-y-4 pb-6">
         {error && (
           <div
             role="alert"
-            className="rounded-[4px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
             {error}
           </div>
@@ -312,23 +307,23 @@ export function IssuesView({
         {successMessage && (
           <div
             role="status"
-            className="rounded-[4px] border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
+            className="rounded-card border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
           >
             {successMessage}
           </div>
         )}
 
-        <div className="rounded-[4px] border border-line-subtle bg-surface px-3 py-2 text-xs text-ink-secondary">
+        <div className="rounded-card border border-line-subtle bg-surface px-3 py-2 text-xs text-ink-secondary">
           Issues can be reported from any movie, show, book, audiobook, or music card, or from My Requests.
         </div>
 
         {loading && visible.length === 0 ? (
-          <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-xs text-ink-secondary">
-            Loading reported issues...
+          <div className="rounded-card border border-line-subtle bg-card p-6 text-xs text-ink-secondary">
+            Loading reported issues…
           </div>
         ) : visible.length === 0 ? (
-          <div className="rounded-[4px] border border-line-subtle bg-card p-6 text-center">
-            <p className="text-sm font-medium text-white">No issues reported</p>
+          <div className="rounded-card border border-line-subtle bg-card p-6 text-center">
+            <p className="text-sm font-medium text-ink">No issues reported</p>
             <p className="mt-1 text-xs text-ink-secondary">
               Everything looks clean.
             </p>

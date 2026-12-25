@@ -1,5 +1,4 @@
 import type Database from 'better-sqlite3';
-import { z } from 'zod';
 import {
   StatusOverviewResponseSchema,
   type AdminServiceItem,
@@ -7,12 +6,11 @@ import {
   type ServiceHealthState,
   type ServiceStatusEntry,
   type StatusOverviewResponse,
-  type UptimeKumaIncident,
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import { listAllAdminServices, listVisibleServicesForUser } from '../db/services.js';
-import { validateServiceUrl } from '../security/ssrf.js';
 import { probeUrl } from './probe.js';
+import type { UptimeSnapshot, UptimeSource } from './status/types.js';
 
 export interface StatusEngine {
   runOnce(): Promise<void>;
@@ -25,11 +23,18 @@ export interface CreateStatusEngineOptions {
   readonly db: Database.Database;
   readonly config: AppConfig;
   readonly fetchImpl?: typeof fetch;
+  /** Registered uptime sources, read each run; omit for probes only. */
+  readonly uptimeSources?: () => readonly UptimeSource[];
   readonly logger?: {
     warn: (obj: Record<string, unknown>, msg: string) => void;
     info?: (obj: Record<string, unknown>, msg: string) => void;
     debug?: (obj: Record<string, unknown>, msg: string) => void;
   };
+}
+
+interface ActiveUptime {
+  readonly source: UptimeSource;
+  readonly snapshot: UptimeSnapshot;
 }
 
 interface ProbeSnapshot {
@@ -39,48 +44,13 @@ interface ProbeSnapshot {
   readonly checkedAt: string | null;
 }
 
-const UptimeKumaRawIncidentSchema = z.object({
-  title: z.string(),
-  content: z.string(),
-  style: z.string().optional().default('info'),
-  createdDate: z.string().nullable().optional().default(null),
-});
-
-const UptimeKumaMonitorSchema = z.object({
-  id: z.union([z.number().int(), z.string().min(1)]).transform((v) => String(v)),
-  name: z.string().min(1),
-});
-
-const UptimeKumaStatusPageSchema = z.object({
-  incident: z.unknown().nullable().optional().default(null),
-  publicGroupList: z
-    .array(
-      z.object({
-        monitorList: z.array(UptimeKumaMonitorSchema).optional().default([]),
-      }),
-    )
-    .optional()
-    .default([]),
-});
-
-const UptimeKumaHeartbeatSchema = z.object({
-  uptimeList: z.record(z.string(), z.number()).optional().default({}),
-});
-
-function normalizeUptimePercentage(raw: number): number {
-  const scaled = raw <= 1 ? raw * 100 : raw;
-  const rounded = Math.round(scaled * 100) / 100;
-  return Math.min(100, Math.max(0, rounded));
-}
-
 export function createStatusEngine(options: CreateStatusEngineOptions): StatusEngine {
   const { db, config, logger } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
+  const uptimeSources = options.uptimeSources ?? ((): readonly UptimeSource[] => []);
 
   const snapshots = new Map<number, ProbeSnapshot>();
-  let uptimeByKey = new Map<string, number>();
-  let incident: UptimeKumaIncident | null = null;
-  let kumaActive = false;
+  let activeUptime: readonly ActiveUptime[] = [];
   let lastRunAt = new Date().toISOString();
   let running: Promise<void> | null = null;
   let timer: NodeJS.Timeout | null = null;
@@ -124,91 +94,27 @@ export function createStatusEngine(options: CreateStatusEngineOptions): StatusEn
     };
   }
 
-  async function refreshUptimeKuma(): Promise<void> {
-    const rawUrl = config.uptimeKumaUrl.trim();
-    const slug = config.uptimeKumaSlug.trim();
-
-    if (!rawUrl || !slug) {
-      kumaActive = false;
-      uptimeByKey = new Map();
-      incident = null;
-      return;
-    }
-
-    const validation = validateServiceUrl(rawUrl);
-    if (!validation.ok || !validation.url) {
-      logger?.warn({ reason: validation.reason }, 'Skipping Uptime Kuma fetch: invalid URL');
-      kumaActive = false;
-      uptimeByKey = new Map();
-      incident = null;
-      return;
-    }
-
-    const baseUrl = validation.url.toString().replace(/\/+$/, '');
-    const encodedSlug = encodeURIComponent(slug);
-
-    try {
-      const [statusRes, heartbeatRes] = await Promise.all([
-        fetchImpl(`${baseUrl}/api/status-page/${encodedSlug}`, {
-          method: 'GET',
-          redirect: 'manual',
-          signal: AbortSignal.timeout(config.statusProbeTimeoutMs),
-        }),
-        fetchImpl(`${baseUrl}/api/status-page/heartbeat/${encodedSlug}`, {
-          method: 'GET',
-          redirect: 'manual',
-          signal: AbortSignal.timeout(config.statusProbeTimeoutMs),
-        }),
-      ]);
-
-      if (!statusRes.ok || !heartbeatRes.ok) {
-        await Promise.all([
-          statusRes.body?.cancel().catch(() => {}),
-          heartbeatRes.body?.cancel().catch(() => {}),
-        ]);
-        throw new Error(
-          `Uptime Kuma returned HTTP ${statusRes.status}/${heartbeatRes.status}`,
+  async function refreshUptimeSources(): Promise<void> {
+    const configured = uptimeSources().filter((source) => source.isConfigured());
+    const settled = await Promise.allSettled(configured.map((source) => source.fetch()));
+    const nextSnapshots: ActiveUptime[] = [];
+    settled.forEach((result, index) => {
+      const source = configured[index];
+      if (!source) return;
+      if (result.status === 'fulfilled') {
+        nextSnapshots.push({ source, snapshot: result.value });
+      } else {
+        const reason: unknown = result.reason;
+        logger?.warn(
+          {
+            sourceId: source.id,
+            err: reason instanceof Error ? reason.message : String(reason),
+          },
+          'Uptime source fetch failed',
         );
       }
-
-      const [statusJson, heartbeatJson]: [unknown, unknown] = await Promise.all([
-        statusRes.json(),
-        heartbeatRes.json(),
-      ]);
-
-      const parsedStatus = UptimeKumaStatusPageSchema.parse(statusJson);
-      const parsedHeartbeat = UptimeKumaHeartbeatSchema.parse(heartbeatJson);
-
-      const parsedIncident =
-        parsedStatus.incident !== null
-          ? UptimeKumaRawIncidentSchema.safeParse(parsedStatus.incident)
-          : null;
-
-      const nextUptimeByKey = new Map<string, number>();
-      for (const group of parsedStatus.publicGroupList) {
-        for (const monitor of group.monitorList) {
-          const rawUptime = parsedHeartbeat.uptimeList[`${monitor.id}_24`];
-          if (typeof rawUptime === 'number' && Number.isFinite(rawUptime)) {
-            nextUptimeByKey.set(
-              monitor.name.trim().toLowerCase(),
-              normalizeUptimePercentage(rawUptime),
-            );
-          }
-        }
-      }
-
-      uptimeByKey = nextUptimeByKey;
-      incident = parsedIncident?.success ? parsedIncident.data : null;
-      kumaActive = true;
-    } catch (err) {
-      logger?.warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'Uptime Kuma status fetch failed',
-      );
-      kumaActive = false;
-      uptimeByKey = new Map();
-      incident = null;
-    }
+    });
+    activeUptime = nextSnapshots;
   }
 
   async function executeRun(): Promise<void> {
@@ -234,7 +140,7 @@ export function createStatusEngine(options: CreateStatusEngineOptions): StatusEn
       snapshots.set(serviceId, snapshot);
     }
 
-    await refreshUptimeKuma();
+    await refreshUptimeSources();
     lastRunAt = new Date().toISOString();
   }
 
@@ -306,11 +212,16 @@ export function createStatusEngine(options: CreateStatusEngineOptions): StatusEn
           break;
       }
 
-      const uptime24h = kumaActive
-        ? (uptimeByKey.get(service.name.toLowerCase()) ??
-          uptimeByKey.get(service.slug.toLowerCase()) ??
-          null)
-        : null;
+      let uptime24h: number | null = null;
+      for (const { snapshot: uptime } of activeUptime) {
+        const value =
+          uptime.uptimeByKey.get(service.name.toLowerCase()) ??
+          uptime.uptimeByKey.get(service.slug.toLowerCase());
+        if (value !== undefined) {
+          uptime24h = value;
+          break;
+        }
+      }
 
       return {
         serviceId: service.id,
@@ -344,8 +255,8 @@ export function createStatusEngine(options: CreateStatusEngineOptions): StatusEn
         totalCount: entries.length,
       },
       services: entries,
-      incident: kumaActive ? incident : null,
-      source: kumaActive ? 'probes+uptime_kuma' : 'probes',
+      incident: activeUptime.find(({ snapshot }) => snapshot.incident !== null)?.snapshot.incident ?? null,
+      uptimeProviders: activeUptime.map(({ source }) => ({ id: source.id, name: source.name })),
       updatedAt: lastRunAt,
     });
   }

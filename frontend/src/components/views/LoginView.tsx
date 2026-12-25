@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ExternalLink, KeyRound, LogIn, X, Smartphone } from 'lucide-react';
 import type { AuthProviderSummary, MfaVerifyRequest } from '@homelobby/shared';
+import { safeHref } from '../../lib';
+import { TextInput } from '../ui';
 import { CodeProofForm } from './CodeProofForm';
 import { QUICK_CONNECT_PROVIDER_ID, buildStaticGuideSteps } from './guides';
 import type { CodeChallenge } from '../../hooks/useAuth';
@@ -28,12 +30,12 @@ export interface LoginViewProps {
 export function QuickConnectHelp(): JSX.Element {
   const steps = buildStaticGuideSteps('quick-connect');
   return (
-    <details className="rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+    <details className="rounded-ctl border border-line bg-elevated px-3 py-2 text-xs text-ink-secondary">
       <summary className="cursor-pointer text-amber">How does this work?</summary>
       <ol className="mt-2 list-decimal space-y-1.5 pl-5">
         {steps.map((step) => (
           <li key={step.id}>
-            <span className="font-semibold text-[var(--text-primary)]">{step.title}.</span> {step.text}
+            <span className="font-semibold text-ink">{step.title}.</span> {step.text}
           </li>
         ))}
       </ol>
@@ -67,8 +69,6 @@ function CredentialsForm({
     });
   };
 
-  const inputClass =
-    'mt-1 h-10 w-full rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] px-3 text-sm text-[var(--text-primary)] focus:border-amber focus:outline-none';
 
   return (
     <form
@@ -76,14 +76,15 @@ function CredentialsForm({
       aria-label={`Sign in with ${provider.label}`}
       className="space-y-3"
     >
-      <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+      <p className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
         {provider.label}
       </p>
       <div>
-        <label htmlFor={userId} className="text-xs text-[var(--text-secondary)]">
+        <label htmlFor={userId} className="text-xs text-ink-secondary">
           Username
         </label>
-        <input
+        <TextInput
+          className="mt-1 text-sm"
           id={userId}
           name="username"
           type="text"
@@ -92,14 +93,14 @@ function CredentialsForm({
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           disabled={pending}
-          className={inputClass}
         />
       </div>
       <div>
-        <label htmlFor={passId} className="text-xs text-[var(--text-secondary)]">
+        <label htmlFor={passId} className="text-xs text-ink-secondary">
           Password
         </label>
-        <input
+        <TextInput
+          className="mt-1 text-sm"
           id={passId}
           name="password"
           type="password"
@@ -108,16 +109,15 @@ function CredentialsForm({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           disabled={pending}
-          className={inputClass}
         />
       </div>
       <button
         type="submit"
         disabled={pending}
-        className="tape-deck-btn h-10 w-full px-4 text-xs text-[var(--text-primary)] disabled:opacity-50"
+        className="tape-deck-btn h-10 w-full px-4 text-xs text-ink disabled:opacity-50"
       >
         <KeyRound className="h-4 w-4 text-amber" aria-hidden="true" />
-        <span>{pending ? 'Signing in...' : `Sign in with ${provider.label}`}</span>
+        <span>{pending ? 'Signing in…' : `Sign in with ${provider.label}`}</span>
       </button>
     </form>
   );
@@ -142,8 +142,8 @@ function CodeChallengePanel({ challenge }: { readonly challenge: CodeChallenge }
   }, [challenge.expiresAtMs]);
 
   return (
-    <div className="space-y-2 rounded-[3px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)] p-4 text-center">
-      <p className="flex items-center justify-center gap-2 text-xs text-[var(--text-secondary)]">
+    <div className="space-y-2 rounded-ctl border border-line bg-elevated p-4 text-center">
+      <p className="flex items-center justify-center gap-2 text-xs text-ink-secondary">
         <Smartphone className="h-4 w-4 text-amber" aria-hidden="true" />
         <span>
           {challenge.instructions ?? 'Enter this code on a device that is already signed in.'}
@@ -155,7 +155,7 @@ function CodeChallengePanel({ challenge }: { readonly challenge: CodeChallenge }
       >
         {challenge.code}
       </p>
-      <p className="text-xs text-[var(--text-secondary)]">
+      <p className="text-xs text-ink-secondary">
         {remaining > 0 ? `Code expires in ${formatCountdown(remaining)}` : 'This code has expired.'}
       </p>
     </div>
@@ -181,7 +181,7 @@ export function LoginView({
   const [logoFailed, setLogoFailed] = useState<boolean>(false);
   const [mfaPending, setMfaPending] = useState<boolean>(false);
   return (
-    <div className="relative flex h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4 text-[var(--text-primary)]">
+    <div className="relative flex h-dvh items-center justify-center bg-obsidian p-4 text-ink">
       {loginArtUrl ? (
         <>
           <img
@@ -195,10 +195,10 @@ export function LoginView({
       ) : null}
       <section
         aria-label="Sign in"
-        className="relative w-full rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 sm:max-w-md"
+        className="relative w-full rounded-card border border-line bg-surface p-6 sm:max-w-md"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface-elevated)]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-card border border-line bg-elevated">
             {appLogoUrl && !logoFailed ? (
               <img
                 src={appLogoUrl}
@@ -212,10 +212,10 @@ export function LoginView({
             )}
           </div>
           <div>
-            <h1 className="text-base font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+            <h1 className="text-base font-semibold uppercase tracking-wider text-ink">
               {appName}
             </h1>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            <p className="mt-0.5 text-xs text-ink-secondary">
               Sign in to access services, status, and stats.
             </p>
           </div>
@@ -224,7 +224,7 @@ export function LoginView({
         {error && (
           <div
             role="alert"
-            className="mt-4 rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            className="mt-4 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
             {error}
           </div>
@@ -233,7 +233,7 @@ export function LoginView({
         <div className="mt-6">
           {status === 'mfa_required' ? (
             <div className="space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                 Two-step verification
               </p>
               <CodeProofForm
@@ -251,28 +251,31 @@ export function LoginView({
             <div className="space-y-3">
               <div
                 role="status"
-                className="flex items-center gap-2 rounded-[3px] border border-amber/40 bg-amber/10 px-3 py-2.5 text-xs text-amber"
+                className="flex items-center gap-2 rounded-ctl border border-amber/40 bg-amber/10 px-3 py-2.5 text-xs text-amber"
               >
                 <span
                   className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-amber shadow-led-amber"
                   aria-hidden="true"
                 />
-                <span>Waiting for sign-in authorization...</span>
+                <span>Waiting for sign-in authorization…</span>
               </div>
 
               {codeChallenge && <CodeChallengePanel challenge={codeChallenge} />}
 
-              {authUrl && (
-                <a
-                  href={authUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="tape-deck-btn h-10 w-full px-4 text-xs text-amber"
-                >
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                  <span>Open Sign-In Page</span>
-                </a>
-              )}
+              {(() => {
+                const safeAuthUrl = safeHref(authUrl);
+                return safeAuthUrl ? (
+                  <a
+                    href={safeAuthUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="tape-deck-btn h-10 w-full px-4 text-xs text-amber"
+                  >
+                    <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                    <span>Open sign-in page</span>
+                  </a>
+                ) : null;
+              })()}
 
               <button
                 type="button"
@@ -284,8 +287,8 @@ export function LoginView({
               </button>
             </div>
           ) : providersLoading ? (
-            <div role="status" className="text-xs text-[var(--text-secondary)]">
-              Loading sign-in options...
+            <div role="status" className="text-xs text-ink-secondary">
+              Loading sign-in options…
             </div>
           ) : (
             <div className="space-y-4">
@@ -296,7 +299,7 @@ export function LoginView({
                     key={p.id}
                     type="button"
                     onClick={() => onSignIn(p.id)}
-                    className="tape-deck-btn h-10 w-full px-4 text-xs text-[var(--text-primary)]"
+                    className="tape-deck-btn h-10 w-full px-4 text-xs text-ink"
                   >
                     <span className="tape-deck-indicator" aria-hidden="true" />
                     <LogIn className="h-4 w-4 text-amber" aria-hidden="true" />
@@ -311,7 +314,7 @@ export function LoginView({
                       type="button"
                       onClick={() => onSignIn(p.id)}
                       aria-label={`Use ${p.label}`}
-                      className="tape-deck-btn h-10 w-full px-4 text-xs text-[var(--text-primary)]"
+                      className="tape-deck-btn h-10 w-full px-4 text-xs text-ink"
                     >
                       <span className="tape-deck-indicator" aria-hidden="true" />
                       <Smartphone className="h-4 w-4 text-amber" aria-hidden="true" />

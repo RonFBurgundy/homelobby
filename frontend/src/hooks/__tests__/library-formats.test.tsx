@@ -187,13 +187,13 @@ describe('cross-format status without the other library loading', () => {
       );
     };
     const pending = render();
-    expect(pending).not.toContain('Request Audiobook');
-    expect(pending).not.toContain('In Audiobook Library');
+    expect(pending).not.toContain('Request audiobook');
+    expect(pending).not.toContain('In audiobook library');
 
     await vi.advanceTimersByTimeAsync(150);
     const resolved = render();
-    expect(resolved).not.toContain('In Audiobook Library');
-    expect(resolved).not.toContain('Request Audiobook');
+    expect(resolved).not.toContain('In audiobook library');
+    expect(resolved).not.toContain('Request audiobook');
     vi.useRealTimers();
   });
 
@@ -213,7 +213,7 @@ describe('cross-format status without the other library loading', () => {
         />,
       );
     };
-    expect(render()).not.toContain('Request Ebook');
+    expect(render()).not.toContain('Request ebook');
     await vi.advanceTimersByTimeAsync(150);
     expect(render()).toMatch(/Request E-?book/i);
     vi.useRealTimers();
@@ -254,13 +254,13 @@ describe('opening a detail for a title that is in no row', () => {
     lookup.ensure(book.title);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(lookup.isPending(book.title, AUDIOBOOK_FORMAT)).toBe(true);
-    expect(render()).not.toContain('Request Audiobook');
+    expect(render()).not.toContain('Request audiobook');
 
     await vi.advanceTimersByTimeAsync(150);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(lookup.isPending(book.title, AUDIOBOOK_FORMAT)).toBe(false);
-    expect(render()).toContain('Request Audiobook');
-    expect(render()).not.toContain('In Audiobook Library');
+    expect(render()).toContain('Request audiobook');
+    expect(render()).not.toContain('In audiobook library');
   });
 });
 

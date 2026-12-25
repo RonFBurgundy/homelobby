@@ -36,7 +36,7 @@ function MapButton({
     <button
       type="button"
       onClick={onClick}
-      className={`tape-deck-btn inline-flex min-h-[40px] items-center px-3 py-1 text-micro sm:min-h-8 ${accent ? 'text-amber' : 'text-neutral-200'}`}
+      className={`tape-deck-btn inline-flex min-h-[40px] items-center px-3 py-1 text-micro sm:min-h-8 ${accent ? 'text-amber' : 'text-ink/90'}`}
     >
       {children}
     </button>
@@ -98,13 +98,13 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
             aria-pressed={taste.window === opt.id}
             data-active={taste.window === opt.id ? 'true' : undefined}
             onClick={() => taste.setWindow(opt.id)}
-            className={`tape-deck-btn inline-flex min-h-[40px] items-center px-3 py-1 text-micro sm:min-h-8 ${taste.window === opt.id ? 'text-amber' : 'text-neutral-200'}`}
+            className={`tape-deck-btn inline-flex min-h-[40px] items-center px-3 py-1 text-micro sm:min-h-8 ${taste.window === opt.id ? 'text-amber' : 'text-ink/90'}`}
           >
             {opt.label}
           </button>
         ))}
       </div>
-      <div className="relative min-h-[320px] flex-1 overflow-hidden rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+      <div className="relative min-h-[320px] flex-1 overflow-hidden rounded-card border border-line-subtle bg-obsidian">
         {data !== null && !isBuilding && !isEmpty && (
           <TasteMapCanvas
             genres={genres}
@@ -117,7 +117,7 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
         )}
         {(isBuilding || (data === null && taste.isLoading)) && (
           <div className="flex h-full flex-col items-center gap-3 p-3" role="status">
-            <p className="font-mono text-xs text-[var(--text-secondary)]">Your first map can take a few minutes.</p>
+            <p className="font-mono text-xs text-ink-secondary">Your first map can take a few minutes.</p>
             <div className="flex min-h-0 flex-1 items-center justify-center text-amber">
               <RefreshCw className="h-6 w-6 animate-spin" aria-hidden="true" />
             </div>
@@ -125,17 +125,17 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
         )}
         {taste.error && !taste.isLoading && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center">
-            <p className="font-mono text-xs text-red-300">{taste.error}</p>
+            <p className="font-mono text-xs text-status-error">{taste.error}</p>
             <MapButton onClick={taste.reload}>Try again</MapButton>
           </div>
         )}
         {isEmpty && !taste.error && (
-          <div className="flex h-full items-center justify-center p-6 text-center font-mono text-sm text-neutral-500">
+          <div className="flex h-full items-center justify-center p-6 text-center font-mono text-sm text-ink-muted">
             Play some music or pick artists in Make Discovery Yours, and your map will light up.
           </div>
         )}
         {data !== null && taste.isLoading && !isBuilding && (
-          <div className="pointer-events-none absolute right-2 top-2 font-mono text-micro uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="pointer-events-none absolute right-2 top-2 font-mono text-micro uppercase tracking-wider text-ink-muted">
             Updating…
           </div>
         )}
@@ -144,17 +144,17 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
             <div
               role="region"
               aria-label={showArtist ? `Selected artist ${showArtist.name}` : 'Selected genre'}
-              className="space-y-2 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-lg"
+              className="space-y-2 rounded-card border border-line-subtle bg-surface p-3 shadow-lg"
             >
               {showArtist && (
                 <>
                   <div className="min-w-0">
-                    <p className="break-words text-sm font-semibold text-white">{showArtist.name}</p>
-                    <p className="text-xs text-[var(--text-secondary)]">
+                    <p className="break-words text-sm font-semibold text-ink">{showArtist.name}</p>
+                    <p className="text-xs text-ink-secondary">
                       {capitalizeGenre(showArtist.genre)} · {showArtist.owned ? 'In your library' : 'To discover'}
                       {showArtist.liked ? ' · Liked' : ''}
                     </p>
-                    {showArtist.reason && <p className="mt-1 break-words text-xs text-[var(--text-muted)]">{showArtist.reason}</p>}
+                    {showArtist.reason && <p className="mt-1 break-words text-xs text-ink-muted">{showArtist.reason}</p>}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {(showArtist.discoveryId || showArtist.libraryArtistId) && (
@@ -171,8 +171,8 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
               {showGenre && (
                 <>
                   <div className="min-w-0">
-                    <p className="break-words text-sm font-semibold text-white">{capitalizeGenre(showGenre.name)}</p>
-                    <p className="text-xs text-[var(--text-secondary)]">Genre</p>
+                    <p className="break-words text-sm font-semibold text-ink">{capitalizeGenre(showGenre.name)}</p>
+                    <p className="text-xs text-ink-secondary">Genre</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <MapButton accent onClick={() => void taste.sendFeedback('like_genre', showGenre.name)}>Like</MapButton>
@@ -195,7 +195,7 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
         </ul>
       )}
       {taste.notice && (
-        <p role="status" className={`font-mono text-micro ${taste.notice.tone === 'error' ? 'text-red-300' : 'text-[var(--text-secondary)]'}`}>
+        <p role="status" className={`font-mono text-micro ${taste.notice.tone === 'error' ? 'text-status-error' : 'text-ink-secondary'}`}>
           {taste.notice.message}
         </p>
       )}

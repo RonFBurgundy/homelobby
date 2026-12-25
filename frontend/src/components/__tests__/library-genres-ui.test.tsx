@@ -228,7 +228,7 @@ describe('LibraryGenresPanel', () => {
         onBack={vi.fn()}
       />,
     );
-    expect(loadingGenres).toContain('Loading genres...');
+    expect(loadingGenres).toContain('Loading genres…');
 
     const emptyGenres = renderToStaticMarkup(
       <LibraryGenresPanel
@@ -260,7 +260,7 @@ describe('LibraryGenresPanel', () => {
         onBack={vi.fn()}
       />,
     );
-    expect(loadingItems).toContain('Loading Fantasy...');
+    expect(loadingItems).toContain('Loading Fantasy…');
     expect(loadingItems).toContain('Back to Genres');
 
     const emptyItems = renderToStaticMarkup(
@@ -291,8 +291,8 @@ describe('BookDetailModal and AudiobookDetailModal surfaced pairing flags', () =
       />,
     );
 
-    expect(html).not.toContain('In Audiobook Library');
-    expect(html).not.toContain('Request Audiobook');
+    expect(html).not.toContain('In audiobook library');
+    expect(html).not.toContain('Request audiobook');
   });
 
   it('BookDetailModal ignores fallback audiobookLookupPending when book.hasAudiobook is defined', () => {
@@ -306,8 +306,8 @@ describe('BookDetailModal and AudiobookDetailModal surfaced pairing flags', () =
       />,
     );
 
-    expect(html).toContain('Request Audiobook');
-    expect(html).not.toContain('In Audiobook Library');
+    expect(html).toContain('Request audiobook');
+    expect(html).not.toContain('In audiobook library');
   });
 
   it('AudiobookDetailModal prefers item.hasEbook = true without consulting libraryFormats', () => {
@@ -319,8 +319,8 @@ describe('BookDetailModal and AudiobookDetailModal surfaced pairing flags', () =
       />,
     );
 
-    expect(html).not.toContain('In Ebook Library');
-    expect(html).not.toContain('Request Ebook');
+    expect(html).not.toContain('In ebook library');
+    expect(html).not.toContain('Request ebook');
   });
 
   it('AudiobookDetailModal ignores fallback ebookLookupPending when item.hasEbook is defined', () => {
@@ -334,7 +334,7 @@ describe('BookDetailModal and AudiobookDetailModal surfaced pairing flags', () =
       />,
     );
 
-    expect(html).toContain('Request Ebook');
-    expect(html).not.toContain('In Ebook Library');
+    expect(html).toContain('Request ebook');
+    expect(html).not.toContain('In ebook library');
   });
 });

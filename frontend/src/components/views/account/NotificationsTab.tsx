@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { AppriseTagsSection } from './AppriseTagsSection';
 import { EmailNotificationsSection } from './EmailNotificationsSection';
 import { WebhooksSection } from './WebhooksSection';
 
@@ -13,7 +12,6 @@ export function NotificationsTab({ csrfToken, panels }: NotificationsTabProps): 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       <EmailNotificationsSection csrfToken={csrfToken} />
-      <AppriseTagsSection csrfToken={csrfToken} />
       <WebhooksSection csrfToken={csrfToken} />
       {panels}
     </div>

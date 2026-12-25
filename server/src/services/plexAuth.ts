@@ -6,6 +6,17 @@ import { validateServiceUrl } from '../security/ssrf.js';
 const PLEX_PRODUCT = 'Home Lobby';
 const PLEX_TIMEOUT_MS = 10_000;
 
+export const PLEX_PROBE = {
+  identityPath: '/identity',
+  userBaseUrl: 'https://plex.tv',
+  userPath: '/api/v2/user',
+  headers: (values: Readonly<Record<string, string>>): Readonly<Record<string, string>> => ({
+    'X-Plex-Token': values['PLEX_SERVER_TOKEN'] ?? '',
+    'X-Plex-Client-Identifier': 'homelobby-connection-test',
+    'X-Plex-Product': PLEX_PRODUCT,
+  }),
+} as const;
+
 export interface PlexUserProfile {
   readonly plexUserId: string;
   readonly username: string;
@@ -134,7 +145,7 @@ export function createPlexAuthClient(
 
   async function getPlexUser(userToken: string): Promise<PlexUserProfile> {
     const parsed = await fetchJson(
-      'https://plex.tv/api/v2/user',
+      `${PLEX_PROBE.userBaseUrl}${PLEX_PROBE.userPath}`,
       {
         method: 'GET',
         headers: {
@@ -172,7 +183,7 @@ export function createPlexAuthClient(
 
     const normalizedServerUrl = validation.url.toString().replace(/\/+$/, '');
     const identity = await fetchJson(
-      `${normalizedServerUrl}/identity`,
+      `${normalizedServerUrl}${PLEX_PROBE.identityPath}`,
       {
         method: 'GET',
         headers: buildBaseHeaders(true),

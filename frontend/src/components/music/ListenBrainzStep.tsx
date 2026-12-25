@@ -63,7 +63,7 @@ export function ListenBrainzStep({ csrfToken, onConnectedChange }: ListenBrainzS
 
   if (loading && !config) {
     return (
-      <div className="flex items-center gap-2 font-mono text-xs text-[var(--text-muted)]">
+      <div className="flex items-center gap-2 font-mono text-xs text-ink-muted">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
         Loading
       </div>
@@ -72,17 +72,17 @@ export function ListenBrainzStep({ csrfToken, onConnectedChange }: ListenBrainzS
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-neutral-300">Connecting ListenBrainz makes your recommendations much better.</p>
+      <p className="text-sm text-ink/85">Connecting ListenBrainz makes your recommendations much better.</p>
       {error ? (
         <p
           role="alert"
-          className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {error}
         </p>
       ) : null}
       {connected ? (
-        <p className="flex items-center gap-2 text-sm text-white">
+        <p className="flex items-center gap-2 text-sm text-ink">
           <Check className="h-4 w-4 text-status-success" aria-hidden="true" />
           <span>
             Connected as{' '}
@@ -93,7 +93,7 @@ export function ListenBrainzStep({ csrfToken, onConnectedChange }: ListenBrainzS
         <form onSubmit={handleSave} className="space-y-2">
           <label
             htmlFor="onboarding-lb-token"
-            className="block font-mono text-xs uppercase tracking-wider text-neutral-300"
+            className="block font-mono text-xs uppercase tracking-wider text-ink/85"
           >
             ListenBrainz user token
           </label>
@@ -106,7 +106,7 @@ export function ListenBrainzStep({ csrfToken, onConnectedChange }: ListenBrainzS
               value={token}
               onChange={(e) => setToken(e.target.value)}
               placeholder="Paste your token"
-              className="h-11 w-full rounded-[3px] border border-[var(--border-default)] bg-obsidian px-3 text-sm text-white focus:border-amber focus:outline-none sm:h-9"
+              className="h-11 w-full rounded-ctl border border-line bg-obsidian px-3 text-sm text-ink focus:border-amber focus:outline-none sm:h-9"
             />
             <button
               type="submit"

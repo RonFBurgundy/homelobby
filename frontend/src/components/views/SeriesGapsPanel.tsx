@@ -212,7 +212,7 @@ export function SeriesGapsList({
       {loadError ? (
         <div
           role="alert"
-          className="rounded-[3px] border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {loadError}
         </div>
@@ -221,7 +221,7 @@ export function SeriesGapsList({
       {working ? (
         <p
           role="status"
-          className="flex items-center gap-2 rounded-[4px] border border-line-subtle bg-card p-3 text-xs text-ink-secondary"
+          className="flex items-center gap-2 rounded-card border border-line-subtle bg-card p-3 text-xs text-ink-secondary"
         >
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
           Checking your series. This can take a couple of minutes.
@@ -232,14 +232,14 @@ export function SeriesGapsList({
         <p
           key={source.id}
           role="status"
-          className="rounded-[4px] border border-amber/40 bg-amber/10 p-3 text-xs text-amber"
+          className="rounded-card border border-amber/40 bg-amber/10 p-3 text-xs text-amber"
         >
           {source.label}: {source.reason ?? 'Not available right now.'}
         </p>
       ))}
 
       {data !== null && data.sources.length === 0 ? (
-        <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
+        <p className="rounded-card border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
           Nothing is set up to look for missing volumes yet.
         </p>
       ) : null}
@@ -249,7 +249,7 @@ export function SeriesGapsList({
       !working &&
       unavailable.length === 0 &&
       series.length === 0 ? (
-        <p className="rounded-[4px] border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
+        <p className="rounded-card border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
           No missing volumes. Every series you have is complete.
         </p>
       ) : null}

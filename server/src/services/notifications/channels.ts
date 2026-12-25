@@ -3,9 +3,39 @@ import { resolveEmailPreference } from './sources.js';
 import type {
   ChannelContext,
   NotificationChannel,
+  NotificationChannelRegistry,
   NotificationSourceDefinition,
   StoredNotification,
 } from './types.js';
+
+const CHANNEL_ID = /^[a-z][a-z0-9_-]{0,63}$/;
+
+export function createNotificationChannelRegistry(
+  initial: readonly NotificationChannel[] = [],
+): NotificationChannelRegistry {
+  const channels = new Map<string, NotificationChannel>();
+  const registry: NotificationChannelRegistry = {
+    register(channel): void {
+      if (!CHANNEL_ID.test(channel.id)) {
+        throw new Error(`Invalid notification channel id: "${channel.id}"`);
+      }
+      if (channels.has(channel.id)) {
+        throw new Error(`Duplicate notification channel id: "${channel.id}"`);
+      }
+      channels.set(channel.id, channel);
+    },
+    list(): readonly NotificationChannel[] {
+      return [...channels.values()];
+    },
+    get(id): NotificationChannel | undefined {
+      return channels.get(id);
+    },
+  };
+  for (const channel of initial) {
+    registry.register(channel);
+  }
+  return registry;
+}
 
 export interface EmailChannelOptions {
   readonly mailer: SmtpMailer;

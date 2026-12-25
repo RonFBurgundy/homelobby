@@ -17,6 +17,7 @@ import {
   type AbsPodcastSummary,
   type AbsRecentPodcastEpisode,
 } from './audiobookshelfPodcasts.js';
+import { readImageResponse } from './media.js';
 
 export type {
   AbsPodcastDetail,
@@ -27,6 +28,13 @@ export type {
 
 const API_TIMEOUT_MS = 10_000;
 const MAX_COVER_BYTES = 5 * 1024 * 1024;
+
+export const AUDIOBOOKSHELF_PROBE = {
+  path: '/api/libraries',
+  headers: (values: Readonly<Record<string, string>>): Readonly<Record<string, string>> => ({
+    Authorization: `Bearer ${values['AUDIOBOOKSHELF_API_KEY'] ?? ''}`,
+  }),
+} as const;
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 100;
 
@@ -433,7 +441,7 @@ export function createAudiobookshelfClient(
     const response = await fetchImpl(url, {
       method: 'GET',
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        ...AUDIOBOOKSHELF_PROBE.headers({ AUDIOBOOKSHELF_API_KEY: apiKey }),
         Accept: 'application/json',
       },
       redirect: 'manual',
@@ -447,7 +455,7 @@ export function createAudiobookshelfClient(
   }
 
   async function getBookLibraries(baseUrl: string, apiKey: string): Promise<AudiobookshelfLibrary[]> {
-    const librariesPayload = await fetchJson(`${baseUrl}/api/libraries`, apiKey);
+    const librariesPayload = await fetchJson(`${baseUrl}${AUDIOBOOKSHELF_PROBE.path}`, apiKey);
     return extractLibraries(librariesPayload);
   }
 
@@ -847,21 +855,7 @@ export function createAudiobookshelfClient(
         throw new Error(`Audiobookshelf cover responded with status ${response.status}`);
       }
 
-      const contentLengthHeader = response.headers.get('content-length');
-      if (contentLengthHeader) {
-        const declared = Number.parseInt(contentLengthHeader, 10);
-        if (Number.isFinite(declared) && declared > MAX_COVER_BYTES) {
-          throw new Error('Audiobookshelf cover exceeds maximum allowed size');
-        }
-      }
-
-      const buffer = Buffer.from(await response.arrayBuffer());
-      if (buffer.byteLength > MAX_COVER_BYTES) {
-        throw new Error('Audiobookshelf cover exceeds maximum allowed size');
-      }
-
-      const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() || 'image/jpeg';
-      return { buffer, contentType };
+      return readImageResponse(response, MAX_COVER_BYTES);
     },
 
     async fetchDownloadStream(

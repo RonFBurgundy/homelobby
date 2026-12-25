@@ -15,6 +15,17 @@ import { validateServiceUrl } from '../security/ssrf.js';
 import type { WatchedTmdbTitle } from './types.js';
 
 const TMDB_GUID = /^(?:com\.plexapp\.agents\.)?(?:themoviedb|tmdb):\/\/(\d+)/;
+const TAUTULLI_API_PATH = '/api/v2';
+
+export const TAUTULLI_PROBE = {
+  path: (values: Readonly<Record<string, string>>): string =>
+    `${TAUTULLI_API_PATH}?${new URLSearchParams({
+      apikey: values['TAUTULLI_API_KEY'] ?? '',
+      cmd: 'get_history',
+      length: '1',
+    }).toString()}`,
+  headers: (): Readonly<Record<string, string>> => ({}),
+} as const;
 
 /** Pulls the TMDb id from an old-agent (`...themoviedb://123?lang=en`) or new-style (`tmdb://123`) guid. */
 export function parseTmdbGuid(guid: string | null | undefined): number | null {
@@ -158,11 +169,7 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
   const { config } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
   const logWarn = (obj: Record<string, unknown>, msg: string): void => {
-    if (options.logger) {
-      options.logger.warn(obj, msg);
-    } else {
-      console.warn(JSON.stringify({ level: 'warn', msg, ...obj }));
-    }
+    options.logger?.warn(obj, msg);
   };
   const cache = new Map<string, CacheEntry>();
   const tmdbByRatingKey = new Map<string, { readonly tmdbId: number | null; readonly expiresAt: number }>();
@@ -226,7 +233,7 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
       ...(userId.length > 0 ? { user_id: userId } : {}),
       ...extraParams,
     });
-    const url = `${baseUrl}/api/v2?${params.toString()}`;
+    const url = `${baseUrl}${TAUTULLI_API_PATH}?${params.toString()}`;
 
     let response: Response;
     try {

@@ -518,7 +518,7 @@ export function DiscoverView({
                     }
                   }}
                   className={`tape-deck-btn relative h-8 whitespace-nowrap px-3 text-micro sm:text-xs ${
-                    isSelected ? 'is-active text-white' : 'text-neutral-400'
+                    isSelected ? 'is-active text-ink' : 'text-ink-secondary'
                   }`}
                 >
                   {isSelected && <span className="tape-deck-indicator" aria-hidden="true" />}
@@ -543,7 +543,7 @@ export function DiscoverView({
                 {searchLabelFor(topics)}
               </label>
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
                 aria-hidden="true"
               />
               <input
@@ -553,14 +553,14 @@ export function DiscoverView({
                 value={quickQuery}
                 onChange={(e) => setQuickQuery(e.target.value)}
                 placeholder={searchPlaceholderFor(activeFilter, topics)}
-                className="h-8 w-full rounded-[3px] border border-[var(--border-default)] bg-obsidian pl-8 pr-8 text-xs text-white placeholder:text-[var(--text-muted)] focus:border-amber focus:outline-none"
+                className="h-8 w-full rounded-ctl border border-line bg-obsidian pl-8 pr-8 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
               />
               {quickQuery.length > 0 && (
                 <button
                   type="button"
                   onClick={handleClearSearch}
                   aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-white"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -573,7 +573,7 @@ export function DiscoverView({
                 onClick={handleOpenCustomize}
                 aria-label="Customize Discover rows"
                 title="Customize Discover rows"
-                className="tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center px-2.5 text-micro text-neutral-200"
+                className="tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center px-2.5 text-micro text-ink/90"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
               </button>
@@ -620,18 +620,18 @@ export function DiscoverView({
       ) : (
         <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto pt-4 pr-1">
           {loading && !anyConfigured ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-16 text-[var(--text-secondary)]">
+            <div className="flex flex-col items-center justify-center gap-3 py-16 text-ink-secondary">
               <Loader2 className="h-6 w-6 animate-spin text-amber" aria-hidden="true" />
-              <p className="font-mono text-xs uppercase tracking-wider">Loading Discover Feed...</p>
+              <p className="font-mono text-xs uppercase tracking-wider">Loading Discover feed…</p>
             </div>
           ) : filter === 'all' ? (
             !anyConfigured ? (
-              <div className="mx-auto my-10 max-w-lg rounded-[4px] border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 text-center">
+              <div className="mx-auto my-10 max-w-lg rounded-card border border-line bg-surface p-6 text-center">
                 <Compass className="mx-auto mb-3 h-8 w-8 text-amber" aria-hidden="true" />
-                <h2 className="text-sm font-bold uppercase tracking-wider text-white">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-ink">
                   Nothing to show yet
                 </h2>
-                <p className="mt-2 text-xs text-[var(--text-secondary)]">
+                <p className="mt-2 text-xs text-ink-secondary">
                   Your media services did not return anything. They may be offline or still starting.
                 </p>
                 {isAdmin && (
@@ -645,7 +645,7 @@ export function DiscoverView({
                 )}
               </div>
             ) : visibleUnifiedRows.length === 0 ? (
-              <div className="rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center text-xs text-[var(--text-secondary)]">
+              <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
                 All Discover rows are hidden. Click{' '}
                 <button
                   type="button"

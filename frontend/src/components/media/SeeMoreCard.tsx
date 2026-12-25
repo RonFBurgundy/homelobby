@@ -26,20 +26,20 @@ export function SeeMoreCard({
       type="button"
       onClick={onClick}
       aria-label={subtitle ? `${label} — ${subtitle}` : label}
-      className={`group snap-start flex flex-col overflow-hidden rounded-[4px] border border-line-subtle bg-card text-left transition-colors hover:border-amber/50 hover:bg-card-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-amber ${className}`}
+      className={`group snap-start flex flex-col overflow-hidden rounded-card border border-line-subtle bg-card text-left transition-colors hover:border-amber/50 hover:bg-card-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-amber ${className}`}
     >
       <div
         className={`flex ${aspectClass} w-full flex-col items-center justify-center gap-2.5 bg-obsidian p-4 text-center`}
       >
-        <span className="flex h-10 w-10 items-center justify-center rounded-[3px] border border-line bg-elevated text-amber transition-transform duration-150 group-hover:translate-x-0.5 group-hover:border-amber/50">
+        <span className="flex h-10 w-10 items-center justify-center rounded-ctl border border-line bg-elevated text-amber transition-transform duration-150 group-hover:translate-x-0.5 group-hover:border-amber/50">
           <ArrowRight className="h-5 w-5" aria-hidden="true" />
         </span>
         <div className="space-y-0.5">
-          <p className="font-mono text-xs font-bold uppercase tracking-wider text-white group-hover:text-amber">
+          <p className="font-mono text-xs font-bold uppercase tracking-wider text-ink group-hover:text-amber">
             {label}
           </p>
           {subtitle && (
-            <p className="text-micro text-[var(--text-secondary)]">{subtitle}</p>
+            <p className="text-micro text-ink-secondary">{subtitle}</p>
           )}
         </div>
       </div>

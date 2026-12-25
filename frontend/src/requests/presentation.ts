@@ -4,6 +4,8 @@ import { BookOpen, Disc3, Film, Inbox, Tv } from 'lucide-react';
 export interface DomainPresentation {
   readonly label: string;
   readonly icon: ComponentType<{ className?: string }>;
+  /** App page a request of this domain opens from a recent-request card; defaults to `requests`. */
+  readonly page?: string;
 }
 
 /** Resolves a label/icon for a domain, optionally refined by the item's media type. */
@@ -34,4 +36,5 @@ registerDomainPresentation('music', () => ({ label: 'Music', icon: Disc3 }));
 registerDomainPresentation('books', (mediaType) => ({
   label: mediaType === 'audiobook' ? 'Audiobook' : 'Book',
   icon: BookOpen,
+  page: 'books',
 }));
