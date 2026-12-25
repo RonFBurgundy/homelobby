@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ExternalLink, KeyRound, LogIn, X, Smartphone } from 'lucide-react';
 import type { AuthProviderSummary, MfaVerifyRequest } from '@homelobby/shared';
 import { safeHref } from '../../lib';
-import { TextInput } from '../ui';
+import { Field, TextInput } from '../ui';
 import { CodeProofForm } from './CodeProofForm';
 import { QUICK_CONNECT_PROVIDER_ID, buildStaticGuideSteps } from './guides';
 import type { CodeChallenge } from '../../hooks/useAuth';
@@ -79,12 +79,9 @@ function CredentialsForm({
       <p className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
         {provider.label}
       </p>
-      <div>
-        <label htmlFor={userId} className="text-xs text-ink-secondary">
-          Username
-        </label>
+      <Field label="Username" htmlFor={userId}>
         <TextInput
-          className="mt-1 text-sm"
+          className="text-sm"
           id={userId}
           name="username"
           type="text"
@@ -94,13 +91,10 @@ function CredentialsForm({
           onChange={(e) => setUsername(e.target.value)}
           disabled={pending}
         />
-      </div>
-      <div>
-        <label htmlFor={passId} className="text-xs text-ink-secondary">
-          Password
-        </label>
+      </Field>
+      <Field label="Password" htmlFor={passId}>
         <TextInput
-          className="mt-1 text-sm"
+          className="text-sm"
           id={passId}
           name="password"
           type="password"
@@ -110,7 +104,7 @@ function CredentialsForm({
           onChange={(e) => setPassword(e.target.value)}
           disabled={pending}
         />
-      </div>
+      </Field>
       <button
         type="submit"
         disabled={pending}

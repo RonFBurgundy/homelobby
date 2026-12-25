@@ -190,8 +190,8 @@ describe('Ombi provider', () => {
     const { client } = setup(() => json(USERS));
     const users = await client.listUsers();
     expect(users.slice(0, 2)).toEqual([
-      { id: 'u-admin', userName: 'Admin', email: 'admin@example.com', userType: 2, providerUserId: '777', isAdmin: true },
-      { id: 'u-alice', userName: 'alice', email: 'alice@example.com', userType: 2, providerUserId: '1234', isAdmin: false },
+      { id: 'u-admin', userName: 'Admin', alias: null, email: 'admin@example.com', userType: 2, providerUserId: '777', isAdmin: true },
+      { id: 'u-alice', userName: 'alice', alias: null, email: 'alice@example.com', userType: 2, providerUserId: '1234', isAdmin: false },
     ]);
     expect(JSON.stringify(users)).not.toContain('must-never-leak');
   });

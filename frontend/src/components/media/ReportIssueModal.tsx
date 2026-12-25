@@ -3,7 +3,7 @@ import { AlertCircle, Check, Flag, Loader2 } from 'lucide-react';
 import type { IssueProviderInfo } from '@homelobby/shared';
 import { createIssue } from '../../services';
 import { useIssueProviders } from '../../hooks/useIssueProviders';
-import { Modal } from '../ui';
+import { Field, Modal } from '../ui';
 import {
   buildDetails,
   detailFieldsFor,
@@ -158,13 +158,7 @@ export function ReportIssueModal({
               )}
             </div>
 
-            <div>
-              <label
-                htmlFor={issueTypeId}
-                className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary"
-              >
-                Issue type
-              </label>
+            <Field label="Issue type" htmlFor={issueTypeId}>
               <select
                 id={issueTypeId}
                 name="issueType"
@@ -179,18 +173,12 @@ export function ReportIssueModal({
                   </option>
                 ))}
               </select>
-            </div>
+            </Field>
 
             {detailFields.length > 0 && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {detailFields.map((field) => (
-                  <div key={field.key}>
-                    <label
-                      htmlFor={`${detailsId}-${field.key}`}
-                      className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary"
-                    >
-                      {field.label}
-                    </label>
+                  <Field key={field.key} label={field.label} htmlFor={`${detailsId}-${field.key}`}>
                     <input
                       id={`${detailsId}-${field.key}`}
                       name={field.key}
@@ -203,18 +191,16 @@ export function ReportIssueModal({
                       }
                       className="h-9 w-full rounded-ctl border border-line bg-obsidian px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:opacity-50"
                     />
-                  </div>
+                  </Field>
                 ))}
               </div>
             )}
 
-            <div>
-              <label
-                htmlFor={detailsId}
-                className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary"
-              >
-                Issue details
-              </label>
+            <Field
+              label="Issue details"
+              htmlFor={detailsId}
+              hint={`Minimum 3 characters. ${message.length}/${maxLength}`}
+            >
               <textarea
                 id={detailsId}
                 name="issueMessage"
@@ -228,10 +214,7 @@ export function ReportIssueModal({
                 placeholder="Describe what is wrong…"
                 className="w-full rounded-ctl border border-line bg-obsidian px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none disabled:opacity-50"
               />
-              <p className="mt-1 text-micro text-ink-muted">
-                Minimum 3 characters. {message.length}/{maxLength}
-              </p>
-            </div>
+            </Field>
 
             {submitted && (
               <div

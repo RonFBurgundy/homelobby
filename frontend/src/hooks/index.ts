@@ -88,6 +88,7 @@ export {
   usePagedCatalog,
   type CatalogPage,
   type CatalogPageRequest,
+  type PagedCatalogInitial,
   type UsePagedCatalogOptions,
   type UsePagedCatalogResult,
 } from './usePagedCatalog';

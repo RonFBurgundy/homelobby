@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, Loader2, Plug } from 'lucide-react';
 import type { AdminOidcConfig, OidcConfigField, OidcDiscoveryTestResponse } from '@homelobby/shared';
+import { Field } from '../components/ui';
 import {
   copyText,
   fetchOidcConfig,
@@ -38,31 +39,23 @@ function TextField({
   placeholder,
   onChange,
 }: TextFieldProps): JSX.Element {
-  const hintId = `${id}-hint`;
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="text-xs text-ink-secondary">
-        {label}
-      </label>
-      <input
-        id={id}
-        name={id}
-        type={type}
-        autoComplete="off"
-        spellCheck={false}
-        value={value}
-        placeholder={placeholder}
-        readOnly={locked}
-        disabled={disabled}
-        aria-describedby={locked || hint ? hintId : undefined}
-        onChange={(event) => onChange(event.target.value)}
-        className={CONTROL_CLASS}
-      />
-      {locked || hint ? (
-        <p id={hintId} className="text-micro text-ink-secondary">
-          {locked ? 'Set by environment (read-only).' : hint}
-        </p>
-      ) : null}
+      <Field label={label} htmlFor={id} hint={locked ? 'Set by environment (read-only).' : hint}>
+        <input
+          id={id}
+          name={id}
+          type={type}
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          placeholder={placeholder}
+          readOnly={locked}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+          className={CONTROL_CLASS}
+        />
+      </Field>
     </div>
   );
 }

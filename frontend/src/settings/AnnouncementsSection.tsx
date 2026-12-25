@@ -7,7 +7,7 @@ import {
   fetchAnnouncements,
   updateAnnouncement,
 } from '../services/bannersApi';
-import { ListRow, StatusChip } from '../components/ui';
+import { Field, ListRow, StatusChip } from '../components/ui';
 import { BANNER_TONES } from '../components/ui/BannerStack';
 import {
   EMPTY_ANNOUNCEMENT_DRAFT,
@@ -57,81 +57,76 @@ export function AnnouncementEditor({
       }}
     >
       <div className="space-y-1">
-        <label htmlFor={`${idPrefix}-severity`} className="text-xs text-ink-secondary">
-          Severity
-        </label>
-        <select
-          id={`${idPrefix}-severity`}
-          value={draft.severity}
-          disabled={saving}
-          onChange={(e) => {
-            const next = BANNER_SEVERITIES.find((s) => s === e.target.value);
-            if (next) set('severity', next);
-          }}
-          className={CONTROL_CLASS}
-        >
-          {BANNER_SEVERITIES.map((s) => (
-            <option key={s} value={s}>
-              {s === 'info' ? 'Notice' : s === 'warning' ? 'Warning' : 'Critical'}
-            </option>
-          ))}
-        </select>
+        <Field label="Severity" htmlFor={`${idPrefix}-severity`}>
+          <select
+            id={`${idPrefix}-severity`}
+            value={draft.severity}
+            disabled={saving}
+            onChange={(e) => {
+              const next = BANNER_SEVERITIES.find((s) => s === e.target.value);
+              if (next) set('severity', next);
+            }}
+            className={CONTROL_CLASS}
+          >
+            {BANNER_SEVERITIES.map((s) => (
+              <option key={s} value={s}>
+                {s === 'info' ? 'Notice' : s === 'warning' ? 'Warning' : 'Critical'}
+              </option>
+            ))}
+          </select>
+        </Field>
       </div>
       <div className="space-y-1">
-        <label htmlFor={`${idPrefix}-title`} className="text-xs text-ink-secondary">
-          Title
-        </label>
-        <input
-          id={`${idPrefix}-title`}
-          type="text"
-          autoComplete="off"
-          maxLength={120}
-          value={draft.title}
-          disabled={saving}
-          onChange={(e) => set('title', e.target.value)}
-          className={CONTROL_CLASS}
-        />
+        <Field label="Title" htmlFor={`${idPrefix}-title`}>
+          <input
+            id={`${idPrefix}-title`}
+            type="text"
+            autoComplete="off"
+            maxLength={120}
+            value={draft.title}
+            disabled={saving}
+            onChange={(e) => set('title', e.target.value)}
+            className={CONTROL_CLASS}
+          />
+        </Field>
       </div>
       <div className="space-y-1">
-        <label htmlFor={`${idPrefix}-body`} className="text-xs text-ink-secondary">
-          Message (plain text)
-        </label>
-        <textarea
-          id={`${idPrefix}-body`}
-          rows={3}
-          maxLength={1000}
-          value={draft.body}
-          disabled={saving}
-          onChange={(e) => set('body', e.target.value)}
-          className="w-full rounded-ctl border border-line bg-elevated p-3 text-xs text-ink focus:border-amber focus:outline-none disabled:opacity-50"
-        />
+        <Field label="Message (plain text)" htmlFor={`${idPrefix}-body`}>
+          <textarea
+            id={`${idPrefix}-body`}
+            rows={3}
+            maxLength={1000}
+            value={draft.body}
+            disabled={saving}
+            onChange={(e) => set('body', e.target.value)}
+            className="w-full rounded-ctl border border-line bg-elevated p-3 text-xs text-ink focus:border-amber focus:outline-none disabled:opacity-50"
+          />
+        </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <label htmlFor={`${idPrefix}-starts`} className="text-xs text-ink-secondary">
-            Shows from (optional)
-          </label>
-          <input
-            id={`${idPrefix}-starts`}
-            type="datetime-local"
-            value={draft.startsAt}
-            disabled={saving}
-            onChange={(e) => set('startsAt', e.target.value)}
-            className={CONTROL_CLASS}
-          />
+          <Field label="Shows from (optional)" htmlFor={`${idPrefix}-starts`}>
+            <input
+              id={`${idPrefix}-starts`}
+              type="datetime-local"
+              value={draft.startsAt}
+              disabled={saving}
+              onChange={(e) => set('startsAt', e.target.value)}
+              className={CONTROL_CLASS}
+            />
+          </Field>
         </div>
         <div className="space-y-1">
-          <label htmlFor={`${idPrefix}-ends`} className="text-xs text-ink-secondary">
-            Hides at (optional)
-          </label>
-          <input
-            id={`${idPrefix}-ends`}
-            type="datetime-local"
-            value={draft.endsAt}
-            disabled={saving}
-            onChange={(e) => set('endsAt', e.target.value)}
-            className={CONTROL_CLASS}
-          />
+          <Field label="Hides at (optional)" htmlFor={`${idPrefix}-ends`}>
+            <input
+              id={`${idPrefix}-ends`}
+              type="datetime-local"
+              value={draft.endsAt}
+              disabled={saving}
+              onChange={(e) => set('endsAt', e.target.value)}
+              className={CONTROL_CLASS}
+            />
+          </Field>
         </div>
       </div>
       <label className="flex min-h-11 items-center gap-2 text-xs text-ink-secondary">

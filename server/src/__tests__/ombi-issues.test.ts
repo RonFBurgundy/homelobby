@@ -9,7 +9,7 @@ import { IssueProviderError } from '../services/issues/types.js';
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-const USERS = [
+const USERS: ReadonlyArray<Record<string, unknown>> = [
   { id: 'u-admin', userName: 'Admin', userType: 2, providerUserId: '777', claims: [{ value: 'Admin', enabled: true }] },
   { id: 'u-alice', userName: 'alice', userType: 2, providerUserId: '1234', claims: [] },
   { id: 'u-carol', userName: 'carol', userType: 2, providerUserId: '5555', claims: [] },
@@ -59,9 +59,21 @@ interface Seen {
   readonly body: unknown;
 }
 
-function setup(overrides: { issues?: unknown[]; failOn?: (path: string, method: string) => Response | null } = {}) {
+function setup(
+  overrides: {
+    issues?: unknown[];
+    users?: ReadonlyArray<Record<string, unknown>>;
+    comments?: ReadonlyArray<Record<string, unknown>>;
+    failOn?: (path: string, method: string) => Response | null;
+  } = {},
+) {
   const seen: Seen[] = [];
   const issues = overrides.issues ?? [row(1, 'u-alice'), row(2, 'u-carol'), row(3, 'u-alice', { status: 2 })];
+  const users = overrides.users ?? USERS;
+  const comments = overrides.comments ?? [
+    { id: 10, comment: 'Which scene?', date: '2026-12-02T10:00:00Z', username: 'Admin', adminComment: true, userId: 'x' },
+    { id: 11, comment: 'The ending', date: '2026-12-03T10:00:00Z', username: 'alice', adminComment: false },
+  ];
   const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     const method = init?.method ?? 'GET';
@@ -74,7 +86,7 @@ function setup(overrides: { issues?: unknown[]; failOn?: (path: string, method: 
     });
     const forced = overrides.failOn?.(path, method);
     if (forced) return forced;
-    if (path === '/api/v1/Identity/Users') return json(USERS);
+    if (path === '/api/v1/Identity/Users') return json(users);
     if (path === '/api/v1/Issues/categories') return json(CATEGORIES);
     if (path === '/api/v1/Issues' && method === 'GET') return json(issues);
     if (path === '/api/v1/Issues' && method === 'POST') return json(42);
@@ -84,10 +96,7 @@ function setup(overrides: { issues?: unknown[]; failOn?: (path: string, method: 
       return found ? json(found) : new Response(null, { status: 204 });
     }
     if (/\/comments$/.test(path) && method === 'GET') {
-      return json([
-        { id: 10, comment: 'Which scene?', date: '2026-12-02T10:00:00Z', username: 'Admin', adminComment: true, userId: 'x' },
-        { id: 11, comment: 'The ending', date: '2026-12-03T10:00:00Z', username: 'alice', adminComment: false },
-      ]);
+      return json(comments);
     }
     if (path === '/api/v1/Issues/comments') return json({ id: 12, comment: 'hello', date: '2026-12-04T10:00:00Z' });
     if (path === '/api/v1/Issues/status') return json(true);
@@ -161,6 +170,56 @@ describe('Ombi issues', () => {
     ]);
   });
 
+  it('marks own comments by userId when Ombi sends it', async () => {
+    const { provider } = setup({
+      comments: [
+        { id: 10, comment: 'From alice id', date: '2026-12-02T10:00:00Z', username: 'Somebody', userId: 'u-alice', adminComment: false },
+        { id: 11, comment: 'Spoofed name', date: '2026-12-03T10:00:00Z', username: 'alice', userId: 'u-carol', adminComment: false },
+      ],
+    });
+    const thread = await provider.thread(alice, '1');
+    expect(thread.comments.map((c) => [c.body, c.mine])).toEqual([
+      ['From alice id', true],
+      ['Spoofed name', false],
+    ]);
+  });
+
+  it('matches by alias when no userId', async () => {
+    const { provider } = setup({
+      users: [
+        USERS[0]!,
+        { ...USERS[1], alias: 'Ally' },
+        USERS[2]!,
+      ],
+      comments: [
+        { id: 10, comment: 'By alias', date: '2026-12-02T10:00:00Z', username: 'Ally', adminComment: false },
+        { id: 11, comment: 'By raw username', date: '2026-12-03T10:00:00Z', username: 'alice', adminComment: false },
+      ],
+    });
+    const thread = await provider.thread(alice, '1');
+    expect(thread.comments.map((c) => [c.body, c.mine])).toEqual([
+      ['By alias', true],
+      ['By raw username', false],
+    ]);
+  });
+
+  it('refuses an ambiguous alias', async () => {
+    const carol = user(3, '5555');
+    const { provider } = setup({
+      users: [
+        USERS[0]!,
+        { ...USERS[1], alias: 'Sam' },
+        { ...USERS[2], alias: 'Sam' },
+      ],
+      issues: [row(1, 'u-alice'), row(2, 'u-carol')],
+      comments: [
+        { id: 10, comment: 'Ambiguous', date: '2026-12-02T10:00:00Z', username: 'Sam', adminComment: false },
+      ],
+    });
+    expect((await provider.thread(alice, '1')).comments[0]?.mine).toBe(false);
+    expect((await provider.thread(carol, '2')).comments[0]?.mine).toBe(false);
+  });
+
   it('hides other users issues and missing ones as not found', async () => {
     const { provider } = setup();
     await expect(provider.thread(alice, '2')).rejects.toMatchObject({ code: 404 });
@@ -178,6 +237,20 @@ describe('Ombi issues', () => {
     expect(c).toMatchObject({ id: '12', body: 'hello', authorName: 'alice', mine: true, isStaff: false });
     const post = seen.find((s) => s.path === '/api/v1/Issues/comments');
     expect(post?.body).toEqual({ issueId: 1, comment: 'hello' });
+    expect(post?.headers['UserName']).toBe('alice');
+  });
+
+  it('comments as the viewer with alias set', async () => {
+    const { provider, seen } = setup({
+      users: [
+        USERS[0]!,
+        { ...USERS[1], alias: 'Ally' },
+        USERS[2]!,
+      ],
+    });
+    const c = await provider.comment(alice, '1', 'hello');
+    expect(c).toMatchObject({ id: '12', body: 'hello', authorName: 'Ally', mine: true, isStaff: false });
+    const post = seen.find((s) => s.path === '/api/v1/Issues/comments');
     expect(post?.headers['UserName']).toBe('alice');
   });
 

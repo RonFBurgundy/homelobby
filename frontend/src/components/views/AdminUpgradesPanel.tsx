@@ -12,7 +12,7 @@ import {
   type UpgradeGoal,
   type UpgradeGoalStatus,
 } from '@homelobby/shared';
-import { ConfirmDialog, Select, TextArea, TextInput, fieldLabelClass } from '../ui';
+import { ConfirmDialog, Field, Select, TextArea, TextInput } from '../ui';
 import { formatDollars } from '../../lib';
 
 export interface AdminUpgradesPanelProps {
@@ -362,12 +362,8 @@ export function AdminUpgradesPanel({
       )}
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-        <div>
-          <label htmlFor={goalTitleId} className={fieldLabelClass}>
-            Title
-          </label>
+        <Field label="Title" htmlFor={goalTitleId}>
           <TextInput
-            id={goalTitleId}
             name="title"
             type="text"
             required
@@ -377,14 +373,10 @@ export function AdminUpgradesPanel({
             }}
             placeholder="18TB Parity Drive"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor={goalStatusId} className={fieldLabelClass}>
-            Status
-          </label>
+        <Field label="Status" htmlFor={goalStatusId}>
           <Select
-            id={goalStatusId}
             name="status"
             value={goalForm.status}
             onChange={(event) => {
@@ -400,14 +392,10 @@ export function AdminUpgradesPanel({
               </option>
             ))}
           </Select>
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor={goalPriorityId} className={fieldLabelClass}>
-            Priority
-          </label>
+        <Field label="Priority" htmlFor={goalPriorityId}>
           <TextInput
-            id={goalPriorityId}
             name="priority"
             type="number"
             min={0}
@@ -417,14 +405,10 @@ export function AdminUpgradesPanel({
               setGoalForm((prev) => ({ ...prev, priority: event.target.value }));
             }}
           />
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor={goalTargetId} className={fieldLabelClass}>
-            Target Amount (USD)
-          </label>
+        <Field label="Target Amount (USD)" htmlFor={goalTargetId}>
           <TextInput
-            id={goalTargetId}
             name="targetDollars"
             type="number"
             step="0.01"
@@ -435,14 +419,10 @@ export function AdminUpgradesPanel({
               setGoalForm((prev) => ({ ...prev, targetDollars: event.target.value }));
             }}
           />
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor={goalCurrentId} className={fieldLabelClass}>
-            Current Funded (USD)
-          </label>
+        <Field label="Current Funded (USD)" htmlFor={goalCurrentId}>
           <TextInput
-            id={goalCurrentId}
             name="currentDollars"
             type="number"
             step="0.01"
@@ -453,22 +433,20 @@ export function AdminUpgradesPanel({
               setGoalForm((prev) => ({ ...prev, currentDollars: event.target.value }));
             }}
           />
-        </div>
+        </Field>
 
         <div className="col-span-full">
-          <label htmlFor={goalDescriptionId} className={fieldLabelClass}>
-            Description
-          </label>
-          <TextArea
-            id={goalDescriptionId}
-            name="description"
-            rows={2}
-            value={goalForm.description}
-            onChange={(event) => {
-              setGoalForm((prev) => ({ ...prev, description: event.target.value }));
-            }}
-            placeholder="Replace aging 8TB parity drive to unlock 18TB array expansion."
-          />
+          <Field label="Description" htmlFor={goalDescriptionId}>
+            <TextArea
+              name="description"
+              rows={2}
+              value={goalForm.description}
+              onChange={(event) => {
+                setGoalForm((prev) => ({ ...prev, description: event.target.value }));
+              }}
+              placeholder="Replace aging 8TB parity drive to unlock 18TB array expansion."
+            />
+          </Field>
         </div>
 
         <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle pt-3">
@@ -528,12 +506,8 @@ export function AdminUpgradesPanel({
       )}
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-        <div>
-          <label htmlFor={donationLabelId} className={fieldLabelClass}>
-            Label
-          </label>
+        <Field label="Label" htmlFor={donationLabelId}>
           <TextInput
-            id={donationLabelId}
             name="label"
             type="text"
             required
@@ -543,14 +517,10 @@ export function AdminUpgradesPanel({
             }}
             placeholder="Support on Ko-fi"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor={donationProviderId} className={fieldLabelClass}>
-            Provider
-          </label>
+        <Field label="Provider" htmlFor={donationProviderId}>
           <Select
-            id={donationProviderId}
             name="provider"
             value={donationForm.provider}
             onChange={(event) => {
@@ -566,14 +536,10 @@ export function AdminUpgradesPanel({
               </option>
             ))}
           </Select>
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor={donationSortId} className={fieldLabelClass}>
-            Sort order
-          </label>
+        <Field label="Sort order" htmlFor={donationSortId}>
           <TextInput
-            id={donationSortId}
             name="sortOrder"
             type="number"
             min={0}
@@ -583,7 +549,7 @@ export function AdminUpgradesPanel({
               setDonationForm((prev) => ({ ...prev, sortOrder: event.target.value }));
             }}
           />
-        </div>
+        </Field>
 
         <div className="flex items-center gap-2 pt-4">
           <input
@@ -605,36 +571,32 @@ export function AdminUpgradesPanel({
         </div>
 
         <div className="col-span-full">
-          <label htmlFor={donationUrlId} className={fieldLabelClass}>
-            Donation URL
-          </label>
-          <TextInput
-            id={donationUrlId}
-            name="url"
-            type="url"
-            required
-            value={donationForm.url}
-            onChange={(event) => {
-              setDonationForm((prev) => ({ ...prev, url: event.target.value }));
-            }}
-            placeholder="https://ko-fi.com/homelobby"
-          />
+          <Field label="Donation URL" htmlFor={donationUrlId}>
+            <TextInput
+              name="url"
+              type="url"
+              required
+              value={donationForm.url}
+              onChange={(event) => {
+                setDonationForm((prev) => ({ ...prev, url: event.target.value }));
+              }}
+              placeholder="https://ko-fi.com/homelobby"
+            />
+          </Field>
         </div>
 
         <div className="col-span-full">
-          <label htmlFor={donationDescriptionId} className={fieldLabelClass}>
-            Description
-          </label>
-          <TextArea
-            id={donationDescriptionId}
-            name="description"
-            rows={2}
-            value={donationForm.description}
-            onChange={(event) => {
-              setDonationForm((prev) => ({ ...prev, description: event.target.value }));
-            }}
-            placeholder="One-time contributions toward storage and transcoding upgrades."
-          />
+          <Field label="Description" htmlFor={donationDescriptionId}>
+            <TextArea
+              name="description"
+              rows={2}
+              value={donationForm.description}
+              onChange={(event) => {
+                setDonationForm((prev) => ({ ...prev, description: event.target.value }));
+              }}
+              placeholder="One-time contributions toward storage and transcoding upgrades."
+            />
+          </Field>
         </div>
 
         <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle pt-3">

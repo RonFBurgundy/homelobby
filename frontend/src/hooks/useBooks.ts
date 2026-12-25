@@ -18,6 +18,18 @@ import {
   saveBookBookmark,
   sendBookToEreader,
 } from '../services';
+import {
+  fetchWithSignal,
+  messageOf,
+  usePagedCatalog,
+  type CatalogPage,
+  type CatalogPageRequest,
+} from './usePagedCatalog';
+
+interface BooksCatalogPage extends CatalogPage<BookItem> {
+  readonly nextOffset: number | null;
+  readonly fetchedQuery: string;
+}
 
 export type BooksTabMode = BookFeed | 'saved' | 'downloads' | 'ereaders';
 
@@ -124,11 +136,10 @@ export function useBooks(
   const keptList = reusableBooksList(kept, initialMode, initialQuery);
   const loadBooks = options.loadBooks ?? true;
   const loadEreaders = options.loadEreaders ?? true;
-  const [configured, setConfigured] = useState<boolean | null>(keptList ? kept?.configured ?? null : null);
   const [mode, setModeState] = useState<BooksTabMode>(initialMode);
+  const modeRef = useRef<BooksTabMode>(mode);
+  modeRef.current = mode;
   const [query, setQueryState] = useState<string>(initialQuery);
-  const [debouncedQuery, setDebouncedQuery] = useState<string>(initialQuery.trim());
-  const [books, setBooks] = useState<BookItem[]>(keptList ?? []);
   const [bookmarks, setBookmarks] = useState<BookBookmark[]>(kept?.bookmarks ?? []);
   const [downloads, setDownloads] = useState<BookDownloadRecord[]>(kept?.downloads ?? []);
   const [smtpConfigured, setSmtpConfigured] = useState<boolean>(kept?.smtpConfigured ?? false);
@@ -136,18 +147,13 @@ export function useBooks(
   const [ereaderMutating, setEreaderMutating] = useState<boolean>(false);
   const [sendingBookId, setSendingBookId] = useState<number | null>(null);
   const [sendFeedback, setSendFeedback] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState<boolean>(keptList ? kept?.hasMore ?? false : false);
-  const [nextOffset, setNextOffset] = useState<number | null>(keptList ? kept?.nextOffset ?? null : null);
   const [listFor, setListFor] = useState<{ mode: BooksTabMode; query: string } | null>(
     keptList ? { mode: initialMode, query: initialQuery.trim() } : null,
   );
-  const [loading, setLoading] = useState<boolean>(false);
-  const [loadingMore, setLoadingMore] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [catalogErrorDismissed, setCatalogErrorDismissed] = useState<boolean>(false);
   const [reloadTick, setReloadTick] = useState<number>(0);
   const [activityTick, setActivityTick] = useState<number>(0);
-
-  const requestSeqRef = useRef<number>(0);
 
   const activeFeed: BookFeed = mode === 'hot' || mode === 'all' ? mode : 'new';
   const isFeedMode = mode === 'new' || mode === 'hot' || mode === 'all';
@@ -157,14 +163,56 @@ export function useBooks(
     [bookmarks],
   );
 
+  const fetchBooksPage = useCallback(
+    async ({ query: q, cursor, signal }: CatalogPageRequest): Promise<BooksCatalogPage> => {
+      const res = await fetchBooks(
+        { feed: activeFeed, query: q, offset: cursor ?? 0 },
+        fetchWithSignal(signal),
+      );
+      return {
+        items: res.books,
+        hasMore: res.hasMore,
+        configured: res.configured,
+        nextOffset: res.nextOffset,
+        fetchedQuery: q,
+      };
+    },
+    [activeFeed],
+  );
+
+  const paged = usePagedCatalog<BookItem, BooksCatalogPage>({
+    fetchPage: fetchBooksPage,
+    query,
+    debounceMs: 280,
+    trimQuery: true,
+    refreshKey: reloadTick,
+    getKey: (book) => String(book.id),
+    loadError: 'Unable to load books.',
+    loadMoreError: 'Unable to load more books.',
+    getNextCursor: (result) => result.nextOffset,
+    enabled: active && userId !== null && loadBooks,
+    allowEmptyQuery: isFeedMode,
+    initial:
+      keptList && kept
+        ? {
+            items: keptList,
+            configured: kept.configured,
+            hasMore: kept.hasMore,
+            cursor: kept.nextOffset,
+            query: initialQuery,
+          }
+        : undefined,
+    onFirstPage: (result) => {
+      setListFor({ mode: modeRef.current, query: result.fetchedQuery });
+    },
+  });
+
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDebouncedQuery(query.trim());
-    }, 280);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [query]);
+    if (paged.loading) {
+      setActionError(null);
+      setCatalogErrorDismissed(false);
+    }
+  }, [paged.loading]);
 
   useEffect(() => {
     if (!active || userId === null) {
@@ -203,37 +251,6 @@ export function useBooks(
   }, [active, userId, activityTick, reloadTick, loadBooks, loadEreaders]);
 
   useEffect(() => {
-    if (!active || userId === null || !loadBooks || (!isFeedMode && debouncedQuery.length === 0)) {
-      return;
-    }
-
-    const seq = ++requestSeqRef.current;
-    setLoading(true);
-    setError(null);
-
-    fetchBooks({ feed: activeFeed, query: debouncedQuery, offset: 0 })
-      .then((res) => {
-        if (requestSeqRef.current !== seq) {
-          return;
-        }
-        setConfigured(res.configured);
-        setListFor({ mode, query: debouncedQuery });
-        setBooks(res.books);
-        setHasMore(res.hasMore);
-        setNextOffset(res.nextOffset);
-        setLoading(false);
-      })
-      .catch((err: unknown) => {
-        if (requestSeqRef.current !== seq) {
-          return;
-        }
-        setError(err instanceof Error ? err.message : 'Unable to load books.');
-        setLoading(false);
-      });
-  }, [active, userId, loadBooks, activeFeed, isFeedMode, debouncedQuery, reloadTick]);
-  // `mode` only labels the list (see `listFor`); `activeFeed` and `isFeedMode` already cover its effect.
-
-  useEffect(() => {
     if (!onData) {
       return;
     }
@@ -243,10 +260,10 @@ export function useBooks(
       query,
       listMode: listFor?.mode ?? mode,
       listQuery: listFor?.query ?? query.trim(),
-      configured,
-      books,
-      hasMore,
-      nextOffset,
+      configured: paged.configured,
+      books: paged.items,
+      hasMore: paged.hasMore,
+      nextOffset: paged.cursor,
       bookmarks,
       downloads,
       smtpConfigured,
@@ -259,10 +276,10 @@ export function useBooks(
     mode,
     query,
     listFor,
-    configured,
-    books,
-    hasMore,
-    nextOffset,
+    paged.configured,
+    paged.items,
+    paged.hasMore,
+    paged.cursor,
     bookmarks,
     downloads,
     smtpConfigured,
@@ -286,36 +303,11 @@ export function useBooks(
   }, []);
 
   const loadMore = useCallback((): void => {
-    if (!active || userId === null || !hasMore || nextOffset === null || loadingMore || loading) {
+    if (paged.cursor === null) {
       return;
     }
-
-    const seq = requestSeqRef.current;
-    setLoadingMore(true);
-    setError(null);
-
-    fetchBooks({ feed: activeFeed, query: debouncedQuery, offset: nextOffset })
-      .then((res) => {
-        if (requestSeqRef.current !== seq) {
-          return;
-        }
-        setBooks((prev) => {
-          const existingIds = new Set(prev.map((item) => item.id));
-          const uniqueNext = res.books.filter((item) => !existingIds.has(item.id));
-          return [...prev, ...uniqueNext];
-        });
-        setHasMore(res.hasMore);
-        setNextOffset(res.nextOffset);
-        setLoadingMore(false);
-      })
-      .catch((err: unknown) => {
-        if (requestSeqRef.current !== seq) {
-          return;
-        }
-        setError(err instanceof Error ? err.message : 'Unable to load more books.');
-        setLoadingMore(false);
-      });
-  }, [active, userId, hasMore, nextOffset, loadingMore, loading, activeFeed, debouncedQuery]);
+    paged.loadMore();
+  }, [paged.cursor, paged.loadMore]);
 
   const removeBookmarkById = useCallback(
     async (bookId: number): Promise<void> => {
@@ -359,7 +351,8 @@ export function useBooks(
         return;
       }
       setEreaderMutating(true);
-      setError(null);
+      setActionError(null);
+      setCatalogErrorDismissed(true);
       try {
         const device = await createEreaderDevice(input, csrfToken);
         setEreaderDevices((prev) => [
@@ -367,7 +360,7 @@ export function useBooks(
           ...prev.map((item) => (device.isDefault ? { ...item, isDefault: false } : item)),
         ]);
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Unable to save e-reader device.');
+        setActionError(messageOf(err, 'Unable to save e-reader device.'));
         throw err;
       } finally {
         setEreaderMutating(false);
@@ -382,12 +375,13 @@ export function useBooks(
         return;
       }
       setEreaderMutating(true);
-      setError(null);
+      setActionError(null);
+      setCatalogErrorDismissed(true);
       try {
         await deleteEreaderDevice(id, csrfToken);
         setEreaderDevices((prev) => prev.filter((item) => item.id !== id));
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Unable to remove e-reader device.');
+        setActionError(messageOf(err, 'Unable to remove e-reader device.'));
       } finally {
         setEreaderMutating(false);
       }
@@ -405,7 +399,8 @@ export function useBooks(
         return;
       }
       setSendingBookId(book.id);
-      setError(null);
+      setActionError(null);
+      setCatalogErrorDismissed(true);
       setSendFeedback(null);
       try {
         const res = await sendBookToEreader(
@@ -423,7 +418,7 @@ export function useBooks(
         );
         setActivityTick((n) => n + 1);
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Unable to send book to e-reader.');
+        setActionError(messageOf(err, 'Unable to send book to e-reader.'));
       } finally {
         setSendingBookId(null);
       }
@@ -435,11 +430,14 @@ export function useBooks(
     setSendFeedback(null);
   }, []);
 
+  const loading = paged.loading && !paged.loadingMore;
+  const error = actionError ?? (catalogErrorDismissed ? null : paged.error);
+
   return {
-    configured,
+    configured: paged.configured,
     mode,
     query,
-    books,
+    books: paged.items,
     bookmarks,
     bookmarkedIds,
     downloads,
@@ -448,9 +446,9 @@ export function useBooks(
     ereaderMutating,
     sendingBookId,
     sendFeedback,
-    hasMore,
+    hasMore: paged.hasMore,
     loading,
-    loadingMore,
+    loadingMore: paged.loadingMore,
     error,
     setMode,
     setQuery,

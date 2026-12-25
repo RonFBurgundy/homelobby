@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Loader2, RefreshCw } from 'lucide-react';
 import { BOOK_ROUTING_AUTO, type AdminBookRoutingResponse } from '@homelobby/shared';
 import { fetchAdminBookRouting, updateAdminBookRouting } from '../services/bookRoutingApi';
-import { ListRow } from '../components/ui';
+import { Field, ListRow } from '../components/ui';
 import { FeatureSwitch } from './FeaturesSection';
 import {
   buildBookRoutingPatch,
@@ -82,31 +82,33 @@ export function BookRoutingForm({
           const value = row.kind === 'ebook' ? draft.ebook : draft.audiobook;
           return (
             <div key={row.kind} className="space-y-1.5">
-              <label htmlFor={selectId} className="block text-xs font-medium text-ink-secondary">
-                {row.label}
-              </label>
-              <select
-                id={selectId}
-                name={selectId}
-                value={value}
-                onChange={(event) =>
-                  onChange(withKindChoice(draft, row.kind, event.target.value))
+              <Field
+                label={row.label}
+                htmlFor={selectId}
+                hint={
+                  row.backends.length === 0
+                    ? `No configured service supports ${row.label.toLowerCase()}.`
+                    : undefined
                 }
-                disabled={status.saving || row.backends.length === 0}
-                className={CONTROL_CLASS}
               >
-                <option value={BOOK_ROUTING_AUTO}>{autoLabel}</option>
-                {row.backends.map((backend) => (
-                  <option key={backend.id} value={backend.id}>
-                    {backend.label}
-                  </option>
-                ))}
-              </select>
-              {row.backends.length === 0 ? (
-                <p className="text-micro text-ink-muted">
-                  No configured service supports {row.label.toLowerCase()}.
-                </p>
-              ) : null}
+                <select
+                  id={selectId}
+                  name={selectId}
+                  value={value}
+                  onChange={(event) =>
+                    onChange(withKindChoice(draft, row.kind, event.target.value))
+                  }
+                  disabled={status.saving || row.backends.length === 0}
+                  className={CONTROL_CLASS}
+                >
+                  <option value={BOOK_ROUTING_AUTO}>{autoLabel}</option>
+                  {row.backends.map((backend) => (
+                    <option key={backend.id} value={backend.id}>
+                      {backend.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
             </div>
           );
         })}

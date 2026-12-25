@@ -8,7 +8,7 @@ import {
   type MusicMixType,
   type UpdateMusicMixRequest,
 } from '@homelobby/shared';
-import { Modal, Select, TextInput, fieldLabelClass } from '../../ui';
+import { Field, Modal, Select, TextInput } from '../../ui';
 
 export interface MixFormState {
   readonly mixType: MusicMixType;
@@ -265,12 +265,8 @@ export function MixEditorModal({
         }}
       >
         <div className="space-y-4">
-          <div>
-            <label htmlFor={id('type')} className={fieldLabelClass}>
-              Type
-            </label>
+          <Field label="Type" htmlFor={id('type')}>
             <Select
-              id={id('type')}
               name="mixType"
               value={form.mixType}
               disabled={editing}
@@ -285,30 +281,22 @@ export function MixEditorModal({
                 </option>
               ))}
             </Select>
-          </div>
+          </Field>
 
           {isRadio && (
-            <div>
-              <label htmlFor={id('seed')} className={fieldLabelClass}>
-                Seed artist
-              </label>
+            <Field label="Seed artist" htmlFor={id('seed')}>
               <TextInput
-                id={id('seed')}
                 name="seedArtist"
                 type="text"
                 required
                 value={form.seedArtist}
                 onChange={(e) => patch({ seedArtist: e.target.value })}
               />
-            </div>
+            </Field>
           )}
 
-          <div>
-            <label htmlFor={id('name')} className={fieldLabelClass}>
-              Name
-            </label>
+          <Field label="Name" htmlFor={id('name')}>
             <TextInput
-              id={id('name')}
               name="mixName"
               type="text"
               maxLength={120}
@@ -316,14 +304,10 @@ export function MixEditorModal({
               onChange={(e) => patch({ name: e.target.value })}
               placeholder="Optional, a default name is used if empty"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label htmlFor={id('count')} className={fieldLabelClass}>
-              Track count (5-100)
-            </label>
+          <Field label="Track count (5-100)" htmlFor={id('count')}>
             <TextInput
-              id={id('count')}
               name="trackCount"
               type="number"
               min={5}
@@ -331,14 +315,10 @@ export function MixEditorModal({
               value={form.trackCount}
               onChange={(e) => patch({ trackCount: e.target.value })}
             />
-          </div>
+          </Field>
 
-          <div>
-            <label htmlFor={id('ratio')} className={fieldLabelClass}>
-              Discovery vs familiar: {form.discoveryPercent}% new
-            </label>
+          <Field label={`Discovery vs familiar: ${form.discoveryPercent}% new`} htmlFor={id('ratio')}>
             <input
-              id={id('ratio')}
               name="discoveryRatio"
               type="range"
               min={0}
@@ -348,15 +328,11 @@ export function MixEditorModal({
               onChange={(e) => patch({ discoveryPercent: Number(e.target.value) })}
               className="w-full accent-amber"
             />
-          </div>
+          </Field>
 
           {!isRadio && (
-            <div>
-              <label htmlFor={id('window')} className={fieldLabelClass}>
-                Listening window days (1-90)
-              </label>
+            <Field label="Listening window days (1-90)" htmlFor={id('window')}>
               <TextInput
-                id={id('window')}
                 name="seedWindowDays"
                 type="number"
                 min={1}
@@ -364,22 +340,18 @@ export function MixEditorModal({
                 value={form.seedWindowDays}
                 onChange={(e) => patch({ seedWindowDays: e.target.value })}
               />
-            </div>
+            </Field>
           )}
 
-          <div>
-            <label htmlFor={id('genres')} className={fieldLabelClass}>
-              Excluded genres
-            </label>
+          <Field label="Excluded genres" htmlFor={id('genres')}>
             <TextInput
-              id={id('genres')}
               name="excludedGenres"
               type="text"
               value={form.excludedGenres}
               onChange={(e) => patch({ excludedGenres: e.target.value })}
               placeholder="Comma-separated, e.g. country, metal"
             />
-          </div>
+          </Field>
 
           <div className="flex items-center gap-2">
             <input
@@ -396,12 +368,12 @@ export function MixEditorModal({
           </div>
 
           {form.autoAcquireMissing && (
-            <div>
-              <label htmlFor={id('maxreq')} className={fieldLabelClass}>
-                Max requests per week (0-100)
-              </label>
+            <Field
+              label="Max requests per week (0-100)"
+              htmlFor={id('maxreq')}
+              hint="Counts against your request quota."
+            >
               <TextInput
-                id={id('maxreq')}
                 name="maxWeeklyAcquisitions"
                 type="number"
                 min={0}
@@ -409,10 +381,7 @@ export function MixEditorModal({
                 value={form.maxWeeklyAcquisitions}
                 onChange={(e) => patch({ maxWeeklyAcquisitions: e.target.value })}
               />
-              <p className="mt-1.5 text-micro text-ink-muted">
-                Counts against your request quota.
-              </p>
-            </div>
+            </Field>
           )}
 
           {editing && (

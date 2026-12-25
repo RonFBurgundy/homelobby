@@ -7,7 +7,7 @@ import {
   postIssueComment,
   setIssueStatus,
 } from '../../../services';
-import { StatusChip, ToolButton, ToolTray } from '../../ui';
+import { Field, StatusChip, ToolButton, ToolTray } from '../../ui';
 
 export interface IssueThreadPanelProps {
   readonly provider: string;
@@ -91,10 +91,7 @@ export function IssueThreadBody({
       ) : null}
 
       {canComment ? (
-        <div>
-          <label htmlFor={textareaId} className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary">
-            Reply
-          </label>
+        <Field label="Reply" htmlFor={textareaId}>
           <textarea
             id={textareaId}
             name="issue-reply"
@@ -104,7 +101,7 @@ export function IssueThreadBody({
             onChange={(e) => onDraftChange(e.target.value)}
             className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
           />
-        </div>
+        </Field>
       ) : null}
       <ToolTray>
         {canSetStatus && thread.canClose ? (

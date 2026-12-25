@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 import type { AdminGeneralSettings } from '@homelobby/shared';
+import { Field } from '../components/ui';
 import { discoverFeatureIds, getDefaultDiscoverRegistry } from '../discover';
 import { fetchGeneralSettings, updateGeneralSettings } from '../services/generalSettingsApi';
 import { visibleNavItems } from '../pages/visibility';
@@ -97,28 +98,26 @@ export function SiteIdentityForm({
         ) : null}
       </div>
       <div className="space-y-1">
-        <label htmlFor="general-landing" className="text-xs text-ink-secondary">
-          Opening page
-        </label>
-        <select
-          id="general-landing"
-          name="general-landing"
-          value={draft.landing}
-          disabled={saving}
-          aria-describedby="general-landing-hint"
-          onChange={(event) => onChange({ ...draft, landing: event.target.value })}
-          className={CONTROL_CLASS}
+        <Field
+          label="Opening page"
+          htmlFor="general-landing"
+          hint="Used when someone opens the app without a link to a specific page. People who cannot see this page get the automatic one."
         >
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <p id="general-landing-hint" className="text-micro text-ink-secondary">
-          Used when someone opens the app without a link to a specific page. People who cannot see this page get the
-          automatic one.
-        </p>
+          <select
+            id="general-landing"
+            name="general-landing"
+            value={draft.landing}
+            disabled={saving}
+            onChange={(event) => onChange({ ...draft, landing: event.target.value })}
+            className={CONTROL_CLASS}
+          >
+            {options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </Field>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button

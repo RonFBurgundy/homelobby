@@ -35,7 +35,7 @@ import {
   fetchAdminOnboarding,
   updateAdminOnboardingTemplate,
 } from '../../services/onboardingApi';
-import { ConfirmDialog, Select, TextInput, fieldLabelClass } from '../ui';
+import { ConfirmDialog, Field, Select, TextInput, fieldLabelClass } from '../ui';
 
 export interface AdminOnboardingSectionProps {
   readonly csrfToken: string | null;
@@ -632,34 +632,30 @@ export function NewCardForm({ csrfToken, onCreated, onCancel }: NewCardFormProps
         </div>
 
         <div className="space-y-1">
-          <label htmlFor={`${baseId}-new-id`} className={fieldLabelClass}>
-            Card ID
-          </label>
-          <TextInput
-            id={`${baseId}-new-id`}
-            name="id"
-            type="text"
-            value={draft.id}
-            onChange={(event) => {
-              setIdEdited(true);
-              setDraft({ ...draft, id: event.target.value });
-            }}
-            placeholder="get-the-plex-app"
-          />
+          <Field label="Card ID" htmlFor={`${baseId}-new-id`}>
+            <TextInput
+              name="id"
+              type="text"
+              value={draft.id}
+              onChange={(event) => {
+                setIdEdited(true);
+                setDraft({ ...draft, id: event.target.value });
+              }}
+              placeholder="get-the-plex-app"
+            />
+          </Field>
         </div>
 
         <div className="space-y-1">
-          <label htmlFor={`${baseId}-new-service`} className={fieldLabelClass}>
-            Service slug
-          </label>
-          <TextInput
-            id={`${baseId}-new-service`}
-            name="serviceSlug"
-            type="text"
-            value={draft.serviceSlug}
-            onChange={(event) => setDraft({ ...draft, serviceSlug: event.target.value })}
-            placeholder="plex"
-          />
+          <Field label="Service slug" htmlFor={`${baseId}-new-service`}>
+            <TextInput
+              name="serviceSlug"
+              type="text"
+              value={draft.serviceSlug}
+              onChange={(event) => setDraft({ ...draft, serviceSlug: event.target.value })}
+              placeholder="plex"
+            />
+          </Field>
         </div>
       </div>
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Field } from '../components/ui';
 import {
   fetchBranding,
   resetBrandingAsset,
@@ -156,19 +157,18 @@ export function BrandingForm({
               ) : null}
 
               <div className="space-y-1">
-                <label htmlFor={card.inputId} className="text-xs text-ink-secondary">
-                  {card.inputLabel}
-                </label>
-                <input
-                  key={`${card.kind}-${inputKeys[card.kind]}`}
-                  id={card.inputId}
-                  name={card.inputId}
-                  type="file"
-                  accept={ACCEPTED_IMAGE_TYPES}
-                  disabled={isBusy || !canEdit}
-                  onChange={(event) => onFileChange(card.kind, event.target.files?.[0] ?? null)}
-                  className={CONTROL_CLASS}
-                />
+                <Field label={card.inputLabel} htmlFor={card.inputId}>
+                  <input
+                    key={`${card.kind}-${inputKeys[card.kind]}`}
+                    id={card.inputId}
+                    name={card.inputId}
+                    type="file"
+                    accept={ACCEPTED_IMAGE_TYPES}
+                    disabled={isBusy || !canEdit}
+                    onChange={(event) => onFileChange(card.kind, event.target.files?.[0] ?? null)}
+                    className={CONTROL_CLASS}
+                  />
+                </Field>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">

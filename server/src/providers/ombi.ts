@@ -41,6 +41,7 @@ const OptionalBool = z.boolean().nullish();
 const UserSchema = z.object({
   id: z.string().min(1),
   userName: z.string().min(1),
+  alias: OptionalString,
   emailAddress: OptionalString,
   userType: z.number().int().nullish(),
   providerUserId: OptionalString,
@@ -227,6 +228,7 @@ const IssueCommentRowSchema = z.object({
   comment: OptionalString,
   date: OptionalString,
   username: OptionalString,
+  userId: OptionalString,
   adminComment: OptionalBool,
 });
 const IssueCommentListSchema = z.array(IssueCommentRowSchema);
@@ -237,6 +239,8 @@ const IssueCommentCreatedSchema = z
 export interface OmbiUser {
   readonly id: string;
   readonly userName: string;
+  /** Ombi display alias; comments show `alias ?? userName`. */
+  readonly alias: string | null;
   readonly email: string | null;
   /** Ombi's `UserType`: 1 local, 2 Plex, 3 Emby, 4 Emby Connect, 5 Jellyfin. */
   readonly userType: number | null;
@@ -751,6 +755,7 @@ export function createOmbiClient(options: CreateOmbiClientOptions): OmbiClient {
       (row): OmbiUser => ({
         id: row.id,
         userName: row.userName,
+        alias: row.alias?.trim() || null,
         email: row.emailAddress ?? null,
         userType: row.userType ?? null,
         providerUserId: row.providerUserId ?? null,
@@ -919,18 +924,31 @@ export function createOmbiClient(options: CreateOmbiClientOptions): OmbiClient {
       await call('GET', `/api/v1/Issues/${row.id}/comments`),
       IssueCommentListSchema,
     );
-    const me = actor?.userName.toLowerCase() ?? null;
+    const users = await listUsers();
+    const names = new Map(users.map((u) => [u.id, u.userName]));
+    const actorDisplay = actor ? (actor.alias ?? actor.userName).toLowerCase() : null;
+    const uniqueDisplay =
+      actorDisplay !== null &&
+      users.filter((u) => (u.alias ?? u.userName).toLowerCase() === actorDisplay).length === 1;
     return {
-      issue: mapIssue(row, await directoryNames()),
+      issue: mapIssue(row, names),
       comments: comments
-        .map((c): OmbiIssueComment => ({
-          id: String(c.id),
-          body: c.comment ?? '',
-          authorName: c.username ?? null,
-          isStaff: c.adminComment === true,
-          mine: me !== null && c.username?.toLowerCase() === me,
-          createdAt: c.date ?? '',
-        }))
+        .map((c): OmbiIssueComment => {
+          const hasUserId = typeof c.userId === 'string' && c.userId.length > 0;
+          const mine =
+            actor !== null &&
+            (hasUserId
+              ? c.userId === actor.id
+              : uniqueDisplay && c.username?.toLowerCase() === actorDisplay);
+          return {
+            id: String(c.id),
+            body: c.comment ?? '',
+            authorName: c.username ?? null,
+            isStaff: c.adminComment === true,
+            mine,
+            createdAt: c.date ?? '',
+          };
+        })
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     };
   }
@@ -1073,7 +1091,7 @@ export function createOmbiClient(options: CreateOmbiClientOptions): OmbiClient {
       return {
         id: String(created.id),
         body: created.comment ?? body,
-        authorName: actor.userName,
+        authorName: actor.alias ?? actor.userName,
         isStaff: actor.isAdmin,
         mine: true,
         createdAt: created.date ?? new Date().toISOString(),

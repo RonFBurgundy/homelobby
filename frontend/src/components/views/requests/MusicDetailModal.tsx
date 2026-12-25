@@ -25,7 +25,7 @@ import {
   StoreLinksSection,
   releaseGroupMbidFromAlbumId,
 } from './MusicShowsAndStores';
-import { Modal } from '../../ui';
+import { Field, Modal } from '../../ui';
 import { useFeatureAvailable } from '../../../features/FeaturesContext';
 import { MusicArtistProfile, useMusicArtistProfile } from '../../music/artistProfile';
 import { formatTrackDurationPlaceholder as formatDuration } from '../../../lib';
@@ -562,15 +562,8 @@ export function MusicDetailModal({
                   }}
                   className="space-y-3 border-t border-line-subtle p-3.5"
                 >
-                  <div>
-                    <label
-                      htmlFor={issueTypeId}
-                      className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary"
-                    >
-                      Issue type
-                    </label>
+                  <Field label="Issue type" htmlFor={issueTypeId}>
                     <select
-                      id={issueTypeId}
                       name="trackseerr-issue-type"
                       value={issueType}
                       onChange={(event) => {
@@ -590,17 +583,10 @@ export function MusicDetailModal({
                       <option value="playlist_match">Playlist match</option>
                       <option value="other">Other</option>
                     </select>
-                  </div>
+                  </Field>
 
-                  <div>
-                    <label
-                      htmlFor={issueMessageId}
-                      className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary"
-                    >
-                      Description
-                    </label>
+                  <Field label="Description" htmlFor={issueMessageId}>
                     <textarea
-                      id={issueMessageId}
                       name="trackseerr-issue-message"
                       rows={3}
                       minLength={3}
@@ -610,7 +596,7 @@ export function MusicDetailModal({
                       placeholder="Describe the audio, tracklist, or metadata issue…"
                       className="w-full rounded-ctl border border-line bg-obsidian p-2.5 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
                     />
-                  </div>
+                  </Field>
 
                   {issueFeedback && (
                     <div

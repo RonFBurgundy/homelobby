@@ -22,7 +22,7 @@ import {
   type ServiceVisibility,
   type UpdateServiceRequest,
 } from '@homelobby/shared';
-import { ConfirmDialog, Select, TextArea, TextInput, ToggleRow, fieldLabelClass } from '../ui';
+import { ConfirmDialog, Field, Select, TextArea, TextInput, ToggleRow, fieldLabelClass } from '../ui';
 import { fetchFeatureAccess } from '../../services/featuresApi';
 import { StatusChip } from '../ui/StatusChip';
 import { LAN_ONLY_HINT } from './ServiceCard';
@@ -465,12 +465,8 @@ export function AdminServicesPanel({
       </div>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-        <div>
-          <label htmlFor={nameId} className={fieldLabelClass}>
-            Name
-          </label>
+        <Field label="Name" htmlFor={nameId}>
           <TextInput
-            id={nameId}
             name="name"
             type="text"
             required
@@ -486,14 +482,10 @@ export function AdminServicesPanel({
             }}
             placeholder="Plex Media Server"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor={slugId} className={fieldLabelClass}>
-            Slug
-          </label>
+        <Field label="Slug" htmlFor={slugId}>
           <TextInput
-            id={slugId}
             name="slug"
             type="text"
             required
@@ -506,7 +498,7 @@ export function AdminServicesPanel({
             }}
             placeholder="plex-media-server"
           />
-        </div>
+        </Field>
 
         <fieldset className="col-span-full">
           <legend className={fieldLabelClass}>Categories (Select One or More)</legend>
@@ -538,12 +530,8 @@ export function AdminServicesPanel({
           </div>
         </fieldset>
 
-        <div>
-          <label htmlFor={iconId} className={fieldLabelClass}>
-            Icon
-          </label>
+        <Field label="Icon" htmlFor={iconId}>
           <Select
-            id={iconId}
             name="icon"
             value={form.icon}
             onChange={(event) => {
@@ -559,14 +547,10 @@ export function AdminServicesPanel({
               </option>
             ))}
           </Select>
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor={visibilityId} className={fieldLabelClass}>
-            Visibility
-          </label>
+        <Field label="Visibility" htmlFor={visibilityId}>
           <Select
-            id={visibilityId}
             name="visibility"
             value={form.visibility}
             onChange={(event) => {
@@ -582,14 +566,10 @@ export function AdminServicesPanel({
               </option>
             ))}
           </Select>
-        </div>
+        </Field>
 
-        <div>
-          <label htmlFor={sortOrderId} className={fieldLabelClass}>
-            Sort order
-          </label>
+        <Field label="Sort order" htmlFor={sortOrderId}>
           <TextInput
-            id={sortOrderId}
             name="sortOrder"
             type="number"
             min={0}
@@ -599,7 +579,7 @@ export function AdminServicesPanel({
               setForm((prev) => ({ ...prev, sortOrder: event.target.value }));
             }}
           />
-        </div>
+        </Field>
 
         <div className="pt-2">
           <ToggleRow
@@ -615,37 +595,33 @@ export function AdminServicesPanel({
         </div>
 
         <div className="col-span-full">
-          <label htmlFor={descriptionId} className={fieldLabelClass}>
-            Description
-          </label>
-          <TextArea
-            id={descriptionId}
-            name="description"
-            rows={2}
-            maxLength={240}
-            value={form.description}
-            onChange={(event) => {
-              setForm((prev) => ({ ...prev, description: event.target.value }));
-            }}
-            placeholder="Stream movies, shows, and live TV"
-          />
+          <Field label="Description" htmlFor={descriptionId}>
+            <TextArea
+              name="description"
+              rows={2}
+              maxLength={240}
+              value={form.description}
+              onChange={(event) => {
+                setForm((prev) => ({ ...prev, description: event.target.value }));
+              }}
+              placeholder="Stream movies, shows, and live TV"
+            />
+          </Field>
         </div>
 
         <div className="lg:col-span-1 2xl:col-span-2">
-          <label htmlFor={launchUrlId} className={fieldLabelClass}>
-            Launch URL
-          </label>
-          <TextInput
-            id={launchUrlId}
-            name="launchUrl"
-            type="url"
-            required
-            value={form.launchUrl}
-            onChange={(event) => {
-              setForm((prev) => ({ ...prev, launchUrl: event.target.value }));
-            }}
-            placeholder="https://plex.example.com"
-          />
+          <Field label="Launch URL" htmlFor={launchUrlId}>
+            <TextInput
+              name="launchUrl"
+              type="url"
+              required
+              value={form.launchUrl}
+              onChange={(event) => {
+                setForm((prev) => ({ ...prev, launchUrl: event.target.value }));
+              }}
+              placeholder="https://plex.example.com"
+            />
+          </Field>
 
           <label htmlFor={launchVisibilityId} className={`${fieldLabelClass} mt-3`}>
             Link for users
@@ -673,12 +649,8 @@ export function AdminServicesPanel({
           </p>
         </div>
 
-        <div>
-          <label htmlFor={actionLabelId} className={fieldLabelClass}>
-            Primary button label
-          </label>
+        <Field label="Primary button label" htmlFor={actionLabelId}>
           <TextInput
-            id={actionLabelId}
             name="actionLabel"
             type="text"
             maxLength={32}
@@ -688,7 +660,7 @@ export function AdminServicesPanel({
             }}
             placeholder="Open (or Get the App)"
           />
-        </div>
+        </Field>
 
         <div className="col-span-full space-y-2 rounded-card border border-line-subtle bg-surface p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -867,19 +839,17 @@ export function AdminServicesPanel({
         </div>
 
         <div className="col-span-full">
-          <label htmlFor={healthProbeUrlId} className={fieldLabelClass}>
-            Health Probe URL (Optional)
-          </label>
-          <TextInput
-            id={healthProbeUrlId}
-            name="healthProbeUrl"
-            type="url"
-            value={form.healthProbeUrl}
-            onChange={(event) => {
-              setForm((prev) => ({ ...prev, healthProbeUrl: event.target.value }));
-            }}
-            placeholder="https://plex.example.com/identity"
-          />
+          <Field label="Health Probe URL (Optional)" htmlFor={healthProbeUrlId}>
+            <TextInput
+              name="healthProbeUrl"
+              type="url"
+              value={form.healthProbeUrl}
+              onChange={(event) => {
+                setForm((prev) => ({ ...prev, healthProbeUrl: event.target.value }));
+              }}
+              placeholder="https://plex.example.com/identity"
+            />
+          </Field>
         </div>
 
         {form.visibility === 'allowlist' && (

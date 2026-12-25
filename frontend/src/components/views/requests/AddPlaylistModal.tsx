@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { ListMusic, Plus } from 'lucide-react';
 import type { CreateMusicPlaylistRequest } from '@homelobby/shared';
-import { Modal } from '../../ui';
+import { Field, Modal } from '../../ui';
 
 export interface AddPlaylistModalProps {
   readonly open: boolean;
@@ -89,15 +89,12 @@ export function AddPlaylistModal({
         }}
       >
           <div className="space-y-4">
-            <div>
-              <label
-                htmlFor={urlInputId}
-                className="mb-1.5 block font-mono text-micro font-semibold uppercase tracking-wider text-ink-secondary"
-              >
-                Playlist URL or ID
-              </label>
+            <Field
+              label="Playlist URL or ID"
+              htmlFor={urlInputId}
+              hint="Paste a Spotify, Deezer, or YouTube Music playlist URL or raw playlist ID."
+            >
               <input
-                id={urlInputId}
                 name="playlistUrlOrId"
                 type="text"
                 value={urlOrId}
@@ -106,20 +103,10 @@ export function AddPlaylistModal({
                 autoFocus
                 className="h-9 w-full rounded-ctl border border-line bg-obsidian px-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
               />
-              <p className="mt-1.5 text-micro text-ink-muted">
-                Paste a Spotify, Deezer, or YouTube Music playlist URL or raw playlist ID.
-              </p>
-            </div>
+            </Field>
 
-            <div>
-              <label
-                htmlFor={serviceSelectId}
-                className="mb-1.5 block font-mono text-micro font-semibold uppercase tracking-wider text-ink-secondary"
-              >
-                Music service
-              </label>
+            <Field label="Music service" htmlFor={serviceSelectId}>
               <select
-                id={serviceSelectId}
                 name="playlistService"
                 value={service}
                 onChange={(e) => {
@@ -137,7 +124,7 @@ export function AddPlaylistModal({
                 <option value="deezer">Deezer</option>
                 <option value="youtube_music">YouTube Music</option>
               </select>
-            </div>
+            </Field>
 
             {error && (
               <p
