@@ -470,13 +470,24 @@ describe('comics routes', () => {
     }
   });
 
-  it('proxies series and book covers through HomeLobby', async () => {
+  it('proxies series and book covers through HomeLobby with cache headers and 304 revalidation', async () => {
     const h = await setup();
     for (const url of ['/api/comics/komga/S1/cover', '/api/comics/komga/S1/books/B1/cover']) {
       const res = await h.app.inject({ method: 'GET', url, headers: { cookie: h.cookie } });
       expect(res.statusCode, url).toBe(200);
       expect(res.headers['content-type']).toBe('image/jpeg');
-      expect(res.headers['cache-control']).toBe('private, max-age=3600');
+      expect(res.headers['cache-control']).toBe(
+        'private, max-age=86400, stale-while-revalidate=604800',
+      );
+      const etag = res.headers['etag'];
+      expect(etag).toMatch(/^W\/"/);
+
+      const notModified = await h.app.inject({
+        method: 'GET',
+        url,
+        headers: { cookie: h.cookie, 'if-none-match': String(etag) },
+      });
+      expect(notModified.statusCode, `${url} 304`).toBe(304);
     }
     const missing = await h.app.inject({ method: 'GET', url: '/api/comics/komga/S1/books/ZZ/cover', headers: { cookie: h.cookie } });
     expect(missing.statusCode).toBe(404);

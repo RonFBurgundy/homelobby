@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { ImageResponse } from '../providers/media.js';
 import type { AuthSession } from '../security/sessions.js';
 import {
   TrackseerrAccountMissingError,
@@ -13,11 +15,60 @@ import {
 } from '../services/issues/index.js';
 
 /** Parses a digits-only query value; anything else (or absurdly long) is ignored. */
+/** Parses a digits-only query value; anything else (or absurdly long) is ignored. */
 export function parseDigits(raw: unknown): number | null {
   if (typeof raw !== 'string' || !/^\d{1,9}$/.test(raw)) {
     return null;
   }
   return Number.parseInt(raw, 10);
+}
+
+export const COVER_CACHE_CONTROL = 'private, max-age=86400, stale-while-revalidate=604800';
+
+export function buildCoverEtag(
+  cover: Pick<ImageResponse, 'buffer' | 'etag' | 'lastModified'>,
+): string {
+  const len = cover.buffer.byteLength;
+  const parts: string[] = [String(len)];
+  if (cover.etag) parts.push(cover.etag);
+  if (cover.lastModified) parts.push(cover.lastModified);
+  if (parts.length === 1) {
+    return `W/"${len}"`;
+  }
+  const digest = createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 16);
+  return `W/"${len}-${digest}"`;
+}
+
+function stripWeakPrefix(tag: string): string {
+  return tag.startsWith('W/') || tag.startsWith('w/') ? tag.slice(2) : tag;
+}
+
+function matchesIfNoneMatch(headerValue: string | string[] | undefined, etag: string): boolean {
+  if (!headerValue) return false;
+  const raw = Array.isArray(headerValue) ? headerValue.join(',') : headerValue;
+  const target = stripWeakPrefix(etag);
+  for (const part of raw.split(',')) {
+    const candidate = part.trim();
+    if (candidate === '*') return true;
+    if (candidate.length > 0 && stripWeakPrefix(candidate) === target) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Sends a proxied cover image with long private caching, weak ETag, and 304 revalidation. */
+export function sendCoverResponse(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  cover: ImageResponse,
+): FastifyReply {
+  const etag = buildCoverEtag(cover);
+  reply.header('Cache-Control', COVER_CACHE_CONTROL).header('ETag', etag);
+  if (matchesIfNoneMatch(request.headers['if-none-match'], etag)) {
+    return reply.code(304).send();
+  }
+  return reply.code(200).header('Content-Type', cover.contentType).send(cover.buffer);
 }
 
 export function requireSession(request: FastifyRequest, reply: FastifyReply): AuthSession | null {

@@ -14,8 +14,15 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
 const CREATE_KINDS: ReadonlySet<string> = new Set(['media', 'movie', 'tv']);
 
 const DETAIL_FIELDS: readonly IssueDetailField[] = [
-  { key: 'problemSeason', label: 'Season (optional)', type: 'number', appliesTo: ['tv'], min: 0 },
-  { key: 'problemEpisode', label: 'Episode (optional)', type: 'number', appliesTo: ['tv'], min: 0 },
+  { key: 'problemSeason', label: 'Season', type: 'season', appliesTo: ['tv'], min: 0 },
+  {
+    key: 'problemEpisode',
+    label: 'Episode',
+    type: 'episode',
+    appliesTo: ['tv'],
+    dependsOn: 'problemSeason',
+    min: 0,
+  },
 ];
 
 function parseNumericId(id: string): number | null {

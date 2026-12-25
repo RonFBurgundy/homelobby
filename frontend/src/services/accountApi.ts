@@ -459,8 +459,12 @@ export async function updateUserPreferences(
   return UserPreferencesSchema.parse(data);
 }
 
+export interface FetchRecentRequestsParams extends RecentRequestsQuery {
+  readonly fresh?: boolean;
+}
+
 export async function fetchRecentRequests(
-  filter: RecentRequestsQuery = {},
+  filter: FetchRecentRequestsParams = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<RecentRequestsResponse> {
   const params = new URLSearchParams();
@@ -471,9 +475,12 @@ export async function fetchRecentRequests(
     params.set('mediaType', filter.mediaType);
   }
   const qs = params.toString();
+  const init: RequestInit = filter.fresh
+    ? { method: 'GET', headers: { 'Cache-Control': 'no-cache' } }
+    : { method: 'GET' };
   const data = await requestJson(
     qs.length > 0 ? `/api/requests/recent?${qs}` : '/api/requests/recent',
-    { method: 'GET' },
+    init,
     fetchImpl,
   );
   return RecentRequestsResponseSchema.parse(data);

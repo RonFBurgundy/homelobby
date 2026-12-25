@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import type Database from 'better-sqlite3';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   ComicExternalIdSchema,
   ComicSeriesDetailResponseSchema,
@@ -11,11 +11,11 @@ import {
   type ComicLibrary,
   type ComicSeries,
 } from '@homelobby/shared';
-import type { ComicCover, ComicSource, ComicSourceRegistry } from '../services/comics/index.js';
+import type { ComicSource, ComicSourceRegistry } from '../services/comics/index.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { contentDisposition } from '../providers/media.js';
 import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
-import { errorMessage } from './shared.js';
+import { errorMessage, sendCoverResponse } from './shared.js';
 
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 100;
@@ -55,14 +55,6 @@ export async function registerComicsRoutes(
     const source = opts.sources.get(sourceId.data);
     if (!source || !source.isAvailable()) return null;
     return { source, seriesId: seriesId.data };
-  }
-
-  function sendCover(reply: FastifyReply, cover: ComicCover) {
-    return reply
-      .code(200)
-      .header('Content-Type', cover.contentType)
-      .header('Cache-Control', 'private, max-age=3600')
-      .send(cover.buffer);
   }
 
   app.get<{ Querystring: { q?: string; page?: string; limit?: string; library?: string } }>(
@@ -206,7 +198,7 @@ export async function registerComicsRoutes(
       try {
         const cover = await resolved.source.fetchSeriesCover(resolved.seriesId);
         if (!cover) return reply.code(404).send({ error: 'Cover not found' });
-        return sendCover(reply, cover);
+        return sendCoverResponse(request, reply, cover);
       } catch (err) {
         request.log.warn(
           { sourceId: resolved.source.sourceId, seriesId: resolved.seriesId, err: errorMessage(err) },
@@ -227,7 +219,7 @@ export async function registerComicsRoutes(
       try {
         const cover = await resolved.source.fetchBookCover(resolved.seriesId, bookId.data);
         if (!cover) return reply.code(404).send({ error: 'Cover not found' });
-        return sendCover(reply, cover);
+        return sendCoverResponse(request, reply, cover);
       } catch (err) {
         request.log.warn(
           {
@@ -247,6 +239,7 @@ export async function registerComicsRoutes(
     '/api/comics/:sourceId/:seriesId/books/:bookId/download',
     {
       preHandler: [requireAuth],
+      compress: false,
       config: { rateLimit: { max: 15, timeWindow: '1 minute' } },
     },
     async (request, reply) => {

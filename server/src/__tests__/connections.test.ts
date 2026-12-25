@@ -392,4 +392,35 @@ describe('GET /api/admin/connections', () => {
     const [item] = await service.list();
     expect(item?.details).toEqual([{ label: 'Queue', value: 'Backed up', tone: 'warn' }]);
   });
+
+  it('adds a non-failing Calibre-Web thumbnail advisory only when thumbnailStatus() is disabled', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => okResponse());
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      CALIBRE_WEB_URL: SECRET_VALUES['CALIBRE_WEB_URL'] ?? '',
+    });
+    let status: 'enabled' | 'disabled' | 'unknown' = 'unknown';
+    const service = createConnectionService({
+      descriptors: createDefaultIntegrationRegistry().list(),
+      config,
+      fetchImpl: fetchMock,
+      bookLibrary: { thumbnailStatus: () => status },
+    });
+
+    const unknownCalibre = (await service.list()).find((i) => i.slug === 'calibre-web');
+    expect(unknownCalibre?.state).toBe('reachable');
+    expect(unknownCalibre?.advisories).toBeUndefined();
+
+    status = 'disabled';
+    const disabledCalibre = (await service.list()).find((i) => i.slug === 'calibre-web');
+    expect(disabledCalibre?.state).toBe('reachable');
+    expect(disabledCalibre?.advisories).toEqual([
+      'Cover thumbnails are off in Calibre-Web. Turn on thumbnail generation (Admin › Scheduled tasks) so book pages load faster.',
+    ]);
+
+    status = 'enabled';
+    const enabledCalibre = (await service.list()).find((i) => i.slug === 'calibre-web');
+    expect(enabledCalibre?.state).toBe('reachable');
+    expect(enabledCalibre?.advisories).toBeUndefined();
+  });
 });

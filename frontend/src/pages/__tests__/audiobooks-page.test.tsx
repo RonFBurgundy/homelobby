@@ -7,6 +7,7 @@ import { parseRoute } from '../../navigation';
 import {
   createDefaultPageRegistry,
   isTabVisible,
+  prefetchPage,
   visibleNavItems,
   type PageContext,
   type PageDef,
@@ -179,8 +180,9 @@ describe('audiobooks and books top-level page decoupling', () => {
     expect(renderHub(booksOnly)).not.toContain('>Audiobooks</span>');
   });
 
-  it('renders AudiobooksView directly from the audiobooks page definition', () => {
+  it('renders AudiobooksView directly from the audiobooks page definition', async () => {
     const registry = createDefaultPageRegistry();
+    await prefetchPage('audiobooks');
     const html = renderToStaticMarkup(<>{registry.get('audiobooks')?.render(context())}</>);
 
     expect(html).toContain('Search audiobooks…');

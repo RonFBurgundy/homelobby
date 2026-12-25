@@ -36,6 +36,8 @@ export {
   fetchUpgradesOverview,
   getBookCoverUrl,
   getBookDownloadUrl,
+  withBookCoverSize,
+  type BookCoverSize,
   pollPlexPin,
   postAdminStatusRefresh,
   postBookRequest,

@@ -11,3 +11,12 @@ export type {
 } from './types';
 export { createPageMemory, type PageMemory } from './memory';
 export { createUserPageState, type UserPageState } from './pageState';
+export {
+  getPageLoader,
+  getRegisteredPageLoaders,
+  lazyPageView,
+  prefetchPage,
+  registerPageLoader,
+  scheduleIdlePagePrefetch,
+  type PageModuleLoader,
+} from './lazy';

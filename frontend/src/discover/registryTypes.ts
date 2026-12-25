@@ -4,7 +4,7 @@ import type { FeedRowDensity } from '../components/ui/FeedRowFrame';
 import type { DetailHostState, DetailRef } from '../detail';
 import type { FeatureRequirement } from '../features/availability';
 import type { DiscoverFilter } from './filters';
-import type { RegisterRowRef, UnifiedRowEntry } from './providers/types';
+import type { DiscoverLoadStartOptions, RegisterRowRef, UnifiedRowEntry } from './providers/types';
 
 /** A row slot a provider expects to populate, used to lay out skeletons in final order before data arrives. */
 export interface DeclaredRowSlot {
@@ -71,17 +71,17 @@ export interface DiscoverFilterContext extends DiscoverPeerContext {
 }
 
 export interface DiscoverLoadHandle {
-  start(): Promise<unknown>;
+  start(options?: DiscoverLoadStartOptions): Promise<unknown>;
   apply(result: PromiseSettledResult<unknown>): void;
 }
 
 /** Types a typed load step for the registry, which only sees results as `unknown`. */
 export function defineLoad<T>(step: {
-  readonly start: () => Promise<T>;
+  readonly start: (options?: DiscoverLoadStartOptions) => Promise<T>;
   readonly apply: (result: PromiseSettledResult<T>) => void;
 }): DiscoverLoadHandle {
   return {
-    start: () => step.start(),
+    start: (options) => step.start(options),
     // Each result comes from this same step's `start`, so the narrowing holds.
     apply: (result) => step.apply(result as PromiseSettledResult<T>),
   };

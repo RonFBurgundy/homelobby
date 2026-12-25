@@ -1,7 +1,11 @@
 import { BookOpenText } from 'lucide-react';
 import { FEATURE_IDS } from '@homelobby/shared';
-import { ComicsView } from '../../components/views';
+import { lazyPageView } from '../lazy';
 import type { PageDef } from '../types';
+
+const ComicsView = lazyPageView('comics', () =>
+  import('../../components/views/ComicsView').then((m) => ({ default: m.ComicsView })),
+);
 
 export const comicsPage: PageDef = {
   id: 'comics',

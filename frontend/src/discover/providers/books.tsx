@@ -147,7 +147,7 @@ export function useBooksDiscover(csrfToken: string | null): BooksDiscoverState {
 
   const loadNew = useMemo<DiscoverLoadStep<BooksResult>>(
     () => ({
-      start: () => fetchBooks({ feed: 'new' }),
+      start: (options) => fetchBooks(options?.fresh ? { feed: 'new', fresh: true } : { feed: 'new' }),
       apply: (newBooksRes) => {
         if (newBooksRes.status === 'fulfilled') {
           setBooksConfigured(newBooksRes.value.configured);
@@ -163,7 +163,7 @@ export function useBooksDiscover(csrfToken: string | null): BooksDiscoverState {
 
   const loadPopular = useMemo<DiscoverLoadStep<BooksResult>>(
     () => ({
-      start: () => fetchBooks({ feed: 'hot' }),
+      start: (options) => fetchBooks(options?.fresh ? { feed: 'hot', fresh: true } : { feed: 'hot' }),
       apply: (popBooksRes) => {
         if (popBooksRes.status === 'fulfilled' && popBooksRes.value.configured) {
           setPopularBooks(popBooksRes.value.books);
@@ -336,7 +336,7 @@ export function renderBooksFilterView({
   ) : (
     <div className="space-y-8 pb-6">
       {renderFilteredRecent()}
-      {nonEmptyBookDiscoverRows.map((row) => {
+      {nonEmptyBookDiscoverRows.map((row, rowIndex) => {
         const rowKey = `book-discover-${row.key}`;
         return (
           <FeedRowFrame
@@ -348,11 +348,12 @@ export function renderBooksFilterView({
             cardDensity="poster"
             fullWidth
           >
-            {row.items.map((book) => (
+            {row.items.map((book, index) => (
               <DiscoverBookPosterCard
                 key={`${row.key}-${book.id}`}
                 book={book}
                 hasAudiobook={libraryFormats.has(book.title, AUDIOBOOK_FORMAT, book.authors)}
+                priority={rowIndex === 0 && index < 8}
                 onOpen={openDiscoverBook}
               />
             ))}
@@ -375,11 +376,12 @@ export function renderBooksFilterView({
           cardDensity="poster"
           fullWidth
         >
-          {newBooks.map((book) => (
+          {newBooks.map((book, index) => (
             <BookCoverCard
               key={book.id}
               book={book}
               showFormats={false}
+              priority={nonEmptyBookDiscoverRows.length === 0 && index < 8}
               onOpen={openBook}
             />
           ))}

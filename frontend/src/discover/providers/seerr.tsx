@@ -76,7 +76,7 @@ export function useSeerrDiscover(): SeerrDiscoverState {
 
   const load = useMemo<DiscoverLoadStep<SeerrHomeResult>>(
     () => ({
-      start: () => fetchSeerrHome(),
+      start: (options) => fetchSeerrHome(options?.fresh ? { fresh: true } : undefined),
       apply: (seerrRes) => {
         if (seerrRes.status === 'fulfilled') {
           setConfigured(seerrRes.value.configured);

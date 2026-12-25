@@ -98,6 +98,7 @@ export function BooksView({
   const [collectionBooksLoading, setCollectionBooksLoading] = useState<boolean>(false);
   const [collectionBooksError, setCollectionBooksError] = useState<string | null>(null);
   const [bookCollectionsRefreshTick, setBookCollectionsRefreshTick] = useState<number>(0);
+  const freshBookCollectionsRef = useRef<boolean>(false);
   const [showCollectionFilter, setShowCollectionFilter] = useState<boolean>(false);
   const [collectionFilterQuery, setCollectionFilterQuery] = useState<string>('');
   const [showGenres, setShowGenres] = useState<boolean>(false);
@@ -120,7 +121,9 @@ export function BooksView({
       return;
     }
     let cancelled = false;
-    void fetchBookCollections()
+    const fresh = freshBookCollectionsRef.current;
+    freshBookCollectionsRef.current = false;
+    void fetchBookCollections(fresh ? { fresh: true } : undefined)
       .then((response) => {
         if (cancelled) {
           return;
@@ -489,6 +492,7 @@ export function BooksView({
         }
         onRefresh={() => {
           state.refresh();
+          freshBookCollectionsRef.current = true;
           setBookCollectionsRefreshTick((n) => n + 1);
         }}
         refreshing={
@@ -624,7 +628,7 @@ export function BooksView({
         ) : (
           <>
             <div className={cardGridClass(density, 'poster')}>
-              {state.books.map((book) => (
+              {state.books.map((book, index) => (
                 <BookCoverCard
                   key={book.id}
                   book={book}
@@ -633,6 +637,7 @@ export function BooksView({
                     void state.toggleBookmark(b);
                   }}
                   bookmarkBusy={togglingBookmark}
+                  priority={index < 8}
                   onOpen={setSelectedBook}
                 />
               ))}
@@ -1048,13 +1053,14 @@ function BookCollectionView({
         </div>
       ) : (
         <div className={cardGridClass(density, 'poster')}>
-          {books.map((book) => (
+          {books.map((book, index) => (
             <BookCoverCard
               key={book.id}
               book={book}
               saved={bookmarkedIds.has(book.id)}
               onToggleBookmark={onToggleBookmark}
               bookmarkBusy={bookmarkBusy}
+              priority={index < 8}
               onOpen={onOpen}
             />
           ))}
@@ -1099,13 +1105,19 @@ function SavedBooksGrid({
 
   return (
     <div className={cardGridClass(density, 'tile')}>
-      {bookmarks.map((item) => (
+      {bookmarks.map((item, index) => (
         <article
           key={item.bookId}
           className="flex gap-3 rounded-card border border-line bg-card p-3"
         >
           <div className="aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-ctl border border-line-subtle bg-surface">
-            <BookCover bookId={item.bookId} title={item.title} hasCover={item.hasCover} />
+            <BookCover
+              bookId={item.bookId}
+              title={item.title}
+              hasCover={item.hasCover}
+              size="thumb"
+              priority={index < 6}
+            />
           </div>
           <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
             <div>

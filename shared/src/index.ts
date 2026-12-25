@@ -2016,9 +2016,11 @@ export type IssueProviderCapabilities = z.infer<typeof IssueProviderCapabilities
 export const IssueDetailFieldSchema = z.object({
   key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/),
   label: z.string().min(1),
-  type: z.enum(['number', 'text']),
+  type: z.enum(['number', 'text', 'season', 'episode']),
   /** Target kinds the field applies to; omitted means all. */
   appliesTo: z.array(z.string()).optional(),
+  /** Key of the field this input depends on (e.g. an episode picker depends on the season field). */
+  dependsOn: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/).optional(),
   min: z.number().int().optional(),
 });
 export type IssueDetailField = z.infer<typeof IssueDetailFieldSchema>;

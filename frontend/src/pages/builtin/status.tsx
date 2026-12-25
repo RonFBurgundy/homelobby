@@ -1,7 +1,11 @@
 import { Activity } from 'lucide-react';
 import { FEATURE_IDS } from '@homelobby/shared';
-import { StatusView } from '../../components/views';
+import { lazyPageView } from '../lazy';
 import type { PageDef } from '../types';
+
+const StatusView = lazyPageView('status', () =>
+  import('../../components/views/StatusView').then((m) => ({ default: m.StatusView })),
+);
 
 export const statusPage: PageDef = {
   id: 'status',

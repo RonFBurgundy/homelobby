@@ -306,7 +306,7 @@ describe('podcast routes', () => {
     expect((await get('/api/podcasts/audiobookshelf/li_pod1/episodes/ep_nofile/download')).statusCode).toBe(404);
   });
 
-  it('proxies the cover through HomeLobby', async () => {
+  it('proxies the cover through HomeLobby with cache headers and 304 revalidation', async () => {
     const h = await setup();
     const res = await h.app.inject({
       method: 'GET',
@@ -315,7 +315,21 @@ describe('podcast routes', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('image/png');
-    expect(res.headers['cache-control']).toBe('private, max-age=3600');
+    expect(res.headers['cache-control']).toBe(
+      'private, max-age=86400, stale-while-revalidate=604800',
+    );
+    const etag = res.headers['etag'];
+    expect(etag).toMatch(/^W\/"/);
+
+    const notModified = await h.app.inject({
+      method: 'GET',
+      url: '/api/podcasts/audiobookshelf/li_pod1/cover',
+      headers: { cookie: h.cookie, 'if-none-match': String(etag) },
+    });
+    expect(notModified.statusCode).toBe(304);
+    expect(notModified.headers['cache-control']).toBe(
+      'private, max-age=86400, stale-while-revalidate=604800',
+    );
   });
 
   it('streams an episode download with attachment headers and the upstream file endpoint', async () => {

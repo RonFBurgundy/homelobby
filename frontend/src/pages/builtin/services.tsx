@@ -1,6 +1,10 @@
 import { Compass } from 'lucide-react';
-import { ServicesView } from '../../components/views';
+import { lazyPageView } from '../lazy';
 import type { PageDef } from '../types';
+
+const ServicesView = lazyPageView('services', () =>
+  import('../../components/views/ServicesView').then((m) => ({ default: m.ServicesView })),
+);
 
 export const servicesPage: PageDef = {
   id: 'services',

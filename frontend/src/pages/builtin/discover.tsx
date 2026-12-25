@@ -1,7 +1,11 @@
 import { Sparkles } from 'lucide-react';
-import { DiscoverView } from '../../components/views';
 import { navigate } from '../../navigation';
+import { lazyPageView } from '../lazy';
 import type { PageContext, PageDef } from '../types';
+
+const DiscoverView = lazyPageView('discover', () =>
+  import('../../components/views/DiscoverView').then((m) => ({ default: m.DiscoverView })),
+);
 
 function DiscoverPage({ ctx }: { readonly ctx: PageContext }): JSX.Element {
   return (

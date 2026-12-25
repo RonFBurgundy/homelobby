@@ -27,12 +27,14 @@ import {
   MediaPosterCard,
   MusicCoverCard,
   ReportIssueModal,
+  episodeOptions,
   SeeMoreCard,
 } from '../media';
 import { buildSearchState } from './search-test-utils';
 import { createEscapeKeyHandler } from '../media/AudiobookDetailModal';
 import { AudiobooksView } from '../views/AudiobooksView';
 import { BooksView } from '../views/BooksView';
+import { DiscoverBookPosterCard } from '../../discover/DiscoverBookPosterCard';
 import { FeaturesProvider } from '../../features';
 import { createDefaultSearchRegistry } from '../../search';
 import { DiscoverSearchResults } from '../views/DiscoverSearchResults';
@@ -1162,6 +1164,90 @@ describe('ReportIssueModal detail fields', () => {
     expect(html).toContain('name="device"');
     expect(html).toContain('type="text"');
   });
+
+  it('renders season and episode pickers when structure is provided, and falls back when missing', () => {
+    const pickerProviders: readonly IssueProviderInfo[] = [
+      {
+        id: 'seerr',
+        label: 'Movies & TV',
+        domain: 'media',
+        capabilities: { create: true, threads: true, comment: true, setStatus: true, unread: false },
+        issueTypes: [{ id: 'video', label: 'Video' }],
+        detailFields: [
+          { key: 'problemSeason', label: 'Season', type: 'season', appliesTo: ['tv'], min: 0 },
+          {
+            key: 'problemEpisode',
+            label: 'Episode',
+            type: 'episode',
+            appliesTo: ['tv'],
+            dependsOn: 'problemSeason',
+            min: 0,
+          },
+        ],
+        maxMessageLength: 500,
+      },
+    ];
+    const renderPicker = (descriptor: ReportIssueDescriptor): string =>
+      renderToStaticMarkup(
+        <ReportIssueModal open descriptor={descriptor} providers={pickerProviders} csrfToken="c" onClose={vi.fn()} />,
+      );
+
+    const withStructure = renderPicker({
+      provider: 'seerr',
+      target: { kind: 'tv', id: '1', title: 'Severance' },
+      structure: {
+        seasons: [
+          { number: 0, episodeCount: 0 },
+          { number: 1, episodeCount: 9 },
+          { number: 2, episodeCount: 10 },
+        ],
+      },
+    });
+    expect(withStructure).toContain('>Whole series</option>');
+    expect(withStructure).not.toContain('Specials');
+    expect(withStructure).toContain('<option value="1">Season 1</option>');
+    expect(withStructure).toContain('<option value="2">Season 2</option>');
+    expect(withStructure).toContain('>All episodes</option>');
+    expect(withStructure).toMatch(/<select[^>]*name="problemEpisode"[^>]*disabled=""/);
+
+    const withSpecials = renderPicker({
+      provider: 'seerr',
+      target: { kind: 'tv', id: '1', title: 'Doctor Who' },
+      structure: { seasons: [{ number: 0, episodeCount: 5 }, { number: 1, episodeCount: 13 }] },
+    });
+    expect(withSpecials).toContain('<option value="0">Specials</option>');
+
+    const withoutEpisodeCounts = renderPicker({
+      provider: 'seerr',
+      target: { kind: 'tv', id: '1', title: 'Severance' },
+      structure: { seasons: [{ number: 1 }, { number: 2 }] },
+    });
+    expect(withoutEpisodeCounts).toContain('>Whole series</option>');
+    expect(withoutEpisodeCounts).toContain('name="problemEpisode"');
+    expect(withoutEpisodeCounts).toContain('type="number"');
+
+    const withoutStructure = renderPicker({
+      provider: 'seerr',
+      target: { kind: 'tv', id: '1', title: 'Severance' },
+    });
+    expect(withoutStructure).not.toContain('Whole series');
+    expect(withoutStructure).toContain('name="problemSeason"');
+    expect(withoutStructure).toContain('type="number"');
+  });
+
+  it('episodeOptions returns 1..episodeCount for known seasons and [] otherwise', () => {
+    const structure = {
+      seasons: [
+        { number: 1, episodeCount: 3 },
+        { number: 2 },
+      ],
+    };
+    expect(episodeOptions(structure, 1)).toEqual([1, 2, 3]);
+    expect(episodeOptions(structure, 2)).toEqual([]);
+    expect(episodeOptions(structure, 99)).toEqual([]);
+    expect(episodeOptions(structure, null)).toEqual([]);
+    expect(episodeOptions(undefined, 1)).toEqual([]);
+  });
 });
 
 describe('Issues and book request rows', () => {
@@ -1457,5 +1543,60 @@ describe('More in this series row in detail modals', () => {
       <AudiobookDetailModal item={audio1} onClose={vi.fn()} similarItems={[audio1]} />,
     );
     expect(noSimilar).not.toContain('More by James S. A. Corey');
+  });
+
+  it('uses thumbnail book covers on cards/rails and full covers in BookDetailModal', () => {
+    const book: BookItem = {
+      id: 42,
+      title: 'Dune',
+      authors: ['Frank Herbert'],
+      published: '1965-08-01',
+      summary: 'Arrakis.',
+      categories: ['Sci-Fi'],
+      hasCover: true,
+      formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
+    };
+    const sibling: BookItem = { ...book, id: 43, title: 'Dune Messiah' };
+
+    const lazyCard = renderToStaticMarkup(<BookCoverCard book={book} onOpen={vi.fn()} />);
+    expect(lazyCard).toContain('src="/api/books/42/cover?size=thumb"');
+    expect(lazyCard).toContain('loading="lazy"');
+    expect(lazyCard).toContain('decoding="async"');
+    expect(lazyCard).not.toContain('fetchpriority="high"');
+
+    const eagerCard = renderToStaticMarkup(<BookCoverCard book={book} priority onOpen={vi.fn()} />);
+    expect(eagerCard).toContain('src="/api/books/42/cover?size=thumb"');
+    expect(eagerCard).toContain('loading="eager"');
+    expect(eagerCard).toContain('fetchpriority="high"');
+
+    const modalHtml = renderToStaticMarkup(
+      <BookDetailModal book={book} seriesBooks={[sibling]} onClose={vi.fn()} />,
+    );
+    expect(modalHtml).toContain('src="/api/books/42/cover"');
+    expect(modalHtml).toContain('src="/api/books/43/cover?size=thumb"');
+
+    const discoverLocal = renderToStaticMarkup(
+      <DiscoverBookPosterCard
+        book={{
+          id: 'cw-42',
+          title: 'Dune',
+          authors: ['Frank Herbert'],
+          year: 1965,
+          coverUrl: '/api/books/42/cover',
+          rating: null,
+          description: '',
+          isbn: null,
+          seriesName: null,
+          seriesPosition: null,
+          provider: 'hardcover',
+        }}
+        priority
+        onOpen={vi.fn()}
+      />,
+    );
+    expect(discoverLocal).toContain('src="/api/books/42/cover?size=thumb"');
+    expect(discoverLocal).toContain('loading="eager"');
+    expect(discoverLocal).toContain('fetchpriority="high"');
+    expect(discoverLocal).toContain('decoding="async"');
   });
 });

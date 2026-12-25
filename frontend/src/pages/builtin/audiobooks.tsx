@@ -1,7 +1,11 @@
 import { FEATURE_IDS } from '@homelobby/shared';
-import { AudiobookIcon } from '../../components/media';
-import { AudiobooksView } from '../../components/views';
+import { AudiobookIcon } from '../../components/media/AudiobookIcon';
+import { lazyPageView } from '../lazy';
 import type { PageDef } from '../types';
+
+const AudiobooksView = lazyPageView('audiobooks', () =>
+  import('../../components/views/AudiobooksView').then((m) => ({ default: m.AudiobooksView })),
+);
 
 export const audiobooksPage: PageDef = {
   id: 'audiobooks',

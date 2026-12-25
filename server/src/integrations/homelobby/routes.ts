@@ -289,6 +289,7 @@ export async function registerHomelobbyRoutes(
             }
             return record;
           })();
+          core.upstreamCaches?.invalidateRecentRequests();
           return reply.code(201).send({
             request: BookRequestRecordSchema.parse(created),
           });
@@ -386,6 +387,7 @@ export async function registerHomelobbyRoutes(
                     ? `${parsed.data.note.trim()} [${failureSuffix}]`
                     : failureSuffix,
                 });
+                core.upstreamCaches?.invalidateRecentRequests();
               }
             } catch (dbErr) {
               app.log.warn(
@@ -414,6 +416,7 @@ export async function registerHomelobbyRoutes(
               if (!hasCustomNote && outcome.note !== undefined) update.note = outcome.note;
               if (outcome.ref !== undefined) update.ref = outcome.ref;
               updateBookRequestFulfillment(db, created.id, update);
+              core.upstreamCaches?.invalidateRecentRequests();
             } catch (err) {
               if (controller.signal.aborted || !db.open) {
                 return;
@@ -439,6 +442,7 @@ export async function registerHomelobbyRoutes(
             .catch(() => undefined);
         }
 
+        core.upstreamCaches?.invalidateRecentRequests();
         return reply.code(201).send({
           request: BookRequestRecordSchema.parse(created),
         });
@@ -470,6 +474,7 @@ export async function registerHomelobbyRoutes(
       }
       backgroundFulfillControllers.get(id)?.abort();
       deleteBookRequest(db, id);
+      core.upstreamCaches?.invalidateRecentRequests();
       return reply.code(200).send({ ok: true });
     },
   );

@@ -1,11 +1,14 @@
-import { useCallback } from 'react';
+import { Suspense, lazy, useCallback } from 'react';
 import { LayoutList, Map as MapIcon } from 'lucide-react';
 import type { TasteMapArtist } from '@homelobby/shared';
 import { useTasteMap } from '../../../hooks/useTasteMap';
 import { searchMusicUnified } from '../../../services/trackseerrApi';
 import { resolveMusicDetailTarget } from '../../media';
-import { TasteMapPanel } from './TasteMapPanel';
 import type { MusicViewMode } from './musicViewMode';
+
+const LazyTasteMapPanel = lazy(() =>
+  import('./TasteMapPanel').then((m) => ({ default: m.TasteMapPanel })),
+);
 
 export interface MusicViewToggleProps {
   readonly mode: MusicViewMode;
@@ -77,7 +80,19 @@ export function MusicTasteMapView({ csrfToken, userId, openMusicDetail }: MusicT
 
   return (
     <div className="flex min-h-0 flex-1 flex-col pt-3">
-      <TasteMapPanel taste={taste} onOpenArtist={openArtist} />
+      <Suspense
+        fallback={
+          <div
+            role="status"
+            aria-label="Loading taste map"
+            className="flex min-h-0 flex-1 items-center justify-center rounded-card border border-line-subtle bg-card"
+          >
+            <div className="h-24 w-48 animate-pulse rounded-ctl bg-surface" />
+          </div>
+        }
+      >
+        <LazyTasteMapPanel taste={taste} onOpenArtist={openArtist} />
+      </Suspense>
     </div>
   );
 }

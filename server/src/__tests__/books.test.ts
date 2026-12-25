@@ -471,4 +471,200 @@ describe('/api/books routes', () => {
     });
     expect(badIdRes.statusCode).toBe(400);
   });
+
+  function buildJpegWithDimensions(
+    width: number,
+    height: number,
+    totalBytes: number,
+  ): Uint8Array<ArrayBuffer> {
+    const buf = new Uint8Array(new ArrayBuffer(totalBytes));
+    buf[0] = 0xff;
+    buf[1] = 0xd8; // SOI
+    buf[2] = 0xff;
+    buf[3] = 0xc0; // SOF0
+    const view = new DataView(buf.buffer);
+    view.setUint16(4, 11, false);
+    buf[6] = 8;
+    view.setUint16(7, height, false);
+    view.setUint16(9, width, false);
+    return buf;
+  }
+
+  it('fetches thumbnails via /opds/cover_240_240 with 404 fallback and detects disabled thumbnails by dimensions (or >600 KB fallback)', async () => {
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      CALIBRE_WEB_URL: 'http://192.168.1.10:8083',
+    });
+    const smallThumb = buildJpegWithDimensions(340, 510, 12_000);
+    // 300 KB noisy thumbnail with 340x510 dimensions must still be treated as enabled
+    const noisyThumb = buildJpegWithDimensions(340, 510, 300 * 1024);
+    const oversizedThumb = buildJpegWithDimensions(1000, 1500, 180 * 1024);
+    const unknownLargeThumb = new Uint8Array(new ArrayBuffer(650 * 1024));
+    unknownLargeThumb.set([0xff, 0xd8, 0xff, 0xe0], 0);
+    const fullCover = buildJpegWithDimensions(1000, 1500, 40_000);
+
+    const requestedPaths: string[] = [];
+    const mockFetch = vi.fn<typeof fetch>(async (input) => {
+      const path = new URL(String(input)).pathname;
+      requestedPaths.push(path);
+      if (path === '/opds/cover_240_240/10') {
+        return new Response(smallThumb, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+      }
+      if (path === '/opds/cover_240_240/14') {
+        return new Response(noisyThumb, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+      }
+      if (path === '/opds/cover_240_240/11') {
+        return new Response('Not found', { status: 404 });
+      }
+      if (path === '/opds/cover/11') {
+        return new Response(fullCover, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+      }
+      if (path === '/opds/cover_240_240/12') {
+        return new Response(oversizedThumb, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+      }
+      if (path === '/opds/cover_240_240/15') {
+        return new Response(unknownLargeThumb, {
+          status: 200,
+          headers: { 'content-type': 'image/jpeg' },
+        });
+      }
+      if (path === '/opds/cover/13') {
+        return new Response(fullCover, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+      }
+      return new Response('Not found', { status: 404 });
+    });
+
+    const infoSpy = vi.fn();
+    const warnSpy = vi.fn();
+    const client = createCalibreWebClient({
+      config,
+      fetchImpl: mockFetch,
+      logger: { info: infoSpy, warn: warnSpy },
+    });
+
+    expect(client.thumbnailStatus()).toBe('unknown');
+
+    // Full cover fetch uses /opds/cover/:id and does not alter thumbnail status
+    const full = await client.fetchCover(13);
+    expect(full?.buffer.byteLength).toBe(fullCover.byteLength);
+    expect(client.thumbnailStatus()).toBe('unknown');
+
+    // Small thumb uses /opds/cover_240_240/:id and marks thumbnails enabled
+    const thumb = await client.fetchCover(10, 'thumb');
+    expect(thumb?.buffer.byteLength).toBe(smallThumb.byteLength);
+    expect(client.thumbnailStatus()).toBe('enabled');
+
+    // 300 KB buffer with 340x510 JPEG header stays enabled (regression for byte-size false positive)
+    const noisy = await client.fetchCover(14, 'thumb');
+    expect(noisy?.buffer.byteLength).toBe(noisyThumb.byteLength);
+    expect(client.thumbnailStatus()).toBe('enabled');
+
+    // 404 on /opds/cover_240_240/:id falls back to /opds/cover/:id
+    const fallback = await client.fetchCover(11, 'thumb');
+    expect(fallback?.buffer.byteLength).toBe(fullCover.byteLength);
+
+    // 1000x1500 header marks thumbnails disabled and logs once per process
+    const bloated1 = await client.fetchCover(12, 'thumb');
+    expect(bloated1?.buffer.byteLength).toBe(oversizedThumb.byteLength);
+    expect(client.thumbnailStatus()).toBe('disabled');
+    expect(infoSpy).toHaveBeenCalledTimes(1);
+    expect(infoSpy.mock.calls[0]?.[1]).toContain(
+      'Calibre-Web returned full-size covers for thumbnail requests',
+    );
+
+    // Subsequent oversized thumb does not log a second time
+    await client.fetchCover(12, 'thumb');
+    expect(infoSpy).toHaveBeenCalledTimes(1);
+
+    // Unknown dimensions > 600 KB also marks thumbnails disabled
+    await client.fetchCover(15, 'thumb');
+    expect(client.thumbnailStatus()).toBe('disabled');
+
+    expect(requestedPaths).toEqual([
+      '/opds/cover/13',
+      '/opds/cover_240_240/10',
+      '/opds/cover_240_240/14',
+      '/opds/cover_240_240/11',
+      '/opds/cover/11',
+      '/opds/cover_240_240/12',
+      '/opds/cover_240_240/12',
+      '/opds/cover_240_240/15',
+    ]);
+  });
+
+  it('validates ?size=thumb|full on /api/books/:id/cover, sets cache headers + weak ETag, and returns 304 on If-None-Match', async () => {
+    const thumbBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x01, 0x02]);
+    const fullBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x03, 0x04, 0x05, 0x06]);
+    const seenPaths: string[] = [];
+
+    const mockFetch = vi.fn<typeof fetch>(async (input) => {
+      const path = new URL(String(input)).pathname;
+      seenPaths.push(path);
+      if (path === '/opds/cover_240_240/42') {
+        return new Response(thumbBytes, {
+          status: 200,
+          headers: {
+            'content-type': 'image/jpeg',
+            etag: '"cw-thumb-42"',
+            'last-modified': 'Wed, 01 Jan 2025 00:00:00 GMT',
+          },
+        });
+      }
+      if (path === '/opds/cover/42') {
+        return new Response(fullBytes, {
+          status: 200,
+          headers: { 'content-type': 'image/jpeg' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    });
+
+    const { app: server, sessionCookie } = await setupBooksApp(mockFetch);
+
+    const badSize = await server.inject({
+      method: 'GET',
+      url: '/api/books/42/cover?size=huge',
+      headers: { cookie: sessionCookie },
+    });
+    expect(badSize.statusCode).toBe(400);
+
+    const thumbRes = await server.inject({
+      method: 'GET',
+      url: '/api/books/42/cover?size=thumb',
+      headers: { cookie: sessionCookie },
+    });
+    expect(thumbRes.statusCode).toBe(200);
+    expect(thumbRes.rawPayload).toEqual(thumbBytes);
+    expect(thumbRes.headers['cache-control']).toBe(
+      'private, max-age=86400, stale-while-revalidate=604800',
+    );
+    const thumbEtag = String(thumbRes.headers['etag']);
+    expect(thumbEtag).toMatch(/^W\/"6-[0-9a-f]{16}"$/);
+
+    const revalidated = await server.inject({
+      method: 'GET',
+      url: '/api/books/42/cover?size=thumb',
+      headers: { cookie: sessionCookie, 'if-none-match': `"other", ${thumbEtag}` },
+    });
+    expect(revalidated.statusCode).toBe(304);
+    expect(revalidated.headers['cache-control']).toBe(
+      'private, max-age=86400, stale-while-revalidate=604800',
+    );
+    expect(revalidated.headers['etag']).toBe(thumbEtag);
+
+    const fullRes = await server.inject({
+      method: 'GET',
+      url: '/api/books/42/cover',
+      headers: { cookie: sessionCookie, 'if-none-match': 'W/"999"' },
+    });
+    expect(fullRes.statusCode).toBe(200);
+    expect(fullRes.rawPayload).toEqual(fullBytes);
+    expect(fullRes.headers['etag']).toBe('W/"8"');
+
+    expect(seenPaths).toEqual([
+      '/opds/cover_240_240/42',
+      '/opds/cover_240_240/42',
+      '/opds/cover/42',
+    ]);
+  });
 });

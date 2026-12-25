@@ -8,13 +8,13 @@ import type {
   MusicForMeSetup,
 } from '@homelobby/shared';
 import { FeedRowFrame, useToast } from '../../components/ui';
+import { MusicTasteMapView } from '../../components/music/tasteMap/MusicTasteMapSection';
 import {
-  MusicTasteMapView,
   readMusicViewPreference,
   resolveMusicViewMode,
   writeMusicViewPreference,
   type MusicViewMode,
-} from '../../components/music';
+} from '../../components/music/tasteMap/musicViewMode';
 import { MusicCoverCard, SeeMoreCard, capitalizeGenre, resolveMusicDetailTarget } from '../../components/media';
 import {
   appendRowPage,

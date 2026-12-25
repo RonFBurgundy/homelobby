@@ -15,7 +15,7 @@ export function createCalibreWebEbookSource(client: BookLibraryProvider): EbookL
     ...(listCollectionBooks
       ? { listCollectionBooks: (kind, id, offset) => listCollectionBooks.call(client, kind, id, offset) }
       : {}),
-    fetchCover: (bookId) => client.fetchCover(bookId),
+    fetchCover: (bookId, size) => client.fetchCover(bookId, size),
     fetchDownload: (bookId, format) => client.fetchDownload(bookId, format),
   };
 }

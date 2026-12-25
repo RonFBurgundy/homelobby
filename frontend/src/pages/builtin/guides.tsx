@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LifeBuoy } from 'lucide-react';
 import type { GuidesConfigResponse } from '@homelobby/shared';
-import { GuidesView, type GuideId } from '../../components/views';
 import {
   QUICK_CONNECT_PROVIDER_ID,
   availableGuideIds,
   isGuideId,
+  type GuideId,
 } from '../../components/views/guides';
 import { useGuidesConfig } from '../../hooks/useGuidesConfig';
-import { fetchAuthProviders } from '../../services';
+import { fetchAuthProviders } from '../../services/api';
+import { lazyPageView } from '../lazy';
 import { createPageMemory } from '../memory';
 import type { PageContext, PageDef } from '../types';
+
+const GuidesView = lazyPageView('guides', () =>
+  import('../../components/views/GuidesView').then((m) => ({ default: m.GuidesView })),
+);
 
 export function parseGuideFromSearch(search: string): GuideId | null {
   const value = new URLSearchParams(search).get('guide')?.trim().toLowerCase();

@@ -621,7 +621,7 @@ export function SeerrMediaDetailModal({
         open={issueOpen && canReportIssue}
         descriptor={
           detail !== null && canReportIssue
-            ? buildSeerrReport(detail.mediaDbId ?? 0, detail.title, detail.mediaType)
+            ? buildSeerrReport(detail.mediaDbId ?? 0, detail.title, detail.mediaType, detail.seasons)
             : null
         }
         csrfToken={csrfToken}

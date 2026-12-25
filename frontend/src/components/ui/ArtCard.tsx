@@ -27,6 +27,8 @@ export interface ArtCardProps {
   readonly menu?: ReactNode;
   /** Ref to the card's root element, e.g. for visibility tracking. */
   readonly cardRef?: Ref<HTMLDivElement>;
+  /** True for cards in the first visible row so the browser prioritizes above-the-fold art. */
+  readonly priority?: boolean;
   readonly className?: string;
 }
 
@@ -57,6 +59,7 @@ export function ArtCard({
   pressed,
   menu,
   cardRef,
+  priority = false,
   className = '',
 }: ArtCardProps): JSX.Element {
   const compact = useDensity() === 'compact';
@@ -73,7 +76,8 @@ export function ArtCard({
           <img
             src={imageUrl}
             alt={imageAlt}
-            loading="lazy"
+            loading={priority ? 'eager' : 'lazy'}
+            fetchpriority={priority ? 'high' : undefined}
             decoding="async"
             onError={() => setFailedUrl(imageUrl)}
             className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"

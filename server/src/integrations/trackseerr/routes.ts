@@ -118,7 +118,7 @@ async function registerTrackseerrRoutesGated(
   app: FastifyInstance,
   deps: RouteDeps<MusicRequestProvider>,
 ): Promise<void> {
-  const { client: trackseerr, guards, issueProviders } = deps;
+  const { client: trackseerr, guards, issueProviders, core } = deps;
   if (!trackseerr) {
     throw new Error('TrackSeerr routes need the TrackSeerr client');
   }
@@ -172,6 +172,7 @@ async function registerTrackseerrRoutesGated(
 
       try {
         const created = await trackseerr.createRequest(authSession.user, parsed.data);
+        core.upstreamCaches?.invalidateRecentRequests();
         return reply.code(201).send(CreateMusicRequestResponseSchema.parse(created));
       } catch (err) {
         if (err instanceof TrackseerrHttpError && err.status === 409) {
@@ -429,7 +430,9 @@ async function registerTrackseerrRoutesGated(
       if (!authSession) return;
       const requestId = request.params.id ?? '';
       try {
-        return await trackseerr.deleteRequest(authSession.user, requestId);
+        const deleted = await trackseerr.deleteRequest(authSession.user, requestId);
+        core.upstreamCaches?.invalidateRecentRequests();
+        return deleted;
       } catch (err) {
         if (
           err instanceof TrackseerrForbiddenError ||

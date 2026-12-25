@@ -59,9 +59,11 @@ export {
 } from './trackseerr.js';
 export type {
   BookCoverPayload,
+  BookCoverSize,
   BookDownloadPayload,
   BookLibraryProvider,
   BookMetadataProvider,
+  CalibreThumbnailStatus,
   ListBooksParams,
   MediaDiscoverParams,
   MediaRequestProvider,

@@ -61,6 +61,7 @@ import type {
   TasteSourceRegistry,
 } from '../services/recommendations/types.js';
 import type { WebhookAdapterRegistry } from '../services/webhooks/types.js';
+import type { UpstreamCaches } from '../lib/upstreamCaches.js';
 
 /** Launchpad service seed data, derived from a descriptor and its blueprint. */
 export interface ServiceBlueprint {
@@ -185,6 +186,8 @@ export interface CoreServices {
   readonly features: FeatureService;
   /** plex.tv sign-in client; the Plex descriptor builds its sign-in adapter from it. */
   readonly plexAuth: PlexAuthClient;
+  /** Shared SWR caches for slow upstream list endpoints and their invalidation hooks. */
+  readonly upstreamCaches?: UpstreamCaches;
   /** Clock override for tests. */
   readonly now?: () => Date;
   /** Per-integration outbound fetch override keyed by descriptor slug (tests). */

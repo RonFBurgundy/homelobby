@@ -44,6 +44,8 @@ import {
 import type { MediaRequestProvider } from '../../providers/index.js';
 import { MediaBackendRefusal } from '../../services/mediaBackends/types.js';
 import { createSeerrMediaBackend } from '../../services/mediaBackends/sources/seerr.js';
+import { isNoCacheRequest } from '../../lib/swrCache.js';
+import { createUpstreamCaches } from '../../lib/upstreamCaches.js';
 import type { RouteDeps } from '../types.js';
 import { registerSeerrAccountRoutes } from './accountRoutes.js';
 
@@ -64,6 +66,15 @@ export async function registerSeerrRoutes(
   // another configured backend outranks it); everything else on this page stays Seerr's.
   const seerrBackend = createSeerrMediaBackend(seerr);
   const media = () => core.mediaBackends.active() ?? seerrBackend;
+  const mediaHomeCache =
+    core.upstreamCaches?.mediaHome ?? createUpstreamCaches({ logger: app.log }).mediaHome;
+  const invalidateMediaCaches = (): void => {
+    core.upstreamCaches?.invalidateMediaHome();
+    core.upstreamCaches?.invalidateRecentRequests();
+    if (!core.upstreamCaches) {
+      mediaHomeCache.invalidate();
+    }
+  };
 
   await registerSeerrAccountRoutes(app, deps);
 
@@ -113,6 +124,7 @@ export async function registerSeerrRoutes(
 
       try {
         const created = await media().createRequest(authSession.user, parsed.data);
+        invalidateMediaCaches();
         return reply.code(201).send(CreateMediaRequestResponseSchema.parse(created));
       } catch (err) {
         if (err instanceof MediaBackendRefusal) {
@@ -133,15 +145,23 @@ export async function registerSeerrRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
+      const backend = media();
+      const bypass = isNoCacheRequest(request.headers['cache-control']);
       try {
-        const result = await media().discoverHome();
-        return SeerrHomeResponseSchema.parse(await core.mediaAvailability.overlayHome(result));
+        return await mediaHomeCache.get(
+          backend.id,
+          async () => {
+            const result = await backend.discoverHome();
+            return SeerrHomeResponseSchema.parse(await core.mediaAvailability.overlayHome(result));
+          },
+          { bypass },
+        );
       } catch (err) {
         request.log.warn(
-          { err: errorMessage(err), backend: media().id },
+          { err: errorMessage(err), backend: backend.id },
           'Failed to fetch media discovery home',
         );
-        return reply.code(502).send({ error: `Unable to reach ${media().label}` });
+        return reply.code(502).send({ error: `Unable to reach ${backend.label}` });
       }
     },
   );
@@ -280,7 +300,9 @@ export async function registerSeerrRoutes(
       }
 
       try {
-        return await media().deleteRequest(authSession.user, requestId);
+        const deleted = await media().deleteRequest(authSession.user, requestId);
+        invalidateMediaCaches();
+        return deleted;
       } catch (err) {
         const message = errorMessage(err);
         if (err instanceof MediaBackendRefusal) {
@@ -316,6 +338,7 @@ export async function registerSeerrRoutes(
           requestId,
           parsed.data.seasons,
         );
+        invalidateMediaCaches();
         return SeerrRequestRecordSchema.parse(updated);
       } catch (err) {
         if (err instanceof SeerrHttpError && [400, 404, 409].includes(err.status)) {

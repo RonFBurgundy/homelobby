@@ -1,6 +1,8 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
-import { RecentRequestsQuerySchema, RecentRequestsResponseSchema } from '@homelobby/shared';
+import { RecentRequestsQuerySchema, RecentRequestsResponseSchema, type RecentRequestsResponse } from '@homelobby/shared';
+import { isNoCacheRequest, type SwrCache } from '../lib/swrCache.js';
+import { createUpstreamCaches } from '../lib/upstreamCaches.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { FeatureGate } from '../services/features/visibility.js';
 import { buildRecentFeed, type RequestSourceRegistry } from '../services/requests/index.js';
@@ -17,6 +19,7 @@ export interface RequestsRoutesOptions {
   /** Switched-off features are left out of the feed at request time. */
   readonly features?: FeatureGate;
   readonly sessionSecret?: string;
+  readonly recentCache?: SwrCache<RecentRequestsResponse>;
 }
 
 export async function registerRequestsRoutes(
@@ -27,6 +30,7 @@ export async function registerRequestsRoutes(
     opts.db,
     opts.sessionSecret,
   );
+  const recentCache = opts.recentCache ?? createUpstreamCaches({ logger: app.log }).recentRequests;
 
   // --- Unified Recently Requested Feed ---
 
@@ -54,15 +58,23 @@ export async function registerRequestsRoutes(
       }
 
       const viewer = authSession.user;
-      const items = await buildRecentFeed(opts.requestSources, {
-        viewer,
-        isAdmin: viewer.role === 'admin',
-        domain: domainFilter,
-        mediaType: mediaTypeFilter,
-        ...(opts.features ? { features: opts.features } : {}),
-        log: request.log,
-      });
-      return RecentRequestsResponseSchema.parse({ items });
+      const cacheKey = `${viewer.id}:${viewer.role}:${domainFilter ?? ''}:${mediaTypeFilter ?? ''}`;
+      const bypass = isNoCacheRequest(request.headers['cache-control']);
+      return await recentCache.get(
+        cacheKey,
+        async () => {
+          const items = await buildRecentFeed(opts.requestSources, {
+            viewer,
+            isAdmin: viewer.role === 'admin',
+            domain: domainFilter,
+            mediaType: mediaTypeFilter,
+            ...(opts.features ? { features: opts.features } : {}),
+            log: request.log,
+          });
+          return RecentRequestsResponseSchema.parse({ items });
+        },
+        { bypass },
+      );
     },
   );
 }

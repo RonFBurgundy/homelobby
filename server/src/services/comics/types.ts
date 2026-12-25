@@ -7,6 +7,8 @@ import type {
 export interface ComicCover {
   readonly buffer: Buffer;
   readonly contentType: string;
+  readonly etag?: string;
+  readonly lastModified?: string;
 }
 
 export interface ComicBookDownload {

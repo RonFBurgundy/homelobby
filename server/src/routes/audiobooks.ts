@@ -12,7 +12,7 @@ import type { LibraryIndexService } from '../services/libraryIndex/service.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { contentDisposition } from '../providers/media.js';
 import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
-import { errorMessage } from './shared.js';
+import { errorMessage, sendCoverResponse } from './shared.js';
 
 const ITEM_ID_REGEX = /^[A-Za-z0-9_-]{1,128}$/;
 const DEFAULT_LIMIT = 24;
@@ -126,11 +126,7 @@ export async function registerAudiobooksRoutes(
         if (!cover) {
           return reply.code(404).send({ error: 'Cover not found' });
         }
-        return reply
-          .code(200)
-          .header('Content-Type', cover.contentType)
-          .header('Cache-Control', 'private, max-age=3600')
-          .send(cover.buffer);
+        return sendCoverResponse(request, reply, cover);
       } catch (err) {
         request.log.warn(
           { source: source?.label, itemId, err: errorMessage(err) },
@@ -145,6 +141,7 @@ export async function registerAudiobooksRoutes(
     '/api/audiobooks/:id/download',
     {
       preHandler: [requireAuth],
+      compress: false,
       config: {
         rateLimit: { max: 15, timeWindow: '1 minute' },
       },

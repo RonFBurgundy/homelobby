@@ -10,13 +10,20 @@ import {
   type BookFormat,
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
+import { readImageDimensions } from '../lib/imageDimensions.js';
 import { validateServiceUrl } from '../security/ssrf.js';
 import { readImageResponse } from './media.js';
+import type { ProviderRegistryLogger } from './registry.js';
+import type { BookCoverSize, CalibreThumbnailStatus } from './types.js';
 
 const OPDS_TIMEOUT_MS = 10_000;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 const MAX_COVER_BYTES = 5 * 1024 * 1024;
+const THUMBNAIL_MAX_DIMENSION_PX = 800;
+const THUMBNAIL_FALLBACK_MAX_BYTES = 600 * 1024;
 const MAX_BOOK_BYTES = 150 * 1024 * 1024;
+
+let loggedThumbnailsDisabled = false;
 
 export interface ListBooksParams {
   readonly feed: BookFeed;
@@ -27,6 +34,8 @@ export interface ListBooksParams {
 export interface BookCoverPayload {
   readonly buffer: Buffer;
   readonly contentType: string;
+  readonly etag?: string;
+  readonly lastModified?: string;
 }
 
 export interface BookDownloadPayload {
@@ -38,7 +47,8 @@ export interface BookDownloadPayload {
 export interface CalibreWebClient {
   readonly isConfigured: boolean;
   listBooks(params: ListBooksParams): Promise<BooksListResponse>;
-  fetchCover(bookId: number): Promise<BookCoverPayload | null>;
+  fetchCover(bookId: number, size?: BookCoverSize): Promise<BookCoverPayload | null>;
+  thumbnailStatus(): CalibreThumbnailStatus;
   fetchDownload(bookId: number, format: BookFormat): Promise<BookDownloadPayload | null>;
   listCollections(): Promise<BookCollectionsResponse>;
   listCollectionBooks(
@@ -51,6 +61,7 @@ export interface CalibreWebClient {
 export interface CreateCalibreWebClientOptions {
   readonly config: AppConfig;
   readonly fetchImpl?: typeof fetch;
+  readonly logger?: ProviderRegistryLogger;
 }
 
 function decodeXmlEntities(input: string): string {
@@ -335,11 +346,13 @@ function extractFilenameFromHeader(header: string | null, fallback: string): str
 export function createCalibreWebClient(
   options: CreateCalibreWebClientOptions,
 ): CalibreWebClient {
-  const { config } = options;
+  const { config, logger } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
 
   const trimmedUrl = config.calibreWebUrl.trim();
   const isConfigured = trimmedUrl.length > 0;
+  let thumbnailsLikelyDisabled: boolean | null = null;
+  let thumbnailCheckedAt: number | null = null;
 
   function buildHeaders(accept: string): Record<string, string> {
     const headers: Record<string, string> = { Accept: accept };
@@ -430,12 +443,11 @@ export function createCalibreWebClient(
     };
   }
 
-  async function fetchCover(bookId: number): Promise<BookCoverPayload | null> {
-    if (!isConfigured) {
-      return null;
-    }
-
-    const url = resolveValidatedUrl(`/opds/cover/${bookId}`);
+  async function fetchCoverFromPath(pathname: string): Promise<
+    | { readonly kind: 'ok'; readonly cover: BookCoverPayload | null }
+    | { readonly kind: 'not_found' }
+  > {
+    const url = resolveValidatedUrl(pathname);
     const response = await fetchImpl(url.toString(), {
       method: 'GET',
       headers: buildHeaders('image/*'),
@@ -445,14 +457,63 @@ export function createCalibreWebClient(
 
     if (response.status === 404) {
       await response.body?.cancel().catch(() => undefined);
-      return null;
+      return { kind: 'not_found' };
     }
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
       throw new Error(`Calibre-Web cover returned HTTP ${response.status}`);
     }
 
-    return readImageResponse(response, MAX_COVER_BYTES);
+    return { kind: 'ok', cover: await readImageResponse(response, MAX_COVER_BYTES) };
+  }
+
+  async function fetchCover(
+    bookId: number,
+    size: BookCoverSize = 'full',
+  ): Promise<BookCoverPayload | null> {
+    if (!isConfigured) {
+      return null;
+    }
+
+    if (size === 'thumb') {
+      const thumbResult = await fetchCoverFromPath(`/opds/cover_240_240/${bookId}`);
+      if (thumbResult.kind === 'ok') {
+        if (thumbResult.cover) {
+          const dimensions = readImageDimensions(thumbResult.cover.buffer);
+          const disabled =
+            dimensions !== null
+              ? Math.max(dimensions.width, dimensions.height) > THUMBNAIL_MAX_DIMENSION_PX
+              : thumbResult.cover.buffer.byteLength > THUMBNAIL_FALLBACK_MAX_BYTES;
+          thumbnailsLikelyDisabled = disabled;
+          thumbnailCheckedAt = Date.now();
+          if (disabled && !loggedThumbnailsDisabled) {
+            loggedThumbnailsDisabled = true;
+            logger?.info?.(
+              {
+                component: 'calibre-web',
+                bytes: thumbResult.cover.buffer.byteLength,
+                ...(dimensions ? { width: dimensions.width, height: dimensions.height } : {}),
+              },
+              'Calibre-Web returned full-size covers for thumbnail requests; enable cover thumbnails in Calibre-Web for faster pages',
+            );
+          }
+        }
+        return thumbResult.cover;
+      }
+      // Older Calibre-Web builds or missing thumbnail path: fall back to full cover.
+      const fallbackResult = await fetchCoverFromPath(`/opds/cover/${bookId}`);
+      return fallbackResult.kind === 'ok' ? fallbackResult.cover : null;
+    }
+
+    const fullResult = await fetchCoverFromPath(`/opds/cover/${bookId}`);
+    return fullResult.kind === 'ok' ? fullResult.cover : null;
+  }
+
+  function thumbnailStatus(): CalibreThumbnailStatus {
+    if (thumbnailCheckedAt === null || thumbnailsLikelyDisabled === null) {
+      return 'unknown';
+    }
+    return thumbnailsLikelyDisabled ? 'disabled' : 'enabled';
   }
 
   async function fetchDownload(
@@ -596,6 +657,7 @@ export function createCalibreWebClient(
     isConfigured,
     listBooks,
     fetchCover,
+    thumbnailStatus,
     fetchDownload,
     listCollections,
     listCollectionBooks,

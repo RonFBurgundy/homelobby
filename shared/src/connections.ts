@@ -49,6 +49,8 @@ export const ConnectionItemSchema = z.object({
   testable: z.boolean(),
   /** Extra health facts read from the service's health response; absent when it reports none. */
   details: z.array(ConnectionDetailSchema).optional(),
+  /** Non-failing operational advisories (e.g. disabled upstream thumbnails); absent when none apply. */
+  advisories: z.array(z.string().min(1).max(240)).optional(),
 });
 export type ConnectionItem = z.infer<typeof ConnectionItemSchema>;
 

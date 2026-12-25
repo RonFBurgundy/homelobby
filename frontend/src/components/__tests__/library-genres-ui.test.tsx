@@ -184,7 +184,7 @@ describe('LibraryGenresPanel', () => {
     expect(html).toContain('Back to Genres');
     expect(html).toContain('Dune');
     expect(html).toContain('Frank Herbert');
-    expect(html).toContain('src="/api/books/1/cover"');
+    expect(html).toContain('src="/api/books/1/cover?size=thumb"');
     expect(html).toContain('Good Omens');
     expect(html).toContain('Terry Pratchett, Neil Gaiman');
     expect(html).not.toContain('Project Hail Mary');

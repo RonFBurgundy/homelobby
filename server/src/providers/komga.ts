@@ -119,6 +119,8 @@ export interface KomgaPage<T> {
 export interface KomgaCover {
   readonly buffer: Buffer;
   readonly contentType: string;
+  readonly etag?: string;
+  readonly lastModified?: string;
 }
 
 export type KomgaSeriesSort = 'title' | 'recent';

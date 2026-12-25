@@ -110,6 +110,7 @@ function ConnectionRow({
   const missingRequired = showMissing ? item.env.filter((v) => v.required && !v.set).map((v) => v.name) : [];
   const unsetOptional = showMissing ? item.env.filter((v) => !v.required && !v.set).map((v) => v.name) : [];
   const details = item.details ?? [];
+  const advisories = item.advisories ?? [];
   const hasNames = missingRequired.length > 0 || unsetOptional.length > 0;
   return (
     <li ref={rowRef}>
@@ -141,6 +142,19 @@ function ConnectionRow({
               <li key={detail.label} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-ink-secondary">{detail.label}</span>
                 <StatusChip tone={DETAIL_TONE[detail.tone]} label={detail.value} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {advisories.length > 0 ? (
+          <ul className="mt-1 space-y-1.5 border-t border-line-subtle pt-2" aria-label={`${item.name} advisories`}>
+            {advisories.map((advisory) => (
+              <li
+                key={advisory}
+                role="status"
+                className="rounded-ctl border border-amber/40 bg-amber/10 px-2.5 py-1.5 text-xs text-amber"
+              >
+                {advisory}
               </li>
             ))}
           </ul>

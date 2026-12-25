@@ -641,9 +641,16 @@ describe('issue providers', () => {
       });
       expect(body.items.find((i) => i.provider === 'trackseerr')).toMatchObject({ subtitle: 'Radiohead', adminNote: null });
       expect(body.items.find((i) => i.provider === 'seerr')).toMatchObject({ subtitle: null, adminNote: null });
-      expect(body.providers.find((p) => p.id === 'seerr')?.detailFields.map((f) => f.key)).toEqual([
-        'problemSeason',
-        'problemEpisode',
+      expect(body.providers.find((p) => p.id === 'seerr')?.detailFields).toEqual([
+        { key: 'problemSeason', label: 'Season', type: 'season', appliesTo: ['tv'], min: 0 },
+        {
+          key: 'problemEpisode',
+          label: 'Episode',
+          type: 'episode',
+          appliesTo: ['tv'],
+          dependsOn: 'problemSeason',
+          min: 0,
+        },
       ]);
       expect(body.providers.find((p) => p.id === 'books')?.detailFields).toEqual([]);
     });

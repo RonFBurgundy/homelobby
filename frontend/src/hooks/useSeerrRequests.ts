@@ -130,6 +130,7 @@ export function useSeerrRequests(
   const [reloadTick, setReloadTick] = useState<number>(0);
 
   const discoverSeqRef = useRef<number>(0);
+  const freshHomeRef = useRef<boolean>(false);
   const detailSeqRef = useRef<number>(0);
   const requestsSeqRef = useRef<number>(0);
   const genresSeqRef = useRef<number>(0);
@@ -222,7 +223,9 @@ export function useSeerrRequests(
       return;
     }
 
-    fetchSeerrHome()
+    const fresh = freshHomeRef.current;
+    freshHomeRef.current = false;
+    fetchSeerrHome(fresh ? { fresh: true } : undefined)
       .then((res) => {
         if (discoverSeqRef.current !== seq) {
           return;
@@ -547,6 +550,7 @@ export function useSeerrRequests(
   ]);
 
   const refresh = useCallback(() => {
+    freshHomeRef.current = true;
     setReloadTick((tick) => tick + 1);
   }, []);
 

@@ -134,7 +134,10 @@ describe('report descriptors', () => {
   it('builds a Seerr target keyed by media type and a create request', () => {
     const d = buildSeerrReport(42, 'Movie');
     expect(d).toEqual({ provider: 'seerr', target: { kind: 'movie', id: '42', title: 'Movie' } });
-    expect(buildSeerrReport(7, 'Show', 'tv').target.kind).toBe('tv');
+    expect(buildSeerrReport(42, 'Movie', 'movie', [{ seasonNumber: 1, episodeCount: 8 }]).structure).toBeUndefined();
+    const tv = buildSeerrReport(7, 'Show', 'tv', [{ seasonNumber: 1, episodeCount: 9 }]);
+    expect(tv.target.kind).toBe('tv');
+    expect(tv.structure).toEqual({ seasons: [{ number: 1, episodeCount: 9 }] });
     expect(toCreateRequest(d, 'video', 'broken')).toEqual({
       target: d.target,
       issueType: 'video',
@@ -181,6 +184,17 @@ describe('provider detail fields', () => {
     expect(buildDetails(fields, { problemSeason: '2', problemEpisode: '' })).toEqual({ problemSeason: 2 });
     expect(buildDetails(fields, { problemSeason: '-1', problemEpisode: '1.5' })).toBeUndefined();
     expect(buildDetails(detailFieldsFor(fakeflix, 'x'), { device: '  Roku ' })).toEqual({ device: 'Roku' });
+    const pickerFields: IssueProviderInfo = {
+      ...provider('seerr', 'media', 'Movies & TV'),
+      detailFields: [
+        { key: 'problemSeason', label: 'Season', type: 'season', appliesTo: ['tv'], min: 0 },
+        { key: 'problemEpisode', label: 'Episode', type: 'episode', appliesTo: ['tv'], dependsOn: 'problemSeason', min: 0 },
+      ],
+    };
+    expect(buildDetails(detailFieldsFor(pickerFields, 'tv'), { problemSeason: '2', problemEpisode: '4' })).toEqual({
+      problemSeason: 2,
+      problemEpisode: 4,
+    });
   });
 });
 

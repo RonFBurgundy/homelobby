@@ -8,15 +8,27 @@ import { NotificationsTab } from '../components/views/account/NotificationsTab';
 import { ConnectedSecurityTab } from '../components/views/account/SecurityTab';
 import { ProfileTab } from '../components/views/account/ProfileTab';
 import { FEATURE_IDS } from '@homelobby/shared';
+import {
+  ACCOUNT_SECTION_DISCOVER,
+  ACCOUNT_SECTION_DISPLAY,
+  ACCOUNT_SECTION_EREADERS,
+  ACCOUNT_SECTION_MUSIC,
+  ACCOUNT_SECTION_NOTIFICATIONS,
+  ACCOUNT_SECTION_PROFILE,
+  ACCOUNT_SECTION_SECURITY,
+  trackDefaultAccountSectionId,
+} from './sectionIds';
 import type { AccountSectionDef, AccountSectionRegistry } from './types';
 
-export const ACCOUNT_SECTION_PROFILE = 'profile';
-export const ACCOUNT_SECTION_NOTIFICATIONS = 'notifications';
-export const ACCOUNT_SECTION_DISCOVER = 'discover';
-export const ACCOUNT_SECTION_MUSIC = 'music';
-export const ACCOUNT_SECTION_EREADERS = 'ereaders';
-export const ACCOUNT_SECTION_DISPLAY = 'display';
-export const ACCOUNT_SECTION_SECURITY = 'security';
+export {
+  ACCOUNT_SECTION_DISCOVER,
+  ACCOUNT_SECTION_DISPLAY,
+  ACCOUNT_SECTION_EREADERS,
+  ACCOUNT_SECTION_MUSIC,
+  ACCOUNT_SECTION_NOTIFICATIONS,
+  ACCOUNT_SECTION_PROFILE,
+  ACCOUNT_SECTION_SECURITY,
+};
 
 export function createAccountSectionRegistry(): AccountSectionRegistry {
   const defs: AccountSectionDef[] = [];
@@ -44,7 +56,20 @@ let defaultSections: AccountSectionRegistry | null = null;
 
 /** The app-wide registry the Account page renders from. Register extra sections at startup. */
 export function getDefaultAccountSections(): AccountSectionRegistry {
-  defaultSections ??= createDefaultAccountSections();
+  if (defaultSections === null) {
+    const base = createDefaultAccountSections();
+    defaultSections = {
+      ...base,
+      register(def): () => void {
+        const releaseBase = base.register(def);
+        const releaseId = trackDefaultAccountSectionId(def.id);
+        return () => {
+          releaseId();
+          releaseBase();
+        };
+      },
+    };
+  }
   return defaultSections;
 }
 

@@ -138,6 +138,8 @@ export interface KavitaPage<T> {
 export interface KavitaCover {
   readonly buffer: Buffer;
   readonly contentType: string;
+  readonly etag?: string;
+  readonly lastModified?: string;
 }
 
 export interface KavitaListSeriesParams {

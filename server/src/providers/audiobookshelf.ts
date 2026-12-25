@@ -65,6 +65,8 @@ export interface AudiobookItemsPage {
 export interface AudiobookCoverPayload {
   readonly buffer: Buffer;
   readonly contentType: string;
+  readonly etag?: string;
+  readonly lastModified?: string;
 }
 
 export interface AudiobookDownloadStreamPayload {

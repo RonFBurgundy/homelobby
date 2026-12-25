@@ -1,10 +1,14 @@
 import { useCallback, useState } from 'react';
 import { HeartHandshake } from 'lucide-react';
 import { FEATURE_IDS } from '@homelobby/shared';
-import { UpgradesView } from '../../components/views';
-import { useUpgrades, type UpgradesSnapshot } from '../../hooks';
+import { useUpgrades, type UpgradesSnapshot } from '../../hooks/useUpgrades';
+import { lazyPageView } from '../lazy';
 import { createPageMemory } from '../memory';
 import type { PageContext, PageDef } from '../types';
+
+const UpgradesView = lazyPageView('upgrades', () =>
+  import('../../components/views/UpgradesView').then((m) => ({ default: m.UpgradesView })),
+);
 
 const upgradesMemory = createPageMemory<UpgradesSnapshot>('upgrades');
 

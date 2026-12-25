@@ -384,7 +384,10 @@ describe('Kavita comics routes', () => {
     for (const url of ['/api/comics/kavita/7/cover', '/api/comics/kavita/7/books/11/cover']) {
       const res = await get(url);
       expect(res.statusCode, url).toBe(200);
-      expect(res.headers['cache-control']).toBe('private, max-age=3600');
+      expect(res.headers['cache-control']).toBe(
+        'private, max-age=86400, stale-while-revalidate=604800',
+      );
+      expect(res.headers['etag']).toMatch(/^W\/"/);
     }
     expect((await get('/api/comics/kavita/7/books/999/cover')).statusCode).toBe(404);
 

@@ -528,6 +528,7 @@ export interface FetchBooksParams {
   readonly feed?: BookFeed;
   readonly query?: string;
   readonly offset?: number;
+  readonly fresh?: boolean;
 }
 
 export async function fetchBooks(
@@ -546,12 +547,43 @@ export async function fetchBooks(
   }
   const qs = searchParams.toString();
   const url = qs.length > 0 ? `/api/books?${qs}` : '/api/books';
-  const data = await requestJson(url, { method: 'GET' }, fetchImpl);
+  const init: RequestInit = params.fresh
+    ? { method: 'GET', headers: { 'Cache-Control': 'no-cache' } }
+    : { method: 'GET' };
+  const data = await requestJson(url, init, fetchImpl);
   return BooksListResponseSchema.parse(data);
 }
 
-export function getBookCoverUrl(bookId: number): string {
-  return `/api/books/${bookId}/cover`;
+export type BookCoverSize = 'thumb' | 'full';
+
+export function getBookCoverUrl(bookId: number, size: BookCoverSize = 'full'): string {
+  return size === 'thumb'
+    ? `/api/books/${bookId}/cover?size=thumb`
+    : `/api/books/${bookId}/cover`;
+}
+
+const BOOK_COVER_PATH_RE = /^(\/api\/books\/\d+\/cover)(?:\?(.*))?$/;
+
+/** Applies `?size=` only to `/api/books/:id/cover` URLs; other cover URLs pass through unchanged. */
+export function withBookCoverSize(
+  coverUrl: string | null | undefined,
+  size: BookCoverSize = 'thumb',
+): string | null {
+  if (!coverUrl) {
+    return null;
+  }
+  const match = BOOK_COVER_PATH_RE.exec(coverUrl);
+  if (!match || !match[1]) {
+    return coverUrl;
+  }
+  const params = new URLSearchParams(match[2] ?? '');
+  if (size === 'thumb') {
+    params.set('size', 'thumb');
+  } else {
+    params.delete('size');
+  }
+  const qs = params.toString();
+  return qs.length > 0 ? `${match[1]}?${qs}` : match[1];
 }
 
 export function getBookDownloadUrl(

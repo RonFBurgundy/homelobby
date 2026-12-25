@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   DiscoverLayoutRowPref,
   RecentRequestItem,
@@ -138,11 +138,12 @@ export function useRecentRequestsRow({
   const [recentRequests, setRecentRequests] = useState<RecentRequestItem[]>([]);
   const [filteredRecentRequests, setFilteredRecentRequests] = useState<RecentRequestItem[]>([]);
   const [filteredRecentSettled, setFilteredRecentSettled] = useState<boolean>(false);
+  const prevReloadTickRef = useRef<number>(reloadTick);
   const compact = useDensity() === 'compact';
 
   const load = useMemo<DiscoverLoadStep<RecentRequestsResult>>(
     () => ({
-      start: () => fetchRecentRequests(),
+      start: (options) => fetchRecentRequests(options?.fresh ? { fresh: true } : {}),
       apply: (recentRes) => {
         if (recentRes.status === 'fulfilled') {
           setRecentRequests(recentRes.value.items);
@@ -167,6 +168,8 @@ export function useRecentRequestsRow({
     (filteredRecentRequests.length > 0 || (!filteredRecentSettled && cachedHasFilteredRecent !== false));
 
   useEffect(() => {
+    const isExplicitRefresh = reloadTick !== prevReloadTickRef.current;
+    prevReloadTickRef.current = reloadTick;
     if (!filteredRecentActive || scopeDomain === undefined) {
       setFilteredRecentRequests([]);
       setFilteredRecentSettled(false);
@@ -174,11 +177,11 @@ export function useRecentRequestsRow({
     }
     let cancelled = false;
     setFilteredRecentSettled(false);
-    fetchRecentRequests(
-      scopeMediaType !== undefined
-        ? { domain: scopeDomain, mediaType: scopeMediaType }
-        : { domain: scopeDomain },
-    )
+    fetchRecentRequests({
+      domain: scopeDomain,
+      ...(scopeMediaType !== undefined ? { mediaType: scopeMediaType } : {}),
+      ...(isExplicitRefresh ? { fresh: true } : {}),
+    })
       .then((res) => {
         if (!cancelled) {
           setFilteredRecentRequests(res.items);

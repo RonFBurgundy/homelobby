@@ -10,6 +10,7 @@ import type {
   AudiobookCoverPayload,
   AudiobookDownloadStreamPayload,
   BookCoverPayload,
+  BookCoverSize,
   BookDownloadPayload,
   ListAudiobooksParams,
   ListBooksParams,
@@ -39,7 +40,7 @@ export interface EbookLibrarySource {
     id: string,
     offset?: number,
   ): Promise<BooksListResponse>;
-  fetchCover(bookId: number): Promise<BookCoverPayload | null>;
+  fetchCover(bookId: number, size?: BookCoverSize): Promise<BookCoverPayload | null>;
   fetchDownload(bookId: number, format: BookFormat): Promise<BookDownloadPayload | null>;
 }
 

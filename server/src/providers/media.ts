@@ -64,6 +64,13 @@ function sniffRasterImageType(buffer: Buffer): string | null {
   return null;
 }
 
+export interface ImageResponse {
+  readonly buffer: Buffer;
+  readonly contentType: string;
+  readonly etag?: string;
+  readonly lastModified?: string;
+}
+
 /**
  * Reads an upstream image response into memory. Returns null (and releases the body) when the
  * content type is not a safe raster image (sniffing magic bytes when content-type is empty or
@@ -73,7 +80,7 @@ function sniffRasterImageType(buffer: Buffer): string | null {
 export async function readImageResponse(
   response: Response,
   maxBytes: number,
-): Promise<{ buffer: Buffer; contentType: string } | null> {
+): Promise<ImageResponse | null> {
   const contentType = (response.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
   const needsSniff = contentType === '' || contentType === 'application/octet-stream';
   if (!needsSniff && !SAFE_IMAGE_TYPES.has(contentType)) {
@@ -89,14 +96,20 @@ export async function readImageResponse(
   if (buffer.byteLength === 0 || buffer.byteLength > maxBytes) {
     return null;
   }
+  const etag = response.headers.get('etag')?.trim();
+  const lastModified = response.headers.get('last-modified')?.trim();
+  const cacheMeta = {
+    ...(etag ? { etag } : {}),
+    ...(lastModified ? { lastModified } : {}),
+  };
   if (needsSniff) {
     const sniffed = sniffRasterImageType(buffer);
     if (!sniffed) {
       return null;
     }
-    return { buffer, contentType: sniffed };
+    return { buffer, contentType: sniffed, ...cacheMeta };
   }
-  return { buffer, contentType };
+  return { buffer, contentType, ...cacheMeta };
 }
 
 /** Builds an `attachment` Content-Disposition value that is valid for any filename. */

@@ -4,6 +4,8 @@ import type {
 } from './services/bookLibrary/types.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import compress from '@fastify/compress';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
@@ -25,6 +27,7 @@ import { registerRequestLog } from './logging/requestLog.js';
 import { buildStartupReport, type StartupReport } from './services/startupReport.js';
 import type { AppConfig } from './config.js';
 import { createRateLimitOptions } from './security/rateLimit.js';
+import { createUpstreamCaches } from './lib/upstreamCaches.js';
 import { getUserPreferences, openDatabase } from './db/index.js';
 import type { AccountDataProvider } from './services/accountData/index.js';
 import { createQuotaService, createQuotaSettings, resolveQuotaLimits, type NativeQuotaSource, type QuotaRegistry } from './services/quotas/index.js';
@@ -308,6 +311,8 @@ export interface BuildAppOptions {
   readonly extraBannerSources?: readonly BannerSource[];
   /** fetch used by the Uptime Kuma banner source (tests inject one so nothing leaves the process). */
   readonly bannerFetch?: typeof fetch;
+  /** Clock override for the upstream SWR response caches (tests). */
+  readonly upstreamCacheNow?: () => number;
 }
 
 declare module 'fastify' {
@@ -448,6 +453,23 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const db = options.db ?? openDatabase(path.join(config.dataDir, 'homelobby.db'));
 
   await app.register(rateLimit, createRateLimitOptions(db, config.sessionSecret));
+
+  await app.register(compress, {
+    global: true,
+    threshold: 1024,
+    encodings: ['br', 'gzip'],
+    brotliOptions: {
+      params: {
+        [zlib.constants.BROTLI_PARAM_QUALITY]: 4,
+      },
+    },
+    customTypes: (contentType: string) => {
+      const mime = contentType.split(';', 1)[0]?.trim() ?? '';
+      return /^(?:text\/(?!event-stream\b)|application\/(?:json|javascript|manifest\+json)\b|image\/svg\+xml\b)/i.test(
+        mime,
+      );
+    },
+  });
 
   const integrations = options.integrations ?? createDefaultIntegrationRegistry();
   const descriptors = integrations.list();
@@ -631,18 +653,30 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     prefs: (userId) => getUserPreferences(db, userId),
     logger: app.log,
   });
+  const upstreamCaches = createUpstreamCaches({
+    logger: app.log,
+    ...(options.upstreamCacheNow ? { now: options.upstreamCacheNow } : {}),
+  });
   const libraryIndex = createLibraryIndexService({
     db,
     sources: registries.libraryTitleSources,
     bookMetadata: providers.bookMetadata,
     logger: app.log,
+    onRebuild: ({ format }) => {
+      if (format === 'ebook' || format === 'audiobook') {
+        upstreamCaches.invalidateBooks();
+      }
+    },
     ...options.libraryIndexTiming,
   });
   const bookReconciler = createBookReconciler({
     db,
     checkers: registries.availabilityCheckers,
     logger: app.log,
-    onAvailable: (record) => registries.availabilityListeners.notify(record),
+    onAvailable: (record) => {
+      upstreamCaches.invalidateRecentRequests();
+      return registries.availabilityListeners.notify(record);
+    },
   });
   const requestStatusWatcher = createRequestStatusWatcher({
     db,
@@ -658,6 +692,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     logger: app.log,
     extra: extraFeatures,
+    onChange: () => {
+      upstreamCaches.invalidateRecentRequests();
+    },
   });
   // Saved item ids for multi-source kinds are source-qualified (`<sourceId>:<seriesId>` for
   // comics, `<sourceId>:<podcastId>` for podcasts); ebooks keep their existing bookmark feature.
@@ -684,6 +721,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     requestStatusWatcher,
     features,
     plexAuth,
+    upstreamCaches,
     fetchFor: (slug) => coreFetches[slug],
   };
   // Core delivery channels come first, ahead of every integration's channels.
@@ -865,6 +903,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     libraryIndex,
     smtpMailer,
     sessionSecret: config.sessionSecret,
+    caches: upstreamCaches,
   });
   await registerSavedRoutes(app, {
     db,
@@ -923,6 +962,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       config,
       ...(options.connectionFetch ? { fetchImpl: options.connectionFetch } : {}),
       logger: app.log,
+      bookLibrary: providers.bookLibrary,
     }),
     tester: createConnectionTester({
       descriptors,
@@ -988,6 +1028,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     requestSources: registries.requestSources,
     features,
     sessionSecret: config.sessionSecret,
+    recentCache: upstreamCaches.recentRequests,
   });
   await registerIntegrationRoutes(app, descriptors, { clients: instances.clients, core }, {
     guards: createAuthPreHandlers(db, config.sessionSecret),
@@ -1063,12 +1104,32 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     await app.register(fastifyStatic, {
       root: distDir,
       prefix: '/',
+      etag: true,
+      cacheControl: false,
+      setHeaders: (res, filePath) => {
+        const rel = path.relative(distDir, filePath).split(path.sep).join('/');
+        if (rel === 'index.html') {
+          res.setHeader('Cache-Control', 'no-cache');
+        } else if (rel.startsWith('assets/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (
+          rel === 'sw.js' ||
+          rel === 'service-worker.js' ||
+          rel.endsWith('/sw.js') ||
+          rel.endsWith('/service-worker.js')
+        ) {
+          res.setHeader('Cache-Control', 'no-cache');
+        } else {
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+        }
+      },
     });
 
     app.setNotFoundHandler((request, reply) => {
       if (request.url.startsWith('/api/')) {
         return reply.code(404).send({ error: 'Not found' });
       }
+      reply.header('Cache-Control', 'no-cache');
       return reply.sendFile('index.html');
     });
   }

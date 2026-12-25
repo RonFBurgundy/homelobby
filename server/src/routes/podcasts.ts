@@ -15,7 +15,7 @@ import type { PodcastSource, PodcastSourceRegistry } from '../services/podcasts/
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { contentDisposition } from '../providers/media.js';
 import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
-import { errorMessage } from './shared.js';
+import { errorMessage, sendCoverResponse } from './shared.js';
 
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 100;
@@ -176,11 +176,7 @@ export async function registerPodcastsRoutes(
       try {
         const cover = await resolved.source.fetchCover(resolved.podcastId);
         if (!cover) return reply.code(404).send({ error: 'Cover not found' });
-        return reply
-          .code(200)
-          .header('Content-Type', cover.contentType)
-          .header('Cache-Control', 'private, max-age=3600')
-          .send(cover.buffer);
+        return sendCoverResponse(request, reply, cover);
       } catch (err) {
         request.log.warn(
           { sourceId: resolved.source.sourceId, podcastId: resolved.podcastId, err: errorMessage(err) },
@@ -195,6 +191,7 @@ export async function registerPodcastsRoutes(
     '/api/podcasts/:sourceId/:podcastId/episodes/:episodeId/download',
     {
       preHandler: [requireAuth],
+      compress: false,
       config: { rateLimit: { max: 15, timeWindow: '1 minute' } },
     },
     async (request, reply) => {

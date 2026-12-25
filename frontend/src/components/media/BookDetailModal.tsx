@@ -220,7 +220,7 @@ export function BookDetailModal({
       >
           <div className="flex flex-col gap-5 sm:flex-row">
             <div className="mx-auto aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-card border border-line bg-card sm:mx-0">
-              <BookCover bookId={book.id} title={book.title} hasCover={book.hasCover} />
+              <BookCover bookId={book.id} title={book.title} hasCover={book.hasCover} size="full" priority />
             </div>
 
             <div className="min-w-0 flex-1 space-y-3">

@@ -1,11 +1,15 @@
 import type { ConnectionDetail, ConnectionEnvVar, ConnectionItem, ConnectionState } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
 import type { IntegrationDescriptor } from '../integrations/types.js';
+import type { BookLibraryProvider } from '../providers/types.js';
 import { envKindOf, integrationEnvFor } from './integrationEnv.js';
 import { probeUrl } from './probe.js';
 
 /** Results are reused for this long so repeated calls cannot be used to hammer upstream services. */
 export const CONNECTION_CACHE_TTL_MS = 30_000;
+
+export const CALIBRE_THUMBNAIL_ADVISORY =
+  'Cover thumbnails are off in Calibre-Web. Turn on thumbnail generation (Admin › Scheduled tasks) so book pages load faster.';
 
 export interface ConnectionService {
   list(): Promise<ConnectionItem[]>;
@@ -17,6 +21,7 @@ export interface CreateConnectionServiceOptions {
   readonly fetchImpl?: typeof fetch;
   readonly logger?: { warn: (obj: Record<string, unknown>, msg: string) => void };
   readonly now?: () => Date;
+  readonly bookLibrary?: Pick<BookLibraryProvider, 'thumbnailStatus'>;
 }
 
 interface ProbeOutcome {
@@ -47,13 +52,27 @@ function hasRequirements(descriptor: IntegrationDescriptor): boolean {
  * prove the key or credentials are valid.
  */
 export function createConnectionService(options: CreateConnectionServiceOptions): ConnectionService {
-  const { config, logger } = options;
+  const { config, logger, bookLibrary } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? (() => new Date());
   const descriptors = options.descriptors.filter(hasRequirements);
 
   let cached: { readonly at: number; readonly items: ConnectionItem[] } | null = null;
   let inFlight: Promise<ConnectionItem[]> | null = null;
+
+  function withLiveAdvisories(items: readonly ConnectionItem[]): ConnectionItem[] {
+    const thumbStatus = bookLibrary?.thumbnailStatus?.();
+    if (thumbStatus !== 'disabled') {
+      return [...items];
+    }
+    return items.map((item) => {
+      if (item.slug !== 'calibre-web') return item;
+      if (item.state !== 'reachable' && item.state !== 'configured') return item;
+      const existing = item.advisories ?? [];
+      if (existing.includes(CALIBRE_THUMBNAIL_ADVISORY)) return item;
+      return { ...item, advisories: [...existing, CALIBRE_THUMBNAIL_ADVISORY] };
+    });
+  }
 
   function envFor(descriptor: IntegrationDescriptor): ConnectionEnvVar[] {
     const env = integrationEnvFor(descriptor, config);
@@ -144,9 +163,9 @@ export function createConnectionService(options: CreateConnectionServiceOptions)
 
   async function list(): Promise<ConnectionItem[]> {
     if (cached && now().getTime() - cached.at < CONNECTION_CACHE_TTL_MS) {
-      return cached.items;
+      return withLiveAdvisories(cached.items);
     }
-    if (inFlight) return inFlight;
+    if (inFlight) return inFlight.then(withLiveAdvisories);
     const startedAt = now().getTime();
     inFlight = run()
       .then((items) => {
@@ -156,7 +175,7 @@ export function createConnectionService(options: CreateConnectionServiceOptions)
       .finally(() => {
         inFlight = null;
       });
-    return inFlight;
+    return inFlight.then(withLiveAdvisories);
   }
 
   return { list };

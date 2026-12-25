@@ -78,6 +78,8 @@ export interface CreateFeatureServiceOptions {
   readonly db: Database.Database;
   readonly logger?: FeatureLogger;
   readonly extra?: readonly ExtraFeature[];
+  /** Called after a feature switch or per-user feature denial changes. */
+  readonly onChange?: () => void;
 }
 
 interface FeatureEntry {
@@ -161,6 +163,17 @@ export function createFeatureService(options: CreateFeatureServiceOptions): Feat
   const isEnabled = (id: string): boolean => !disabled.has(id);
   const isAvailable = (id: string, user?: AuthUser): boolean =>
     isConfigured(id) && !isDeniedFor(id, user);
+  const notifyChange = (): void => {
+    if (!options.onChange) return;
+    try {
+      options.onChange();
+    } catch (err) {
+      logger?.warn(
+        { err: err instanceof Error ? err.message : 'Unknown error' },
+        'Feature change listener failed',
+      );
+    }
+  };
 
   return {
     list: (user) => order.map((id) => ({ id, available: isAvailable(id, user) })),
@@ -186,6 +199,7 @@ export function createFeatureService(options: CreateFeatureServiceOptions): Feat
       writeSetting(db, DISABLED_FEATURES_KEY, [...next].sort());
       disabled.clear();
       for (const value of next) disabled.add(value);
+      notifyChange();
     },
     canUse(ids, user) {
       return ids.length === 0 || ids.some((id) => !isDeniedFor(id, user));
@@ -201,6 +215,7 @@ export function createFeatureService(options: CreateFeatureServiceOptions): Feat
       const next = new Set(featureIds);
       if (next.size === 0) userDenials.delete(subject);
       else userDenials.set(subject, next);
+      notifyChange();
     },
   };
 }

@@ -9,10 +9,20 @@ import {
 } from '@homelobby/shared';
 import { requestJson } from './http';
 
+export interface FetchBookCollectionsOptions {
+  readonly fresh?: boolean;
+}
+
 export async function fetchBookCollections(
+  options?: FetchBookCollectionsOptions | typeof fetch,
   fetchImpl: typeof fetch = fetch,
 ): Promise<BookCollectionsResponse> {
-  const data = await requestJson('/api/books/collections', { method: 'GET' }, fetchImpl);
+  const resolvedFetch = typeof options === 'function' ? options : fetchImpl;
+  const fresh = typeof options === 'function' ? false : Boolean(options?.fresh);
+  const init: RequestInit = fresh
+    ? { method: 'GET', headers: { 'Cache-Control': 'no-cache' } }
+    : { method: 'GET' };
+  const data = await requestJson('/api/books/collections', init, resolvedFetch);
   return BookCollectionsResponseSchema.parse(data);
 }
 

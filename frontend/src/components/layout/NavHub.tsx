@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { ChevronRight, LogOut, Settings, Shield, User as UserIcon, X } from 'lucide-react';
 import type { HealthResponse } from '@homelobby/shared';
 import type { PageDef, PageGroup } from '../../pages/types';
+import { prefetchPage } from '../../pages/lazy';
 import {
   FOCUSABLE_SELECTOR,
   lockScroll,
@@ -163,6 +164,12 @@ function HubPanel({
                       type="button"
                       aria-current={isCurrent ? 'page' : undefined}
                       onClick={() => selectSection(item.id)}
+                      onPointerEnter={() => {
+                        void prefetchPage(item.id);
+                      }}
+                      onFocus={() => {
+                        void prefetchPage(item.id);
+                      }}
                       className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-ctl border px-2.5 py-2 text-left transition-all duration-75 ${
                         isCurrent
                           ? 'border-amber/40 bg-card shadow-[inset_0_1px_3px_rgb(var(--c-black)/0.8)]'
@@ -209,6 +216,12 @@ function HubPanel({
           <button
             type="button"
             onClick={() => selectSection('account')}
+            onPointerEnter={() => {
+              void prefetchPage('account');
+            }}
+            onFocus={() => {
+              void prefetchPage('account');
+            }}
             aria-current={activeTab === 'account' ? 'page' : undefined}
             aria-label={`Open account settings for ${username}`}
             className={`flex w-full items-center justify-between gap-2 rounded-ctl border px-2.5 py-2 text-left transition-all duration-75 ${

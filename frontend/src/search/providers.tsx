@@ -14,6 +14,7 @@ import {
   fetchBooks,
   fetchMediaDiscover,
   searchRequestableBooks,
+  withBookCoverSize,
 } from '../services/api';
 import { fetchComics } from '../services/comicsApi';
 import { fetchPodcasts } from '../services/podcastsApi';
@@ -250,15 +251,17 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
   const isRequested = ctx.requestedBookIds.has(book.externalId);
   const authorText = book.authors.length > 0 ? book.authors.join(', ') : 'Unknown author';
 
+  const coverUrl = withBookCoverSize(book.coverUrl, 'thumb');
+
   return (
     <div
       key={`search-req-book-${book.externalId}`}
       className="group snap-start flex flex-col overflow-hidden rounded-card border border-line-subtle bg-card transition-colors hover:border-amber/45 hover:bg-card-hover"
     >
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-elevated">
-        {book.coverUrl ? (
+        {coverUrl ? (
           <img
-            src={book.coverUrl}
+            src={coverUrl}
             alt={book.title}
             loading="lazy"
             decoding="async"

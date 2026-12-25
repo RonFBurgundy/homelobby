@@ -17,6 +17,7 @@ import {
   type UnifiedRequestItem,
 } from '../../requests';
 import { buildBookReport } from '../views/issues/issuesRegistry';
+import { seerrRequestIssueTarget } from '../../requests/adapters/seerr';
 import { oldestSortTime, sourcesToAdvance } from '../views/requests/requestPaging';
 import { MyRequestsView } from '../views/MyRequestsView';
 import { ALL_FEATURES } from './all-features';
@@ -249,5 +250,28 @@ describe('request adapters and feature requirements', () => {
     const registry = createRequestUiRegistry().register(reportable);
     expect(view(registry, new Set(['issues']))).toContain('Report issue');
     expect(view(registry, new Set<string>())).not.toContain('Report issue');
+  });
+
+  it('seerrRequestIssueTarget returns a TV descriptor with seasons for available requests and null for pending', () => {
+    const base = {
+      id: 1,
+      mediaType: 'tv' as const,
+      mediaId: 42,
+      title: 'Severance',
+      posterUrl: null,
+      releaseDate: '2022-02-18',
+      status: 'approved' as const,
+      is4k: false,
+      seasons: [1, 2],
+      requestedBy: 'alice',
+      createdAt: '2026-01-01T00:00:00Z',
+    };
+    expect(seerrRequestIssueTarget({ ...base, mediaStatus: 'available' })).toEqual({
+      provider: 'seerr',
+      target: { kind: 'tv', id: '42', title: 'Severance' },
+      structure: { seasons: [{ number: 1 }, { number: 2 }] },
+    });
+    expect(seerrRequestIssueTarget({ ...base, mediaStatus: 'partially_available' })?.target.id).toBe('42');
+    expect(seerrRequestIssueTarget({ ...base, status: 'pending', mediaStatus: 'pending' })).toBeNull();
   });
 });

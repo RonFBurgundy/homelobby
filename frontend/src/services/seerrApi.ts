@@ -36,10 +36,20 @@ import {
 } from '@homelobby/shared';
 import { mutationHeaders, requestJson, requestVoid } from './http';
 
+export interface FetchSeerrHomeOptions {
+  readonly fresh?: boolean;
+}
+
 export async function fetchSeerrHome(
+  options?: FetchSeerrHomeOptions | typeof fetch,
   fetchImpl: typeof fetch = fetch,
 ): Promise<SeerrHomeResponse> {
-  const data = await requestJson('/api/requests/media/home', { method: 'GET' }, fetchImpl);
+  const resolvedFetch = typeof options === 'function' ? options : fetchImpl;
+  const fresh = typeof options === 'function' ? false : Boolean(options?.fresh);
+  const init: RequestInit = fresh
+    ? { method: 'GET', headers: { 'Cache-Control': 'no-cache' } }
+    : { method: 'GET' };
+  const data = await requestJson('/api/requests/media/home', init, resolvedFetch);
   return SeerrHomeResponseSchema.parse(data);
 }
 

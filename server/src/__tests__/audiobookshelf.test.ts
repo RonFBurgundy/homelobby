@@ -599,8 +599,19 @@ describe('Audiobookshelf routes', () => {
     });
     expect(coverRes.statusCode).toBe(200);
     expect(coverRes.headers['content-type']).toBe('image/jpeg');
-    expect(coverRes.headers['cache-control']).toBe('private, max-age=3600');
+    expect(coverRes.headers['cache-control']).toBe(
+      'private, max-age=86400, stale-while-revalidate=604800',
+    );
+    const etag = coverRes.headers['etag'];
+    expect(etag).toMatch(/^W\/"/);
     expect(coverRes.body).toBe('fake-jpeg-bytes');
+
+    const notModified = await server.inject({
+      method: 'GET',
+      url: '/api/audiobooks/item_abc-123/cover',
+      headers: { cookie, 'if-none-match': String(etag) },
+    });
+    expect(notModified.statusCode).toBe(304);
 
     // 4. Download proxy
     const downloadRes = await server.inject({

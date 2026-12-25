@@ -454,8 +454,8 @@ export const calibreWebDescriptor: IntegrationDescriptor<BookLibraryProvider> = 
       isConfigured: ({ client }) => client?.isConfigured === true,
     },
   ],
-  create({ config, overrides }) {
-    const provider = overrides.bookLibrary ?? createCalibreWebClient({ config });
+  create({ config, logger, overrides }) {
+    const provider = overrides.bookLibrary ?? createCalibreWebClient({ config, logger });
     return {
       provider,
       summaries: () => [

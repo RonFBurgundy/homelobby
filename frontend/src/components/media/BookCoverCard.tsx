@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Bookmark, BookOpen } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
-import { getBookCoverUrl } from '../../services';
+import { getBookCoverUrl, type BookCoverSize } from '../../services';
 import { ArtCard, StatusChip, ToolButton } from '../ui';
 
 export interface BookCoverProps {
   readonly bookId: number;
   readonly title: string;
   readonly hasCover: boolean;
+  readonly size?: BookCoverSize;
+  readonly priority?: boolean;
   readonly className?: string;
 }
 
@@ -15,6 +17,8 @@ export function BookCover({
   bookId,
   title,
   hasCover,
+  size = 'full',
+  priority = false,
   className = '',
 }: BookCoverProps): JSX.Element {
   const [failed, setFailed] = useState<boolean>(false);
@@ -31,9 +35,10 @@ export function BookCover({
 
   return (
     <img
-      src={getBookCoverUrl(bookId)}
+      src={getBookCoverUrl(bookId, size)}
       alt={`Cover for ${title}`}
-      loading="lazy"
+      loading={priority ? 'eager' : 'lazy'}
+      fetchpriority={priority ? 'high' : undefined}
       decoding="async"
       onError={() => setFailed(true)}
       className={`h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03] ${className}`}
@@ -48,6 +53,8 @@ export interface BookCoverCardProps {
   readonly onToggleBookmark?: (book: BookItem) => void;
   readonly bookmarkBusy?: boolean;
   readonly showFormats?: boolean;
+  readonly size?: BookCoverSize;
+  readonly priority?: boolean;
   readonly className?: string;
 }
 
@@ -61,16 +68,19 @@ export function BookCoverCard({
   onToggleBookmark,
   bookmarkBusy = false,
   showFormats = true,
+  size = 'thumb',
+  priority = false,
   className = '',
 }: BookCoverCardProps): JSX.Element {
   return (
     <ArtCard
       aspect="book"
-      imageUrl={book.hasCover ? getBookCoverUrl(book.id) : null}
+      imageUrl={book.hasCover ? getBookCoverUrl(book.id, size) : null}
       imageAlt={`Cover for ${book.title}`}
       placeholderIcon={<BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />}
       title={book.title}
       subtitle={book.authors.join(', ') || 'Unknown author'}
+      priority={priority}
       tag={
         showFormats && book.formats.length > 0 ? (
           <>

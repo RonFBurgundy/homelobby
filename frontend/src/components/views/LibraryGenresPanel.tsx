@@ -1,5 +1,6 @@
 import { ArrowLeft, BookOpen, BookOpenText, Podcast as PodcastIcon } from 'lucide-react';
 import type { LibraryGenre, LibraryGenreItem } from '@homelobby/shared';
+import { withBookCoverSize } from '../../services';
 import { AudiobookIcon } from '../media';
 import { ArtCard, HorizontalRail, cardGridClass, useDensity } from '../ui';
 
@@ -130,15 +131,18 @@ export function LibraryGenresPanel({
           </div>
         ) : (
           <div className={cardGridClass(density, 'poster')}>
-            {formatItems.map((item) => (
+            {formatItems.map((item, index) => (
               <ArtCard
                 key={`${item.format}-${item.externalId}`}
                 aspect={copy.aspect}
-                imageUrl={item.coverUrl}
+                imageUrl={
+                  format === 'ebook' ? withBookCoverSize(item.coverUrl, 'thumb') : item.coverUrl
+                }
                 imageAlt={`Cover for ${item.title}`}
                 placeholderIcon={formatPlaceholderIcon(format)}
                 title={item.title}
                 subtitle={item.authors.join(', ') || copy.fallbackSubtitle}
+                priority={index < 8}
               />
             ))}
           </div>

@@ -1,10 +1,14 @@
 import { useCallback, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { FEATURE_IDS } from '@homelobby/shared';
-import { BooksView } from '../../components/views';
-import { useBooks, type BooksSnapshot } from '../../hooks';
+import { useBooks, type BooksSnapshot } from '../../hooks/useBooks';
+import { lazyPageView } from '../lazy';
 import { createPageMemory } from '../memory';
 import type { PageContext, PageDef } from '../types';
+
+const BooksView = lazyPageView('books', () =>
+  import('../../components/views/BooksView').then((m) => ({ default: m.BooksView })),
+);
 
 const booksMemory = createPageMemory<BooksSnapshot>('books');
 

@@ -28,18 +28,33 @@ import { NotificationDefaultsSection } from './NotificationDefaultsSection';
 import { QuotasSection } from './QuotasSection';
 import { SignInSection } from './SignInSection';
 import { SiteIdentitySection } from './SiteIdentitySection';
+import {
+  SETTINGS_SECTION_ANNOUNCEMENTS,
+  SETTINGS_SECTION_BOOK_ROUTING,
+  SETTINGS_SECTION_BRANDING,
+  SETTINGS_SECTION_CONNECTIONS,
+  SETTINGS_SECTION_FEATURES,
+  SETTINGS_SECTION_GENERAL,
+  SETTINGS_SECTION_NOTIFICATIONS,
+  SETTINGS_SECTION_SIGNIN,
+  SETTINGS_SECTION_USERS,
+  SETTINGS_SECTION_WELCOME_CARDS,
+  trackDefaultSettingsSectionId,
+} from './sectionIds';
 import type { SettingsSectionDef, SettingsSectionRegistry } from './types';
 
-export const SETTINGS_SECTION_GENERAL = 'general';
-export const SETTINGS_SECTION_WELCOME_CARDS = 'welcome-cards';
-export const SETTINGS_SECTION_CONNECTIONS = 'connections';
-export const SETTINGS_SECTION_FEATURES = 'features';
-export const SETTINGS_SECTION_USERS = 'users';
-export const SETTINGS_SECTION_BOOK_ROUTING = 'book-routing';
-export const SETTINGS_SECTION_SIGNIN = 'signin';
-export const SETTINGS_SECTION_NOTIFICATIONS = 'notifications';
-export const SETTINGS_SECTION_BRANDING = 'branding';
-export const SETTINGS_SECTION_ANNOUNCEMENTS = 'announcements';
+export {
+  SETTINGS_SECTION_ANNOUNCEMENTS,
+  SETTINGS_SECTION_BOOK_ROUTING,
+  SETTINGS_SECTION_BRANDING,
+  SETTINGS_SECTION_CONNECTIONS,
+  SETTINGS_SECTION_FEATURES,
+  SETTINGS_SECTION_GENERAL,
+  SETTINGS_SECTION_NOTIFICATIONS,
+  SETTINGS_SECTION_SIGNIN,
+  SETTINGS_SECTION_USERS,
+  SETTINGS_SECTION_WELCOME_CARDS,
+};
 
 export function createSettingsSectionRegistry(): SettingsSectionRegistry {
   const defs: SettingsSectionDef[] = [];
@@ -65,7 +80,20 @@ let defaultSections: SettingsSectionRegistry | null = null;
 
 /** The app-wide registry the Settings page renders from. Register extra sections at startup. */
 export function getDefaultSettingsSections(): SettingsSectionRegistry {
-  defaultSections ??= createDefaultSettingsSections();
+  if (defaultSections === null) {
+    const base = createDefaultSettingsSections();
+    defaultSections = {
+      ...base,
+      register(def): () => void {
+        const releaseBase = base.register(def);
+        const releaseId = trackDefaultSettingsSectionId(def.id);
+        return () => {
+          releaseId();
+          releaseBase();
+        };
+      },
+    };
+  }
   return defaultSections;
 }
 

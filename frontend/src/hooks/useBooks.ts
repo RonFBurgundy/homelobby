@@ -154,6 +154,7 @@ export function useBooks(
   const [catalogErrorDismissed, setCatalogErrorDismissed] = useState<boolean>(false);
   const [reloadTick, setReloadTick] = useState<number>(0);
   const [activityTick, setActivityTick] = useState<number>(0);
+  const freshNextRef = useRef<boolean>(false);
 
   const activeFeed: BookFeed = mode === 'hot' || mode === 'all' ? mode : 'new';
   const isFeedMode = mode === 'new' || mode === 'hot' || mode === 'all';
@@ -165,8 +166,17 @@ export function useBooks(
 
   const fetchBooksPage = useCallback(
     async ({ query: q, cursor, signal }: CatalogPageRequest): Promise<BooksCatalogPage> => {
+      const fresh = cursor === null && freshNextRef.current;
+      if (fresh) {
+        freshNextRef.current = false;
+      }
       const res = await fetchBooks(
-        { feed: activeFeed, query: q, offset: cursor ?? 0 },
+        {
+          feed: activeFeed,
+          query: q,
+          offset: cursor ?? 0,
+          ...(fresh ? { fresh: true } : {}),
+        },
         fetchWithSignal(signal),
       );
       return {
@@ -295,6 +305,7 @@ export function useBooks(
   }, []);
 
   const refresh = useCallback((): void => {
+    freshNextRef.current = true;
     setReloadTick((n) => n + 1);
   }, []);
 

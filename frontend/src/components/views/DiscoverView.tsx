@@ -236,6 +236,7 @@ export function DiscoverView({
 
   const [loading, setLoading] = useState<boolean>(active);
   const [reloadTick, setReloadTick] = useState<number>(0);
+  const freshRefreshRef = useRef<boolean>(false);
   const [cachedSlots, setCachedSlots] = useState<CachedRowSlot[]>(() => readCachedRowSlots(userId));
   const [settledProviders, setSettledProviders] = useState<ReadonlySet<string>>(() => new Set());
   const prevUserIdRef = useRef<number | null>(userId);
@@ -422,9 +423,12 @@ export function DiscoverView({
         setLoading(false);
       }
     };
+    const fresh = freshRefreshRef.current;
+    freshRefreshRef.current = false;
+    const loadOptions = fresh ? { fresh: true } : undefined;
     for (const { providerId, step } of steps) {
       step
-        .start()
+        .start(loadOptions)
         .then(
           (value) => {
             if (!cancelled) {
@@ -881,7 +885,10 @@ export function DiscoverView({
             )}
           </>
         }
-        onRefresh={() => setReloadTick((t) => t + 1)}
+        onRefresh={() => {
+          freshRefreshRef.current = true;
+          setReloadTick((t) => t + 1);
+        }}
         refreshing={loading}
         refreshLabel="Refresh discover feed"
       />

@@ -139,9 +139,14 @@ export interface ListBooksParams {
   readonly offset?: number;
 }
 
+export type BookCoverSize = 'thumb' | 'full';
+export type CalibreThumbnailStatus = 'enabled' | 'disabled' | 'unknown';
+
 export interface BookCoverPayload {
   readonly buffer: Buffer;
   readonly contentType: string;
+  readonly etag?: string;
+  readonly lastModified?: string;
 }
 
 export interface BookDownloadPayload {
@@ -153,7 +158,8 @@ export interface BookDownloadPayload {
 export interface BookLibraryProvider {
   readonly isConfigured: boolean;
   listBooks(params: ListBooksParams): Promise<BooksListResponse>;
-  fetchCover(bookId: number): Promise<BookCoverPayload | null>;
+  fetchCover(bookId: number, size?: BookCoverSize): Promise<BookCoverPayload | null>;
+  thumbnailStatus?(): CalibreThumbnailStatus;
   fetchDownload(bookId: number, format: BookFormat): Promise<BookDownloadPayload | null>;
   listCollections?(): Promise<BookCollectionsResponse>;
   listCollectionBooks?(

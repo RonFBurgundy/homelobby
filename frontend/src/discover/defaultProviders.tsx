@@ -1,12 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
-import {
-  ArtistPickerModal,
-  MusicViewToggle,
-  TasteMapLegend,
-  TasteTuningButton,
-  TasteTuningModal,
-  shouldShowMusicViewToggle,
-} from '../components/music';
+import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
+import { MusicViewToggle } from '../components/music/tasteMap/MusicTasteMapSection';
+import { TasteMapLegend } from '../components/music/tasteMap/TasteMapLegend';
+import { shouldShowMusicViewToggle } from '../components/music/tasteMap/musicViewMode';
+import { TasteTuningButton, TasteTuningModal } from '../components/music/TasteTuningModal';
 import { browseRowKey, listBrowseSources, loadBrowseEntities } from '../components/browse';
 import { SeerrRequestsPanel } from '../components/views/requests/SeerrRequestsPanel';
 import { refFromRecentRequest, type DetailRef } from '../detail';
@@ -162,6 +158,12 @@ function filterViewParts(ctx: DiscoverFilterContext): FilterViewContext {
     onboardingBanner: ctx.onboardingBanner,
   };
 }
+
+const LazyArtistPickerModal = lazy(() =>
+  import('../components/music/ArtistPickerModal').then((m) => ({
+    default: m.ArtistPickerModal,
+  })),
+);
 
 function renderSeerrFilter(mediaType: 'movie' | 'tv', ctx: DiscoverFilterContext): JSX.Element {
   return (
@@ -323,7 +325,7 @@ const seerrProvider: DiscoverRowProvider = {
     const load = useMemo(
       () =>
         defineLoad({
-          start: () => seerr.load.start(),
+          start: (options) => seerr.load.start(options),
           apply: (res) => {
             clear();
             seerr.load.apply(res);
@@ -441,23 +443,27 @@ const musicProvider: DiscoverRowProvider = {
       banner: music.feedBanner,
       overlay: (
         <>
-        <TasteTuningModal
-          open={music.tuning.open}
-          csrfToken={ctx.csrfToken}
-          userId={ctx.userId}
-          onClose={() => music.tuning.setOpen(false)}
-        />
-        <ArtistPickerModal
-          open={music.picker.open}
-          csrfToken={ctx.csrfToken}
-          initial={music.picker.initial}
-          onClose={music.picker.onClose}
-          onSaved={music.picker.onSaved}
-          mode={music.picker.mode}
-          initialStep={music.picker.initialStep}
-          onGenresSaved={music.picker.onGenresSaved}
-          onFinished={music.picker.onFinished}
-        />
+          <TasteTuningModal
+            open={music.tuning.open}
+            csrfToken={ctx.csrfToken}
+            userId={ctx.userId}
+            onClose={() => music.tuning.setOpen(false)}
+          />
+          {music.picker.open && (
+            <Suspense fallback={null}>
+              <LazyArtistPickerModal
+                open={music.picker.open}
+                csrfToken={ctx.csrfToken}
+                initial={music.picker.initial}
+                onClose={music.picker.onClose}
+                onSaved={music.picker.onSaved}
+                mode={music.picker.mode}
+                initialStep={music.picker.initialStep}
+                onGenresSaved={music.picker.onGenresSaved}
+                onFinished={music.picker.onFinished}
+              />
+            </Suspense>
+          )}
         </>
       ),
       onboardingRefreshKey: music.onboardingRefreshKey,
@@ -522,11 +528,11 @@ const booksProvider: DiscoverRowProvider = {
     const books = useBooksDiscover(ctx.csrfToken);
     // Three fetches behind one load step: each keeps its own failure handling.
     const load = defineLoad({
-      start: () =>
+      start: (options) =>
         Promise.allSettled([
-          books.loadNew.start(),
-          books.loadPopular.start(),
-          books.loadDiscover.start(),
+          books.loadNew.start(options),
+          books.loadPopular.start(options),
+          books.loadDiscover.start(options),
         ]),
       apply: (result) => {
         if (result.status !== 'fulfilled') return;

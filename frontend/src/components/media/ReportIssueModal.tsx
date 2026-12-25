@@ -3,15 +3,32 @@ import { AlertCircle, Flag, Loader2 } from 'lucide-react';
 import type { IssueProviderInfo } from '@homelobby/shared';
 import { createIssue } from '../../services';
 import { useIssueProviders } from '../../hooks/useIssueProviders';
-import { Field, Modal, useToast } from '../ui';
+import { Field, Modal, Select, useToast } from '../ui';
 import {
   buildDetails,
   detailFieldsFor,
   findProvider,
   messageLimitFor,
   toCreateRequest,
+  type IssueStructureSeason,
+  type IssueTargetStructure,
   type ReportIssueDescriptor,
 } from '../views/issues/issuesRegistry';
+
+/** Returns 1..episodeCount for a known season in `structure`, or `[]` when unknown. */
+export function episodeOptions(
+  structure: IssueTargetStructure | undefined,
+  seasonNumber: number | null,
+): readonly number[] {
+  if (!structure || seasonNumber === null || !Number.isInteger(seasonNumber)) return [];
+  const season = structure.seasons.find((s) => s.number === seasonNumber);
+  if (!season || season.episodeCount === undefined || season.episodeCount <= 0) return [];
+  return Array.from({ length: season.episodeCount }, (_, i) => i + 1);
+}
+
+function visibleSeasons(structure: IssueTargetStructure): readonly IssueStructureSeason[] {
+  return structure.seasons.filter((s) => s.number !== 0 || (s.episodeCount !== undefined && s.episodeCount > 0));
+}
 
 export interface ReportIssueModalProps {
   readonly open: boolean;
@@ -180,22 +197,99 @@ export function ReportIssueModal({
 
             {detailFields.length > 0 && (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {detailFields.map((field) => (
-                  <Field key={field.key} label={field.label} htmlFor={`${detailsId}-${field.key}`}>
-                    <input
-                      id={`${detailsId}-${field.key}`}
-                      name={field.key}
-                      type={field.type}
-                      {...(field.type === 'number' ? { min: field.min ?? 0 } : { maxLength: 200 })}
-                      value={detailValues[field.key] ?? ''}
-                      disabled={submitting || submitted}
-                      onChange={(event) =>
-                        setDetailValues((prev) => ({ ...prev, [field.key]: event.target.value }))
+                {detailFields.map((field) => {
+                  const fieldId = `${detailsId}-${field.key}`;
+                  const value = detailValues[field.key] ?? '';
+                  const structure = descriptor.structure;
+                  const handleFieldChange = (nextValue: string): void => {
+                    setDetailValues((prev) => {
+                      const next: Record<string, string> = { ...prev, [field.key]: nextValue };
+                      for (const dependent of detailFields) {
+                        if (dependent.dependsOn === field.key) {
+                          next[dependent.key] = '';
+                        }
                       }
-                      className="h-9 w-full rounded-ctl border border-line bg-obsidian px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:opacity-50"
-                    />
-                  </Field>
-                ))}
+                      return next;
+                    });
+                  };
+
+                  if (field.type === 'season' && structure) {
+                    const seasons = visibleSeasons(structure);
+                    return (
+                      <Field key={field.key} label={field.label} htmlFor={fieldId}>
+                        <Select
+                          id={fieldId}
+                          name={field.key}
+                          value={value}
+                          disabled={submitting || submitted}
+                          onChange={(event) => handleFieldChange(event.target.value)}
+                          className="h-9 bg-obsidian"
+                        >
+                          <option value="">Whole series</option>
+                          {seasons.map((s) => (
+                            <option key={s.number} value={String(s.number)}>
+                              {s.number === 0 ? 'Specials' : `Season ${s.number}`}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    );
+                  }
+
+                  if (field.type === 'episode' && structure) {
+                    const parentRaw = field.dependsOn ? (detailValues[field.dependsOn] ?? '').trim() : '';
+                    const selectedSeasonNum =
+                      parentRaw !== '' && /^\d+$/.test(parentRaw) ? Number(parentRaw) : null;
+                    const selectedSeason =
+                      selectedSeasonNum !== null
+                        ? structure.seasons.find((s) => s.number === selectedSeasonNum)
+                        : undefined;
+                    const hasAnyEpisodeCounts = structure.seasons.some((s) => s.episodeCount !== undefined);
+                    const useSelect =
+                      selectedSeason !== undefined
+                        ? selectedSeason.episodeCount !== undefined
+                        : hasAnyEpisodeCounts;
+
+                    if (useSelect) {
+                      const episodes = episodeOptions(structure, selectedSeasonNum);
+                      return (
+                        <Field key={field.key} label={field.label} htmlFor={fieldId}>
+                          <Select
+                            id={fieldId}
+                            name={field.key}
+                            value={value}
+                            disabled={submitting || submitted || selectedSeasonNum === null}
+                            onChange={(event) => handleFieldChange(event.target.value)}
+                            className="h-9 bg-obsidian"
+                          >
+                            <option value="">All episodes</option>
+                            {episodes.map((ep) => (
+                              <option key={ep} value={String(ep)}>
+                                Episode {ep}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                      );
+                    }
+                  }
+
+                  const inputType = field.type === 'text' ? 'text' : 'number';
+                  return (
+                    <Field key={field.key} label={field.label} htmlFor={fieldId}>
+                      <input
+                        id={fieldId}
+                        name={field.key}
+                        type={inputType}
+                        {...(inputType === 'number' ? { min: field.min ?? 0 } : { maxLength: 200 })}
+                        value={value}
+                        disabled={submitting || submitted}
+                        onChange={(event) => handleFieldChange(event.target.value)}
+                        className="h-9 w-full rounded-ctl border border-line bg-obsidian px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:opacity-50"
+                      />
+                    </Field>
+                  );
+                })}
               </div>
             )}
 

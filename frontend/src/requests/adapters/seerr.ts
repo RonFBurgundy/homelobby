@@ -7,6 +7,7 @@ import {
 } from '@homelobby/shared';
 import { Film, Tv } from 'lucide-react';
 import { cancelSeerrRequest, fetchSeerrRequests } from '../../services';
+import { buildSeerrReport, type ReportIssueDescriptor } from '../../components/views/issues/issuesRegistry';
 import { REQUEST_PAGE_SIZE } from '../../components/views/requests/requestPaging';
 import { usePagedSource, type SliceFetcher } from '../usePagedSource';
 import type { RequestUiAdapter, RequestUiContext, RequestUiSource, UnifiedRequestItem } from '../types';
@@ -15,6 +16,18 @@ const requestStatusRegistry = createDefaultRequestStatusRegistry();
 
 export function mapSeerrStatus(req: SeerrRequestRecord): RequestStatus {
   return requestStatusRegistry.map('seerr', { status: req.status, mediaStatus: req.mediaStatus });
+}
+
+/** Builds an issue report descriptor for a Seerr request when Seerr tracks the media and it is available. */
+export function seerrRequestIssueTarget(r: SeerrRequestRecord): ReportIssueDescriptor | null {
+  if (r.mediaId <= 0) return null;
+  if (r.mediaStatus !== 'available' && r.mediaStatus !== 'partially_available') return null;
+  return buildSeerrReport(
+    r.mediaId,
+    r.title,
+    r.mediaType,
+    r.mediaType === 'tv' ? r.seasons.map((number) => ({ number })) : undefined,
+  );
 }
 
 const fetchSeerrSlice: SliceFetcher<SeerrRequestRecord> = (skipPages, pageCount) =>
@@ -56,7 +69,7 @@ function useSeerrRequestItems(ctx: RequestUiContext): RequestUiSource {
           setSeasonOverrides((prev) => new Map(prev).set(record.id, record.seasons));
         },
         onCancel: () => runCancel(key, () => cancelSeerrRequest(r.id, csrfToken ?? '')),
-        issueTarget: null,
+        issueTarget: seerrRequestIssueTarget(r),
         groupId: null,
         groupKind: null,
         groupLabel: null,

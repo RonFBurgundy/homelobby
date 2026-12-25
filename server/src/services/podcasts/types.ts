@@ -3,6 +3,8 @@ import type { PodcastEpisode, PodcastSummary, RecentPodcastEpisode } from '@home
 export interface PodcastCover {
   readonly buffer: Buffer;
   readonly contentType: string;
+  readonly etag?: string;
+  readonly lastModified?: string;
 }
 
 export interface PodcastEpisodeDownload {

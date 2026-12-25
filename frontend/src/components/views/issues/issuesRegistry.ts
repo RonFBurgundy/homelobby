@@ -95,10 +95,20 @@ export function showUnread(issue: Pick<IssueSummary, 'unread'>): boolean {
   return issue.unread === true;
 }
 
+export interface IssueStructureSeason {
+  readonly number: number;
+  readonly episodeCount?: number;
+}
+
+export interface IssueTargetStructure {
+  readonly seasons: readonly IssueStructureSeason[];
+}
+
 /** Descriptor a caller builds to open the shared report modal. */
 export interface ReportIssueDescriptor {
   readonly provider: string;
   readonly target: CreateIssueRequest['target'] & { readonly title: string };
+  readonly structure?: IssueTargetStructure;
 }
 
 function descriptor(
@@ -107,11 +117,13 @@ function descriptor(
   id: string,
   title: string,
   subtitle?: string | null,
+  structure?: IssueTargetStructure,
 ): ReportIssueDescriptor {
   const cleanSubtitle = subtitle?.trim() ?? '';
   return {
     provider,
     target: { kind, id, title, ...(cleanSubtitle.length > 0 ? { subtitle: cleanSubtitle } : {}) },
+    ...(structure !== undefined ? { structure } : {}),
   };
 }
 
@@ -135,13 +147,28 @@ export function buildMusicReport(
   return descriptor('trackseerr', kind, id, title, resolvedArtist.length > 0 ? resolvedArtist : title);
 }
 
+export type SeerrSeasonInput =
+  | { readonly seasonNumber: number; readonly episodeCount?: number }
+  | { readonly number: number; readonly episodeCount?: number };
+
 /** The target kind is the media type, so provider detail fields (season/episode) can be scoped to TV. */
 export function buildSeerrReport(
   mediaDbId: number,
   title: string,
   mediaType: 'movie' | 'tv' = 'movie',
+  seasons?: readonly SeerrSeasonInput[],
 ): ReportIssueDescriptor {
-  return descriptor('seerr', mediaType, String(mediaDbId), title);
+  let structure: IssueTargetStructure | undefined;
+  if (mediaType === 'tv' && seasons && seasons.length > 0) {
+    const normalized: IssueStructureSeason[] = seasons.map((s) => {
+      const num = 'seasonNumber' in s ? s.seasonNumber : s.number;
+      return s.episodeCount !== undefined
+        ? { number: num, episodeCount: s.episodeCount }
+        : { number: num };
+    });
+    structure = { seasons: normalized };
+  }
+  return descriptor('seerr', mediaType, String(mediaDbId), title, undefined, structure);
 }
 
 /** Artists have no upstream record to link to; the artist name is both title and subtitle. */
@@ -190,7 +217,7 @@ export function buildDetails(
   for (const field of fields) {
     const raw = (values[field.key] ?? '').trim();
     if (raw === '') continue;
-    if (field.type === 'number') {
+    if (field.type === 'number' || field.type === 'season' || field.type === 'episode') {
       const n = Number(raw);
       if (Number.isInteger(n) && n >= (field.min ?? Number.MIN_SAFE_INTEGER)) out[field.key] = n;
     } else {

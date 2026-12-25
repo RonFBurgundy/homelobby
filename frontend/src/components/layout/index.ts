@@ -4,5 +4,6 @@ export { NavHub } from './NavHub';
 export type { NavHubProps } from './NavHub';
 export { PageFrame } from './PageFrame';
 export type { PageFrameProps } from './PageFrame';
+export { PageSkeleton } from './PageSkeleton';
 export { NotificationBell } from './NotificationBell';
 export type { NotificationBellProps } from './NotificationBell';

@@ -1,7 +1,11 @@
 import { SlidersHorizontal } from 'lucide-react';
-import { getDefaultSettingsSections } from '../../settings';
-import { SettingsView } from '../../components/views';
+import { hasSettingsSectionId } from '../../settings/sectionIds';
+import { lazyPageView } from '../lazy';
 import type { PageDef } from '../types';
+
+const SettingsView = lazyPageView('settings', () =>
+  import('../../components/views/SettingsView').then((m) => ({ default: m.SettingsView })),
+);
 
 
 export const settingsPage: PageDef = {
@@ -12,7 +16,7 @@ export const settingsPage: PageDef = {
   icon: SlidersHorizontal,
   order: 110,
   adminOnly: true,
-  resolveSection: (raw) => getDefaultSettingsSections().ids().find((id) => id === raw),
+  resolveSection: (raw) => (hasSettingsSectionId(raw) ? raw : undefined),
   render: (ctx) => (
     <SettingsView
       availableFeatures={ctx.availableFeatures}

@@ -1,7 +1,11 @@
 import { Podcast } from 'lucide-react';
 import { FEATURE_IDS } from '@homelobby/shared';
-import { PodcastsView } from '../../components/views';
+import { lazyPageView } from '../lazy';
 import type { PageDef } from '../types';
+
+const PodcastsView = lazyPageView('podcasts', () =>
+  import('../../components/views/PodcastsView').then((m) => ({ default: m.PodcastsView })),
+);
 
 export const podcastsPage: PageDef = {
   id: 'podcasts',

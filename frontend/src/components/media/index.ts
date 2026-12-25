@@ -33,6 +33,7 @@ export {
 } from './AudiobookDetailModal';
 export {
   ReportIssueModal,
+  episodeOptions,
   type ReportIssueModalProps,
 } from './ReportIssueModal';
 export { EntityLogoCard, type EntityLogoCardProps } from './EntityLogoCard';

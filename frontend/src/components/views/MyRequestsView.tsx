@@ -9,6 +9,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { PageFrame } from '../layout';
+import { withBookCoverSize } from '../../services';
 import { ReportIssueModal } from '../media';
 import { type ReportIssueDescriptor } from './issues/issuesRegistry';
 import {
@@ -92,11 +93,15 @@ export function RequestListRow({
   const { issueTarget } = item;
   const PlaceholderIcon = item.icon ?? domainPresentation(item.domain).icon;
   const download = item.download ?? null;
-  const media = item.coverUrl ? (
+  const listCoverUrl = withBookCoverSize(item.coverUrl, 'thumb');
+  const media = listCoverUrl ? (
     <img
-      src={item.coverUrl}
+      src={listCoverUrl}
       alt={item.title}
+      width={40}
+      height={56}
       loading="lazy"
+      decoding="async"
       className="h-14 w-10 shrink-0 rounded-ctl border border-line object-cover"
     />
   ) : (
@@ -232,11 +237,15 @@ export function RequestGroupRow({
   const aggregate = summarizeRequestStatuses(group.items.map((i) => i.status));
   const cancellable = group.items.filter((i) => i.canCancel).length;
   const listId = `request-group-${group.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
-  const media = newest?.coverUrl ? (
+  const groupCoverUrl = withBookCoverSize(newest?.coverUrl, 'thumb');
+  const media = groupCoverUrl ? (
     <img
-      src={newest.coverUrl}
+      src={groupCoverUrl}
       alt={group.label ?? 'Request group cover'}
+      width={40}
+      height={56}
       loading="lazy"
+      decoding="async"
       className="h-14 w-10 shrink-0 rounded-ctl border border-line object-cover"
     />
   ) : (

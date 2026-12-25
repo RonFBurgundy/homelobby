@@ -137,6 +137,21 @@ describe('ConnectionsList setup toggle', () => {
     expect(html).not.toContain('Values stay in this browser.');
     expect(html.indexOf('Check values')).toBeLessThan(html.indexOf('Missing settings'));
   });
+
+  it('renders advisories as non-failing status notices when present', () => {
+    const advisory =
+      'Cover thumbnails are off in Calibre-Web. Turn on thumbnail generation (Admin › Scheduled tasks) so book pages load faster.';
+    const calibre = item({
+      slug: 'calibre-web',
+      name: 'Calibre-Web',
+      state: 'reachable',
+      advisories: [advisory],
+    });
+    const html = renderToStaticMarkup(<ConnectionsList connections={[calibre]} csrfToken="t" />);
+    expect(html).toContain('Reachable');
+    expect(html).toContain(advisory);
+    expect(html).toContain('role="status"');
+  });
 });
 
 describe('snippet and test logic', () => {

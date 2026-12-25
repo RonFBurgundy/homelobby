@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Radio } from 'lucide-react';
 import type { HealthResponse } from '@homelobby/shared';
-import { Header, NavHub, PageFrame } from './components/layout';
+import { Header, NavHub, PageFrame, PageSkeleton } from './components/layout';
 import {
   discoverFeatureIds,
   filterDiscoverRegistry,
   getDefaultDiscoverRegistry,
   unavailableFilterRedirect,
 } from './discover';
+import type { DiscoverFilter } from './discover/filters';
 import { FEATURE_IDS } from '@homelobby/shared';
 import { FeaturesProvider, useFeatures } from './features';
-import { LoginView, type DiscoverFilter } from './components/views';
-import { ConnectedSecurityTab } from './components/views/account/SecurityTab';
+import { LoginView } from './components/views/LoginView';
 import {
   PreferencesProvider,
   useAuth,
@@ -40,9 +40,23 @@ import {
   type BrowseRef,
   subscribe,
 } from './navigation';
-import { getDefaultPageRegistry, isTabVisible, landingTab, renderableTab, visibleNavItems } from './pages';
-import { createUserPageState, type PageContext } from './pages';
+import {
+  createUserPageState,
+  getDefaultPageRegistry,
+  isTabVisible,
+  landingTab,
+  renderableTab,
+  scheduleIdlePagePrefetch,
+  visibleNavItems,
+  type PageContext,
+} from './pages';
 import { parseGuideFromSearch } from './pages/builtin';
+
+const ConnectedSecurityTab = lazy(() =>
+  import('./components/views/account/SecurityTab').then((m) => ({
+    default: m.ConnectedSecurityTab,
+  })),
+);
 
 export { parseGuideFromSearch };
 
@@ -311,6 +325,20 @@ export function App(): JSX.Element {
     };
   }, [refreshAppInfo]);
 
+  // After first paint, prefetch the remaining visible pages one by one while idle.
+  useEffect(() => {
+    if (auth.status !== 'authenticated' || featuresState.status !== 'ready') {
+      return undefined;
+    }
+    const ids = navItems
+      .map((item) => item.id)
+      .filter((id) => id !== activeTab);
+    if (activeTab !== 'account' && !ids.includes('account')) {
+      ids.push('account');
+    }
+    return scheduleIdlePagePrefetch(ids);
+  }, [auth.status, featuresState.status, navItems, activeTab]);
+
   const awaitingLanding = auth.status === 'authenticated' && hashless && !appInfoSettled;
   if (auth.status === 'loading' || featuresLoading || awaitingLanding) {
     return (
@@ -377,16 +405,18 @@ export function App(): JSX.Element {
       <div className="flex min-h-dvh items-start justify-center bg-obsidian p-4 text-ink">
         <div className="w-full space-y-4 sm:max-w-xl">
           <h1 className="text-base font-semibold uppercase tracking-wider">{appName}</h1>
-          <ConnectedSecurityTab
-            csrfToken={auth.csrfToken}
-            required
-            onSignOut={() => {
-              void auth.signOut();
-            }}
-            onCodesSaved={() => {
-              void auth.refreshSession();
-            }}
-          />
+          <Suspense fallback={<PageSkeleton />}>
+            <ConnectedSecurityTab
+              csrfToken={auth.csrfToken}
+              required
+              onSignOut={() => {
+                void auth.signOut();
+              }}
+              onCodesSaved={() => {
+                void auth.refreshSession();
+              }}
+            />
+          </Suspense>
           <button
             type="button"
             onClick={() => {
@@ -484,7 +514,9 @@ export function App(): JSX.Element {
 
       <main className="flex flex-1 min-h-0 flex-col overflow-hidden">
         <PageFrame scroll={false} className="pt-2.5 pb-2.5 sm:pt-4 sm:pb-4">
-          {shownPage ? shownPage.render(pageContext) : null}
+          <Suspense fallback={<PageSkeleton />}>
+            {shownPage ? shownPage.render(pageContext) : null}
+          </Suspense>
         </PageFrame>
       </main>
     </div>

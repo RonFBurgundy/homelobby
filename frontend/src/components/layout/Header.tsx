@@ -3,6 +3,7 @@ import { LogOut, Menu, X } from 'lucide-react';
 import type { AccountSection } from '../views/AccountView';
 import type { HealthResponse } from '@homelobby/shared';
 import type { PageDef, PageGroup } from '../../pages/types';
+import { prefetchPage } from '../../pages/lazy';
 import { NotificationBell } from './NotificationBell';
 
 /** A registered page id. */
@@ -108,6 +109,12 @@ export function Header({
         <button
           type="button"
           onClick={() => onTabChange(homeTab)}
+          onPointerEnter={() => {
+            void prefetchPage(homeTab);
+          }}
+          onFocus={() => {
+            void prefetchPage(homeTab);
+          }}
           aria-label={`${appName} Home`}
           title={`${appName} Home`}
           className="hidden shrink-0 select-none items-center gap-2.5 rounded-ctl transition-opacity hover:opacity-90 active:translate-y-[1px] md:flex"
@@ -124,6 +131,12 @@ export function Header({
         <button
           type="button"
           onClick={() => onTabChange(homeTab)}
+          onPointerEnter={() => {
+            void prefetchPage(homeTab);
+          }}
+          onFocus={() => {
+            void prefetchPage(homeTab);
+          }}
           aria-label={`${appName} Home`}
           title={`${appName} Home`}
           className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-ctl border border-line-subtle bg-surface transition-all hover:border-line active:translate-y-[1px] md:hidden"
@@ -148,6 +161,12 @@ export function Header({
                   aria-current={engaged ? 'page' : undefined}
                   data-active={engaged}
                   onClick={() => onTabChange(item.id)}
+                  onPointerEnter={() => {
+                    void prefetchPage(item.id);
+                  }}
+                  onFocus={() => {
+                    void prefetchPage(item.id);
+                  }}
                   title={item.label}
                   className="tape-deck-btn h-9 px-3 text-xs"
                 >
@@ -173,6 +192,12 @@ export function Header({
                   aria-current={engaged ? 'page' : undefined}
                   data-active={engaged}
                   onClick={() => onTabChange(item.id)}
+                  onPointerEnter={() => {
+                    void prefetchPage(item.id);
+                  }}
+                  onFocus={() => {
+                    void prefetchPage(item.id);
+                  }}
                   title={item.label}
                   className="tape-deck-btn h-9 w-10 shrink-0 p-0"
                 >
@@ -195,6 +220,12 @@ export function Header({
           <button
             type="button"
             onClick={() => onTabChange('account')}
+            onPointerEnter={() => {
+              void prefetchPage('account');
+            }}
+            onFocus={() => {
+              void prefetchPage('account');
+            }}
             aria-label={`Account settings for ${username}`}
             aria-current={activeTab === 'account' ? 'page' : undefined}
             data-active={activeTab === 'account'}

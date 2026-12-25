@@ -56,6 +56,8 @@ export interface CreateLibraryIndexServiceOptions {
   readonly startupDelayMs?: number;
   readonly intervalMs?: number;
   readonly now?: () => Date;
+  /** Called after a source's index rows are replaced or cleared. */
+  readonly onRebuild?: (info: { readonly sourceId: string; readonly format: string }) => void;
 }
 
 function errorMessage(err: unknown): string {
@@ -293,6 +295,7 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
   async function rebuild(source: LibraryTitleSource): Promise<void> {
     if (!source.isConfigured()) {
       store.clearSource(source.id);
+      notifyRebuilt(source);
       return;
     }
     const startedAt = Date.now();
@@ -314,11 +317,24 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
         { source: source.id, format: source.format, indexed: count, durationMs: Date.now() - startedAt },
         'Library title index rebuilt',
       );
+      notifyRebuilt(source);
       scheduleEnrichment(source, titles);
     } catch (err) {
       logger.warn(
         { source: source.id, format: source.format, err: errorMessage(err) },
         'Library title index rebuild failed; keeping previous rows',
+      );
+    }
+  }
+
+  function notifyRebuilt(source: LibraryTitleSource): void {
+    if (!options.onRebuild) return;
+    try {
+      options.onRebuild({ sourceId: source.id, format: source.format });
+    } catch (err) {
+      logger.warn(
+        { source: source.id, format: source.format, err: errorMessage(err) },
+        'Library index rebuild callback failed',
       );
     }
   }

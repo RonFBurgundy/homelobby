@@ -42,8 +42,13 @@ export interface UnifiedRowsActions {
  * One fetch of the shared Discover load. The view starts every step in the same effect
  * tick, waits for all of them, then applies each settled result in one batch.
  */
+export interface DiscoverLoadStartOptions {
+  /** Set on explicit user Refresh clicks to bypass short-lived upstream SWR caches. */
+  readonly fresh?: boolean;
+}
+
 export interface DiscoverLoadStep<T> {
-  readonly start: () => Promise<T>;
+  readonly start: (options?: DiscoverLoadStartOptions) => Promise<T>;
   readonly apply: (result: PromiseSettledResult<T>) => void;
 }
 

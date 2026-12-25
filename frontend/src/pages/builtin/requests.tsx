@@ -1,6 +1,10 @@
 import { Inbox } from 'lucide-react';
-import { MyRequestsView } from '../../components/views';
+import { lazyPageView } from '../lazy';
 import type { PageDef } from '../types';
+
+const MyRequestsView = lazyPageView('requests', () =>
+  import('../../components/views/MyRequestsView').then((m) => ({ default: m.MyRequestsView })),
+);
 
 export const requestsPage: PageDef = {
   id: 'requests',

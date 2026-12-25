@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import {
   BookActivityResponseSchema,
   BookBookmarkSchema,
@@ -32,7 +33,13 @@ import type { IndexedSeriesEntry } from '../services/libraryIndex/store.js';
 import type { SmtpMailer } from '../services/smtpClient.js';
 import { contentDisposition } from '../providers/media.js';
 import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
-import { errorMessage, parsePositiveIntParam, requireSession } from './shared.js';
+import { isNoCacheRequest } from '../lib/swrCache.js';
+import { createUpstreamCaches, type UpstreamCaches } from '../lib/upstreamCaches.js';
+import { errorMessage, parsePositiveIntParam, requireSession, sendCoverResponse } from './shared.js';
+
+const CoverSizeQuerySchema = z.object({
+  size: z.enum(['thumb', 'full']).default('full'),
+});
 
 export interface BooksRoutesOptions {
   readonly db: Database.Database;
@@ -40,6 +47,7 @@ export interface BooksRoutesOptions {
   readonly libraryIndex: LibraryIndexService;
   readonly smtpMailer?: SmtpMailer;
   readonly sessionSecret?: string;
+  readonly caches?: Pick<UpstreamCaches, 'booksList' | 'booksCollections'>;
 }
 
 function resolveBookSeries(
@@ -66,6 +74,9 @@ export async function registerBooksRoutes(
   opts: BooksRoutesOptions,
 ): Promise<void> {
   const { requireAuth, requireCsrf } = createAuthPreHandlers(opts.db, opts.sessionSecret);
+  const caches = opts.caches ?? createUpstreamCaches({ logger: app.log });
+  const booksListCache = caches.booksList;
+  const booksCollectionsCache = caches.booksCollections;
 
   app.get(
     '/api/books/activity',
@@ -296,7 +307,7 @@ export async function registerBooksRoutes(
       const offset = Number.isSafeInteger(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
 
       const source = opts.sources.active();
-      try {
+      const loadBooks = async () => {
         const result = source
           ? await source.listBooks({ feed, query, offset })
           : {
@@ -329,6 +340,14 @@ export async function registerBooksRoutes(
           };
         });
         return BooksListResponseSchema.parse({ ...result, books });
+      };
+
+      try {
+        if (source && offset === 0 && query === '') {
+          const bypass = isNoCacheRequest(request.headers['cache-control']);
+          return await booksListCache.get(`${source.sourceId}:${feed}`, loadBooks, { bypass });
+        }
+        return await loadBooks();
       } catch (err) {
         request.log.warn(
           { source: source?.label, err: errorMessage(err) },
@@ -347,10 +366,16 @@ export async function registerBooksRoutes(
     async (request, reply) => {
       const source = opts.sources.active();
       try {
-        const result = source?.listCollections
-          ? await source.listCollections()
-          : { configured: false, shelves: [], series: [] };
-        return BookCollectionsResponseSchema.parse(result);
+        if (!source?.listCollections) {
+          return BookCollectionsResponseSchema.parse({ configured: false, shelves: [], series: [] });
+        }
+        const listCollections = source.listCollections.bind(source);
+        const bypass = isNoCacheRequest(request.headers['cache-control']);
+        return await booksCollectionsCache.get(
+          source.sourceId,
+          async () => BookCollectionsResponseSchema.parse(await listCollections()),
+          { bypass },
+        );
       } catch (err) {
         request.log.warn(
           { source: source?.label, err: errorMessage(err) },
@@ -419,7 +444,7 @@ export async function registerBooksRoutes(
     },
   );
 
-  app.get<{ Params: { id: string } }>(
+  app.get<{ Params: { id: string }; Querystring: { size?: string } }>(
     '/api/books/:id/cover',
     {
       preHandler: [requireAuth],
@@ -432,18 +457,18 @@ export async function registerBooksRoutes(
       if (bookId === null) {
         return reply.code(400).send({ error: 'Invalid book ID' });
       }
+      const queryParsed = CoverSizeQuerySchema.safeParse(request.query ?? {});
+      if (!queryParsed.success) {
+        return reply.code(400).send({ error: 'Invalid cover size' });
+      }
 
       const source = opts.sources.active();
       try {
-        const cover = source ? await source.fetchCover(bookId) : null;
+        const cover = source ? await source.fetchCover(bookId, queryParsed.data.size) : null;
         if (!cover) {
           return reply.code(404).send({ error: 'Cover not found' });
         }
-        return reply
-          .code(200)
-          .header('Content-Type', cover.contentType)
-          .header('Cache-Control', 'private, max-age=3600')
-          .send(cover.buffer);
+        return sendCoverResponse(request, reply, cover);
       } catch (err) {
         request.log.warn(
           { source: source?.label, bookId, err: errorMessage(err) },
@@ -461,6 +486,7 @@ export async function registerBooksRoutes(
     '/api/books/:id/download/:format',
     {
       preHandler: [requireAuth],
+      compress: false,
     },
     async (request, reply) => {
       const authSession = requireSession(request, reply);

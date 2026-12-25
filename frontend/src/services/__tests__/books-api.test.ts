@@ -13,6 +13,7 @@ import {
   getBookCoverUrl,
   getBookDownloadUrl,
   sendBookToEreader,
+  withBookCoverSize,
 } from '../index';
 
 function createJsonResponse(body: unknown, status = 200): Response {
@@ -56,6 +57,14 @@ describe('books API client', () => {
 
   it('builds cover and download URLs cleanly', () => {
     expect(getBookCoverUrl(42)).toBe('/api/books/42/cover');
+    expect(getBookCoverUrl(42, 'full')).toBe('/api/books/42/cover');
+    expect(getBookCoverUrl(42, 'thumb')).toBe('/api/books/42/cover?size=thumb');
+    expect(withBookCoverSize('/api/books/42/cover', 'thumb')).toBe('/api/books/42/cover?size=thumb');
+    expect(withBookCoverSize('/api/books/42/cover?size=thumb', 'full')).toBe('/api/books/42/cover');
+    expect(withBookCoverSize('/api/requests/books/cover?path=abc', 'thumb')).toBe(
+      '/api/requests/books/cover?path=abc',
+    );
+    expect(withBookCoverSize(null, 'thumb')).toBeNull();
     expect(getBookDownloadUrl(42, 'epub')).toBe('/api/books/42/download/epub');
   });
 
