@@ -14,6 +14,11 @@ import {
   syncAdminServicesFromEnv,
   updateAdminService,
 } from '../services';
+import { compareByOrderAndId, removeById, replaceById, upsertSorted } from '../lib';
+
+function compareServices(a: AdminServiceItem, b: AdminServiceItem): number {
+  return compareByOrderAndId(a.sortOrder, b.sortOrder, a.id, b.id);
+}
 
 export interface UseServicesResult {
   readonly services: ServiceItem[];
@@ -119,11 +124,16 @@ export function useServices(
     }
   }, [userId]);
 
+  const hasAdminDataRef = useRef(false);
+  useEffect(() => {
+    hasAdminDataRef.current = adminServices.length > 0;
+  }, [adminServices.length]);
+
   const loadAdminServices = useCallback(async () => {
     if (!isAdmin || userId === null || !mountedRef.current) {
       return;
     }
-    setLoading(true);
+    setLoading((prev) => (hasAdminDataRef.current ? prev : true));
     const seq = ++adminSeqRef.current;
     try {
       const items = await fetchAdminServices();
@@ -142,7 +152,19 @@ export function useServices(
     }
   }, [isAdmin, userId]);
 
-  const refreshAfterMutation = useCallback(async () => {
+  const refreshPublicServicesSilently = useCallback(async () => {
+    const publicSeq = ++publicSeqRef.current;
+    try {
+      const nextServices = await fetchServices();
+      if (mountedRef.current && publicSeq === publicSeqRef.current) {
+        setServices(nextServices);
+      }
+    } catch (err: unknown) {
+      console.error('Failed to silently refresh public services', err);
+    }
+  }, []);
+
+  const refreshAfterSync = useCallback(async () => {
     const publicSeq = ++publicSeqRef.current;
     const adminSeq = ++adminSeqRef.current;
     const [nextServices, nextAdminServices] = await Promise.all([
@@ -168,20 +190,18 @@ export function useServices(
       setMutating(true);
       try {
         const created = await createAdminService(input, csrfToken);
-        await refreshAfterMutation();
-        return created;
-      } catch (err: unknown) {
         if (mountedRef.current) {
-          setError(err instanceof Error ? err.message : 'Failed to create service.');
+          setAdminServices((prev) => upsertSorted(prev, created, compareServices));
         }
-        throw err;
+        await refreshPublicServicesSilently();
+        return created;
       } finally {
         if (mountedRef.current) {
           setMutating(false);
         }
       }
     },
-    [csrfToken, refreshAfterMutation],
+    [csrfToken, refreshPublicServicesSilently],
   );
 
   const update = useCallback(
@@ -192,20 +212,18 @@ export function useServices(
       setMutating(true);
       try {
         const updated = await updateAdminService(id, input, csrfToken);
-        await refreshAfterMutation();
-        return updated;
-      } catch (err: unknown) {
         if (mountedRef.current) {
-          setError(err instanceof Error ? err.message : 'Failed to update service.');
+          setAdminServices((prev) => replaceById(prev, updated));
         }
-        throw err;
+        await refreshPublicServicesSilently();
+        return updated;
       } finally {
         if (mountedRef.current) {
           setMutating(false);
         }
       }
     },
-    [csrfToken, refreshAfterMutation],
+    [csrfToken, refreshPublicServicesSilently],
   );
 
   const remove = useCallback(
@@ -216,19 +234,17 @@ export function useServices(
       setMutating(true);
       try {
         await deleteAdminService(id, csrfToken);
-        await refreshAfterMutation();
-      } catch (err: unknown) {
         if (mountedRef.current) {
-          setError(err instanceof Error ? err.message : 'Failed to delete service.');
+          setAdminServices((prev) => removeById(prev, id));
         }
-        throw err;
+        await refreshPublicServicesSilently();
       } finally {
         if (mountedRef.current) {
           setMutating(false);
         }
       }
     },
-    [csrfToken, refreshAfterMutation],
+    [csrfToken, refreshPublicServicesSilently],
   );
 
   const syncFromEnv = useCallback(async (): Promise<EnvServiceSyncResponse> => {
@@ -238,19 +254,14 @@ export function useServices(
     setMutating(true);
     try {
       const result = await syncAdminServicesFromEnv(csrfToken);
-      await refreshAfterMutation();
+      await refreshAfterSync();
       return result;
-    } catch (err: unknown) {
-      if (mountedRef.current) {
-        setError(err instanceof Error ? err.message : 'Failed to sync services from environment.');
-      }
-      throw err;
     } finally {
       if (mountedRef.current) {
         setMutating(false);
       }
     }
-  }, [csrfToken, refreshAfterMutation]);
+  }, [csrfToken, refreshAfterSync]);
 
   return {
     services,

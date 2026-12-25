@@ -12,7 +12,7 @@ import {
   startTotpSetup,
 } from '../../../services';
 import { safeHref } from '../../../lib';
-import { StatusChip } from '../../ui';
+import { StatusChip, useToast } from '../../ui';
 import { CodeProofForm } from '../CodeProofForm';
 import { buildStaticGuideSteps } from '../guides';
 
@@ -161,9 +161,11 @@ export function SecurityPanel({
         </div>
 
         {view.kind === 'loading' ? (
-          <p role="status" className="text-xs text-ink-secondary">
-            Loading…
-          </p>
+          <div role="status" aria-label="Loading…" className="min-h-[9rem] space-y-3">
+            <div className="h-4 w-3/4 animate-pulse rounded-ctl bg-elevated" />
+            <div className="h-4 w-1/2 animate-pulse rounded-ctl bg-elevated" />
+            <div className="h-11 w-48 animate-pulse rounded-ctl bg-elevated" />
+          </div>
         ) : null}
 
         {view.kind === 'error' ? (
@@ -180,7 +182,6 @@ export function SecurityPanel({
               when your admin allows it.
             </p>
             {showHelp ? <AuthenticatorHelp /> : null}
-            {errorBlock}
             <button
               type="button"
               onClick={onBegin}
@@ -189,6 +190,7 @@ export function SecurityPanel({
             >
               {pending ? 'Working…' : 'Set up authenticator app'}
             </button>
+            {errorBlock}
           </>
         ) : null}
 
@@ -210,7 +212,6 @@ export function SecurityPanel({
                 </code>
               </div>
             </div>
-            {errorBlock}
             <CodeProofForm
               idPrefix="security-confirm"
               submitLabel="Turn on"
@@ -221,6 +222,7 @@ export function SecurityPanel({
               }}
               onCancel={onCancelSetup}
             />
+            {errorBlock}
           </div>
         ) : null}
 
@@ -274,7 +276,6 @@ export function SecurityPanel({
                 view.recoveryCodesRemaining === 1 ? 'code' : 'codes'
               } left.`}
             </p>
-            {errorBlock}
             <div className="flex flex-col gap-2 sm:flex-row">
               <button
                 type="button"
@@ -291,6 +292,7 @@ export function SecurityPanel({
                 Turn off
               </button>
             </div>
+            {errorBlock}
           </>
         ) : null}
 
@@ -301,7 +303,6 @@ export function SecurityPanel({
                 ? 'Enter a code to turn off the authenticator app.'
                 : 'Enter a code to replace your recovery codes. The old ones stop working.'}
             </p>
-            {errorBlock}
             <CodeProofForm
               idPrefix={`security-${view.action}`}
               submitLabel={view.action === 'disable' ? 'Turn off' : 'Make new codes'}
@@ -309,6 +310,7 @@ export function SecurityPanel({
               onSubmit={onProof}
               onCancel={onCancelAsk}
             />
+            {errorBlock}
           </div>
         ) : null}
       </section>
@@ -373,6 +375,7 @@ export function ConnectedSecurityTab({
   onSignOut,
   required,
 }: ConnectedSecurityTabProps): JSX.Element {
+  const toast = useToast();
   const [view, setView] = useState<SecurityView>({ kind: 'loading' });
   const [pending, setPending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -388,35 +391,30 @@ export function ConnectedSecurityTab({
   }, []);
 
   const load = useCallback((): void => {
-    fetchTotpStatus()
-      .then((status) => {
-        if (!mountedRef.current) return;
+    Promise.allSettled([fetchTotpStatus(), fetchGuidesConfig()]).then(([totpResult, guidesResult]) => {
+      if (!mountedRef.current) return;
+      if (guidesResult.status === 'fulfilled') {
+        setShowHelp(required === true || guidesResult.value.authenticatorRecommended);
+      } else {
+        console.warn('Unable to check whether to suggest an authenticator app', guidesResult.reason);
+        setShowHelp(true);
+      }
+      if (totpResult.status === 'fulfilled') {
+        const status = totpResult.value;
         setView(status.enabled ? { kind: 'on', recoveryCodesRemaining: status.recoveryCodesRemaining } : { kind: 'off' });
-      })
-      .catch((err: unknown) => {
-        console.error('Unable to load authenticator status', err);
-        if (!mountedRef.current) return;
-        setView({ kind: 'error', message: messageOf(err, 'Unable to load security settings.') });
-      });
-  }, []);
+      } else {
+        console.error('Unable to load authenticator status', totpResult.reason);
+        setView({ kind: 'error', message: messageOf(totpResult.reason, 'Unable to load security settings.') });
+      }
+    });
+  }, [required]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  useEffect(() => {
-    fetchGuidesConfig()
-      .then((config) => {
-        if (mountedRef.current) setShowHelp(required === true || config.authenticatorRecommended);
-      })
-      .catch((err: unknown) => {
-        console.warn('Unable to check whether to suggest an authenticator app', err);
-        if (mountedRef.current) setShowHelp(true);
-      });
-  }, [required]);
-
   const run = useCallback(
-    async (work: () => Promise<void>, failure: string): Promise<void> => {
+    async (work: () => Promise<void>, failure: string, toastOnError = false): Promise<void> => {
       setPending(true);
       setError(null);
       setReauthRequired(false);
@@ -424,15 +422,20 @@ export function ConnectedSecurityTab({
         await work();
       } catch (err: unknown) {
         console.warn('Authenticator request failed', err instanceof Error ? { message: err.message } : { err });
-        if (mountedRef.current) {
-          setError(messageOf(err, failure));
-          setReauthRequired(err instanceof ApiError && err.code === 'reauth_required');
+        if (!mountedRef.current) return;
+        const msg = messageOf(err, failure);
+        const needsReauth = err instanceof ApiError && err.code === 'reauth_required';
+        if (toastOnError && !needsReauth) {
+          toast.error(msg);
+        } else {
+          setError(msg);
+          setReauthRequired(needsReauth);
         }
       } finally {
         if (mountedRef.current) setPending(false);
       }
     },
-    [],
+    [toast],
   );
 
   const token = csrfToken ?? '';
@@ -449,10 +452,14 @@ export function ConnectedSecurityTab({
       showHelp={showHelp}
       renderQr={(uri) => <QrImage uri={uri} />}
       onBegin={() =>
-        void run(async () => {
-          const setup = await startTotpSetup(token);
-          if (mountedRef.current) setView({ kind: 'setup', ...setup });
-        }, 'Could not start setup.')
+        void run(
+          async () => {
+            const setup = await startTotpSetup(token);
+            if (mountedRef.current) setView({ kind: 'setup', ...setup });
+          },
+          'Could not start setup.',
+          true,
+        )
       }
       onConfirm={(code) =>
         void run(async () => {

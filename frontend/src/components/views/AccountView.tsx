@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import {
   ACCOUNT_SECTION_EREADERS,
   ACCOUNT_SECTION_PROFILE,
@@ -10,7 +11,7 @@ import type { AccountPanelRegistry } from '../../account/panels';
 import { isFeatureMet } from '../../features';
 import { useAccount } from '../../hooks';
 import { PageFrame } from '../layout';
-import { ViewToolbar } from '../ui';
+import { TabStrip, useToast } from '../ui';
 
 /** Section id; the built-in ids are exported from `../../account`. */
 export type AccountSection = string;
@@ -52,6 +53,21 @@ export function AccountView({
   const ereadersDef = sections.get(ACCOUNT_SECTION_EREADERS);
   const loadEreaders = ereadersDef !== undefined && isFeatureMet(ereadersDef, availableFeatures);
   const account = useAccount(csrfToken, userId, active, { loadEreaders });
+  const toast = useToast();
+
+  useEffect(() => {
+    if (account.successMessage) {
+      toast.success(account.successMessage);
+      account.clearFeedback();
+    }
+  }, [account.successMessage, account.clearFeedback, toast]);
+
+  useEffect(() => {
+    if (account.actionError) {
+      toast.error(account.actionError);
+      account.clearFeedback();
+    }
+  }, [account.actionError, account.clearFeedback, toast]);
 
   const visibleSections = sections.list(account.summary, availableFeatures);
   // A deep link to a hidden section opens Profile.
@@ -61,38 +77,36 @@ export function AccountView({
   const activeId = activeDef?.id ?? section;
 
   const nav = (
-    <ViewToolbar
-      left={
-        <div className="tape-transport-bay flex flex-wrap items-center gap-1" role="tablist" aria-label="Account sections">
-          {visibleSections.map((tab) => {
-            const Icon = tab.icon;
-            const isSelected = activeId === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                data-active={isSelected ? 'true' : 'false'}
-                onClick={() => {
-                  setSection(tab.id);
-                  account.clearFeedback();
-                }}
-                className="tape-deck-btn relative inline-flex h-8 items-center gap-1.5 whitespace-nowrap px-3 text-micro text-ink-secondary sm:text-xs"
-              >
-                {isSelected && <span className="tape-deck-indicator" aria-hidden="true" />}
-                <Icon className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      }
-      onRefresh={() => void account.reload()}
-      refreshing={account.loading}
-      refreshLabel="Refresh account"
-      className="pt-2"
-    />
+    <div className="flex shrink-0 items-center border-b border-line-subtle pt-2 pb-2.5">
+      <TabStrip
+        items={visibleSections.map((tab) => ({
+          id: tab.id,
+          label: tab.label,
+          icon: tab.icon,
+        }))}
+        activeId={activeId}
+        onSelect={(id) => {
+          setSection(id);
+          account.clearFeedback();
+        }}
+        ariaLabel="Account sections"
+        trailing={
+          <button
+            type="button"
+            onClick={() => void account.reload()}
+            disabled={account.loading}
+            aria-label="Refresh account"
+            title="Refresh account"
+            className="tape-deck-btn inline-flex h-8 w-8 shrink-0 items-center justify-center p-0 text-amber disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${account.loading ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+        }
+      />
+    </div>
   );
 
   return (
@@ -104,14 +118,6 @@ export function AccountView({
             className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
             {account.error}
-          </div>
-        )}
-        {account.successMessage && (
-          <div
-            role="status"
-            className="rounded-card border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
-          >
-            {account.successMessage}
           </div>
         )}
 

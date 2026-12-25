@@ -12,7 +12,7 @@ import {
   type UnifiedInboxItem,
 } from '../../notifications';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
-import { StatusChip } from '../ui';
+import { StatusChip, useToast } from '../ui';
 
 export interface NotificationBellProps {
   readonly csrfToken: string | null;
@@ -56,6 +56,17 @@ export function MarkAllReadButton({
   );
 }
 
+/** Marks items belonging to succeeded adapters as read in place. */
+export function applyMarkAllRead(
+  items: readonly UnifiedInboxItem[],
+  succeededAdapterIds: ReadonlySet<string>,
+): UnifiedInboxItem[] {
+  if (succeededAdapterIds.size === 0) return [...items];
+  return items.map((item) =>
+    succeededAdapterIds.has(item.adapterId) ? { ...item, read: true } : item,
+  );
+}
+
 export function NotificationBell({
   csrfToken,
   userId,
@@ -67,9 +78,9 @@ export function NotificationBell({
   const [unread, setUnread] = useState(0);
   const [items, setItems] = useState<UnifiedInboxItem[]>([]);
   const [failedSources, setFailedSources] = useState<string[]>([]);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [loadingInbox, setLoadingInbox] = useState(false);
   const [mutating, setMutating] = useState(false);
+  const toast = useToast();
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(true);
@@ -96,7 +107,6 @@ export function NotificationBell({
     setUnread(0);
     setItems([]);
     setFailedSources([]);
-    setActionError(null);
   }, [userId]);
 
   const pollUnread = useCallback(async (): Promise<void> => {
@@ -162,13 +172,12 @@ export function NotificationBell({
 
   const runMutation = async (task: () => Promise<void>): Promise<boolean> => {
     setMutating(true);
-    setActionError(null);
     try {
       await task();
       return true;
     } catch (err) {
       if (mountedRef.current) {
-        setActionError(err instanceof Error ? err.message : 'Notification action failed');
+        toast.error(err instanceof Error ? err.message : 'Notification action failed');
       }
       return false;
     } finally {
@@ -188,14 +197,38 @@ export function NotificationBell({
 
   const handleMarkAllRead = async (): Promise<void> => {
     if (!csrfToken) return;
-    const results = await Promise.allSettled(registry.list().map((a) => a.markAllRead()));
-    if (!mountedRef.current) return;
-    const failed = registry
-      .list()
-      .filter((_, i) => results[i]?.status === 'rejected')
-      .map((a) => a.label);
-    setActionError(failed.length > 0 ? `Could not mark ${failed.join(', ')} as read.` : null);
-    await loadInbox();
+    setMutating(true);
+    try {
+      const adapters = registry.list();
+      const results = await Promise.allSettled(adapters.map((a) => a.markAllRead()));
+      if (!mountedRef.current) return;
+      const succeededIds = new Set<string>();
+      const failedLabels: string[] = [];
+      adapters.forEach((adapter, i) => {
+        if (results[i]?.status === 'fulfilled') {
+          succeededIds.add(adapter.id);
+        } else {
+          failedLabels.push(adapter.label);
+        }
+      });
+      if (succeededIds.size > 0) {
+        setItems((prev) => applyMarkAllRead(prev, succeededIds));
+        setUnread((prev) =>
+          failedLabels.length === 0
+            ? 0
+            : Math.max(
+                0,
+                prev -
+                  items.filter((item) => !item.read && succeededIds.has(item.adapterId)).length,
+              ),
+        );
+      }
+      if (failedLabels.length > 0) {
+        toast.error(`Could not mark ${failedLabels.join(', ')} as read.`);
+      }
+    } finally {
+      if (mountedRef.current) setMutating(false);
+    }
   };
 
   const handleDelete = async (key: string): Promise<void> => {
@@ -264,11 +297,6 @@ export function NotificationBell({
             {failedSources.length > 0 && (
               <p role="alert" className="border-b border-line-subtle p-2 text-tiny text-status-error">
                 Could not load: {failedSources.join(', ')}.
-              </p>
-            )}
-            {actionError && (
-              <p role="alert" className="border-b border-line-subtle p-2 text-tiny text-status-error">
-                {actionError}
               </p>
             )}
             {loadingInbox && items.length === 0 ? (

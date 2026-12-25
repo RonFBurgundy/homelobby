@@ -27,12 +27,14 @@ import {
 import {
   ListRow,
   StatusChip,
+  TabStrip,
   ToolButton,
   ToolTray,
   ViewToolbar,
   toneForIssueStatus,
+  useToast,
 } from '../ui';
-import { formatDate } from '../../lib';
+import { formatDate, keepInView } from '../../lib';
 
 export interface IssuesViewProps {
   readonly active: boolean;
@@ -59,6 +61,15 @@ export function iconForIssue(issue: Pick<IssueSummary, 'target'>, domain: string
   return (domain !== null ? DOMAIN_ICONS[domain] : undefined) ?? Flag;
 }
 
+export function applyIssueStatusUpdate(
+  issues: readonly IssueSummary[],
+  key: string,
+  status: string,
+): readonly IssueSummary[] {
+  const nextStatus = status.toLowerCase() === 'resolved' ? 'resolved' : 'open';
+  return issues.map((i) => (issueKey(i) === key ? { ...i, status: nextStatus } : i));
+}
+
 export interface IssueListRowProps {
   readonly issue: IssueSummary;
   /** Domain-bearing provider info; null when the provider is no longer registered. */
@@ -71,6 +82,7 @@ export interface IssueListRowProps {
   readonly onToggleThread: () => void;
   readonly csrfToken: string | null;
   readonly onThreadStatusChange: (status: string) => void;
+  readonly rowRef?: (el: HTMLLIElement | null) => void;
 }
 
 const EMPTY_CAPABILITIES: IssueProviderCapabilities = {
@@ -92,6 +104,7 @@ export function IssueListRow({
   onToggleThread,
   csrfToken,
   onThreadStatusChange,
+  rowRef,
 }: IssueListRowProps): JSX.Element {
   const capabilities = provider?.capabilities ?? EMPTY_CAPABILITIES;
   const isResolved = issue.status === 'resolved';
@@ -130,43 +143,46 @@ export function IssueListRow({
       </ToolTray>
     ) : undefined;
   return (
-    <ListRow
-      media={media}
-      tag={
-        <span className="inline-flex items-center gap-1.5">
-          <StatusChip tone="neutral" label={provider?.label ?? issue.provider} />
-          <StatusChip tone="neutral" label={issue.issueType.replace(/_/g, ' ')} />
-          {unread ? <StatusChip tone="attention" label="New reply" /> : null}
-        </span>
-      }
-      title={issue.title}
-      meta={
-        <>
-          {isAdmin && issue.reportedBy ? <span className="font-mono">{issue.reportedBy} · </span> : null}
-          {formatDate(issue.createdAt)}
-        </>
-      }
-      status={<StatusChip tone={toneForIssueStatus(issue.status)} label={statusLabel} />}
-      tools={tools}
-    >
-      {issue.subtitle ? <p className="truncate text-xs text-amber">{issue.subtitle}</p> : null}
-      <p className="text-xs text-ink-secondary">{issue.message}</p>
-      {issue.adminNote ? (
-        <p className="text-xs text-ink-secondary">
-          <span className="font-semibold uppercase tracking-wider text-ink">Admin note: </span>
-          {issue.adminNote}
-        </p>
-      ) : null}
-      {expanded && hasThread ? (
-        <IssueThreadPanel
-          provider={issue.provider}
-          capabilities={capabilities}
-          issueId={issue.id}
-          csrfToken={csrfToken}
-          onStatusChange={onThreadStatusChange}
-        />
-      ) : null}
-    </ListRow>
+    <li ref={rowRef}>
+      <ListRow
+        as="div"
+        media={media}
+        tag={
+          <span className="inline-flex items-center gap-1.5">
+            <StatusChip tone="neutral" label={provider?.label ?? issue.provider} />
+            <StatusChip tone="neutral" label={issue.issueType.replace(/_/g, ' ')} />
+            {unread ? <StatusChip tone="attention" label="New reply" /> : null}
+          </span>
+        }
+        title={issue.title}
+        meta={
+          <>
+            {isAdmin && issue.reportedBy ? <span className="font-mono">{issue.reportedBy} · </span> : null}
+            {formatDate(issue.createdAt)}
+          </>
+        }
+        status={<StatusChip tone={toneForIssueStatus(issue.status)} label={statusLabel} />}
+        tools={tools}
+      >
+        {issue.subtitle ? <p className="truncate text-xs text-amber">{issue.subtitle}</p> : null}
+        <p className="text-xs text-ink-secondary">{issue.message}</p>
+        {issue.adminNote ? (
+          <p className="text-xs text-ink-secondary">
+            <span className="font-semibold uppercase tracking-wider text-ink">Admin note: </span>
+            {issue.adminNote}
+          </p>
+        ) : null}
+        {expanded && hasThread ? (
+          <IssueThreadPanel
+            provider={issue.provider}
+            capabilities={capabilities}
+            issueId={issue.id}
+            csrfToken={csrfToken}
+            onStatusChange={onThreadStatusChange}
+          />
+        ) : null}
+      </ListRow>
+    </li>
   );
 }
 
@@ -176,17 +192,21 @@ export function IssuesView({
   userId,
   isAdmin = false,
 }: IssuesViewProps): JSX.Element {
+  const toast = useToast();
   const [filter, setFilter] = useState<string>(ALL_DOMAINS);
   const [issues, setIssues] = useState<readonly IssueSummary[]>([]);
   const [providers, setProviders] = useState<readonly IssueProviderInfo[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [updatingKey, setUpdatingKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
+  const issuesRef = useRef<readonly IssueSummary[]>(issues);
+  issuesRef.current = issues;
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const rowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
 
   useEffect(() => {
     mountedRef.current = true;
@@ -199,7 +219,7 @@ export function IssuesView({
     if (userId === null) return;
     const seq = ++loadSeqRef.current;
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       const res = await fetchIssues();
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
@@ -207,11 +227,16 @@ export function IssuesView({
       setProviders(res.providers);
     } catch {
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
-      setIssues([]);
-      setError('Unable to load reported issues right now.');
+      if (issuesRef.current.length > 0) {
+        toast.error('Unable to load reported issues right now.');
+      } else {
+        setLoadError('Unable to load reported issues right now.');
+      }
     }
-    setLoading(false);
-  }, [userId]);
+    if (mountedRef.current && seq === loadSeqRef.current) {
+      setLoading(false);
+    }
+  }, [userId, toast]);
 
   useEffect(() => {
     if (!active || userId === null) return;
@@ -221,43 +246,48 @@ export function IssuesView({
   const handleToggleStatus = useCallback(
     async (issue: IssueSummary): Promise<void> => {
       if (!csrfToken) {
-        setError('Session token missing. Please reload the page.');
+        toast.error('Session token missing. Please reload the page.');
         return;
       }
       const nextStatus = issue.status === 'open' ? 'resolved' : 'open';
-      setUpdatingKey(issueKey(issue));
-      setError(null);
-      setSuccessMessage(null);
+      const key = issueKey(issue);
+      setUpdatingKey(key);
       try {
-        await setIssueStatus(issue.provider, issue.id, nextStatus, csrfToken);
+        const updated = await setIssueStatus(issue.provider, issue.id, nextStatus, csrfToken);
         if (!mountedRef.current) return;
-        setSuccessMessage(
+        setIssues((prev) => applyIssueStatusUpdate(prev, key, updated.status));
+        toast.success(
           nextStatus === 'resolved' ? 'Issue marked as resolved.' : 'Issue reopened.',
         );
-        await loadIssues();
       } catch (err: unknown) {
         if (mountedRef.current) {
-          setError(err instanceof Error ? err.message : 'Failed to update issue status.');
+          toast.error(err instanceof Error ? err.message : 'Failed to update issue status.');
         }
       } finally {
         if (mountedRef.current) setUpdatingKey(null);
       }
     },
-    [csrfToken, loadIssues],
+    [csrfToken, toast],
   );
 
   const handleThreadStatusChange = useCallback((issue: IssueSummary, status: string): void => {
-    const nextStatus = status.toLowerCase() === 'resolved' ? 'resolved' : 'open';
     const key = issueKey(issue);
-    setIssues((prev) => prev.map((i) => (issueKey(i) === key ? { ...i, status: nextStatus } : i)));
+    setIssues((prev) => applyIssueStatusUpdate(prev, key, status));
+  }, []);
+
+  const setRowRef = useCallback((key: string, el: HTMLLIElement | null): void => {
+    if (el) rowRefs.current.set(key, el);
+    else rowRefs.current.delete(key);
   }, []);
 
   const handleToggleThread = useCallback((issue: IssueSummary): void => {
     const key = issueKey(issue);
-    setExpandedKey((prev) => (prev === key ? null : key));
-    if (issue.unread !== null) {
-      setIssues((prev) => prev.map((i) => (issueKey(i) === key ? { ...i, unread: false } : i)));
-    }
+    keepInView(rowRefs.current.get(key) ?? null, () => {
+      setExpandedKey((prev) => (prev === key ? null : key));
+      if (issue.unread !== null) {
+        setIssues((prev) => prev.map((i) => (issueKey(i) === key ? { ...i, unread: false } : i)));
+      }
+    });
   }, []);
 
   const chips = useMemo(() => buildFilterChips(providers), [providers]);
@@ -266,25 +296,15 @@ export function IssuesView({
   const nav = (
     <ViewToolbar
       left={
-        <div className="tape-transport-bay flex flex-wrap items-center gap-1" role="tablist" aria-label="Filter issues by domain">
-          {chips.map((opt) => {
-            const selected = filter === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                data-active={selected ? 'true' : 'false'}
-                onClick={() => setFilter(opt.id)}
-                className="tape-deck-btn relative h-8 whitespace-nowrap px-3 text-micro text-ink-secondary sm:text-xs"
-              >
-                {selected && <span className="tape-deck-indicator" aria-hidden="true" />}
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
+        <TabStrip
+          items={chips.map((opt) => ({ id: opt.id, label: opt.label }))}
+          activeId={filter}
+          onSelect={(id) => {
+            setFilter(id);
+            if (bodyRef.current) bodyRef.current.scrollTop = 0;
+          }}
+          ariaLabel="Filter issues by domain"
+        />
       }
       onRefresh={() => void loadIssues()}
       refreshing={loading}
@@ -294,22 +314,14 @@ export function IssuesView({
   );
 
   return (
-    <PageFrame nav={nav} ariaLabel="Reported issues">
+    <PageFrame nav={nav} bodyRef={bodyRef} ariaLabel="Reported issues">
       <div className="space-y-4 pb-6">
-        {error && (
+        {loadError && visible.length === 0 && (
           <div
             role="alert"
             className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
-            {error}
-          </div>
-        )}
-        {successMessage && (
-          <div
-            role="status"
-            className="rounded-card border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
-          >
-            {successMessage}
+            {loadError}
           </div>
         )}
 
@@ -318,8 +330,14 @@ export function IssuesView({
         </div>
 
         {loading && visible.length === 0 ? (
-          <div className="rounded-card border border-line-subtle bg-card p-6 text-xs text-ink-secondary">
-            Loading reported issues…
+          <div
+            aria-busy="true"
+            aria-label="Loading reported issues"
+            className="min-h-[16rem] space-y-2"
+          >
+            <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
+            <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
+            <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
           </div>
         ) : visible.length === 0 ? (
           <div className="rounded-card border border-line-subtle bg-card p-6 text-center">
@@ -346,6 +364,7 @@ export function IssuesView({
                   onToggleThread={() => handleToggleThread(issue)}
                   csrfToken={csrfToken}
                   onThreadStatusChange={(status) => handleThreadStatusChange(issue, status)}
+                  rowRef={(el) => setRowRef(key, el)}
                 />
               );
             })}

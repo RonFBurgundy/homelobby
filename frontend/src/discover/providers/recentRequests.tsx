@@ -4,7 +4,7 @@ import type {
   RecentRequestItem,
   RecentRequestsQuery,
 } from '@homelobby/shared';
-import { FeedRowFrame } from '../../components/ui';
+import { FeedRowFrame, useDensity } from '../../components/ui';
 import { SeeMoreCard } from '../../components/media';
 import { RecentRequestCard } from '../../components/views/RecentRequestCard';
 import { isRecentRowHidden } from '../../components/views/recentRequestScope';
@@ -17,6 +17,71 @@ import type {
 } from './types';
 
 type RecentRequestsResult = Awaited<ReturnType<typeof fetchRecentRequests>>;
+
+const SKELETON_RECENT_COUNT = 8;
+
+export interface FilteredRecentStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export function filteredRecentCacheKey(
+  userId: number | null,
+  domain: string,
+  mediaType: string | undefined,
+): string {
+  const userPart = userId === null ? 'anon' : String(userId);
+  return `homelobby:filtered-recent:${userPart}:${domain}${mediaType ? `:${mediaType}` : ''}`;
+}
+
+function defaultFilteredRecentStorage(): Pick<FilteredRecentStorage, 'getItem'> | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch (err: unknown) {
+    console.warn('Filtered recent cache storage unavailable', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/**
+ * Tri-state cache reader for filtered "Recently requested" availability:
+ * `'1'` -> `true`, `'0'` -> `false`, missing or unreadable -> `null`.
+ */
+export function readCachedHasFilteredRecent(
+  userId: number | null,
+  domain: string | undefined,
+  mediaType: string | undefined,
+  storage: Pick<FilteredRecentStorage, 'getItem'> | null = defaultFilteredRecentStorage(),
+): boolean | null {
+  if (domain === undefined || !storage) return null;
+  try {
+    const raw = storage.getItem(filteredRecentCacheKey(userId, domain, mediaType));
+    if (raw === '1') return true;
+    if (raw === '0') return false;
+    return null;
+  } catch (err: unknown) {
+    console.warn('Could not read filtered recent cache', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+function writeCachedHasFilteredRecent(
+  userId: number | null,
+  domain: string,
+  mediaType: string | undefined,
+  hasItems: boolean,
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      filteredRecentCacheKey(userId, domain, mediaType),
+      hasItems ? '1' : '0',
+    );
+  } catch (err: unknown) {
+    console.warn('Could not write filtered recent cache', err instanceof Error ? err.message : err);
+  }
+}
 
 export function buildRecentRows(
   recentRequests: readonly RecentRequestItem[],
@@ -72,6 +137,8 @@ export function useRecentRequestsRow({
 }: UseRecentRequestsRowOptions): RecentRequestsRowState {
   const [recentRequests, setRecentRequests] = useState<RecentRequestItem[]>([]);
   const [filteredRecentRequests, setFilteredRecentRequests] = useState<RecentRequestItem[]>([]);
+  const [filteredRecentSettled, setFilteredRecentSettled] = useState<boolean>(false);
+  const compact = useDensity() === 'compact';
 
   const load = useMemo<DiscoverLoadStep<RecentRequestsResult>>(
     () => ({
@@ -89,16 +156,24 @@ export function useRecentRequestsRow({
 
   const recentRowHiddenByPref = isRecentRowHidden(savedLayout);
   const filteredRecentActive = filterScope !== null && !recentRowHiddenByPref && active;
-  const showFilteredRecentRow = filteredRecentActive && filteredRecentRequests.length > 0;
   const scopeDomain = filterScope?.domain;
   const scopeMediaType = filterScope?.mediaType;
+  const cachedHasFilteredRecent = useMemo(
+    () => readCachedHasFilteredRecent(userId, scopeDomain, scopeMediaType),
+    [userId, scopeDomain, scopeMediaType, reloadTick],
+  );
+  const showFilteredRecentRow =
+    filteredRecentActive &&
+    (filteredRecentRequests.length > 0 || (!filteredRecentSettled && cachedHasFilteredRecent !== false));
 
   useEffect(() => {
     if (!filteredRecentActive || scopeDomain === undefined) {
       setFilteredRecentRequests([]);
+      setFilteredRecentSettled(false);
       return;
     }
     let cancelled = false;
+    setFilteredRecentSettled(false);
     fetchRecentRequests(
       scopeMediaType !== undefined
         ? { domain: scopeDomain, mediaType: scopeMediaType }
@@ -107,12 +182,15 @@ export function useRecentRequestsRow({
       .then((res) => {
         if (!cancelled) {
           setFilteredRecentRequests(res.items);
+          setFilteredRecentSettled(true);
+          writeCachedHasFilteredRecent(userId, scopeDomain, scopeMediaType, res.items.length > 0);
         }
       })
       .catch((err: unknown) => {
         console.error('Failed to load filtered recent requests', err);
         if (!cancelled) {
           setFilteredRecentRequests([]);
+          setFilteredRecentSettled(true);
         }
       });
     return () => {
@@ -135,23 +213,45 @@ export function useRecentRequestsRow({
         cardDensity="poster"
         fullWidth
       >
-        {items.map((req) => (
-          <RecentRequestCard
-            key={req.id}
-            req={req}
-            onNavigate={onNavigate}
-            onOpen={openRecentRequest}
-          />
-        ))}
-        <SeeMoreCard
-          variant="poster"
-          label="My requests"
-          subtitle="View all requests"
-          onClick={() => onNavigate('requests')}
-        />
+        {items.length === 0 ? (
+          Array.from({ length: SKELETON_RECENT_COUNT }).map((_, idx) => (
+            <div
+              key={`recent-sk-${idx}`}
+              aria-hidden="true"
+              className="flex flex-col overflow-hidden rounded-card border border-line-subtle bg-card"
+            >
+              <div className="aspect-[2/3] w-full animate-pulse bg-elevated" />
+              <div className={`flex flex-1 flex-col gap-0.5 ${compact ? 'p-1.5' : 'p-2.5'}`}>
+                <div className="text-xs font-semibold leading-snug">
+                  <span className="block h-[2.75em] w-4/5 animate-pulse rounded-ctl bg-elevated" />
+                </div>
+                <div className="text-micro">
+                  <span className="block h-[1.35em] w-1/2 animate-pulse rounded-ctl bg-elevated" />
+                </div>
+              </div>
+            </div>
+          ))
+        ) : (
+          <>
+            {items.map((req) => (
+              <RecentRequestCard
+                key={req.id}
+                req={req}
+                onNavigate={onNavigate}
+                onOpen={openRecentRequest}
+              />
+            ))}
+            <SeeMoreCard
+              variant="poster"
+              label="My requests"
+              subtitle="View all requests"
+              onClick={() => onNavigate('requests')}
+            />
+          </>
+        )}
       </FeedRowFrame>
     ),
-    [onNavigate, openRecentRequest],
+    [compact, onNavigate, openRecentRequest],
   );
 
   return { load, recentRequests, filteredRecentRequests, showFilteredRecentRow, renderRecentRow };

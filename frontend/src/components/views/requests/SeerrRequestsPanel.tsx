@@ -2,9 +2,64 @@ import { useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
 import { ArrowLeft, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import type { SeerrDiscoverRow, SeerrMediaItem } from '@homelobby/shared';
 import { useFocusedRow, useSeerrRequests } from '../../../hooks';
-import { FeedRowFrame } from '../../../components/ui';
+import { FeedRowFrame, useDensity, useToast } from '../../../components/ui';
 import { MediaPosterCard } from '../../../components/media';
+import {
+  readCachedSeerrRails,
+  resolveSeerrSkeletonRails,
+  writeCachedSeerrRails,
+  type SeerrSkeletonRail,
+} from '../../../discover/seerrSkeletonRails';
 import { SeerrMediaDetailModal } from './SeerrMediaDetailModal';
+
+const SKELETON_GENRE_COUNT = 8;
+const SKELETON_POSTER_COUNT = 8;
+const noopRegisterRowRef = (): void => undefined;
+
+function SeerrSkeletonCard({
+  compact,
+}: {
+  readonly compact: boolean;
+}): JSX.Element {
+  return (
+    <div
+      aria-hidden="true"
+      className="flex flex-col overflow-hidden rounded-card border border-line-subtle bg-card"
+    >
+      <div className="aspect-[2/3] w-full animate-pulse bg-elevated" />
+      <div className={`flex flex-1 flex-col gap-0.5 ${compact ? 'p-1.5' : 'p-2.5'}`}>
+        <div className="text-xs font-semibold leading-snug">
+          <span className="block h-[2.75em] w-4/5 animate-pulse rounded-ctl bg-elevated" />
+        </div>
+        <div className="text-micro">
+          <span className="block h-[1.35em] w-1/2 animate-pulse rounded-ctl bg-elevated" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function renderSeerrSkeletonRail(
+  row: SeerrSkeletonRail,
+  isFocused: boolean,
+  compact: boolean,
+): JSX.Element {
+  return (
+    <FeedRowFrame
+      key={row.key}
+      rowKey={row.key}
+      title={row.title}
+      isFocused={isFocused}
+      registerRowRef={noopRegisterRowRef}
+      cardDensity="poster"
+      fullWidth
+    >
+      {Array.from({ length: SKELETON_POSTER_COUNT }).map((_, idx) => (
+        <SeerrSkeletonCard key={`${row.key}-sk-${idx}`} compact={compact} />
+      ))}
+    </FeedRowFrame>
+  );
+}
 
 export interface SeerrRequestsPanelProps {
   readonly isAdmin?: boolean;
@@ -67,6 +122,9 @@ export function SeerrRequestsPanel({
 }: SeerrRequestsPanelProps): JSX.Element {
   const searchId = useId();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const toast = useToast();
+  const compact = useDensity() === 'compact';
+  const lastToastedErrorRef = useRef<string | null>(null);
   const state = useSeerrRequests(active, csrfToken, userId);
 
   useEffect(() => {
@@ -97,6 +155,30 @@ export function SeerrRequestsPanel({
     [state.homeRows, effectiveMediaType],
   );
 
+  const cachedSkeletonRails = useMemo(
+    () => readCachedSeerrRails(userId, effectiveMediaType),
+    [userId, effectiveMediaType],
+  );
+  const skeletonRails = useMemo(
+    () =>
+      resolveSeerrSkeletonRails({
+        mediaType: effectiveMediaType,
+        cachedRails: cachedSkeletonRails,
+        knownRows: visibleRows,
+      }),
+    [effectiveMediaType, cachedSkeletonRails, visibleRows],
+  );
+
+  const resolvedRailsSignature = visibleRows.map((row) => `${row.key}:${row.title}`).join('\n');
+  useEffect(() => {
+    if (!active || state.loading || visibleRows.length === 0) return;
+    writeCachedSeerrRails(
+      userId,
+      effectiveMediaType,
+      visibleRows.map((row) => ({ key: row.key, title: row.title })),
+    );
+  }, [active, state.loading, userId, effectiveMediaType, resolvedRailsSignature]);
+
   const homeRowKeys = useMemo(
     () => visibleRows.filter((row) => row.items.length > 0).map((row) => row.key),
     [visibleRows],
@@ -107,6 +189,38 @@ export function SeerrRequestsPanel({
 
   const isRefreshing = state.selectedGenre !== null ? state.genreLoading : state.loading;
   const trimmedQuery = effectiveSearchQuery.trim();
+  const hasVisibleContent =
+    trimmedQuery.length > 0
+      ? state.searchResults.length > 0
+      : state.selectedGenre !== null
+        ? state.genreResults.length > 0
+        : visibleRows.length > 0;
+  const showInitialRailsSkeleton =
+    trimmedQuery.length === 0 &&
+    state.selectedGenre === null &&
+    state.homeRows.length === 0 &&
+    (state.loading || (active && state.configured === null && state.error === null));
+  const showGenreStripSkeleton =
+    trimmedQuery.length === 0 &&
+    state.genres.length === 0 &&
+    (state.genresLoading ||
+      state.loading ||
+      (active && state.configured === null && state.error === null));
+
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+  }, [effectiveMediaType]);
+
+  useEffect(() => {
+    if (state.error && hasVisibleContent && state.error !== lastToastedErrorRef.current) {
+      lastToastedErrorRef.current = state.error;
+      toast.error(state.error);
+    } else if (!state.error) {
+      lastToastedErrorRef.current = null;
+    }
+  }, [state.error, hasVisibleContent, toast]);
 
   const handleOpenItem = (item: SeerrMediaItem) => {
     state.openDetail({ mediaType: item.mediaType, id: item.id });
@@ -203,8 +317,8 @@ export function SeerrRequestsPanel({
         ) : (
           <div className="space-y-5">
             {/* Genre strip (when not searching) */}
-            {trimmedQuery.length === 0 && state.genres.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+            {trimmedQuery.length === 0 && state.genres.length > 0 ? (
+              <div className="flex h-8 items-center gap-1.5 overflow-x-auto py-0.5">
                 {state.genres.map((genre) => {
                   const activeGenre = state.selectedGenre?.id === genre.id;
                   return (
@@ -223,11 +337,24 @@ export function SeerrRequestsPanel({
                   );
                 })}
               </div>
-            )}
+            ) : showGenreStripSkeleton ? (
+              <div
+                aria-busy="true"
+                aria-label="Loading genres"
+                className="flex h-8 items-center gap-1.5 overflow-hidden py-0.5"
+              >
+                {Array.from({ length: SKELETON_GENRE_COUNT }).map((_, idx) => (
+                  <div
+                    key={`genre-sk-${idx}`}
+                    className="h-7 w-16 shrink-0 animate-pulse rounded-ctl border border-line bg-elevated"
+                  />
+                ))}
+              </div>
+            ) : null}
 
             {trimmedQuery.length === 0 && leadingRows}
 
-            {state.error && (
+            {state.error && !hasVisibleContent && (
               <div
                 role="alert"
                 className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
@@ -239,16 +366,6 @@ export function SeerrRequestsPanel({
             {state.loading &&
               trimmedQuery.length > 0 &&
               state.searchResults.length === 0 && (
-                <div className="flex items-center justify-center gap-2 py-12 text-xs text-ink-secondary">
-                  <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-                  <span>Loading discovery…</span>
-                </div>
-              )}
-
-            {state.loading &&
-              trimmedQuery.length === 0 &&
-              state.selectedGenre === null &&
-              state.homeRows.length === 0 && (
                 <div className="flex items-center justify-center gap-2 py-12 text-xs text-ink-secondary">
                   <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
                   <span>Loading discovery…</span>
@@ -355,42 +472,50 @@ export function SeerrRequestsPanel({
               </div>
             ) : (
               /* Multi-row horizontal scroll rails filtered by Movies | TV */
-              <div className="space-y-6 pb-2">
-                {visibleRows.map((row) =>
-                  row.items.length === 0 ? (
-                    <section key={row.key} aria-label={row.title} className="space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
-                          {row.title}
-                        </h3>
-                        <span className="rounded-ctl border border-line bg-card px-1.5 py-0.5 font-mono text-micro font-bold text-ink/85">
-                          0
-                        </span>
-                      </div>
-                      <div className="rounded-card border border-line-subtle bg-card px-4 py-3 text-xs text-ink-muted">
-                        No items available in this row.
-                      </div>
-                    </section>
-                  ) : (
-                    <FeedRowFrame
-                      key={row.key}
-                      rowKey={row.key}
-                      title={row.title}
-                      isFocused={focusedKey === row.key}
-                      registerRowRef={registerRowRef}
-                      cardDensity="poster"
-                      fullWidth
-                    >
-                      {row.items.map((item) => (
-                        <MediaPosterCard
-                          key={`${row.key}-${item.mediaType}-${item.id}`}
-                          item={item}
-                          onOpen={handleOpenItem}
-                        />
-                      ))}
-                    </FeedRowFrame>
-                  ),
-                )}
+              <div
+                className="space-y-6 pb-2"
+                aria-busy={showInitialRailsSkeleton || undefined}
+                aria-label={showInitialRailsSkeleton ? 'Loading discovery' : undefined}
+              >
+                {showInitialRailsSkeleton
+                  ? skeletonRails.map((row, idx) =>
+                      renderSeerrSkeletonRail(row, idx === 0 && !leadingRows, compact),
+                    )
+                  : visibleRows.map((row) =>
+                      row.items.length === 0 ? (
+                        <section key={row.key} aria-label={row.title} className="space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
+                              {row.title}
+                            </h3>
+                            <span className="rounded-ctl border border-line bg-card px-1.5 py-0.5 font-mono text-micro font-bold text-ink/85">
+                              0
+                            </span>
+                          </div>
+                          <div className="rounded-card border border-line-subtle bg-card px-4 py-3 text-xs text-ink-muted">
+                            No items available in this row.
+                          </div>
+                        </section>
+                      ) : (
+                        <FeedRowFrame
+                          key={row.key}
+                          rowKey={row.key}
+                          title={row.title}
+                          isFocused={focusedKey === row.key}
+                          registerRowRef={registerRowRef}
+                          cardDensity="poster"
+                          fullWidth
+                        >
+                          {row.items.map((item) => (
+                            <MediaPosterCard
+                              key={`${row.key}-${item.mediaType}-${item.id}`}
+                              item={item}
+                              onOpen={handleOpenItem}
+                            />
+                          ))}
+                        </FeedRowFrame>
+                      ),
+                    )}
               </div>
             )}
           </div>

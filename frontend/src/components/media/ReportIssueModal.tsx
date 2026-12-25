@@ -1,9 +1,9 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { AlertCircle, Check, Flag, Loader2 } from 'lucide-react';
+import { AlertCircle, Flag, Loader2 } from 'lucide-react';
 import type { IssueProviderInfo } from '@homelobby/shared';
 import { createIssue } from '../../services';
 import { useIssueProviders } from '../../hooks/useIssueProviders';
-import { Field, Modal } from '../ui';
+import { Field, Modal, useToast } from '../ui';
 import {
   buildDetails,
   detailFieldsFor,
@@ -38,6 +38,8 @@ export function ReportIssueModal({
   const formId = useId();
   const issueTypeId = useId();
   const detailsId = useId();
+  const messageErrorId = useId();
+  const toast = useToast();
 
   const fetched = useIssueProviders(open && descriptor !== null && providersProp === undefined);
   const providers = providersProp ?? fetched.providers;
@@ -78,7 +80,7 @@ export function ReportIssueModal({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (!csrfToken) {
-      setError('Session CSRF token missing. Please refresh.');
+      toast.error('Session CSRF token missing. Please refresh.');
       return;
     }
     if (trimmedMessage.length < 3) {
@@ -101,9 +103,10 @@ export function ReportIssueModal({
         csrfToken,
       );
       setSubmitted(true);
+      toast.success('Issue reported. Thank you for letting us know.');
       onSubmitted?.();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Unable to submit issue report.');
+      toast.error(err instanceof Error ? err.message : 'Unable to submit issue report.');
     } finally {
       setSubmitting(false);
     }
@@ -210,29 +213,31 @@ export function ReportIssueModal({
                 rows={4}
                 value={message}
                 disabled={submitting || submitted}
-                onChange={(event) => setMessage(event.target.value)}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? messageErrorId : undefined}
+                onChange={(event) => {
+                  setMessage(event.target.value);
+                  if (error) setError(null);
+                }}
                 placeholder="Describe what is wrong…"
                 className="w-full rounded-ctl border border-line bg-obsidian px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none disabled:opacity-50"
               />
+              <p
+                id={messageErrorId}
+                role={error ? 'alert' : undefined}
+                className="mt-1 min-h-[1.25rem] text-tiny text-status-error"
+              >
+                {error ?? ''}
+              </p>
             </Field>
 
-            {submitted && (
-              <div
-                role="status"
-                className="flex items-center gap-2 rounded-ctl border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
-              >
-                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Issue reported. Thank you for letting us know.</span>
-              </div>
-            )}
-
-            {(error ?? fetched.error) && (
+            {fetched.error && (
               <div
                 role="alert"
                 className="flex items-center gap-2 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
               >
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{error ?? fetched.error}</span>
+                <span>{fetched.error}</span>
               </div>
             )}
       </form>

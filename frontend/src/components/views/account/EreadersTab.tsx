@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import type { CreateEreaderDeviceRequest, EreaderDevice } from '@homelobby/shared';
 import { BookOpen, Plus, Star, Trash2 } from 'lucide-react';
-import { ConfirmDialog, SettingsCard, ToggleRow } from '../../ui';
+import { ConfirmDialog, Field, SettingsCard, TextInput, ToggleRow } from '../../ui';
 
 export interface EreadersTabProps {
   readonly devices: EreaderDevice[];
@@ -118,37 +118,27 @@ export function EreadersTab({
         )}
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-          <div>
-            <label htmlFor={`${formId}-label`} className="mb-1 block text-xs text-ink-secondary">
-              Device label
-            </label>
-            <input
-              id={`${formId}-label`}
+          <Field label="Device label">
+            <TextInput
               name="ereaderLabel"
               type="text"
               required
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="e.g. Paperwhite, Kobo Clara"
-              className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label htmlFor={`${formId}-email`} className="mb-1 block text-xs text-ink-secondary">
-              Send-to-Kindle / Device Email
-            </label>
-            <input
-              id={`${formId}-email`}
+          <Field label="Send-to-Kindle / Device Email">
+            <TextInput
               name="ereaderEmail"
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@kindle.com"
-              className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
             />
-          </div>
+          </Field>
 
           <ToggleRow
             id={`${formId}-default`}

@@ -1,7 +1,10 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import {
+  ONBOARDING_PLACEMENTS,
+  ONBOARDING_PLACEMENTS_MAX,
   OnboardingAdminResponseSchema,
+  OnboardingBulkUpdateSchema,
   OnboardingCardsResponseSchema,
   OnboardingCreateSchema,
   OnboardingDeleteResponseSchema,
@@ -16,6 +19,7 @@ import { createAuthPreHandlers } from '../security/sessions.js';
 import {
   deleteCustomTemplate,
   listCustomTemplates,
+  listOverrides,
   saveCustomTemplate,
   saveOverride,
   updateCustomPlacements,
@@ -65,6 +69,34 @@ function validateExtraLinks(links: readonly OnboardingExtraLink[]): ValidationRe
     }
   }
   return { ok: true };
+}
+
+function computeBulkPlacements(
+  current: readonly string[],
+  add: readonly string[],
+  remove: readonly string[],
+): string[] {
+  const nextSet = new Set(current);
+  for (const p of add) {
+    nextSet.add(p);
+  }
+  for (const p of remove) {
+    nextSet.delete(p);
+  }
+  const canonicalOrder = new Map<string, number>(ONBOARDING_PLACEMENTS.map((p, i) => [p, i]));
+  return [...nextSet].sort((a, b) => {
+    const ia = canonicalOrder.get(a);
+    const ib = canonicalOrder.get(b);
+    if (ia !== undefined && ib !== undefined) return ia - ib;
+    if (ia !== undefined) return -1;
+    if (ib !== undefined) return 1;
+    return 0;
+  });
+}
+
+function samePlacementSet(a: readonly string[], b: readonly string[]): boolean {
+  const bSet = new Set(b);
+  return a.length === bSet.size && a.every((p) => bSet.has(p));
 }
 
 export interface OnboardingRoutesOptions {
@@ -239,11 +271,12 @@ export async function registerOnboardingRoutes(
             .send({ error: result.error, fields: { extraLinks: [result.error] } });
         }
       }
-      if (placements !== undefined) {
-        if (opts.registry.get(templateId)) {
+      const isBuiltIn = opts.registry.get(templateId) !== undefined;
+      if (placements !== undefined && !isBuiltIn) {
+        if (placements === null) {
           return reply.code(400).send({
-            error: 'Placements are fixed on built-in cards.',
-            fields: { placements: ['Placements are fixed on built-in cards.'] },
+            error: 'Custom cards have no default placements.',
+            fields: { placements: ['Custom cards have no default placements.'] },
           });
         }
         if (!updateCustomPlacements(opts.db, templateId, placements)) {
@@ -257,7 +290,132 @@ export async function registerOnboardingRoutes(
         ...(actionLabel !== undefined ? { actionLabel } : {}),
         ...(action !== undefined ? { action } : {}),
         ...(extraLinks !== undefined ? { extraLinks } : {}),
+        ...(isBuiltIn && placements !== undefined ? { placements } : {}),
       });
+      return OnboardingAdminResponseSchema.parse(await opts.onboarding.adminList(authSession.user));
+    },
+  );
+
+  app.post(
+    '/api/admin/onboarding/bulk',
+    { preHandler: [requireAuth, requireAdmin, requireCsrf] },
+    async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+      const parsed = OnboardingBulkUpdateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'Invalid bulk onboarding update',
+          fields: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const { templateIds, enabled, addPlacements, removePlacements } = parsed.data;
+      const uniqueIds = [...new Set(templateIds)];
+      const customById = new Map(
+        listCustomTemplates(opts.db, request.log).map((t) => [t.id, t] as const),
+      );
+      const missingIds: string[] = [];
+      const targets: Array<{
+        readonly id: string;
+        readonly isBuiltIn: boolean;
+        readonly defaultPlacements: readonly string[];
+      }> = [];
+      for (const id of uniqueIds) {
+        const builtIn = opts.registry.get(id);
+        if (builtIn) {
+          targets.push({ id, isBuiltIn: true, defaultPlacements: builtIn.placements });
+          continue;
+        }
+        const custom = customById.get(id);
+        if (custom) {
+          targets.push({ id, isBuiltIn: false, defaultPlacements: custom.placements });
+          continue;
+        }
+        missingIds.push(id);
+      }
+      if (missingIds.length > 0) {
+        return reply.code(404).send({
+          error: `Onboarding template(s) not found: ${missingIds.join(', ')}`,
+          missingIds,
+        });
+      }
+
+      const touchPlacements =
+        (addPlacements !== undefined && addPlacements.length > 0) ||
+        (removePlacements !== undefined && removePlacements.length > 0);
+      const overrides = touchPlacements ? listOverrides(opts.db, request.log) : undefined;
+      const invalidIds: string[] = [];
+      const plans: Array<{
+        readonly id: string;
+        readonly isBuiltIn: boolean;
+        readonly placementsUpdate?: readonly string[] | null;
+      }> = [];
+
+      for (const target of targets) {
+        if (!touchPlacements) {
+          plans.push({ id: target.id, isBuiltIn: target.isBuiltIn });
+          continue;
+        }
+        const current = target.isBuiltIn
+          ? (overrides?.get(target.id)?.placements ?? target.defaultPlacements)
+          : target.defaultPlacements;
+        const next = computeBulkPlacements(
+          current,
+          addPlacements ?? [],
+          removePlacements ?? [],
+        );
+        if (next.length === 0 || next.length > ONBOARDING_PLACEMENTS_MAX) {
+          invalidIds.push(target.id);
+          continue;
+        }
+        const placementsUpdate =
+          target.isBuiltIn && samePlacementSet(next, target.defaultPlacements) ? null : next;
+        plans.push({ id: target.id, isBuiltIn: target.isBuiltIn, placementsUpdate });
+      }
+
+      if (invalidIds.length > 0) {
+        return reply.code(400).send({
+          error: `Bulk placement update leaves invalid placements (must be 1–${ONBOARDING_PLACEMENTS_MAX}) for: ${invalidIds.join(', ')}`,
+          templateIds: invalidIds,
+        });
+      }
+
+      const applyBulk = opts.db.transaction(() => {
+        for (const plan of plans) {
+          if (plan.isBuiltIn) {
+            saveOverride(
+              opts.db,
+              plan.id,
+              {
+                ...(enabled !== undefined ? { enabled } : {}),
+                ...(plan.placementsUpdate !== undefined
+                  ? { placements: plan.placementsUpdate }
+                  : {}),
+              },
+              request.log,
+            );
+          } else {
+            if (enabled !== undefined) {
+              saveOverride(opts.db, plan.id, { enabled }, request.log);
+            }
+            if (plan.placementsUpdate !== undefined && plan.placementsUpdate !== null) {
+              updateCustomPlacements(opts.db, plan.id, plan.placementsUpdate);
+            }
+          }
+        }
+      });
+      applyBulk();
+
+      request.log.info(
+        {
+          count: plans.length,
+          enabled,
+          addPlacements,
+          removePlacements,
+          adminUserId: authSession.user.id,
+        },
+        'Onboarding cards bulk edit',
+      );
       return OnboardingAdminResponseSchema.parse(await opts.onboarding.adminList(authSession.user));
     },
   );

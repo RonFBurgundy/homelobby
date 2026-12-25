@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Check, Flag, Layers, Loader2, User } from 'lucide-react';
+import { Check, Flag, Layers, Loader2, User } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
 import { postBookRequest } from '../../services';
 import { AudiobookIcon } from './AudiobookIcon';
-import { Modal } from '../ui';
+import { Modal, useToast } from '../ui';
 import { BookCover, BookCoverCard } from './BookCoverCard';
 import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
 import { ReportIssueModal } from './ReportIssueModal';
@@ -93,15 +93,14 @@ export function BookDetailModal({
   onOpenSimilarBook,
 }: BookDetailModalProps): JSX.Element | null {
   const issuesAvailable = useFeatureAvailable('issues');
+  const toast = useToast();
   const [requestingAudiobook, setRequestingAudiobook] = useState<boolean>(false);
   const [audiobookRequested, setAudiobookRequested] = useState<boolean>(false);
-  const [audiobookError, setAudiobookError] = useState<string | null>(null);
   const [reportIssueOpen, setReportIssueOpen] = useState<boolean>(false);
 
   useEffect(() => {
     setRequestingAudiobook(false);
     setAudiobookRequested(false);
-    setAudiobookError(null);
     setReportIssueOpen(false);
   }, [book?.id]);
 
@@ -163,7 +162,6 @@ export function BookDetailModal({
       return;
     }
     setRequestingAudiobook(true);
-    setAudiobookError(null);
     try {
       await postBookRequest(
         {
@@ -185,7 +183,7 @@ export function BookDetailModal({
       setAudiobookRequested(true);
       onAudiobookRequested?.();
     } catch (err: unknown) {
-      setAudiobookError(
+      toast.error(
         err instanceof Error ? err.message : 'Unable to submit audiobook request.',
       );
     } finally {
@@ -259,16 +257,6 @@ export function BookDetailModal({
                 </p>
               ) : (
                 <p className="text-xs text-ink-muted">No description available.</p>
-              )}
-
-              {audiobookError && (
-                <div
-                  role="alert"
-                  className="flex items-center gap-2 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-                >
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{audiobookError}</span>
-                </div>
               )}
             </div>
           </div>

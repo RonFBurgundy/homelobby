@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   WEBHOOK_FORMATS,
@@ -13,7 +13,7 @@ import {
   fetchUserWebhooks,
   testUserWebhook,
 } from '../../../services';
-import { ConfirmDialog, Select, SettingsCard, StatusChip, TextInput } from '../../ui';
+import { ConfirmDialog, Field, Select, SettingsCard, StatusChip, TextInput, useToast } from '../../ui';
 import {
   WEBHOOK_FORMAT_LABELS,
   canAddWebhook,
@@ -85,21 +85,23 @@ export interface WebhooksSectionProps {
 }
 
 export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Element | null {
-  const formId = useId();
+  const toast = useToast();
   const [data, setData] = useState<UserWebhooksResponse | null>(null);
   const [label, setLabel] = useState('');
   const [format, setFormat] = useState<WebhookFormat>('discord');
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<UserWebhookItem | null>(null);
 
   const reload = useCallback((): void => {
     fetchUserWebhooks()
-      .then(setData)
+      .then((res) => {
+        setData(res);
+        setLoadError(null);
+      })
       .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : 'Failed to load webhooks'),
+        setLoadError(err instanceof Error ? err.message : 'Failed to load webhooks'),
       );
   }, []);
 
@@ -107,18 +109,19 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
     reload();
   }, [reload]);
 
-  const run = useCallback(async (action: () => Promise<void>, failure: string): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      await action();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : failure);
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+  const run = useCallback(
+    async (action: () => Promise<void>, failure: string): Promise<void> => {
+      setBusy(true);
+      try {
+        await action();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : failure);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [toast],
+  );
 
   const handleAdd = useCallback(
     (e: FormEvent<HTMLFormElement>): void => {
@@ -129,10 +132,10 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
         setData((prev) => (prev ? { ...prev, webhooks: upsertWebhook(prev.webhooks, created) } : prev));
         setLabel('');
         setUrl('');
-        setMessage('Webhook added.');
+        toast.success('Webhook added.');
       }, 'Failed to add webhook');
     },
-    [csrfToken, format, label, run, url],
+    [csrfToken, format, label, run, toast, url],
   );
 
   const handleDelete = useCallback(
@@ -142,16 +145,16 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
         await deleteUserWebhook(id, csrfToken);
         setData((prev) => (prev ? { ...prev, webhooks: removeWebhook(prev.webhooks, id) } : prev));
         setPendingDelete(null);
+        toast.success('Webhook deleted.');
       }, 'Failed to delete webhook');
     },
-    [csrfToken, run],
+    [csrfToken, run, toast],
   );
 
   const requestDelete = useCallback(
     (id: number): void => {
       const target = data?.webhooks.find((w) => w.id === id);
       if (!target) return;
-      setError(null);
       setPendingDelete(target);
     },
     [data],
@@ -162,19 +165,48 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
       if (!csrfToken) return;
       void run(async () => {
         const result = await testUserWebhook(id, csrfToken);
-        setMessage(describeTestResult(result));
-        reload();
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                webhooks: prev.webhooks.map((w) =>
+                  w.id === id ? { ...w, lastStatus: result.status } : w,
+                ),
+              }
+            : prev,
+        );
+        const text = describeTestResult(result);
+        if (result.ok) toast.success(text);
+        else toast.error(text);
       }, 'Failed to send test');
     },
-    [csrfToken, reload, run],
+    [csrfToken, run, toast],
   );
 
-  if (!data || !data.available) {
-    return error ? (
-      <p role="alert" className="text-tiny text-status-error">
-        {error}
-      </p>
-    ) : null;
+  if (loadError) {
+    return (
+      <SettingsCard icon={<Webhook className="h-4 w-4 text-amber" aria-hidden="true" />} title="Personal webhooks">
+        <p role="alert" className="text-tiny text-status-error">
+          {loadError}
+        </p>
+      </SettingsCard>
+    );
+  }
+
+  if (!data) {
+    return (
+      <SettingsCard icon={<Webhook className="h-4 w-4 text-amber" aria-hidden="true" />} title="Personal webhooks">
+        <div role="status" aria-label="Loading webhooks" className="min-h-[12rem] space-y-2">
+          <div className="h-4 w-3/4 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-10 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-10 animate-pulse rounded-ctl bg-elevated" />
+        </div>
+      </SettingsCard>
+    );
+  }
+
+  if (!data.available) {
+    return null;
   }
 
   const canAdd = canAddWebhook(data.webhooks.length, data.max, data.available);
@@ -194,12 +226,8 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
       />
       {canAdd ? (
         <form onSubmit={handleAdd} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <div>
-            <label htmlFor={`${formId}-label`} className="mb-1 block text-tiny text-ink-secondary">
-              Label
-            </label>
+          <Field label="Label">
             <TextInput
-              id={`${formId}-label`}
               name="webhookLabel"
               type="text"
               required
@@ -208,13 +236,9 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
               onChange={(e) => setLabel(e.target.value)}
               placeholder="My phone"
             />
-          </div>
-          <div>
-            <label htmlFor={`${formId}-format`} className="mb-1 block text-tiny text-ink-secondary">
-              Format
-            </label>
+          </Field>
+          <Field label="Format">
             <Select
-              id={`${formId}-format`}
               name="webhookFormat"
               value={format}
               onChange={(e) => {
@@ -228,13 +252,9 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
                 </option>
               ))}
             </Select>
-          </div>
-          <div>
-            <label htmlFor={`${formId}-url`} className="mb-1 block text-tiny text-ink-secondary">
-              Webhook URL
-            </label>
+          </Field>
+          <Field label="Webhook URL">
             <TextInput
-              id={`${formId}-url`}
               name="webhookUrl"
               type="url"
               required
@@ -243,7 +263,7 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://…"
             />
-          </div>
+          </Field>
           <div className="sm:col-span-3">
             <button
               type="submit"
@@ -260,22 +280,11 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
           You have reached the limit of {data.max} webhooks. Delete one to add another.
         </p>
       )}
-      {message && (
-        <p role="status" className="mt-2 text-tiny text-ink-secondary">
-          {message}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="mt-2 text-tiny text-status-error">
-          {error}
-        </p>
-      )}
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Delete webhook"
         message={`Delete ${pendingDelete?.label ?? 'this webhook'}? Notifications will stop going to it.`}
         busy={busy}
-        error={error}
         onConfirm={() => {
           if (pendingDelete) handleDelete(pendingDelete.id);
         }}

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type RefObject } from 'react';
+import { Fragment, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { Loader2, SearchX } from 'lucide-react';
 import type {
   AudiobookItem,
@@ -12,6 +12,7 @@ import type {
 import type { UseUnifiedSearchResult } from '../../hooks/useUnifiedSearch';
 import { useFocusedRow } from '../../hooks/useFocusedRow';
 import { useLibraryFormats, type LibraryFormatsLookup } from '../../hooks/useLibraryFormats';
+import { useToast } from '../ui';
 import {
   countDomainItems,
   groupMatchesDomain,
@@ -83,6 +84,17 @@ export function DiscoverSearchResults({
   canRequest,
   libraryFormats: libraryFormatsProp,
 }: DiscoverSearchResultsProps): JSX.Element {
+  const toast = useToast();
+  const lastToastedBookErrorRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (bookRequestError && bookRequestError !== lastToastedBookErrorRef.current) {
+      lastToastedBookErrorRef.current = bookRequestError;
+      toast.error(bookRequestError);
+    } else if (!bookRequestError) {
+      lastToastedBookErrorRef.current = null;
+    }
+  }, [bookRequestError, toast]);
+
   const { groups, providers } = search;
 
   const musicLookupItems = useMemo(
@@ -205,15 +217,6 @@ export function DiscoverSearchResults({
           className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
           {search.error}
-        </div>
-      )}
-
-      {bookRequestError && (
-        <div
-          role="alert"
-          className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-        >
-          {bookRequestError}
         </div>
       )}
 

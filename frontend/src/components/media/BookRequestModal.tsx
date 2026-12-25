@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react';
-import { AlertCircle, BookOpen, Check, Loader2, Star } from 'lucide-react';
+import { BookOpen, Check, Loader2, Star } from 'lucide-react';
 import { REQUEST_STATUS_LABELS, type BookDiscoverItem, type BookRequestKind, type RequestStatus } from '@homelobby/shared';
 import { postBookRequest } from '../../services';
-import { Modal, StatusChip, toneForRequestStatus } from '../ui';
+import { Modal, StatusChip, toneForRequestStatus, useToast } from '../ui';
 import { AudiobookIcon } from './AudiobookIcon';
 
 export interface BookExistingRequest {
@@ -51,21 +51,18 @@ export function BookRequestModal({
   existingRequest,
 }: BookRequestModalProps): JSX.Element | null {
   const noteInputId = useId();
+  const toast = useToast();
 
   const [note, setNote] = useState<string>('');
   const [coverFailed, setCoverFailed] = useState<boolean>(false);
   const [submittingKind, setSubmittingKind] = useState<BookRequestKind | null>(null);
   const [requestedKinds, setRequestedKinds] = useState<Set<BookRequestKind>>(() => new Set());
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setNote('');
     setCoverFailed(false);
     setSubmittingKind(null);
     setRequestedKinds(new Set());
-    setFeedback(null);
-    setError(null);
   }, [book?.id]);
 
   if (!book) {
@@ -74,16 +71,14 @@ export function BookRequestModal({
 
   const handleRequest = async (kind: BookRequestKind): Promise<void> => {
     if (!csrfToken) {
-      setError('Session CSRF token missing. Please refresh.');
+      toast.error('Session CSRF token missing. Please refresh.');
       return;
     }
     if (!canRequest) {
-      setError('Book requests are currently unavailable.');
+      toast.error('Book requests are currently unavailable.');
       return;
     }
     setSubmittingKind(kind);
-    setError(null);
-    setFeedback(null);
     try {
       await postBookRequest(
         {
@@ -107,14 +102,14 @@ export function BookRequestModal({
         next.add(kind);
         return next;
       });
-      setFeedback(
+      toast.success(
         kind === 'ebook'
           ? 'eBook request submitted.'
           : 'Audiobook request submitted.',
       );
       onRequested?.(kind, book);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Unable to submit book request.');
+      toast.error(err instanceof Error ? err.message : 'Unable to submit book request.');
     } finally {
       setSubmittingKind(null);
     }
@@ -301,26 +296,6 @@ export function BookRequestModal({
                     placeholder="Edition, narrator, or format preference…"
                     className="h-9 w-full rounded-ctl border border-line bg-obsidian px-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
                   />
-                </div>
-              )}
-
-              {feedback && (
-                <div
-                  role="status"
-                  className="flex items-center gap-2 rounded-ctl border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
-                >
-                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{feedback}</span>
-                </div>
-              )}
-
-              {error && (
-                <div
-                  role="alert"
-                  className="flex items-center gap-2 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-                >
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{error}</span>
                 </div>
               )}
             </div>

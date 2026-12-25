@@ -131,6 +131,21 @@ describe('Security tab', () => {
     });
     expect(regularError).toContain('Could not start setup.');
     expect(regularError).not.toContain('Sign out and sign in again');
+    expect(regularError.indexOf('Set up authenticator app')).toBeLessThan(
+      regularError.indexOf('role="alert"'),
+    );
+  });
+
+  it('reserves skeleton height while loading and renders errors below forms/buttons', () => {
+    const loadingHtml = panel({ view: { kind: 'loading' } });
+    expect(loadingHtml).toContain('min-h-[9rem]');
+    expect(loadingHtml).toContain('animate-pulse');
+
+    const askHtml = panel({
+      view: { kind: 'ask', action: 'disable', recoveryCodesRemaining: 2 },
+      error: 'Invalid code',
+    });
+    expect(askHtml.indexOf('Turn off')).toBeLessThan(askHtml.indexOf('role="alert"'));
   });
 });
 
@@ -146,7 +161,6 @@ describe('admin pieces', () => {
         }}
         busyKey={null}
         canSave
-        error="Set up an authenticator app on your own account first."
         onChange={noop}
       />,
     );
@@ -154,22 +168,23 @@ describe('admin pieces', () => {
     expect(html).toContain('Trust the identity provider');
     expect(html).toContain('aria-checked="true"');
     expect(html).toContain('aria-checked="false"');
-    expect(html).toContain('Set up an authenticator app on your own account first.');
+    expect(html).toContain('uppercase tracking-wider');
+    expect(html).not.toContain('role="alert"');
   });
 
-  it('lists enrolled people with a reset button each, or an empty note', () => {
+  it('lists enrolled people with a reset button each, or an empty note, without an inline alert banner', () => {
     const html = renderToStaticMarkup(
       <AuthenticatorResetList
         users={[{ userId: 4, username: 'dana', role: 'user' }]}
         busyUserId={null}
         canSave
-        error={null}
         onReset={noop}
       />,
     );
     expect(html).toContain('Reset authenticator for dana');
+    expect(html).not.toContain('role="alert"');
     const empty = renderToStaticMarkup(
-      <AuthenticatorResetList users={[]} busyUserId={null} canSave error={null} onReset={noop} />,
+      <AuthenticatorResetList users={[]} busyUserId={null} canSave onReset={noop} />,
     );
     expect(empty).toContain('Nobody has an authenticator app yet.');
   });

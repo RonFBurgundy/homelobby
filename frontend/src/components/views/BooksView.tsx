@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -27,7 +27,7 @@ import { fetchBooks, getBookDownloadUrl } from '../../services';
 import { fetchBookCollectionItems, fetchBookCollections } from '../../services/collectionsApi';
 import { BookCover, BookCoverCard, BookDetailModal } from '../media';
 import { sortBooksBySeriesPosition } from '../media/BookDetailModal';
-import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity } from '../ui';
+import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { SeriesGapsPanel } from './SeriesGapsPanel';
 import { formatDateLabel } from '../../lib';
@@ -75,6 +75,8 @@ export function BooksView({
   onOpenAccount,
 }: BooksViewProps): JSX.Element {
   const density = useDensity();
+  const toast = useToast();
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   // E-reader settings and every send action need e-reader delivery; without it nothing is offered.
   const ereaderDelivery = availableFeatures.has(FEATURE_IDS.ereaderDelivery);
   const smtpReady = ereaderDelivery && state.smtpConfigured;
@@ -372,11 +374,30 @@ export function BooksView({
     }
   };
 
+  const hasLoadedContent =
+    state.books.length > 0 || state.bookmarks.length > 0 || state.downloads.length > 0;
+
+  useEffect(() => {
+    if (state.sendFeedback) {
+      toast.success(state.sendFeedback);
+      state.clearSendFeedback();
+    }
+  }, [state.sendFeedback, state.clearSendFeedback, toast]);
+
+  useEffect(() => {
+    if (state.error && hasLoadedContent) {
+      toast.error(state.error);
+    }
+  }, [state.error, hasLoadedContent, toast]);
+
+  useEffect(() => {
+    if (scrollerRef.current) {
+      scrollerRef.current.scrollTop = 0;
+    }
+  }, [state.mode, showGenres, showGaps, selectedBookCollection]);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 empty:hidden [&:not(:empty)]:pb-3">
-        <OnboardingBanner placement="books" csrfToken={csrfToken ?? null} />
-      </div>
       <ViewToolbar
         right={
           <>
@@ -455,7 +476,7 @@ export function BooksView({
                   const parsed = Number(event.target.value);
                   setSelectedDeviceId(Number.isFinite(parsed) && parsed > 0 ? parsed : null);
                 }}
-                className="h-8 rounded-ctl border border-line bg-surface px-2.5 text-xs text-ink focus:border-amber focus:outline-none"
+                className="h-8 max-w-[8rem] shrink-0 rounded-ctl border border-line bg-surface px-2.5 text-xs text-ink focus:border-amber focus:outline-none"
               >
                 {ereaderDevices.map((device) => (
                   <option key={device.id} value={device.id}>
@@ -515,25 +536,12 @@ export function BooksView({
         />
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto pt-4">
-        {state.sendFeedback && (
-          <div
-            role="status"
-            className="mb-4 flex items-center justify-between gap-3 rounded-ctl border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
-          >
-            <span>{state.sendFeedback}</span>
-            <button
-              type="button"
-              onClick={state.clearSendFeedback}
-              aria-label="Dismiss send status"
-              className="shrink-0 rounded-ctl p-0.5 text-status-success hover:bg-status-success/20"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        )}
+      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto pt-4">
+        <div className="mb-4 empty:hidden">
+          <OnboardingBanner placement="books" csrfToken={csrfToken ?? null} />
+        </div>
 
-        {state.error && (
+        {state.error && !hasLoadedContent && (
           <div
             role="alert"
             className="mb-4 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"

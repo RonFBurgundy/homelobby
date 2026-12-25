@@ -6,7 +6,6 @@ import type {
   UpdateDonationLinkRequest,
   UpdateUpgradeGoalRequest,
   UpgradeGoal,
-  UpgradesOverviewResponse,
 } from '@homelobby/shared';
 import {
   createAdminDonationLink,
@@ -18,6 +17,15 @@ import {
   updateAdminDonationLink,
   updateAdminUpgradeGoal,
 } from '../services';
+import { compareByOrderAndId, removeById, replaceById, upsertSorted } from '../lib';
+
+function compareGoals(a: UpgradeGoal, b: UpgradeGoal): number {
+  return compareByOrderAndId(a.priority, b.priority, a.id, b.id);
+}
+
+function compareDonations(a: DonationLink, b: DonationLink): number {
+  return compareByOrderAndId(a.sortOrder, b.sortOrder, a.id, b.id);
+}
 
 export interface UseUpgradesResult {
   readonly goals: UpgradeGoal[];
@@ -36,11 +44,6 @@ export interface UseUpgradesResult {
   readonly updateDonation: (id: number, input: UpdateDonationLinkRequest) => Promise<DonationLink>;
   readonly removeDonation: (id: number) => Promise<void>;
 }
-
-const EMPTY_OVERVIEW: UpgradesOverviewResponse = {
-  goals: [],
-  donationLinks: [],
-};
 
 /** The lists a visit loaded, kept so a return shows them at once. */
 export interface UpgradesSnapshot {
@@ -168,11 +171,16 @@ export function useUpgrades(
     }
   }, [userId]);
 
+  const hasAdminDataRef = useRef(false);
+  useEffect(() => {
+    hasAdminDataRef.current = adminGoals.length > 0 || adminDonationLinks.length > 0;
+  }, [adminGoals.length, adminDonationLinks.length]);
+
   const loadAdminUpgrades = useCallback(async () => {
     if (!isAdmin || userId === null || !mountedRef.current) {
       return;
     }
-    setLoading(true);
+    setLoading((prev) => (hasAdminDataRef.current ? prev : true));
     const seq = ++adminSeqRef.current;
     try {
       const overview = await fetchAdminUpgrades();
@@ -192,57 +200,51 @@ export function useUpgrades(
     }
   }, [isAdmin, userId]);
 
-  const refreshAfterMutation = useCallback(async () => {
+  const refreshPublicOverviewSilently = useCallback(async () => {
     const publicSeq = ++publicSeqRef.current;
-    const adminSeq = ++adminSeqRef.current;
-    const [publicOverview, adminOverview] = await Promise.all([
-      fetchUpgradesOverview(),
-      isAdmin ? fetchAdminUpgrades() : Promise.resolve<UpgradesOverviewResponse>(EMPTY_OVERVIEW),
-    ]);
-
-    if (mountedRef.current) {
-      if (publicSeq === publicSeqRef.current) {
+    try {
+      const publicOverview = await fetchUpgradesOverview();
+      if (mountedRef.current && publicSeq === publicSeqRef.current) {
         setGoals(publicOverview.goals);
         setDonationLinks(publicOverview.donationLinks);
-        setError(null);
       }
-      if (isAdmin && adminSeq === adminSeqRef.current) {
-        setAdminGoals(adminOverview.goals);
-        setAdminDonationLinks(adminOverview.donationLinks);
-      }
+    } catch (err: unknown) {
+      console.error('Failed to silently refresh upgrades overview', err);
     }
-  }, [isAdmin]);
+  }, []);
 
   const runMutation = useCallback(
-    async <T>(missingTokenMsg: string, fallbackError: string, action: (token: string) => Promise<T>): Promise<T> => {
+    async <T>(
+      missingTokenMsg: string,
+      action: (token: string) => Promise<T>,
+      applyAdminState: (result: T) => void,
+    ): Promise<T> => {
       if (!csrfToken) {
         throw new Error(missingTokenMsg);
       }
       setMutating(true);
       try {
         const result = await action(csrfToken);
-        await refreshAfterMutation();
-        return result;
-      } catch (err: unknown) {
         if (mountedRef.current) {
-          setError(err instanceof Error ? err.message : fallbackError);
+          applyAdminState(result);
         }
-        throw err;
+        await refreshPublicOverviewSilently();
+        return result;
       } finally {
         if (mountedRef.current) {
           setMutating(false);
         }
       }
     },
-    [csrfToken, refreshAfterMutation],
+    [csrfToken, refreshPublicOverviewSilently],
   );
 
   const createGoal = useCallback(
     (input: CreateUpgradeGoalRequest): Promise<UpgradeGoal> =>
       runMutation(
         'Missing CSRF token for upgrade goal creation.',
-        'Failed to create upgrade goal.',
         (token) => createAdminUpgradeGoal(input, token),
+        (created) => setAdminGoals((prev) => upsertSorted(prev, created, compareGoals)),
       ),
     [runMutation],
   );
@@ -251,8 +253,8 @@ export function useUpgrades(
     (id: number, input: UpdateUpgradeGoalRequest): Promise<UpgradeGoal> =>
       runMutation(
         'Missing CSRF token for upgrade goal update.',
-        'Failed to update upgrade goal.',
         (token) => updateAdminUpgradeGoal(id, input, token),
+        (updated) => setAdminGoals((prev) => replaceById(prev, updated)),
       ),
     [runMutation],
   );
@@ -261,8 +263,8 @@ export function useUpgrades(
     (id: number): Promise<void> =>
       runMutation(
         'Missing CSRF token for upgrade goal deletion.',
-        'Failed to delete upgrade goal.',
         (token) => deleteAdminUpgradeGoal(id, token),
+        () => setAdminGoals((prev) => removeById(prev, id)),
       ),
     [runMutation],
   );
@@ -271,8 +273,9 @@ export function useUpgrades(
     (input: CreateDonationLinkRequest): Promise<DonationLink> =>
       runMutation(
         'Missing CSRF token for donation link creation.',
-        'Failed to create donation link.',
         (token) => createAdminDonationLink(input, token),
+        (created) =>
+          setAdminDonationLinks((prev) => upsertSorted(prev, created, compareDonations)),
       ),
     [runMutation],
   );
@@ -281,8 +284,8 @@ export function useUpgrades(
     (id: number, input: UpdateDonationLinkRequest): Promise<DonationLink> =>
       runMutation(
         'Missing CSRF token for donation link update.',
-        'Failed to update donation link.',
         (token) => updateAdminDonationLink(id, input, token),
+        (updated) => setAdminDonationLinks((prev) => replaceById(prev, updated)),
       ),
     [runMutation],
   );
@@ -291,8 +294,8 @@ export function useUpgrades(
     (id: number): Promise<void> =>
       runMutation(
         'Missing CSRF token for donation link deletion.',
-        'Failed to delete donation link.',
         (token) => deleteAdminDonationLink(id, token),
+        () => setAdminDonationLinks((prev) => removeById(prev, id)),
       ),
     [runMutation],
   );

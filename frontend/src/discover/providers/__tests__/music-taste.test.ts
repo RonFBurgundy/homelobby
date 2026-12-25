@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MusicDiscoveryItem, MusicDiscoveryRow, MusicForMeSetup } from '@homelobby/shared';
+import {
+  clearMusicOnboardingCache,
+  patchMusicRowsRequested,
+  prefetchMusicOnboarding,
+  readCachedMusicOnboardingDone,
+} from '../music';
 import {
   bannerArtUrls,
   feedbackArtistName,
@@ -138,5 +144,53 @@ describe('hide genre', () => {
 
   it('reports no event for a genre choice', () => {
     expect(feedbackEvent(rock, 'hide_genre')).toBeNull();
+  });
+});
+
+describe('in-place music request patching and onboarding cache', () => {
+  afterEach(() => {
+    clearMusicOnboardingCache();
+    vi.unstubAllGlobals();
+  });
+
+  it('patches matching items to requested in place without touching unrelated rows', () => {
+    const out = patchMusicRowsRequested(rows, (i) => i.id === 'b');
+    expect(out[0]?.items.find((i) => i.id === 'b')).toMatchObject({
+      requestStatus: 'requested',
+      status: 'requested',
+    });
+    expect(out[0]?.items.find((i) => i.id === 'c')?.requestStatus).toBeNull();
+    expect(out[1]?.items[0]?.requestStatus).toBe('requested');
+
+    // No-op when nothing matches or already requested
+    const second = patchMusicRowsRequested(out, (i) => i.id === 'b');
+    expect(second[0]).toBe(out[0]);
+    expect(second[1]).toBe(out[1]);
+  });
+
+  it('caches onboardingDone per user via prefetchMusicOnboarding', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            configured: true,
+            accountLinked: true,
+            artists: [],
+            onboardingDone: false,
+            shareRatings: false,
+            ratingServers: [],
+          }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+      ),
+    );
+    expect(readCachedMusicOnboardingDone(5)).toBeNull();
+    expect(await prefetchMusicOnboarding(5)).toBe(false);
+    expect(readCachedMusicOnboardingDone(5)).toBe(false);
+    expect(readCachedMusicOnboardingDone(6)).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 export { HorizontalRail } from './HorizontalRail';
 export type { HorizontalRailProps } from './HorizontalRail';
 export { FeedRowFrame } from './FeedRowFrame';
-export type { FeedRowFrameProps } from './FeedRowFrame';
+export type { FeedRowDensity, FeedRowFrameProps } from './FeedRowFrame';
 export { ViewToolbar } from './ViewToolbar';
 export type { ViewToolbarProps } from './ViewToolbar';
 export { StatusChip } from './StatusChip';
@@ -31,7 +31,14 @@ export { DensityProvider, useDensity, cardGridClass } from './density';
 export type { CardGridKind, DensityProviderProps } from './density';
 export { OnboardingBanner, OnboardingCardView, iconForService } from './OnboardingBanner';
 export type { OnboardingBannerProps, OnboardingCardViewProps } from './OnboardingBanner';
-export { BannerList, BannerStack, BANNER_TONES } from './BannerStack';
+export {
+  BannerList,
+  BannerStack,
+  BANNER_TONES,
+  prefetchBanners,
+  getCachedBanners,
+  clearBannerCache,
+} from './BannerStack';
 export type { BannerListProps, BannerStackProps } from './BannerStack';
 export { ReadOnlyBar } from './ReadOnlyBar';
 export type { ReadOnlyBarProps } from './ReadOnlyBar';
@@ -47,3 +54,16 @@ export { SettingsCard } from './SettingsCard';
 export type { SettingsCardProps } from './SettingsCard';
 export { ToggleRow } from './ToggleRow';
 export type { ToggleRowProps, ToggleRowVariant } from './ToggleRow';
+export { ToastProvider, ToastStack, useToast, toastReducer } from './Toast';
+export type {
+  ToastAction,
+  ToastApi,
+  ToastButtonAction,
+  ToastItem,
+  ToastOptions,
+  ToastProviderProps,
+  ToastStackProps,
+  ToastTone,
+} from './Toast';
+export { TabStrip, nextTabIndex } from './TabStrip';
+export type { TabStripItem, TabStripProps } from './TabStrip';

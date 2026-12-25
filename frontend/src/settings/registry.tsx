@@ -1,11 +1,12 @@
 import {
   ArrowLeftRight,
   KeyRound,
+  LayoutGrid,
   Mail,
   Megaphone,
   Palette,
   Plug,
-  SlidersHorizontal,
+  Sparkles,
   ToggleRight,
   Users,
 } from 'lucide-react';
@@ -30,6 +31,7 @@ import { SiteIdentitySection } from './SiteIdentitySection';
 import type { SettingsSectionDef, SettingsSectionRegistry } from './types';
 
 export const SETTINGS_SECTION_GENERAL = 'general';
+export const SETTINGS_SECTION_WELCOME_CARDS = 'welcome-cards';
 export const SETTINGS_SECTION_CONNECTIONS = 'connections';
 export const SETTINGS_SECTION_FEATURES = 'features';
 export const SETTINGS_SECTION_USERS = 'users';
@@ -72,17 +74,19 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
   const registry = createSettingsSectionRegistry();
   registry.register({
     id: SETTINGS_SECTION_GENERAL,
-    label: 'General',
-    description: 'Welcome cards and launchpad.',
-    icon: SlidersHorizontal,
+    label: 'Launchpad',
+    description: 'Service cards on the launchpad.',
+    icon: LayoutGrid,
     order: 5,
-    render: ({ csrfToken, userId }) => (
-      <>
-        <LaunchpadSection csrfToken={csrfToken} userId={userId} />
-        <AdminOnboardingSection csrfToken={csrfToken} />
-        <SignInSecuritySection csrfToken={csrfToken} />
-      </>
-    ),
+    render: ({ csrfToken, userId }) => <LaunchpadSection csrfToken={csrfToken} userId={userId} />,
+  });
+  registry.register({
+    id: SETTINGS_SECTION_WELCOME_CARDS,
+    label: 'Welcome cards',
+    description: 'Cards shown to people until they act on or dismiss them.',
+    icon: Sparkles,
+    order: 6,
+    render: ({ csrfToken }) => <AdminOnboardingSection csrfToken={csrfToken} />,
   });
   registry.register({
     id: SETTINGS_SECTION_CONNECTIONS,
@@ -136,7 +140,12 @@ export function createDefaultSettingsSections(): SettingsSectionRegistry {
     description: 'How people sign in: OpenID Connect.',
     icon: KeyRound,
     order: 17,
-    render: ({ csrfToken }) => <SignInSection csrfToken={csrfToken} />,
+    render: ({ csrfToken }) => (
+      <>
+        <SignInSecuritySection csrfToken={csrfToken} />
+        <SignInSection csrfToken={csrfToken} />
+      </>
+    ),
   });
   registry.register({
     id: SETTINGS_SECTION_NOTIFICATIONS,

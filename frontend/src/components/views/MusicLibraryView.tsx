@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Library, Search } from 'lucide-react';
 import type { MusicLibraryAlbum, MusicLibraryArtist, MusicLibraryTrack } from '@homelobby/shared';
 import {
@@ -7,7 +7,7 @@ import {
   fetchMusicLibraryArtist,
   fetchMusicLibraryArtists,
 } from '../../services';
-import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity } from '../ui';
+import { OnboardingBanner, TabStrip, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
 import {
   MusicLibraryAlbumCard,
   MusicLibraryAlbumModal,
@@ -40,6 +40,8 @@ export interface MusicLibraryViewProps {
 
 export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {}): JSX.Element {
   const density = useDensity();
+  const toast = useToast();
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const searchId = useId();
   const [mode, setMode] = useState<Mode>('recent');
   const [query, setQuery] = useState<string>('');
@@ -158,32 +160,28 @@ export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {
   const gridClass = cardGridClass(density, 'poster');
   const empty = mode === 'artists' ? artists.length === 0 : albums.length === 0;
 
+  useEffect(() => {
+    if (error && !empty) {
+      toast.error(error);
+    }
+  }, [error, empty, toast]);
+
+  useEffect(() => {
+    if (scrollerRef.current) {
+      scrollerRef.current.scrollTop = 0;
+    }
+  }, [mode]);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 empty:hidden [&:not(:empty)]:pb-3">
-        <OnboardingBanner placement="music-library" csrfToken={csrfToken} />
-      </div>
       <ViewToolbar
         left={
-          <div className="tape-transport-bay flex flex-wrap items-center gap-1" role="tablist" aria-label="Music library view">
-            {MODES.map((entry) => {
-              const selected = mode === entry.id;
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  data-active={selected ? 'true' : 'false'}
-                  onClick={() => setMode(entry.id)}
-                  className="tape-deck-btn relative h-8 whitespace-nowrap px-3 text-micro text-ink-secondary sm:text-xs"
-                >
-                  {selected && <span className="tape-deck-indicator" aria-hidden="true" />}
-                  {entry.label}
-                </button>
-              );
-            })}
-          </div>
+          <TabStrip
+            items={MODES}
+            activeId={mode}
+            onSelect={(id) => setMode(id as Mode)}
+            ariaLabel="Music library view"
+          />
         }
         right={
           <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
@@ -210,8 +208,11 @@ export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {
         refreshLabel="Refresh music library"
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto pt-4">
-        {error ? (
+      <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto pt-4">
+        <div className="mb-4 empty:hidden">
+          <OnboardingBanner placement="music-library" csrfToken={csrfToken} />
+        </div>
+        {error && empty ? (
           <div role="alert" className="mb-4 rounded-ctl border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber">
             {error}
           </div>

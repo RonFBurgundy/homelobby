@@ -8,7 +8,7 @@ import type {
   WatchTimeBucket,
 } from '@homelobby/shared';
 import { fetchMyWatchHistory } from '../../services/api';
-import { ListRow } from '../ui';
+import { ListRow, useToast } from '../ui';
 import { formatDuration, formatTime } from '../../lib';
 
 export interface StatsViewProps {
@@ -251,10 +251,17 @@ export function StatsView({
   error,
   onRefresh,
 }: StatsViewProps): JSX.Element {
+  const toast = useToast();
   const maxPlayerPlays =
     stats?.configured === true && stats.topPlayers.length > 0
       ? Math.max(...stats.topPlayers.map((player) => player.totalPlays))
       : 0;
+
+  useEffect(() => {
+    if (error && stats !== null) {
+      toast.error(error);
+    }
+  }, [error, stats, toast]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -296,7 +303,7 @@ export function StatsView({
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto pt-4 space-y-4">
-        {error && (
+        {error && stats === null && (
           <div
             role="alert"
             className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"

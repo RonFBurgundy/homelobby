@@ -7,7 +7,7 @@ import {
   postIssueComment,
   setIssueStatus,
 } from '../../../services';
-import { Field, StatusChip, ToolButton, ToolTray } from '../../ui';
+import { Field, StatusChip, ToolButton, ToolTray, useToast } from '../../ui';
 
 export interface IssueThreadPanelProps {
   readonly provider: string;
@@ -81,15 +81,6 @@ export function IssueThreadBody({
         </ol>
       )}
 
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-        >
-          {error}
-        </div>
-      ) : null}
-
       {canComment ? (
         <Field label="Reply" htmlFor={textareaId}>
           <textarea
@@ -132,6 +123,15 @@ export function IssueThreadBody({
           />
         ) : null}
       </ToolTray>
+
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+        >
+          {error}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -143,12 +143,12 @@ export function IssueThreadPanel({
   csrfToken,
   onStatusChange,
 }: IssueThreadPanelProps): JSX.Element {
+  const toast = useToast();
   const [thread, setThread] = useState<IssueThreadResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [posting, setPosting] = useState(false);
   const [changingStatus, setChangingStatus] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -180,16 +180,16 @@ export function IssueThreadPanel({
     const body = draft.trim();
     if (!csrfToken || body.length === 0) return;
     setPosting(true);
-    setActionError(null);
     postIssueComment(provider, issueId, body, csrfToken)
       .then((comment) => {
         if (!mountedRef.current) return;
         setThread((prev) => (prev ? { ...prev, comments: [...prev.comments, comment] } : prev));
         setDraft('');
+        toast.success('Reply sent.');
       })
       .catch((err: unknown) => {
         if (!mountedRef.current) return;
-        setActionError(
+        toast.error(
           err instanceof ApiError && err.status === 429
             ? 'This issue has reached its comment limit.'
             : "Couldn't send your reply. Try again.",
@@ -198,27 +198,27 @@ export function IssueThreadPanel({
       .finally(() => {
         if (mountedRef.current) setPosting(false);
       });
-  }, [csrfToken, draft, issueId, provider]);
+  }, [csrfToken, draft, issueId, provider, toast]);
 
   const handleStatusToggle = useCallback(
     (status: 'open' | 'resolved'): void => {
       if (!csrfToken) return;
       setChangingStatus(true);
-      setActionError(null);
       setIssueStatus(provider, issueId, status, csrfToken)
         .then((next) => {
           if (!mountedRef.current) return;
           setThread(next);
           onStatusChange?.(next.status);
+          toast.success(next.status === 'resolved' ? 'Issue closed.' : 'Issue reopened.');
         })
         .catch(() => {
-          if (mountedRef.current) setActionError("Couldn't update the issue status. Try again.");
+          if (mountedRef.current) toast.error("Couldn't update the issue status. Try again.");
         })
         .finally(() => {
           if (mountedRef.current) setChangingStatus(false);
         });
     },
-    [csrfToken, issueId, onStatusChange, provider],
+    [csrfToken, issueId, onStatusChange, provider, toast],
   );
 
   if (loadError) {
@@ -232,7 +232,17 @@ export function IssueThreadPanel({
     );
   }
   if (!thread) {
-    return <p className="mt-2 text-xs text-ink-secondary">Loading conversation…</p>;
+    return (
+      <div
+        aria-busy="true"
+        aria-label="Loading conversation"
+        className="mt-2 min-h-[10rem] space-y-2 border-t border-line-subtle pt-2"
+      >
+        <div className="h-10 animate-pulse rounded-ctl bg-elevated" />
+        <div className="h-16 animate-pulse rounded-ctl bg-elevated" />
+        <div className="h-8 w-24 animate-pulse rounded-ctl bg-elevated" />
+      </div>
+    );
   }
   return (
     <IssueThreadBody
@@ -243,7 +253,7 @@ export function IssueThreadPanel({
       canComment={capabilities.comment}
       canSetStatus={capabilities.setStatus}
       canSend={csrfToken !== null && csrfToken !== '' && draft.trim().length > 0}
-      error={actionError}
+      error={null}
       onDraftChange={setDraft}
       onSend={handleSend}
       onStatusToggle={handleStatusToggle}

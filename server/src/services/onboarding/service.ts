@@ -144,13 +144,17 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
       const overrides = listOverrides(db, log);
       const dismissed = listDismissedTemplateIds(db, user.id);
       const ctx = contextFor(user);
-      const candidates = allTemplates().filter(
-        (t) =>
-          t.placements.includes(placement) &&
-          isEnabled(t, overrides.get(t.id)?.enabled) &&
+      const candidates = allTemplates().filter((t) => {
+        const override = overrides.get(t.id);
+        const isCustom = !registry.get(t.id);
+        const effectivePlacements = isCustom ? t.placements : (override?.placements ?? t.placements);
+        return (
+          effectivePlacements.includes(placement) &&
+          isEnabled(t, override?.enabled) &&
           !dismissed.has(t.id) &&
-          isVisible(options.features, t.featureIds, user),
-      );
+          isVisible(options.features, t.featureIds, user)
+        );
+      });
       const results = await Promise.all(
         candidates.map(async (t): Promise<OnboardingCard | null> => {
           const applicable = await guarded(t, 'isApplicable', ctx, false, true);
@@ -209,13 +213,20 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
           const override = overrides.get(t.id);
           const applicable = await guarded(t, 'isApplicable', ctx, false, false);
           const custom = !registry.get(t.id);
+          const defaultPlacements = [...t.placements];
+          const placements = custom
+            ? defaultPlacements
+            : [...(override?.placements ?? t.placements)];
+          const placementsOverridden = !custom && override?.placements != null;
           const defaultExtraLinks = t.extraLinks ? [...t.extraLinks] : [];
           const extraLinks = override?.extraLinks ? [...override.extraLinks] : defaultExtraLinks;
           return [
             t,
             {
               id: t.id,
-              placements: [...t.placements],
+              placements,
+              defaultPlacements,
+              placementsOverridden,
               title: override?.title ?? t.defaultTitle,
               defaultTitle: t.defaultTitle,
               body: override?.body ?? t.defaultBody,

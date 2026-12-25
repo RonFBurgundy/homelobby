@@ -268,6 +268,15 @@ describe('onboarding API', () => {
     });
   }
 
+  function postBulk(h: Harness, actor: Actor, body: unknown) {
+    return h.app.inject({
+      method: 'POST',
+      url: '/api/admin/onboarding/bulk',
+      headers: actor.headers,
+      payload: body as Record<string, unknown>,
+    });
+  }
+
   function postAdmin(h: Harness, actor: Actor, body: unknown) {
     return h.app.inject({
       method: 'POST',
@@ -752,10 +761,246 @@ describe('onboarding API', () => {
     expect(await cards(h, h.alice, 'music')).toContain('custom.movable');
   });
 
-  it('rejects placements edits on built-in cards', async () => {
+  it('overrides built-in placements, honours them in cardsFor, and resets with null', async () => {
     const h = await setup();
-    const res = await put(h, h.admin, 'plex.plexamp', { placements: ['music'] });
+    h.db
+      .prepare(
+        "INSERT OR REPLACE INTO services (slug, name, description, category, launch_url, enabled, created_at, updated_at) VALUES ('plex','Plex','','media','http://plex.lan',1,'x','x')",
+      )
+      .run();
+
+    expect(await cards(h, h.alice, 'music')).toContain('plex.plexamp');
+    expect(await cards(h, h.alice, 'books')).not.toContain('plex.plexamp');
+
+    const updated = await put(h, h.admin, 'plex.plexamp', { placements: ['books', 'discover'] });
+    expect(updated.statusCode).toBe(200);
+    const adminAfterSet = OnboardingAdminResponseSchema.parse(updated.json());
+    const entryAfterSet = adminAfterSet.services
+      .flatMap((s) => s.templates)
+      .find((t) => t.id === 'plex.plexamp');
+    expect(entryAfterSet).toMatchObject({
+      placements: ['books', 'discover'],
+      defaultPlacements: ['music'],
+      placementsOverridden: true,
+    });
+
+    expect(await cards(h, h.alice, 'books')).toContain('plex.plexamp');
+    expect(await cards(h, h.alice, 'discover')).toContain('plex.plexamp');
+    expect(await cards(h, h.alice, 'music')).not.toContain('plex.plexamp');
+
+    const reset = await put(h, h.admin, 'plex.plexamp', { placements: null });
+    expect(reset.statusCode).toBe(200);
+    const adminAfterReset = OnboardingAdminResponseSchema.parse(reset.json());
+    const entryAfterReset = adminAfterReset.services
+      .flatMap((s) => s.templates)
+      .find((t) => t.id === 'plex.plexamp');
+    expect(entryAfterReset).toMatchObject({
+      placements: ['music'],
+      defaultPlacements: ['music'],
+      placementsOverridden: false,
+    });
+    expect(h.db.prepare('SELECT COUNT(*) AS n FROM service_onboarding').get()).toEqual({ n: 0 });
+    expect(await cards(h, h.alice, 'music')).toContain('plex.plexamp');
+    expect(await cards(h, h.alice, 'books')).not.toContain('plex.plexamp');
+  });
+
+  it('rejects null placements on custom cards and sets defaultPlacements on custom cards', async () => {
+    const h = await setup();
+    const created = await postAdmin(h, h.admin, {
+      id: 'custom.no-default',
+      serviceSlug: 'plex',
+      placements: ['discover'],
+      title: 'Card',
+      body: 'Body',
+      actionLabel: 'Open',
+      action: { type: 'route', route: '#/music' },
+    });
+    expect(created.statusCode).toBe(200);
+    const createdEntry = OnboardingAdminResponseSchema.parse(created.json())
+      .services.flatMap((s) => s.templates)
+      .find((t) => t.id === 'custom.no-default');
+    expect(createdEntry).toMatchObject({
+      placements: ['discover'],
+      defaultPlacements: ['discover'],
+      placementsOverridden: false,
+    });
+
+    const res = await put(h, h.admin, 'custom.no-default', { placements: null });
     expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ error: 'Custom cards have no default placements.' });
+  });
+
+  it('bulk updates enabled and placements atomically across built-in and custom cards', async () => {
+    const h = await setup();
+    h.db
+      .prepare(
+        "INSERT OR REPLACE INTO services (slug, name, description, category, launch_url, enabled, created_at, updated_at) VALUES ('plex','Plex','','media','http://plex.lan',1,'x','x')",
+      )
+      .run();
+
+    const created = await postAdmin(h, h.admin, {
+      id: 'custom.bulk-one',
+      serviceSlug: 'plex',
+      placements: ['discover', 'requests'],
+      title: 'Bulk custom',
+      body: 'Body copy',
+      actionLabel: 'Open',
+      action: { type: 'route', route: '#/music' },
+    });
+    expect(created.statusCode).toBe(200);
+
+    // Enable/disable and add/remove placements across built-in + custom in one request.
+    const bulkRes = await postBulk(h, h.admin, {
+      templateIds: ['plex.plexamp', 'custom.bulk-one'],
+      enabled: false,
+      addPlacements: ['books'],
+      removePlacements: ['requests'],
+    });
+    expect(bulkRes.statusCode).toBe(200);
+    const parsedBulk = OnboardingAdminResponseSchema.parse(bulkRes.json()).services.flatMap(
+      (s) => s.templates,
+    );
+    const plexamp = parsedBulk.find((t) => t.id === 'plex.plexamp');
+    const customOne = parsedBulk.find((t) => t.id === 'custom.bulk-one');
+    expect(plexamp).toMatchObject({
+      enabled: false,
+      placements: ['music', 'books'],
+      defaultPlacements: ['music'],
+      placementsOverridden: true,
+    });
+    expect(customOne).toMatchObject({
+      enabled: false,
+      placements: ['discover', 'books'],
+      defaultPlacements: ['discover', 'books'],
+      placementsOverridden: false,
+    });
+
+    // Re-enable and remove 'books' from plex.plexamp: reverting to default clears placements_override.
+    const revertRes = await postBulk(h, h.admin, {
+      templateIds: ['plex.plexamp'],
+      enabled: true,
+      removePlacements: ['books'],
+    });
+    expect(revertRes.statusCode).toBe(200);
+    const reverted = OnboardingAdminResponseSchema.parse(revertRes.json())
+      .services.flatMap((s) => s.templates)
+      .find((t) => t.id === 'plex.plexamp');
+    expect(reverted).toMatchObject({
+      enabled: true,
+      placements: ['music'],
+      defaultPlacements: ['music'],
+      placementsOverridden: false,
+    });
+    expect(await cards(h, h.alice, 'music')).toContain('plex.plexamp');
+  });
+
+  it('rejects bulk updates that yield empty or over-max placements or unknown ids without applying anything', async () => {
+    const h = await setup();
+    const created = await postAdmin(h, h.admin, {
+      id: 'custom.full-four',
+      serviceSlug: 'plex',
+      placements: ['discover', 'music', 'books', 'requests'],
+      title: 'Full four',
+      body: 'Body copy',
+      actionLabel: 'Open',
+      action: { type: 'route', route: '#/music' },
+    });
+    expect(created.statusCode).toBe(200);
+
+    // Empty placement result on plex.plexamp should fail 400 and not disable custom.full-four.
+    const emptyRes = await postBulk(h, h.admin, {
+      templateIds: ['custom.full-four', 'plex.plexamp'],
+      enabled: false,
+      removePlacements: ['music'],
+    });
+    expect(emptyRes.statusCode).toBe(400);
+    expect((emptyRes.json() as { error: string }).error).toContain('plex.plexamp');
+
+    // Over-max placement result on custom.full-four should fail 400 and not modify plex.plexamp.
+    const overMaxRes = await postBulk(h, h.admin, {
+      templateIds: ['plex.plexamp', 'custom.full-four'],
+      enabled: false,
+      addPlacements: ['services'],
+    });
+    expect(overMaxRes.statusCode).toBe(400);
+    expect((overMaxRes.json() as { error: string }).error).toContain('custom.full-four');
+
+    // Unknown template id should fail 404 listing the missing id and apply nothing.
+    const missingRes = await postBulk(h, h.admin, {
+      templateIds: ['plex.plexamp', 'nope.missing'],
+      enabled: false,
+    });
+    expect(missingRes.statusCode).toBe(404);
+    expect((missingRes.json() as { error: string }).error).toContain('nope.missing');
+
+    // Verify nothing was applied by any of the failing requests.
+    const adminAfter = OnboardingAdminResponseSchema.parse(
+      (await h.app.inject({ method: 'GET', url: '/api/admin/onboarding', headers: h.admin.headers }))
+        .json(),
+    ).services.flatMap((s) => s.templates);
+    expect(adminAfter.find((t) => t.id === 'plex.plexamp')).toMatchObject({
+      enabled: true,
+      placements: ['music'],
+      placementsOverridden: false,
+    });
+    expect(adminAfter.find((t) => t.id === 'custom.full-four')).toMatchObject({
+      enabled: true,
+      placements: ['discover', 'music', 'books', 'requests'],
+    });
+
+    // Empty change payload fails schema refine with 400.
+    const noChange = await postBulk(h, h.admin, { templateIds: ['plex.plexamp'] });
+    expect(noChange.statusCode).toBe(400);
+  });
+
+  it('enforces auth, admin role, and CSRF on POST /api/admin/onboarding/bulk', async () => {
+    const h = await setup();
+    const payload = { templateIds: ['plex.plexamp'], enabled: false };
+
+    const anon = await h.app.inject({ method: 'POST', url: '/api/admin/onboarding/bulk', payload });
+    expect(anon.statusCode).toBe(401);
+
+    const nonAdmin = await postBulk(h, h.alice, payload);
+    expect(nonAdmin.statusCode).toBe(403);
+
+    const noCsrf = await h.app.inject({
+      method: 'POST',
+      url: '/api/admin/onboarding/bulk',
+      headers: { cookie: h.admin.headers['cookie'] ?? '' },
+      payload,
+    });
+    expect(noCsrf.statusCode).toBe(403);
+  });
+
+  it('safely ignores invalid placements_override JSON or invalid entries', async () => {
+    const h = await setup();
+    h.db
+      .prepare(
+        "INSERT OR REPLACE INTO services (slug, name, description, category, launch_url, enabled, created_at, updated_at) VALUES ('plex','Plex','','media','http://plex.lan',1,'x','x')",
+      )
+      .run();
+
+    h.db
+      .prepare(
+        "INSERT INTO service_onboarding (template_id, placements_override, updated_at) VALUES ('plex.plexamp', '{bad-json', 'x')",
+      )
+      .run();
+    expect(await cards(h, h.alice, 'music')).toContain('plex.plexamp');
+
+    h.db
+      .prepare(
+        "UPDATE service_onboarding SET placements_override = '[\"books\", \"Invalid Placement!\"]' WHERE template_id = 'plex.plexamp'",
+      )
+      .run();
+    expect(await cards(h, h.alice, 'books')).toContain('plex.plexamp');
+    expect(await cards(h, h.alice, 'music')).not.toContain('plex.plexamp');
+
+    h.db
+      .prepare(
+        "UPDATE service_onboarding SET placements_override = '[\"Invalid Only!\"]' WHERE template_id = 'plex.plexamp'",
+      )
+      .run();
+    expect(await cards(h, h.alice, 'music')).toContain('plex.plexamp');
   });
 
   it('rejects empty placements on update', async () => {

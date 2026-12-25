@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { Check, Copy, Eye, EyeOff, Loader2, Play } from 'lucide-react';
 import type { ConnectionEnvVar, ConnectionItem } from '@homelobby/shared';
 import { copyText, type CopyOutcome } from '../services/clipboard';
-import { StatusChip } from '../components/ui';
+import { StatusChip, useToast } from '../components/ui';
 import {
   RESULT_LABEL,
   RESULT_TONE,
@@ -147,16 +147,18 @@ export function ConnectionSetupView({
               <StatusChip tone={RESULT_TONE[test.response.result]} label={RESULT_LABEL[test.response.result]} />
             ) : null}
           </div>
-          {test.phase === 'done' ? (
-            <p role="status" className="break-words text-xs text-ink-secondary">
-              {test.response.message}
-            </p>
-          ) : null}
-          {test.phase === 'error' ? (
-            <p role="alert" className="break-words text-xs text-status-error">
-              {test.message}
-            </p>
-          ) : null}
+          <div className="min-h-[1.25rem]">
+            {test.phase === 'done' ? (
+              <p role="status" className="break-words text-xs text-ink-secondary">
+                {test.response.message}
+              </p>
+            ) : null}
+            {test.phase === 'error' ? (
+              <p role="alert" className="break-words text-xs text-status-error">
+                {test.message}
+              </p>
+            ) : null}
+          </div>
         </div>
       ) : null}
       <div className="space-y-2">
@@ -194,13 +196,6 @@ export function ConnectionSetupView({
           )}
           {copyStatus === 'copied' ? 'Copied' : 'Copy'}
         </button>
-        {copyStatus === 'unavailable' || copyStatus === 'failed' ? (
-          <p role="status" className="break-words text-micro text-ink-secondary">
-            {copyStatus === 'unavailable'
-              ? 'Copy is not available here. Select the text instead.'
-              : 'Copy failed. Select the text instead.'}
-          </p>
-        ) : null}
       </div>
     </div>
   );
@@ -213,6 +208,7 @@ export interface ConnectionSetupPanelProps {
 
 /** Inline setup helper. Typed values live only in this component's state and vanish when it unmounts. */
 export function ConnectionSetupPanel({ item, csrfToken }: ConnectionSetupPanelProps): JSX.Element {
+  const toast = useToast();
   const [values, setValues] = useState<SetupValues>({});
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   const [format, setFormat] = useState<SnippetFormat>('env');
@@ -225,7 +221,14 @@ export function ConnectionSetupPanel({ item, csrfToken }: ConnectionSetupPanelPr
     void runConnectionTest(item, values, csrfToken).then(setTest);
   };
   const copy = (): void => {
-    void copyText(buildSnippet(item, values, format, true)).then(setCopyStatus);
+    void copyText(buildSnippet(item, values, format, true)).then((outcome) => {
+      setCopyStatus(outcome);
+      if (outcome === 'unavailable') {
+        toast.error('Copy is not available here. Select the text instead.');
+      } else if (outcome === 'failed') {
+        toast.error('Copy failed. Select the text instead.');
+      }
+    });
   };
 
   return (

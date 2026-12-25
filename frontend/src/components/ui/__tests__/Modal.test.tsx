@@ -8,6 +8,7 @@ import {
   nextFocusIndex,
   openModalCount,
   registerModal,
+  restoreFocus,
   scrollLockCount,
   shouldCloseOnBackdrop,
   shouldCloseOnEscape,
@@ -74,6 +75,15 @@ describe('focus cycle', () => {
     expect(nextFocusIndex(0, 3, false)).toBe(1);
     expect(nextFocusIndex(-1, 3, true)).toBe(2);
     expect(nextFocusIndex(0, 0, false)).toBe(-1);
+  });
+});
+
+describe('restoreFocus', () => {
+  it('restores focus with preventScroll: true and ignores null', () => {
+    const focus = vi.fn();
+    restoreFocus({ focus });
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(() => restoreFocus(null)).not.toThrow();
   });
 });
 

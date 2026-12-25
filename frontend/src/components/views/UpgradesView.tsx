@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ExternalLink, HeartHandshake, Settings, Wrench } from 'lucide-react';
 import type {
   CreateDonationLinkRequest,
@@ -11,6 +11,7 @@ import type {
   UpgradeGoalStatus,
 } from '@homelobby/shared';
 import { safeHref, formatDollars } from '../../lib';
+import { useToast } from '../ui';
 import { AdminUpgradesPanel } from './AdminUpgradesPanel';
 
 export interface UpgradesViewProps {
@@ -107,7 +108,23 @@ export function UpgradesView({
   onUpdateDonation,
   onDeleteDonation,
 }: UpgradesViewProps): JSX.Element {
+  const toast = useToast();
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const [managing, setManaging] = useState<boolean>(false);
+
+  const hasContent = goals.length > 0 || donationLinks.length > 0;
+
+  useEffect(() => {
+    if (error && !managing && hasContent) {
+      toast.error(error);
+    }
+  }, [error, managing, hasContent, toast]);
+
+  useEffect(() => {
+    if (scrollerRef.current) {
+      scrollerRef.current.scrollTop = 0;
+    }
+  }, [managing]);
 
   const activeGoals = goals.filter((goal) => goal.status !== 'installed');
   const completedGoals = goals.filter((goal) => goal.status === 'installed');
@@ -155,7 +172,7 @@ export function UpgradesView({
         )}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto pt-4 space-y-6">
+      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto pt-4 space-y-6">
         {managing && isAdmin ? (
           <AdminUpgradesPanel
             goals={adminGoals}
@@ -195,15 +212,6 @@ export function UpgradesView({
           </div>
         ) : (
           <>
-            {error && (
-              <div
-                role="alert"
-                className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-              >
-                {error}
-              </div>
-            )}
-
             {donationLinks.length > 0 && (
               <section className="space-y-3">
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">

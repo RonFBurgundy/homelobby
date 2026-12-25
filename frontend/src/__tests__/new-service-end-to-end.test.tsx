@@ -311,7 +311,7 @@ describe('with the panelarr feature available', () => {
   it('lists its requests under My Requests with a chip and a cancel action', () => {
     const r = rig();
     const html = requestsHtml(r, WITH_PANELARR);
-    expect(html).toContain('Panelarr</button>');
+    expect(html).toContain('<span>Panelarr</span></button>');
     expect(html).toContain('Saga');
     expect(html).toContain('Cancel');
     expect(r.api.onHook).toHaveBeenCalledWith('requests');
@@ -409,7 +409,7 @@ describe('without the panelarr feature', () => {
 
     const requests = requestsHtml(r, WITHOUT_PANELARR);
     expect(requests).not.toContain('Saga');
-    expect(requests).not.toContain('Panelarr</button>');
+    expect(requests).not.toContain('<span>Panelarr</span></button>');
 
     expect(await readBell(r, WITHOUT_PANELARR)).toEqual([]);
 

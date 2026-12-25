@@ -281,9 +281,10 @@ describe('built-in panels', () => {
     expect(html).toContain('Per-user TrackSeerr notification settings require a non-admin Plex gateway user.');
   });
 
-  it('TrackSeerr notifications panel shows a loading line until its own fetch settles', () => {
+  it('TrackSeerr notifications panel shows a loading skeleton until its own fetch settles', () => {
     const html = renderToStaticMarkup(<TrackseerrNotificationsPanel data={trackseerrData} {...PANEL_PROPS} />);
-    expect(html).toContain('Loading music notification settings…');
+    expect(html).toContain('aria-label="Loading music notification settings"');
+    expect(html).toContain('min-h-[16rem]');
     expect(html).not.toContain('No configurable TrackSeerr events found.');
   });
 

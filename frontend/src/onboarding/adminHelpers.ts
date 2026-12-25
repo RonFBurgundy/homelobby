@@ -1,5 +1,7 @@
 import {
   ONBOARDING_BODY_MAX,
+  ONBOARDING_PLACEMENTS,
+  ONBOARDING_PLACEMENTS_MAX,
   ONBOARDING_TITLE_MAX,
   type OnboardingAction,
   type OnboardingAdminTemplate,
@@ -11,17 +13,7 @@ import {
 
 export const ONBOARDING_ACTION_LABEL_MAX = 60;
 export const ONBOARDING_EXTRA_LINKS_MAX = 6;
-export const ONBOARDING_PLACEMENTS_MAX = 4;
-
-export const ONBOARDING_PLACEMENTS: readonly OnboardingPlacement[] = [
-  'discover',
-  'discover:music',
-  'discover:books',
-  'music',
-  'books',
-  'requests',
-  'services',
-] as const;
+export { ONBOARDING_PLACEMENTS, ONBOARDING_PLACEMENTS_MAX };
 
 export interface TemplateDraft {
   readonly enabled: boolean;
@@ -43,6 +35,27 @@ function cloneExtraLinks(links: readonly OnboardingExtraLink[]): OnboardingExtra
 
 function arraysEqual(a: readonly unknown[], b: readonly unknown[]): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** True when two placement arrays represent the same set of placements regardless of order. */
+export function samePlacementSet(
+  a: readonly OnboardingPlacement[],
+  b: readonly OnboardingPlacement[],
+): boolean {
+  if (a.length !== b.length) {
+    const setA = new Set(a);
+    const setB = new Set(b);
+    if (setA.size !== setB.size) return false;
+    for (const item of setA) {
+      if (!setB.has(item)) return false;
+    }
+    return true;
+  }
+  const setB = new Set(b);
+  for (const item of a) {
+    if (!setB.has(item)) return false;
+  }
+  return new Set(a).size === setB.size;
 }
 
 function actionsEqual(a: OnboardingAction, b: OnboardingAction): boolean {
@@ -72,7 +85,7 @@ export function buildTemplateUpdate(
 ): OnboardingTemplateUpdate | null {
   const update: {
     enabled?: boolean | null;
-    placements?: OnboardingPlacement[];
+    placements?: OnboardingPlacement[] | null;
     title?: string | null;
     body?: string | null;
     actionLabel?: string | null;
@@ -102,8 +115,13 @@ export function buildTemplateUpdate(
       ? null
       : draft.extraLinks;
   }
-  if (!arraysEqual(draft.placements, template.placements)) {
-    update.placements = [...draft.placements];
+  if (!samePlacementSet(draft.placements, template.placements)) {
+    update.placements =
+      !template.custom &&
+      template.defaultPlacements !== undefined &&
+      samePlacementSet(draft.placements, template.defaultPlacements)
+        ? null
+        : [...draft.placements];
   }
   return Object.keys(update).length === 0 ? null : update;
 }
@@ -195,12 +213,29 @@ export function validateDraft(draft: TemplateDraft): string | null {
   return null;
 }
 
+export function placementsDifferFromDefault(
+  template: OnboardingAdminTemplate,
+  draft: TemplateDraft,
+): boolean {
+  if (template.custom) return false;
+  if (template.defaultPlacements !== undefined) {
+    return !samePlacementSet(draft.placements, template.defaultPlacements);
+  }
+  return Boolean(template.placementsOverridden);
+}
+
 export function resetDraftField(
   template: OnboardingAdminTemplate,
   draft: TemplateDraft,
-  field: 'enabled' | 'title' | 'body' | 'actionLabel' | 'action' | 'extraLinks',
+  field: 'enabled' | 'placements' | 'title' | 'body' | 'actionLabel' | 'action' | 'extraLinks',
 ): TemplateDraft {
   if (field === 'enabled') return { ...draft, enabled: template.enabledByDefault };
+  if (field === 'placements') {
+    return {
+      ...draft,
+      placements: [...(template.defaultPlacements ?? template.placements)],
+    };
+  }
   if (field === 'title') return { ...draft, title: template.defaultTitle };
   if (field === 'body') return { ...draft, body: template.defaultBody };
   if (field === 'actionLabel') return { ...draft, actionLabel: template.defaultActionLabel };
@@ -293,4 +328,17 @@ export function buildCreatePayload(draft: NewCardDraft): OnboardingCreate {
     ...(extraLinks.length > 0 ? { extraLinks } : {}),
     enabled: draft.enabled,
   };
+}
+
+/** Strips limited markdown formatting to a single-line plain-text summary. */
+export function plainTextPreview(markdown: string, max = 140): string {
+  if (max <= 0) return '';
+  const plain = markdown
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|\*|_|`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (plain.length <= max) return plain;
+  if (max === 1) return '…';
+  return `${plain.slice(0, max - 1).trimEnd()}…`;
 }

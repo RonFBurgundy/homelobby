@@ -38,6 +38,9 @@ export { useWatchlistRow, buildWatchlistRows, type WatchlistRowState } from './w
 export {
   useRecentRequestsRow,
   buildRecentRows,
+  filteredRecentCacheKey,
+  readCachedHasFilteredRecent,
+  type FilteredRecentStorage,
   type RecentRequestsRowState,
 } from './recentRequests';
 export { useBrowseRows, buildBrowseRows, type BrowseRowsState } from './browse';

@@ -4,6 +4,7 @@ import type Database from 'better-sqlite3';
 import {
   AccountSummaryResponseSchema,
   type AuthUser,
+  BulkFeatureAccessResponseSchema,
   FeatureAccessListResponseSchema,
   FeaturesResponseSchema,
   LocalNotificationSourcesResponseSchema,
@@ -838,5 +839,124 @@ describe('per-user visibility in filterVisible, notification sources, and quotas
     );
     expect(aliceQuotas).not.toContain('fake_music_quota');
     expect(bobQuotas).toContain('fake_music_quota');
+  });
+});
+
+describe('admin bulk feature-access route', () => {
+  it('bulk denies and allows a feature across multiple users while preserving other denials', async () => {
+    const h = await setup(ALL_ENV, {
+      directoryUsers: [
+        { externalId: 'plex-alice', username: 'alice', email: 'alice@example.com', thumb: null, source: 'plex' },
+        { externalId: 'plex-bob', username: 'bob', email: 'bob@example.com', thumb: null, source: 'plex' },
+        { externalId: 'plex-carol', username: 'carol', email: 'carol@example.com', thumb: null, source: 'plex' },
+        { externalId: 'plex-root', username: 'root', email: 'root@example.com', thumb: null, source: 'plex' },
+      ],
+    });
+    const aliceSubject = h.alice.user.subject ?? '';
+    const bobSubject = h.bob.user.subject ?? '';
+    const carolSubject = 'plex:plex-carol';
+
+    // Pre-existing denial for alice should be kept when bulk-denying music.
+    expect((await setDenied(h, aliceSubject, ['books'])).status).toBe(200);
+
+    const denyRes = await call(h, 'admin', 'PUT', '/api/admin/feature-access/bulk', {
+      subjects: [aliceSubject, bobSubject, carolSubject],
+      featureId: 'music',
+      denied: true,
+    });
+    expect(denyRes.status).toBe(200);
+    const parsedDeny = BulkFeatureAccessResponseSchema.parse(denyRes.body);
+    expect(parsedDeny.skipped).toEqual([]);
+    expect(parsedDeny.users.find((u) => u.subject === aliceSubject)?.deniedFeatureIds).toEqual([
+      'books',
+      'music',
+    ]);
+    expect(parsedDeny.users.find((u) => u.subject === bobSubject)?.deniedFeatureIds).toEqual([
+      'music',
+    ]);
+    expect(parsedDeny.users.find((u) => u.subject === carolSubject)?.deniedFeatureIds).toEqual([
+      'music',
+    ]);
+
+    const allowRes = await call(h, 'admin', 'PUT', '/api/admin/feature-access/bulk', {
+      subjects: [aliceSubject, bobSubject, carolSubject],
+      featureId: 'music',
+      denied: false,
+    });
+    expect(allowRes.status).toBe(200);
+    const parsedAllow = BulkFeatureAccessResponseSchema.parse(allowRes.body);
+    expect(parsedAllow.skipped).toEqual([]);
+    expect(parsedAllow.users.find((u) => u.subject === aliceSubject)?.deniedFeatureIds).toEqual([
+      'books',
+    ]);
+    expect(parsedAllow.users.find((u) => u.subject === bobSubject)?.deniedFeatureIds).toEqual([]);
+    expect(parsedAllow.users.find((u) => u.subject === carolSubject)?.deniedFeatureIds).toEqual([]);
+  });
+
+  it('skips admin users and reports them in skipped without denying their access', async () => {
+    const h = await setup();
+    const aliceSubject = h.alice.user.subject ?? '';
+    const adminSubject = h.admin.user.subject ?? '';
+
+    const res = await call(h, 'admin', 'PUT', '/api/admin/feature-access/bulk', {
+      subjects: [aliceSubject, adminSubject],
+      featureId: 'music',
+      denied: true,
+    });
+    expect(res.status).toBe(200);
+    const parsed = BulkFeatureAccessResponseSchema.parse(res.body);
+    expect(parsed.skipped).toEqual([adminSubject]);
+    expect(parsed.users.find((u) => u.subject === aliceSubject)?.deniedFeatureIds).toEqual([
+      'music',
+    ]);
+    expect(parsed.users.find((u) => u.subject === adminSubject)?.deniedFeatureIds).toEqual([]);
+  });
+
+  it('validates subjects, featureId, auth, admin role, and CSRF, and does not route /bulk as :subject', async () => {
+    const h = await setup();
+    const aliceSubject = h.alice.user.subject ?? '';
+
+    const anon = await h.app.inject({
+      method: 'PUT',
+      url: '/api/admin/feature-access/bulk',
+      payload: { subjects: [aliceSubject], featureId: 'music', denied: true },
+    });
+    expect(anon.statusCode).toBe(401);
+
+    const nonAdmin = await call(h, 'alice', 'PUT', '/api/admin/feature-access/bulk', {
+      subjects: [aliceSubject],
+      featureId: 'music',
+      denied: true,
+    });
+    expect(nonAdmin.status).toBe(403);
+
+    const noCsrf = await h.app.inject({
+      method: 'PUT',
+      url: '/api/admin/feature-access/bulk',
+      headers: { cookie: h.admin.cookie },
+      payload: { subjects: [aliceSubject], featureId: 'music', denied: true },
+    });
+    expect(noCsrf.statusCode).toBe(403);
+
+    const badSubject = await call(h, 'admin', 'PUT', '/api/admin/feature-access/bulk', {
+      subjects: [aliceSubject, 'not-a-valid-subject'],
+      featureId: 'music',
+      denied: true,
+    });
+    expect(badSubject.status).toBe(400);
+    expect(String(badSubject.body.error)).toContain('not-a-valid-subject');
+
+    const unknownFeature = await call(h, 'admin', 'PUT', '/api/admin/feature-access/bulk', {
+      subjects: [aliceSubject],
+      featureId: 'nonexistent_feature',
+      denied: true,
+    });
+    expect(unknownFeature.status).toBe(400);
+
+    // Ensure nothing was applied by the rejected requests.
+    const listAfter = FeatureAccessListResponseSchema.parse(
+      (await call(h, 'admin', 'GET', '/api/admin/feature-access')).body,
+    );
+    expect(listAfter.users.find((u) => u.subject === aliceSubject)?.deniedFeatureIds).toEqual([]);
   });
 });

@@ -1,9 +1,22 @@
 import type { ReactNode } from 'react';
 import type { DiscoverLayoutRowPref, RecentRequestsQuery } from '@homelobby/shared';
-import type { DetailHostState } from '../detail';
+import type { FeedRowDensity } from '../components/ui/FeedRowFrame';
+import type { DetailHostState, DetailRef } from '../detail';
 import type { FeatureRequirement } from '../features/availability';
 import type { DiscoverFilter } from './filters';
 import type { RegisterRowRef, UnifiedRowEntry } from './providers/types';
+
+/** A row slot a provider expects to populate, used to lay out skeletons in final order before data arrives. */
+export interface DeclaredRowSlot {
+  readonly key: string;
+  readonly title: string;
+  readonly density: FeedRowDensity;
+  /**
+   * Whether this row is expected to have items on a cold/first visit (defaults to true).
+   * Set false for per-user optional rows so cold visits do not reserve skeletons that collapse.
+   */
+  readonly likelyPresent?: boolean;
+}
 
 /**
  * Typed handle to the view object a provider exposes to its peers and its own filters.
@@ -97,6 +110,8 @@ export interface DiscoverProviderInstance {
   readonly overlay?: ReactNode;
   /** Added into the onboarding banner's refresh key. */
   readonly onboardingRefreshKey?: number;
+  /** Patch an item in place after a detail-modal mutation without triggering a global feed reload. */
+  readonly onItemChanged?: (ref: DetailRef) => void;
 }
 
 export interface DiscoverFilterDescriptor extends FeatureRequirement {
@@ -143,4 +158,9 @@ export interface DiscoverRowProvider extends FeatureRequirement {
    */
   useProvider(ctx: DiscoverHostContext): DiscoverProviderInstance;
   readonly filters?: ReadonlyArray<DiscoverFilterDescriptor>;
+  /**
+   * Row slots this provider may contribute to the unified ("all") feed, in its default order.
+   * May be a static list or a function when sources are registered dynamically (e.g. browse).
+   */
+  readonly declaredSlots?: ReadonlyArray<DeclaredRowSlot> | (() => ReadonlyArray<DeclaredRowSlot>);
 }

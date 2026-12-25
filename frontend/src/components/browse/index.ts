@@ -24,7 +24,7 @@ export { BrowseEntityRow, type BrowseEntityRowProps } from './BrowseEntityRow';
 export { CollectionUnavailableView, type CollectionUnavailableViewProps } from './CollectionUnavailableView';
 export { CollectionPageView, type CollectionPageViewProps } from './CollectionPageView';
 export { createCollectionPager, type CollectionPager, type CollectionPagerState } from './collectionPager';
-export { useBrowseEntities } from './useBrowseEntities';
+export { loadBrowseEntities, useBrowseEntities } from './useBrowseEntities';
 export { useCollectionPage, type CollectionPageState } from './useCollectionPage';
 export { seerrNetworksSource } from './seerrNetworksSource';
 export { seerrStudiosSource } from './seerrStudiosSource';

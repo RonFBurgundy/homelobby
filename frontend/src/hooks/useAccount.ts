@@ -20,6 +20,7 @@ export interface UseAccountResult {
   readonly loading: boolean;
   readonly saving: boolean;
   readonly error: string | null;
+  readonly actionError: string | null;
   readonly successMessage: string | null;
   readonly clearFeedback: () => void;
   /** Shows a panel's outcome in the banner above the sections. */
@@ -75,6 +76,7 @@ export function useAccount(
   const [loading, setLoading] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
@@ -96,24 +98,25 @@ export function useAccount(
     setEreaderDevices([]);
     setSmtpConfigured(false);
     setError(null);
+    setActionError(null);
     setSuccessMessage(null);
     setLoading(false);
     setSaving(false);
   }, [userId]);
 
   const clearFeedback = useCallback((): void => {
-    setError(null);
+    setActionError(null);
     setSuccessMessage(null);
   }, []);
 
   const notify = useCallback((notice: PanelNotice): void => {
     if (!mountedRef.current) return;
     if (notice.kind === 'success') {
-      setError(null);
+      setActionError(null);
       setSuccessMessage(notice.message);
     } else {
       setSuccessMessage(null);
-      setError(notice.message);
+      setActionError(notice.message);
     }
   }, []);
 
@@ -165,7 +168,7 @@ export function useAccount(
 
   const requireToken = useCallback((): string | null => {
     if (!csrfToken) {
-      setError('Session token missing. Please reload the page.');
+      setActionError('Session token missing. Please reload the page.');
       return null;
     }
     return csrfToken;
@@ -176,7 +179,7 @@ export function useAccount(
       const token = requireToken();
       if (!token) return false;
       setSaving(true);
-      setError(null);
+      setActionError(null);
       setSuccessMessage(null);
       try {
         const created = await createEreaderDevice(input, token);
@@ -186,7 +189,7 @@ export function useAccount(
         return true;
       } catch (err: unknown) {
         if (mountedRef.current) {
-          setError(err instanceof Error ? err.message : 'Failed to add e-Reader device.');
+          setActionError(err instanceof Error ? err.message : 'Failed to add e-Reader device.');
         }
         return false;
       } finally {
@@ -201,7 +204,7 @@ export function useAccount(
       const token = requireToken();
       if (!token) return false;
       setSaving(true);
-      setError(null);
+      setActionError(null);
       setSuccessMessage(null);
       try {
         await deleteEreaderDevice(id, token);
@@ -211,7 +214,7 @@ export function useAccount(
         return true;
       } catch (err: unknown) {
         if (mountedRef.current) {
-          setError(err instanceof Error ? err.message : 'Failed to remove e-Reader device.');
+          setActionError(err instanceof Error ? err.message : 'Failed to remove e-Reader device.');
         }
         return false;
       } finally {
@@ -228,6 +231,7 @@ export function useAccount(
     loading,
     saving,
     error,
+    actionError,
     successMessage,
     clearFeedback,
     notify,

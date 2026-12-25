@@ -14,7 +14,7 @@ import {
 } from '../../services/accountApi';
 import { useTasteSettings } from '../../hooks/useTasteSettings';
 import { useTasteSources } from '../../hooks/useTasteSources';
-import { Modal, StatusChip } from '../ui';
+import { Modal, StatusChip, useToast } from '../ui';
 import {
   DEFAULT_ARTIST_RATING,
   MAX_FAVORITE_ARTISTS,
@@ -393,10 +393,9 @@ export function ArtistPickerModal({
   const [appliedSeeds, setAppliedSeeds] = useState<string[]>([]);
   const [suggestions, setSuggestions] = useState<readonly ArtistSuggestion[]>([]);
   const [results, setResults] = useState<readonly ArtistSuggestion[]>([]);
+  const toast = useToast();
   const [loading, setLoading] = useState<boolean>(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
   const [lbConnected, setLbConnected] = useState<boolean>(false);
   const [likedGenres, setLikedGenres] = useState<ReadonlySet<string>>(new Set());
   const [hiddenGenres, setHiddenGenres] = useState<ReadonlySet<string>>(new Set());
@@ -423,7 +422,6 @@ export function ArtistPickerModal({
     setQuery('');
     setDebounced('');
     setLimitMessage(null);
-    setError(null);
     setSuggestions([]);
     setResults([]);
     setAppliedSeeds(seedsFor(seed));
@@ -468,7 +466,6 @@ export function ArtistPickerModal({
     if (!open || step !== 'artists') return;
     let cancelled = false;
     setLoading(true);
-    setSearchError(null);
     const request = searching
       ? fetchArtistSuggestions({ q: trimmedQuery })
       : fetchArtistSuggestions(
@@ -485,7 +482,7 @@ export function ArtistPickerModal({
         if (cancelled) return;
         if (searching) setResults([]);
         setLoading(false);
-        setSearchError(err instanceof Error ? err.message : 'Unable to load artists.');
+        toast.error(err instanceof Error ? err.message : 'Unable to load artists.');
       });
     return () => {
       cancelled = true;
@@ -495,6 +492,17 @@ export function ArtistPickerModal({
 
   // Seed the genre draft from the server until the user touches a chip.
   const tasteData = taste.data;
+  const lastTasteErrorRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!taste.error) {
+      lastTasteErrorRef.current = null;
+      return;
+    }
+    if (tasteData && taste.error !== lastTasteErrorRef.current) {
+      lastTasteErrorRef.current = taste.error;
+      toast.error(taste.error);
+    }
+  }, [taste.error, tasteData, toast]);
   useEffect(() => {
     if (!open || genresTouched || !tasteData) return;
     setLikedGenres(new Set(tasteData.likedGenres));
@@ -565,15 +573,14 @@ export function ArtistPickerModal({
   const persistArtists = async (): Promise<boolean> => {
     if (!shouldSaveBeforeNext(mode, changed, picks.length)) return true;
     if (!csrfToken) {
-      setError('Session expired. Reload and try again.');
+      toast.error('Session expired. Reload and try again.');
       return false;
     }
     if (picks.length < 1) {
-      setError('Pick at least one artist to save.');
+      toast.error('Pick at least one artist to save.');
       return false;
     }
     setSaving(true);
-    setError(null);
     try {
       const res = await saveFavoriteArtists(
         { artists: toFavoriteInputs(picks), ...(showShare ? { shareRatings: share } : {}) },
@@ -584,7 +591,7 @@ export function ArtistPickerModal({
       onSaved(res);
       return true;
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Unable to save favourite artists.');
+      toast.error(err instanceof Error ? err.message : 'Unable to save favourite artists.');
       return false;
     } finally {
       setSaving(false);
@@ -611,16 +618,15 @@ export function ArtistPickerModal({
 
   const handleSkip = async (): Promise<void> => {
     if (!csrfToken) {
-      setError('Session expired. Reload and try again.');
+      toast.error('Session expired. Reload and try again.');
       return;
     }
     setSaving(true);
-    setError(null);
     try {
       await skipMusicOnboarding(csrfToken);
       onClose();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not hide this');
+      toast.error(err instanceof Error ? err.message : 'Could not hide this');
     } finally {
       setSaving(false);
     }
@@ -718,7 +724,7 @@ export function ArtistPickerModal({
 
   const genreBody = (
     <div className="modal-body-scroll flex h-full min-h-0 flex-col gap-3 overflow-y-auto">
-      {taste.error ? (
+      {taste.error && !tasteData ? (
         <p
           role="alert"
           className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
@@ -773,7 +779,7 @@ export function ArtistPickerModal({
             query={query}
             searching={searching}
             loading={loading}
-            error={searchError ?? error}
+            error={null}
             limitMessage={limitMessage}
             searchId={searchId}
             ratingServers={ratingServers}
@@ -787,11 +793,6 @@ export function ArtistPickerModal({
           />
         )}
       </div>
-      {step !== 'artists' && error ? (
-        <p role="alert" className="shrink-0 text-xs text-status-error">
-          {error}
-        </p>
-      ) : null}
     </Modal>
   );
 }

@@ -422,4 +422,36 @@ describe('DiscoverView & DiscoverSearchResults unified search UI', () => {
     expect(html).toContain('No results found');
     expect(html).toContain('Clear search');
   });
+
+  it('does not render an inline alert banner above results for bookRequestError (errors float as toasts)', async () => {
+    const scrollRef = createRef<HTMLDivElement>();
+    const searchState = await buildSearchState(
+      createDefaultSearchRegistry(fakeDeps({ requestable: [makeRequestableBook()] })),
+    );
+    const html = renderToStaticMarkup(
+      <DiscoverSearchResults
+        query="dune"
+        search={searchState}
+        domainFilter="all"
+        onChangeDomainFilter={vi.fn()}
+        onClearSearch={vi.fn()}
+        scrollContainerRef={scrollRef}
+        onOpenSeerrDetail={vi.fn()}
+        onOpenMusicDetail={vi.fn()}
+        onRequestMusicItem={vi.fn().mockResolvedValue(undefined)}
+        musicRequestingId={null}
+        onOpenLibraryBook={vi.fn()}
+        onOpenAudiobook={vi.fn()}
+        onRequestBook={vi.fn().mockResolvedValue(undefined)}
+        requestingBookId={null}
+        requestedBookIds={new Set()}
+        bookRequestError="Book request service unavailable"
+        canRequest={true}
+      />,
+    );
+
+    expect(html).not.toContain('Book request service unavailable');
+    expect(html).not.toContain('role="alert"');
+    expect(html).toContain('Children of Dune');
+  });
 });

@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OnboardingAdminTemplate, OnboardingCard } from '@homelobby/shared';
 import {
   actionIsEditable,
@@ -7,13 +7,17 @@ import {
   buildCreatePayload,
   buildTemplateUpdate,
   classifyLink,
+  clearOnboardingCardsCache,
   consumePendingOnboardingGuide,
   draftFromTemplate,
   emptyNewCardDraft,
+  getCachedOnboardingCards,
   getOnboardingFlow,
   isDraftDirty,
   parseLimitedMarkdown,
   placementForDiscoverFilter,
+  plainTextPreview,
+  prefetchOnboardingCards,
   registerOnboardingFlow,
   removeCard,
   renderLimitedMarkdown,
@@ -25,14 +29,17 @@ import {
   validateNewCardDraft,
 } from '../../onboarding';
 import {
+  bulkUpdateOnboarding,
   createAdminOnboardingTemplate,
   deleteAdminOnboardingTemplate,
+  updateAdminOnboardingTemplate,
 } from '../../services/onboardingApi';
-import { OnboardingCardView } from '../ui';
+import { OnboardingBanner, OnboardingCardView } from '../ui';
 import {
   AdminOnboardingSection,
   NewCardForm,
   TemplateEditor,
+  groupSelectionState,
 } from '../views/AdminOnboardingSection';
 
 function md(text: string): string {
@@ -192,6 +199,59 @@ describe('OnboardingCardView', () => {
   });
 });
 
+describe('OnboardingBanner cache & zero-inline-alert behavior', () => {
+  afterEach(() => {
+    clearOnboardingCardsCache();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders cached cards synchronously on first paint with no inline alert banner', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify({ cards: [card] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    );
+
+    expect(getCachedOnboardingCards('discover')).toBeNull();
+    expect(renderToStaticMarkup(<OnboardingBanner placement="discover" csrfToken="csrf-1" />)).toBe('');
+
+    await prefetchOnboardingCards('discover');
+    expect(getCachedOnboardingCards('discover')).toEqual([card]);
+
+    const html = renderToStaticMarkup(<OnboardingBanner placement="discover" csrfToken="csrf-1" />);
+    expect(html).toContain('Make Discover yours');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it('hydrates cached onboarding cards synchronously from localStorage on warm reload', () => {
+    const store = new Map<string, string>();
+    store.set('homelobby:onboarding-cards:discover', JSON.stringify([card]));
+    vi.stubGlobal('window', {
+      localStorage: {
+        get length() {
+          return store.size;
+        },
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+        key: (index: number) => Array.from(store.keys())[index] ?? null,
+      },
+    });
+
+    expect(getCachedOnboardingCards('discover')).toEqual([card]);
+    const html = renderToStaticMarkup(<OnboardingBanner placement="discover" csrfToken="csrf-1" />);
+    expect(html).toContain('Make Discover yours');
+  });
+});
+
 describe('placement mapping for Discover filters', () => {
   it('maps filters to placements', () => {
     expect(placementForDiscoverFilter('all')).toBe('discover');
@@ -272,6 +332,22 @@ describe('admin template helpers', () => {
       action: null,
       extraLinks: null,
     });
+
+    const builtinPlacementsOverridden: OnboardingAdminTemplate = {
+      ...template,
+      placements: ['music', 'discover'],
+      defaultPlacements: ['music'],
+      placementsOverridden: true,
+    };
+    const resetPlacementsDraft = resetDraftField(
+      builtinPlacementsOverridden,
+      draftFromTemplate(builtinPlacementsOverridden),
+      'placements',
+    );
+    expect(resetPlacementsDraft.placements).toEqual(['music']);
+    expect(buildTemplateUpdate(builtinPlacementsOverridden, resetPlacementsDraft)).toEqual({
+      placements: null,
+    });
   });
 
   it('identifies editable actions and builds create payloads', () => {
@@ -280,6 +356,13 @@ describe('admin template helpers', () => {
     expect(actionIsEditable({ type: 'flow', flow: 'music.artist-picker' })).toBe(false);
     expect(actionIsEditable({ type: 'guide', guide: 'kindle' })).toBe(false);
     expect(slugifyOnboardingId('Get the Plex App!')).toBe('get-the-plex-app');
+
+    expect(
+      plainTextPreview('Connect **ListenBrainz** and *(Enable direct play)* with `code` and [docs](https://example.com).'),
+    ).toBe('Connect ListenBrainz and (Enable direct play) with code and docs.');
+    expect(plainTextPreview('  multiple   spaces \n\t here  ')).toBe('multiple spaces here');
+    expect(plainTextPreview('abcdefghij', 6)).toBe('abcde…');
+    expect(plainTextPreview('short', 10)).toBe('short');
 
     const draft = {
       ...emptyNewCardDraft(),
@@ -378,18 +461,47 @@ describe('AdminOnboardingSection authoring UI', () => {
 
     const builtinHtml = renderToStaticMarkup(
       <TemplateEditor
-        template={template}
+        template={{
+          ...template,
+          defaultPlacements: ['music'],
+          placementsOverridden: false,
+        }}
         csrfToken="csrf-1"
         onSaved={() => undefined}
         onDeleted={() => undefined}
       />,
     );
     expect(builtinHtml).not.toContain('>Delete<');
-    expect(builtinHtml).toContain('Placements: music');
-    expect(builtinHtml).not.toContain('name="placement-discover"');
+    expect(builtinHtml).toContain('name="placement-discover"');
+    expect(builtinHtml).toContain('name="placement-music"');
+    expect(builtinHtml).not.toContain('Placements: music');
+    const placementsLegendIdx = builtinHtml.indexOf('Placements (1–');
+    const placementsCheckboxIdx = builtinHtml.indexOf('name="placement-discover"');
+    const placementsSlot = builtinHtml.slice(placementsLegendIdx, placementsCheckboxIdx);
+    expect(placementsSlot).toContain('invisible pointer-events-none');
+
+    const overriddenBuiltinHtml = renderToStaticMarkup(
+      <TemplateEditor
+        template={{
+          ...template,
+          placements: ['music', 'discover'],
+          defaultPlacements: ['music'],
+          placementsOverridden: true,
+        }}
+        csrfToken="csrf-1"
+        onSaved={() => undefined}
+        onDeleted={() => undefined}
+      />,
+    );
+    const overriddenLegendIdx = overriddenBuiltinHtml.indexOf('Placements (1–');
+    const overriddenCheckboxIdx = overriddenBuiltinHtml.indexOf('name="placement-discover"');
+    const overriddenSlot = overriddenBuiltinHtml.slice(overriddenLegendIdx, overriddenCheckboxIdx);
+    expect(overriddenSlot).toContain('>Reset to default</button>');
+    expect(overriddenSlot).not.toContain('invisible pointer-events-none');
 
     const sectionHtml = renderToStaticMarkup(<AdminOnboardingSection csrfToken="csrf-1" />);
     expect(sectionHtml).toContain('New card');
+    expect(sectionHtml).toContain('Select');
 
     const formHtml = renderToStaticMarkup(
       <NewCardForm csrfToken="csrf-1" onCreated={() => undefined} onCancel={() => undefined} />,
@@ -397,6 +509,101 @@ describe('AdminOnboardingSection authoring UI', () => {
     expect(formHtml).toContain('Create card');
     expect(formHtml).toContain('name="serviceSlug"');
     expect(formHtml).toContain('name="placement-discover"');
+  });
+
+  it('computes tri-state groupSelectionState across none, some, all, and empty groups', () => {
+    expect(groupSelectionState([], new Set(['a']))).toBe('none');
+    expect(groupSelectionState(['a', 'b'], new Set())).toBe('none');
+    expect(groupSelectionState(['a', 'b'], new Set(['c']))).toBe('none');
+    expect(groupSelectionState(['a', 'b'], new Set(['a']))).toBe('some');
+    expect(groupSelectionState(['a', 'b'], new Set(['a', 'b']))).toBe('all');
+    expect(groupSelectionState(['a', 'b'], new Set(['a', 'b', 'c']))).toBe('all');
+  });
+
+  it('renders checkboxes, tri-state group toggle, and sticky bulk bar in selection mode without open editors', () => {
+    const bulkData = {
+      services: [
+        {
+          serviceSlug: 'plex',
+          templates: [
+            template,
+            { ...template, id: 'plex.apps', title: 'Get Plex', placements: ['services' as const] },
+          ],
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <AdminOnboardingSection
+        csrfToken="csrf-1"
+        initialData={bulkData}
+        initialOpenTemplateId="plex.plexamp"
+        initialSelecting
+        initialSelectedIds={['plex.plexamp']}
+      />,
+    );
+
+    expect(html).toContain('Select all in plex');
+    expect(html).toContain('aria-checked="mixed"');
+    expect(html).toContain('name="select-template-plex.plexamp"');
+    expect(html).toContain('name="select-template-plex.apps"');
+    // Editors cannot be open while selecting.
+    expect(html).not.toContain('name="title"');
+    // Sticky bottom bar with opaque background and list clearance padding.
+    expect(html).toContain('pb-24 sm:pb-16');
+    expect(html).toContain('sticky bottom-0');
+    expect(html).toContain('bg-elevated');
+    expect(html).not.toContain('bg-elevated/95');
+    expect(html).not.toContain('backdrop-blur-sm');
+    expect(html).toContain('1 selected');
+    expect(html).toContain('>Enable<');
+    expect(html).toContain('>Disable<');
+    expect(html).toContain('Show on…');
+    expect(html).toContain('Hide from…');
+    expect(html).toContain('>Done<');
+  });
+
+  it('calls POST /api/admin/onboarding/bulk and PUT placements: null with CSRF token', async () => {
+    const emptyAdminResponse = { services: [] };
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify(emptyAdminResponse), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    const bulkRes = await bulkUpdateOnboarding(
+      { templateIds: ['plex.plexamp'], enabled: false, addPlacements: ['discover'] },
+      'csrf-secret',
+      fetchMock as unknown as typeof fetch,
+    );
+    expect(bulkRes).toEqual(emptyAdminResponse);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/onboarding/bulk',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'csrf-secret' },
+        body: JSON.stringify({
+          templateIds: ['plex.plexamp'],
+          enabled: false,
+          addPlacements: ['discover'],
+        }),
+      }),
+    );
+
+    await updateAdminOnboardingTemplate(
+      'plex.plexamp',
+      { placements: null },
+      'csrf-secret',
+      fetchMock as unknown as typeof fetch,
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/admin/onboarding/plex.plexamp',
+      expect.objectContaining({
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'csrf-secret' },
+        body: JSON.stringify({ placements: null }),
+      }),
+    );
   });
 
   it('calls POST /api/admin/onboarding and DELETE /api/admin/onboarding/:id with CSRF token', async () => {

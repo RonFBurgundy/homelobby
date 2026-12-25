@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { BookOpen, Music, Radio, Sparkles, Tv, type LucideIcon } from 'lucide-react';
 import type { OnboardingCard } from '@homelobby/shared';
 import { navigate, parseRoute } from '../../navigation';
@@ -11,6 +11,7 @@ import {
   subscribeOnboardingFlows,
   useOnboardingCards,
 } from '../../onboarding';
+import { useToast } from './Toast';
 
 const SERVICE_ICONS: Readonly<Record<string, LucideIcon>> = {
   trackseerr: Music,
@@ -112,20 +113,24 @@ export function OnboardingBanner({
   csrfToken,
   refreshKey = 0,
 }: OnboardingBannerProps): JSX.Element | null {
+  const toast = useToast();
   const { cards, error, dismiss } = useOnboardingCards(placement, csrfToken, refreshKey);
+  const lastToastedErrorRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (error && error !== lastToastedErrorRef.current) {
+      lastToastedErrorRef.current = error;
+      toast.error(error);
+    } else if (!error) {
+      lastToastedErrorRef.current = null;
+    }
+  }, [error, toast]);
+
   // Re-render when views register or unregister flow handlers.
   useSyncExternalStore(subscribeOnboardingFlows, getOnboardingFlowsVersion, getOnboardingFlowsVersion);
-  if (cards.length === 0 && !error) return null;
+  if (cards.length === 0) return null;
   return (
     <div className="space-y-3">
-      {error && (
-        <div
-          role="alert"
-          className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-        >
-          {error}
-        </div>
-      )}
       {cards.map((card) => (
         <OnboardingCardView
           key={card.id}

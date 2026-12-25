@@ -14,7 +14,7 @@ import { safeHref } from '../../lib';
 import { copyText } from '../../services/clipboard';
 import { PageFrame } from '../layout';
 import { consumePendingOnboardingGuide } from '../../onboarding';
-import { ToolButton, ViewToolbar } from '../ui';
+import { TabStrip, ToolButton, ViewToolbar, useToast } from '../ui';
 import {
   ASK_ADMIN_SENDER_TEXT,
   GUIDE_IDS,
@@ -63,21 +63,23 @@ function isEreaderGuide(guide: GuideId): boolean {
 }
 
 function SenderBox({ senderEmail }: { readonly senderEmail: string | null }): JSX.Element {
+  const toast = useToast();
   const [copied, setCopied] = useState<boolean>(false);
-  const [copyError, setCopyError] = useState<string | null>(null);
 
   const handleCopy = (): void => {
     if (senderEmail === null) {
       return;
     }
     void copyText(senderEmail).then((outcome) => {
-      setCopied(outcome === 'copied');
-      setCopyError(
-        outcome === 'copied'
-          ? null
-          : outcome === 'unavailable'
-            ? 'Copy is not available in this browser. Select the address and copy it manually.'
-            : 'Copy failed',
+      if (outcome === 'copied') {
+        setCopied(true);
+        return;
+      }
+      setCopied(false);
+      toast.error(
+        outcome === 'unavailable'
+          ? 'Copy is not available in this browser. Select the address and copy it manually.'
+          : 'Copy failed',
       );
     });
   };
@@ -101,11 +103,6 @@ function SenderBox({ senderEmail }: { readonly senderEmail: string | null }): JS
             onClick={handleCopy}
           />
         </div>
-      )}
-      {copyError && (
-        <p role="alert" className="mt-2 text-xs text-status-error">
-          {copyError}
-        </p>
       )}
     </div>
   );
@@ -200,6 +197,8 @@ export function GuidesView({
   const guide: GuideId | undefined =
     requested !== undefined && guides.includes(requested) ? requested : guides[0];
 
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
   const lastInitialGuide = useRef<GuideId | undefined>(initialGuide);
   useEffect(() => {
     if (lastInitialGuide.current === initialGuide) return;
@@ -207,31 +206,25 @@ export function GuidesView({
     setGuide(initialGuide);
   }, [initialGuide]);
 
+  useEffect(() => {
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = 0;
+    }
+  }, [guide]);
+
   const nav = (
     <ViewToolbar
       left={
-        <div className="tape-transport-bay flex flex-wrap items-center gap-1" role="tablist" aria-label="Setup guides">
-          {guides.map((id) => {
-            const tab = GUIDE_TABS[id];
-            const Icon = tab.icon;
-            const isSelected = guide === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                data-active={isSelected ? 'true' : 'false'}
-                onClick={() => setGuide(id)}
-                className="tape-deck-btn relative inline-flex h-8 items-center gap-1.5 whitespace-nowrap px-3 text-micro text-ink-secondary sm:text-xs"
-              >
-                {isSelected && <span className="tape-deck-indicator" aria-hidden="true" />}
-                <Icon className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <TabStrip
+          items={guides.map((id) => ({
+            id,
+            label: GUIDE_TABS[id].label,
+            icon: GUIDE_TABS[id].icon,
+          }))}
+          activeId={guide ?? ''}
+          onSelect={(id) => setGuide(id as GuideId)}
+          ariaLabel="Setup guides"
+        />
       }
       className="pt-2"
     />
@@ -248,7 +241,7 @@ export function GuidesView({
           : [];
 
   return (
-    <PageFrame nav={nav} ariaLabel="Setup guides">
+    <PageFrame nav={nav} bodyRef={bodyRef} ariaLabel="Setup guides">
       <div className="space-y-4 pb-4">
         {ereader && loading && !config && <p className="text-xs text-ink-secondary">Loading guide…</p>}
         {ereader && error && (

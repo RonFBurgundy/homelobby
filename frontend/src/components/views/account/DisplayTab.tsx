@@ -1,8 +1,8 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Eye } from 'lucide-react';
 import type { UiDensity } from '@homelobby/shared';
 import { useServices, usePreferencesContext } from '../../../hooks';
-import { ToolButton } from '../../ui';
+import { ToolButton, useToast } from '../../ui';
 
 export interface DisplayTabProps {
   /** Map of service slug to display name; slugs missing from it fall back to the slug. */
@@ -21,18 +21,18 @@ const DENSITY_OPTIONS: ReadonlyArray<{
 export function DisplayTab({ serviceNames }: DisplayTabProps): JSX.Element {
   const { preferences, error, setDensity, unhideService } = usePreferencesContext();
   const groupId = useId();
+  const toast = useToast();
+  const lastErrorRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (error && error !== lastErrorRef.current) {
+      toast.error(error);
+    }
+    lastErrorRef.current = error;
+  }, [error, toast]);
 
   return (
     <div className="space-y-4">
-      {error && (
-        <div
-          role="alert"
-          className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-        >
-          {error}
-        </div>
-      )}
-
       <fieldset className="rounded-card border border-line-subtle bg-card p-4">
         <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
           Layout density

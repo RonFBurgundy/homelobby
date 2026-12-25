@@ -97,7 +97,12 @@ export function TrackseerrNotificationsView({
           Per-user TrackSeerr notification settings require a non-admin Plex gateway user.
         </div>
       ) : !loaded ? (
-        <p className="text-xs text-ink-muted">Loading music notification settings…</p>
+        <div role="status" aria-label="Loading music notification settings" className="min-h-[16rem] space-y-3">
+          <div className="h-4 w-40 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-24 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-4 w-36 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-16 animate-pulse rounded-ctl bg-elevated" />
+        </div>
       ) : (
         <div className="space-y-4">
           <div className="space-y-2">

@@ -37,8 +37,17 @@ import {
   type SeasonEditTarget,
   type UnifiedRequestItem,
 } from '../../requests';
-import { ListRow, StatusChip, ToolButton, ToolTray, ViewToolbar, toneForRequestStatus } from '../ui';
-import { formatDate } from '../../lib';
+import {
+  ListRow,
+  StatusChip,
+  TabStrip,
+  ToolButton,
+  ToolTray,
+  ViewToolbar,
+  toneForRequestStatus,
+  useToast,
+} from '../ui';
+import { formatDate, keepInView } from '../../lib';
 
 export type { SeasonEditTarget, UnifiedRequestItem };
 
@@ -66,6 +75,7 @@ export interface RequestListRowProps {
   readonly editingKey?: string | null;
   readonly onToggleEdit?: (key: string) => void;
   readonly onSeasonsSaved?: (record: SeerrRequestRecord) => void;
+  readonly rowRef?: (el: HTMLLIElement | null) => void;
 }
 
 export function RequestListRow({
@@ -77,6 +87,7 @@ export function RequestListRow({
   editingKey = null,
   onToggleEdit,
   onSeasonsSaved,
+  rowRef,
 }: RequestListRowProps): JSX.Element {
   const { issueTarget } = item;
   const PlaceholderIcon = item.icon ?? domainPresentation(item.domain).icon;
@@ -129,64 +140,67 @@ export function RequestListRow({
       </ToolTray>
     ) : undefined;
   return (
-    <ListRow
-      media={media}
-      tag={<StatusChip tone="neutral" label={item.domainLabel} />}
-      title={item.title}
-      subtitle={item.subtitle}
-      meta={
-        download ? (
-          <span className="flex flex-col gap-1">
-            <span>{`Requested ${formatDate(item.createdAt)}`}</span>
-            <span className="flex items-center gap-2">
-              {download.tone === 'info' && (
-                <span
-                  role="progressbar"
-                  aria-label="Download progress"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={download.percent ?? undefined}
-                  aria-valuetext={download.metaText}
-                  className="block h-1 w-24 overflow-hidden rounded-hair bg-line-subtle"
-                >
+    <li ref={rowRef}>
+      <ListRow
+        as="div"
+        media={media}
+        tag={<StatusChip tone="neutral" label={item.domainLabel} />}
+        title={item.title}
+        subtitle={item.subtitle}
+        meta={
+          download ? (
+            <span className="flex flex-col gap-1">
+              <span>{`Requested ${formatDate(item.createdAt)}`}</span>
+              <span className="flex items-center gap-2">
+                {download.tone === 'info' && (
                   <span
-                    className="block h-full bg-amber"
-                    style={{ width: `${download.percent ?? 0}%` }}
-                  />
-                </span>
-              )}
-              <span>{download.metaText}</span>
+                    role="progressbar"
+                    aria-label="Download progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={download.percent ?? undefined}
+                    aria-valuetext={download.metaText}
+                    className="block h-1 w-24 overflow-hidden rounded-hair bg-line-subtle"
+                  >
+                    <span
+                      className="block h-full bg-amber"
+                      style={{ width: `${download.percent ?? 0}%` }}
+                    />
+                  </span>
+                )}
+                <span>{download.metaText}</span>
+              </span>
             </span>
-          </span>
-        ) : (
-          `Requested ${formatDate(item.createdAt)}`
-        )
-      }
-      status={
-        download ? (
-          <StatusChip tone={download.tone} label={download.label} />
-        ) : (
-          <StatusChip tone={toneForRequestStatus(item.status)} label={REQUEST_STATUS_LABELS[item.status]} />
-        )
-      }
-      tools={tools}
-    >
-      {editing && seasonEdit != null ? (
-        <div id={editorId}>
-          <SeerrSeasonEditor
-            requestId={seasonEdit.requestId}
-            mediaId={seasonEdit.mediaId}
-            current={seasonEdit.seasons}
-            csrfToken={csrfToken}
-            onSaved={(record) => {
-              onSeasonsSaved?.(record);
-              onToggleEdit(item.key);
-            }}
-            onClose={() => onToggleEdit(item.key)}
-          />
-        </div>
-      ) : null}
-    </ListRow>
+          ) : (
+            `Requested ${formatDate(item.createdAt)}`
+          )
+        }
+        status={
+          download ? (
+            <StatusChip tone={download.tone} label={download.label} />
+          ) : (
+            <StatusChip tone={toneForRequestStatus(item.status)} label={REQUEST_STATUS_LABELS[item.status]} />
+          )
+        }
+        tools={tools}
+      >
+        {editing && seasonEdit != null ? (
+          <div id={editorId}>
+            <SeerrSeasonEditor
+              requestId={seasonEdit.requestId}
+              mediaId={seasonEdit.mediaId}
+              current={seasonEdit.seasons}
+              csrfToken={csrfToken}
+              onSaved={(record) => {
+                onSeasonsSaved?.(record);
+                onToggleEdit(item.key);
+              }}
+              onClose={() => onToggleEdit(item.key)}
+            />
+          </div>
+        ) : null}
+      </ListRow>
+    </li>
   );
 }
 
@@ -199,6 +213,7 @@ export interface RequestGroupRowProps {
   readonly onToggle: (groupId: string) => void;
   readonly onReport: (target: ReportIssueDescriptor) => void;
   readonly onCancelPending: (group: RequestGroupView<UnifiedRequestItem>) => void;
+  readonly rowRef?: (el: HTMLLIElement | null) => void;
 }
 
 export function RequestGroupRow({
@@ -210,6 +225,7 @@ export function RequestGroupRow({
   onToggle,
   onReport,
   onCancelPending,
+  rowRef,
 }: RequestGroupRowProps): JSX.Element {
   const newest = group.items[0];
   const count = group.items.length;
@@ -229,49 +245,52 @@ export function RequestGroupRow({
     </div>
   );
   return (
-    <ListRow
-      media={media}
-      tag={<StatusChip tone="neutral" label={group.kind === 'playlist' ? 'Playlist' : 'Batch'} />}
-      title={group.label ?? `${count} tracks`}
-      subtitle={aggregate.summary}
-      meta={newest ? `Requested ${formatDate(newest.createdAt)}` : undefined}
-      status={<StatusChip tone={toneForRequestStatus(aggregate.status)} label={REQUEST_STATUS_LABELS[aggregate.status]} />}
-      tools={
-        <ToolTray>
-          <ToolButton
-            icon={expanded ? <ChevronUp /> : <ChevronDown />}
-            label={expanded ? 'Hide' : `Show ${count}`}
-            ariaExpanded={expanded}
-            ariaControls={listId}
-            onClick={() => onToggle(group.id)}
-          />
-          {cancellable > 0 && (
+    <li ref={rowRef}>
+      <ListRow
+        as="div"
+        media={media}
+        tag={<StatusChip tone="neutral" label={group.kind === 'playlist' ? 'Playlist' : 'Batch'} />}
+        title={group.label ?? `${count} tracks`}
+        subtitle={aggregate.summary}
+        meta={newest ? `Requested ${formatDate(newest.createdAt)}` : undefined}
+        status={<StatusChip tone={toneForRequestStatus(aggregate.status)} label={REQUEST_STATUS_LABELS[aggregate.status]} />}
+        tools={
+          <ToolTray>
             <ToolButton
-              variant="danger"
-              icon={<XCircle />}
-              label="Cancel pending"
-              busy={bulkCancelling}
-              busyLabel="Cancelling…"
-              onClick={() => onCancelPending(group)}
+              icon={expanded ? <ChevronUp /> : <ChevronDown />}
+              label={expanded ? 'Hide' : `Show ${count}`}
+              ariaExpanded={expanded}
+              ariaControls={listId}
+              onClick={() => onToggle(group.id)}
             />
-          )}
-        </ToolTray>
-      }
-    >
-      {expanded ? (
-        <ul id={listId} className="mt-1 space-y-2">
-          {group.items.map((item) => (
-            <RequestListRow
-              key={item.key}
-              item={item}
-              canReport={canReport}
-              cancelling={cancellingKey === item.key}
-              onReport={onReport}
-            />
-          ))}
-        </ul>
-      ) : null}
-    </ListRow>
+            {cancellable > 0 && (
+              <ToolButton
+                variant="danger"
+                icon={<XCircle />}
+                label="Cancel pending"
+                busy={bulkCancelling}
+                busyLabel="Cancelling…"
+                onClick={() => onCancelPending(group)}
+              />
+            )}
+          </ToolTray>
+        }
+      >
+        {expanded ? (
+          <ul id={listId} className="mt-1 space-y-2">
+            {group.items.map((item) => (
+              <RequestListRow
+                key={item.key}
+                item={item}
+                canReport={canReport}
+                cancelling={cancellingKey === item.key}
+                onReport={onReport}
+              />
+            ))}
+          </ul>
+        ) : null}
+      </ListRow>
+    </li>
   );
 }
 
@@ -283,15 +302,19 @@ export function MyRequestsView({
   onNavigate,
   registry = getDefaultRequestUiRegistry(),
 }: MyRequestsViewProps): JSX.Element {
+  const toast = useToast();
   const [filter, setFilter] = useState<string>(ALL_FILTER);
   const [cancellingKey, setCancellingKey] = useState<string | null>(null);
   const [issueTarget, setIssueTarget] = useState<ReportIssueDescriptor | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [cancelledKeys, setCancelledKeys] = useState<ReadonlySet<string>>(() => new Set<string>());
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set<string>());
   const [bulkCancellingId, setBulkCancellingId] = useState<string | null>(null);
   const [editingKey, setEditingKey] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const rowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
+  const lastLoadErrorRef = useRef<string | null>(null);
   // Frozen at mount: the caller keys this view by the feature set, so hook order never changes.
   const [adapters] = useState(() => registry.list(availableFeatures));
   const canReportIssues =
@@ -310,7 +333,9 @@ export function MyRequestsView({
 
   const loadRequests = useCallback(
     async (options?: { readonly silent?: boolean }): Promise<void> => {
-      if (options?.silent !== true) setError(null);
+      if (options?.silent !== true) {
+        setCancelledKeys(new Set());
+      }
       await Promise.all(sourcesRef.current.map((source) => source.refresh(options)));
     },
     [],
@@ -319,23 +344,25 @@ export function MyRequestsView({
   const handleCancel = useCallback(
     async (key: string, fn: () => Promise<void>): Promise<void> => {
       if (!csrfToken) {
-        setError('Session token missing. Please reload the page.');
+        toast.error('Session token missing. Please reload the page.');
         return;
       }
       setCancellingKey(key);
-      setError(null);
       try {
         await fn();
-        await loadRequests();
+        if (!mountedRef.current) return;
+        setCancelledKeys((prev) => new Set(prev).add(key));
+        toast.success('Request cancelled.');
+        await loadRequests({ silent: true });
       } catch (err: unknown) {
         if (mountedRef.current) {
-          setError(err instanceof Error ? err.message : 'Failed to cancel request.');
+          toast.error(err instanceof Error ? err.message : 'Failed to cancel request.');
         }
       } finally {
         if (mountedRef.current) setCancellingKey(null);
       }
     },
-    [csrfToken, loadRequests],
+    [csrfToken, loadRequests, toast],
   );
 
   const ctx = useMemo(
@@ -413,8 +440,18 @@ export function MyRequestsView({
   // Only items at or newer than the horizon are final in the merged order; filter
   // BEFORE grouping so groups hold displayable members only.
   const unified = allItems.filter(
-    (item) => (filter === ALL_FILTER || item.adapterId === filter) && item.sortTime >= horizon,
+    (item) =>
+      !cancelledKeys.has(item.key) &&
+      (filter === ALL_FILTER || item.adapterId === filter) &&
+      item.sortTime >= horizon,
   );
+
+  useEffect(() => {
+    if (loadError && unified.length > 0 && loadError !== lastLoadErrorRef.current) {
+      toast.error(loadError);
+    }
+    lastLoadErrorRef.current = loadError;
+  }, [loadError, unified.length, toast]);
 
   const groupedEntries = groupRequestItems(unified);
 
@@ -448,16 +485,25 @@ export function MyRequestsView({
     return () => observer.disconnect();
   }, [advanceable, loadingMore, loadMoreError, stableLoadMore, unified.length]);
 
+  const setRowRef = useCallback((key: string, el: HTMLLIElement | null): void => {
+    if (el) rowRefs.current.set(key, el);
+    else rowRefs.current.delete(key);
+  }, []);
+
   const toggleEdit = useCallback((key: string): void => {
-    setEditingKey((prev) => (prev === key ? null : key));
+    keepInView(rowRefs.current.get(key) ?? null, () => {
+      setEditingKey((prev) => (prev === key ? null : key));
+    });
   }, []);
 
   const toggleGroup = useCallback((groupId: string): void => {
-    setExpandedGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(groupId)) next.delete(groupId);
-      else next.add(groupId);
-      return next;
+    keepInView(rowRefs.current.get(`group-${groupId}`) ?? null, () => {
+      setExpandedGroups((prev) => {
+        const next = new Set(prev);
+        if (next.has(groupId)) next.delete(groupId);
+        else next.add(groupId);
+        return next;
+      });
     });
   }, []);
 
@@ -467,59 +513,61 @@ export function MyRequestsView({
       if (targets.length === 0) return;
       if (!window.confirm(`Cancel ${targets.length} pending requests?`)) return;
       if (!csrfToken) {
-        setError('Session token missing. Please reload the page.');
+        toast.error('Session token missing. Please reload the page.');
         return;
       }
       setBulkCancellingId(group.id);
-      setError(null);
       const failures: string[] = [];
+      const cancelled: string[] = [];
       for (const target of targets) {
         try {
           await (target.cancelRequest ?? target.onCancel)();
+          cancelled.push(target.key);
         } catch (err: unknown) {
           failures.push(err instanceof Error ? err.message : 'Failed to cancel request.');
         }
       }
+      if (mountedRef.current && cancelled.length > 0) {
+        setCancelledKeys((prev) => {
+          const next = new Set(prev);
+          for (const key of cancelled) next.add(key);
+          return next;
+        });
+      }
       try {
-        await loadRequests();
+        await loadRequests({ silent: true });
       } finally {
         if (mountedRef.current) {
           if (failures.length > 0) {
-            setError(
+            toast.error(
               `${failures.length} of ${targets.length} cancellations failed: ${[...new Set(failures)].join('; ')}`,
+            );
+          } else {
+            toast.success(
+              `Cancelled ${targets.length} ${targets.length === 1 ? 'request' : 'requests'}.`,
             );
           }
           setBulkCancellingId(null);
         }
       }
     },
-    [csrfToken, loadRequests],
+    [csrfToken, loadRequests, toast],
   );
 
   const nav = (
     <ViewToolbar
       left={
-        <div className="tape-transport-bay flex flex-wrap items-center gap-1" role="tablist" aria-label="Filter requests by domain">
-          {filterOptions.map((opt) => {
-            const selected = filter === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                data-active={selected ? 'true' : 'false'}
-                onClick={() => setFilter(opt.id)}
-                className="tape-deck-btn relative h-8 whitespace-nowrap px-3 text-micro text-ink-secondary sm:text-xs"
-              >
-                {selected && <span className="tape-deck-indicator" aria-hidden="true" />}
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
+        <TabStrip
+          items={filterOptions.map((opt) => ({ id: opt.id, label: opt.label }))}
+          activeId={filter}
+          onSelect={(id) => {
+            setFilter(id);
+            if (bodyRef.current) bodyRef.current.scrollTop = 0;
+          }}
+          ariaLabel="Filter requests by domain"
+        />
       }
-      onRefresh={() => void loadRequests()}
+      onRefresh={() => void loadRequests(unified.length > 0 ? { silent: true } : undefined)}
       refreshing={loading}
       refreshLabel="Refresh requests"
       className="pt-2"
@@ -527,20 +575,26 @@ export function MyRequestsView({
   );
 
   return (
-    <PageFrame nav={nav} ariaLabel="My requests">
+    <PageFrame nav={nav} bodyRef={bodyRef} ariaLabel="My requests">
       <div className="space-y-4 pb-6">
-        {(error ?? loadError) && (
+        {loadError && unified.length === 0 && (
           <div
             role="alert"
             className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
           >
-            {error ?? loadError}
+            {loadError}
           </div>
         )}
 
         {loading && unified.length === 0 ? (
-          <div className="rounded-card border border-line-subtle bg-card p-6 text-xs text-ink-secondary">
-            Loading your requests…
+          <div
+            aria-busy="true"
+            aria-label="Loading your requests"
+            className="min-h-[18rem] space-y-2"
+          >
+            <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
+            <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
+            <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
           </div>
         ) : unified.length === 0 && !moreAvailable ? (
           <div className="rounded-card border border-line-subtle bg-card p-6 text-center">
@@ -581,6 +635,7 @@ export function MyRequestsView({
                   editingKey={editingKey}
                   onToggleEdit={toggleEdit}
                   onSeasonsSaved={(record) => entry.item.onSeasonsSaved?.(record)}
+                  rowRef={(el) => setRowRef(entry.item.key, el)}
                 />
               ) : (
                 <RequestGroupRow
@@ -593,6 +648,7 @@ export function MyRequestsView({
                   onToggle={toggleGroup}
                   onReport={setIssueTarget}
                   onCancelPending={(g) => void cancelPendingInGroup(g)}
+                  rowRef={(el) => setRowRef(`group-${entry.group.id}`, el)}
                 />
               ),
             )}

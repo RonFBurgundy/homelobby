@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { LocalNotificationChannelItem, LocalNotificationSourceItem } from '@homelobby/shared';
 import { Bell, Mail } from 'lucide-react';
 import { fetchLocalNotificationSources, updateUserPreferences } from '../../../services';
+import { SettingsCard, useToast } from '../../ui';
 import { ChannelToggles } from './ChannelToggles';
 import { applyChannelToggle, channelPrefPatch, resolveChannels } from './channelToggles';
 
@@ -53,10 +54,12 @@ export interface EmailNotificationsSectionProps {
 export function EmailNotificationsSection({
   csrfToken,
 }: EmailNotificationsSectionProps): JSX.Element | null {
+  const toast = useToast();
   const [sources, setSources] = useState<LocalNotificationSourceItem[]>([]);
   const [channels, setChannels] = useState<LocalNotificationChannelItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -65,9 +68,12 @@ export function EmailNotificationsSection({
         if (!active) return;
         setSources(res.sources);
         setChannels(resolveChannels(res));
+        setLoaded(true);
       })
       .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load notification settings');
+        if (!active) return;
+        setLoadError(err instanceof Error ? err.message : 'Failed to load notification settings');
+        setLoaded(true);
       });
     return () => {
       active = false;
@@ -80,16 +86,43 @@ export function EmailNotificationsSection({
       const previous = sources;
       setSources(applyChannelToggle(previous, source, channel.id, enabled));
       setSaving(true);
-      setError(null);
       updateUserPreferences(channelPrefPatch(channel.prefKey, source, enabled), csrfToken)
         .catch((err: unknown) => {
           setSources(previous);
-          setError(err instanceof Error ? err.message : `Failed to save ${channel.label} setting`);
+          toast.error(err instanceof Error ? err.message : `Failed to save ${channel.label} setting`);
         })
         .finally(() => setSaving(false));
     },
-    [csrfToken, sources],
+    [csrfToken, sources, toast],
   );
+
+  if (!loaded) {
+    return (
+      <SettingsCard
+        icon={<Bell className="h-4 w-4 text-amber" aria-hidden="true" />}
+        title="Notification channels"
+      >
+        <div role="status" aria-label="Loading notification channels" className="min-h-[10rem] space-y-2">
+          <div className="h-9 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-9 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-9 animate-pulse rounded-ctl bg-elevated" />
+        </div>
+      </SettingsCard>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <SettingsCard
+        icon={<Bell className="h-4 w-4 text-amber" aria-hidden="true" />}
+        title="Notification channels"
+      >
+        <p role="alert" className="text-xs text-status-error">
+          {loadError}
+        </p>
+      </SettingsCard>
+    );
+  }
 
   return (
     <ChannelToggles
@@ -98,7 +131,7 @@ export function EmailNotificationsSection({
       sources={sources}
       channels={channels}
       disabled={saving || !csrfToken}
-      error={error}
+      error={null}
       onToggle={handleToggle}
     />
   );

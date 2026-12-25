@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { SeerrRequestRecord, SeerrSeasonInfo } from '@homelobby/shared';
 import { fetchSeerrMediaDetail, updateSeerrRequestSeasons } from '../../../services';
+import { useToast } from '../../ui';
 import { seasonEditState } from './seasonEditState';
 
 export interface SeerrSeasonEditorViewProps {
@@ -59,11 +60,6 @@ export function SeerrSeasonEditorView({
           );
         })}
       </ul>
-      {error !== null && (
-        <p role="alert" className="text-xs text-status-error">
-          {error}
-        </p>
-      )}
       <div className="flex gap-2">
         <button
           type="button"
@@ -82,6 +78,13 @@ export function SeerrSeasonEditorView({
         >
           Cancel
         </button>
+      </div>
+      <div className="min-h-[1.25rem]">
+        {error !== null && (
+          <p role="alert" className="text-xs text-status-error">
+            {error}
+          </p>
+        )}
       </div>
     </fieldset>
   );
@@ -104,10 +107,11 @@ export function SeerrSeasonEditor({
   onSaved,
   onClose,
 }: SeerrSeasonEditorProps): JSX.Element {
+  const toast = useToast();
   const [seasons, setSeasons] = useState<readonly SeerrSeasonInfo[] | null>(null);
   const [selected, setSelected] = useState<readonly number[]>(current);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,7 +120,7 @@ export function SeerrSeasonEditor({
         if (!cancelled) setSeasons(detail.seasons.filter((s) => s.seasonNumber > 0));
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load seasons.');
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Failed to load seasons.');
       });
     return () => {
       cancelled = true;
@@ -125,29 +129,41 @@ export function SeerrSeasonEditor({
 
   const handleSave = (): void => {
     if (!csrfToken) {
-      setError('Session token missing. Please reload the page.');
+      toast.error('Session token missing. Please reload the page.');
       return;
     }
     setSaving(true);
-    setError(null);
     updateSeerrRequestSeasons(requestId, [...selected].sort((a, b) => a - b), csrfToken)
       .then((record) => {
         setSaving(false);
+        toast.success('Seasons updated.');
         onSaved(record);
       })
       .catch((err: unknown) => {
         setSaving(false);
-        setError(err instanceof Error ? err.message : 'Failed to update seasons.');
+        toast.error(err instanceof Error ? err.message : 'Failed to update seasons.');
       });
   };
 
   if (seasons === null) {
-    return error !== null ? (
+    return loadError !== null ? (
       <p role="alert" className="mt-2 text-xs text-status-error">
-        {error}
+        {loadError}
       </p>
     ) : (
-      <p className="mt-2 text-xs text-ink-secondary">Loading seasons&hellip;</p>
+      <div
+        aria-busy="true"
+        aria-label="Loading seasons"
+        className="mt-2 min-h-[9rem] space-y-2 rounded-card border border-line-subtle bg-obsidian p-3"
+      >
+        <div className="h-4 w-20 animate-pulse rounded-ctl bg-elevated" />
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="h-5 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-5 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-5 animate-pulse rounded-ctl bg-elevated" />
+        </div>
+        <div className="h-7 w-28 animate-pulse rounded-ctl bg-elevated" />
+      </div>
     );
   }
 
@@ -157,7 +173,7 @@ export function SeerrSeasonEditor({
       current={current}
       selected={selected}
       saving={saving}
-      error={error}
+      error={null}
       onToggle={(n) =>
         setSelected((prev) => (prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n]))
       }

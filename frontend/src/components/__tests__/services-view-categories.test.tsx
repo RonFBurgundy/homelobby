@@ -87,7 +87,7 @@ describe('ServicesView status LEDs and preference errors', () => {
     expect(without).toContain('plex');
   });
 
-  it('shows a rejected preference change in an alert', () => {
+  it('does not render an inline alert banner for preference errors (surfaces via toast instead)', () => {
     state.services = [card('plex', ['media'])];
     const html = renderToStaticMarkup(
       <PreferencesProvider
@@ -103,9 +103,8 @@ describe('ServicesView status LEDs and preference errors', () => {
         <ServicesView isAdmin={false} csrfToken={null} userId={1} />
       </PreferencesProvider>,
     );
-    expect(html).toMatch(/role="alert"[^>]*>Failed to save preferences</);
-    const clean = renderToStaticMarkup(<ServicesView isAdmin={false} csrfToken={null} userId={1} />);
-    expect(clean).not.toContain('role="alert"');
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toContain('Failed to save preferences');
   });
 });
 

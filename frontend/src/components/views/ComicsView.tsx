@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Bookmark, BookOpenText, Search } from 'lucide-react';
 import type { ComicBook, ComicLibrary, ComicSeries, ComicsResponse, SavedItem } from '@homelobby/shared';
 import {
@@ -10,7 +10,7 @@ import {
   useSavedItems,
 } from '../../hooks';
 import { fetchComicSeries, fetchComics } from '../../services';
-import { ArtCard, OnboardingBanner, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
+import { ArtCard, OnboardingBanner, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { ComicSeriesDetailModal, ComicSeriesGrid, comicSavedId } from './comics/ComicParts';
 
@@ -36,6 +36,8 @@ export function ComicsView({
   initialTab = 'all',
 }: ComicsViewProps = {}): JSX.Element {
   const density = useDensity();
+  const toast = useToast();
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const searchId = useId();
   const libraryId = useId();
   const [activeTab, setActiveTab] = useState<ComicsTab>(initialTab);
@@ -132,60 +134,75 @@ export function ComicsView({
 
   const closeSeries = useCallback((): void => setSelected(null), []);
 
+  useEffect(() => {
+    if (savedError && (activeTab !== 'saved' || savedItems.length > 0)) {
+      toast.error(savedError);
+    }
+  }, [savedError, activeTab, savedItems.length, toast]);
+
+  useEffect(() => {
+    if (error && series.length > 0) {
+      toast.error(error);
+    }
+  }, [error, series.length, toast]);
+
+  useEffect(() => {
+    if (scrollerRef.current) {
+      scrollerRef.current.scrollTop = 0;
+    }
+  }, [activeTab, library]);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 empty:hidden [&:not(:empty)]:pb-3">
-        <OnboardingBanner placement="comics" csrfToken={csrfToken} />
-      </div>
       <ViewToolbar
-        left={
-          libraries.length > 1 ? (
-            <div className="flex items-center gap-2">
-              <label htmlFor={libraryId} className="sr-only">
-                Library
+        right={
+          <>
+            <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
+              <label htmlFor={searchId} className="sr-only">
+                Search comics
               </label>
-              <select
-                id={libraryId}
-                name="comicLibrary"
-                value={library}
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
+                aria-hidden="true"
+              />
+              <input
+                id={searchId}
+                name="comicSearch"
+                type="search"
+                value={query}
                 onChange={(event) => {
                   setActiveTab('all');
-                  setLibrary(event.target.value);
+                  setQuery(event.target.value);
                 }}
-                className="h-8 rounded-ctl border border-line bg-surface px-2 text-xs text-ink focus:border-amber focus:outline-none"
-              >
-                <option value="">All libraries</option>
-                {libraries.map((entry) => (
-                  <option key={libraryValue(entry)} value={libraryValue(entry)}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="Search comics…"
+                className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
+              />
             </div>
-          ) : undefined
-        }
-        right={
-          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
-            <label htmlFor={searchId} className="sr-only">
-              Search comics
-            </label>
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-              aria-hidden="true"
-            />
-            <input
-              id={searchId}
-              name="comicSearch"
-              type="search"
-              value={query}
-              onChange={(event) => {
-                setActiveTab('all');
-                setQuery(event.target.value);
-              }}
-              placeholder="Search comics…"
-              className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
-            />
-          </div>
+            {libraries.length > 1 ? (
+              <>
+                <label htmlFor={libraryId} className="sr-only">
+                  Library
+                </label>
+                <select
+                  id={libraryId}
+                  name="comicLibrary"
+                  value={library}
+                  onChange={(event) => {
+                    setActiveTab('all');
+                    setLibrary(event.target.value);
+                  }}
+                  className="h-8 max-w-[8rem] shrink-0 rounded-ctl border border-line bg-surface px-2 text-xs text-ink focus:border-amber focus:outline-none"
+                >
+                  <option value="">All libraries</option>
+                  {libraries.map((entry) => (
+                    <option key={libraryValue(entry)} value={libraryValue(entry)}>
+                      {entry.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : null}
+          </>
         }
         onRefresh={() => setRefreshTick((n) => n + 1)}
         refreshing={
@@ -233,8 +250,11 @@ export function ComicsView({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto pt-4">
-        {savedError ? (
+      <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto pt-4">
+        <div className="mb-4 empty:hidden">
+          <OnboardingBanner placement="comics" csrfToken={csrfToken} />
+        </div>
+        {savedError && activeTab === 'saved' && savedItems.length === 0 ? (
           <div
             role="alert"
             className="mb-4 rounded-ctl border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
@@ -266,7 +286,7 @@ export function ComicsView({
           />
         ) : (
           <>
-            {error ? (
+            {error && series.length === 0 ? (
               <div
                 role="alert"
                 className="mb-4 rounded-ctl border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"

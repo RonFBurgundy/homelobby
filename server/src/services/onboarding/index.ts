@@ -19,6 +19,7 @@ export {
 export {
   deleteCustomTemplate,
   listCustomTemplates,
+  listOverrides,
   recordDismissal,
   saveCustomTemplate,
   saveOverride,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Bookmark, Eye, FolderOpen, Layers, Search, X } from 'lucide-react';
 import type {
   AudiobookCollection,
@@ -20,7 +20,7 @@ import { fetchAudiobooks } from '../../services';
 import { fetchAudiobookCollections } from '../../services/collectionsApi';
 import { AudiobookCoverCard, AudiobookDetailModal, AudiobookIcon } from '../media';
 import { sortAudiobooksBySeriesPosition } from '../media/AudiobookDetailModal';
-import { ArtCard, OnboardingBanner, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity } from '../ui';
+import { ArtCard, OnboardingBanner, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { SeriesGapsPanel } from './SeriesGapsPanel';
 
@@ -247,11 +247,23 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
     return filtered.length > 0 ? filtered.slice(0, 10) : undefined;
   }, [selectedAudiobook, authorAudiobooks, selectedAudiobookSeries]);
 
+  const toast = useToast();
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (savedError && (!showSaved || savedItems.length > 0)) {
+      toast.error(savedError);
+    }
+  }, [savedError, showSaved, savedItems.length, toast]);
+
+  useEffect(() => {
+    if (scrollerRef.current) {
+      scrollerRef.current.scrollTop = 0;
+    }
+  }, [audiobookSort, showSaved, showGenres, showGaps, selectedAudiobookCollection]);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 empty:hidden [&:not(:empty)]:pb-3">
-        <OnboardingBanner placement="audiobooks" csrfToken={csrfToken ?? null} />
-      </div>
       <ViewToolbar
         right={
           <>
@@ -430,8 +442,11 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto pt-4">
-        {savedError && (
+      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto pt-4">
+        <div className="mb-4 empty:hidden">
+          <OnboardingBanner placement="audiobooks" csrfToken={csrfToken ?? null} />
+        </div>
+        {savedError && showSaved && savedItems.length === 0 && (
           <div
             role="alert"
             className="mb-4 rounded-ctl border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"

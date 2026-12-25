@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocalNotificationItem, LocalNotificationSourceItem } from '@homelobby/shared';
 import * as services from '../../services';
-import { MarkAllReadButton } from '../layout/NotificationBell';
+import { MarkAllReadButton, applyMarkAllRead } from '../layout/NotificationBell';
 import {
   TRACKSEERR_ADAPTER_ID,
   classifyLink,
@@ -321,5 +321,17 @@ describe('MarkAllReadButton', () => {
     );
     expect(html).toContain('Mark all read');
     expect(html).not.toContain('disabled=""');
+  });
+});
+
+describe('applyMarkAllRead', () => {
+  it('marks only items from succeeded adapters as read in place', () => {
+    const list = [
+      item('homelobby', '1', '2026-01-01T00:00:00Z', false),
+      item('trackseerr', '2', '2026-01-02T00:00:00Z', false),
+    ];
+    const next = applyMarkAllRead(list, new Set(['homelobby']));
+    expect(next.map((i) => i.read)).toEqual([true, false]);
+    expect(list[0]?.read).toBe(false);
   });
 });

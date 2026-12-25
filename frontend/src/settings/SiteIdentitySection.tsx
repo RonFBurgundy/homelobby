@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { AdminGeneralSettings } from '@homelobby/shared';
-import { Field } from '../components/ui';
+import { Field, useToast } from '../components/ui';
 import { discoverFeatureIds, getDefaultDiscoverRegistry } from '../discover';
 import { fetchGeneralSettings, updateGeneralSettings } from '../services/generalSettingsApi';
 import { visibleNavItems } from '../pages/visibility';
@@ -28,8 +28,6 @@ export interface SiteIdentityFormProps {
   readonly draft: GeneralDraft;
   readonly options: readonly LandingOption[];
   readonly saving: boolean;
-  readonly saved: boolean;
-  readonly error: string | null;
   readonly canSave: boolean;
   readonly onChange: (next: GeneralDraft) => void;
   readonly onSave: () => void;
@@ -41,8 +39,6 @@ export function SiteIdentityForm({
   draft,
   options,
   saving,
-  saved,
-  error,
   canSave,
   onChange,
   onSave,
@@ -56,7 +52,7 @@ export function SiteIdentityForm({
       aria-labelledby="general-title"
       className="space-y-4 rounded-card border border-line-subtle bg-card p-3"
     >
-      <h3 id="general-title" className="text-sm font-semibold text-ink">
+      <h3 id="general-title" className="text-sm font-semibold uppercase tracking-wider text-ink">
         Site identity
       </h3>
       <div className="space-y-1">
@@ -75,27 +71,31 @@ export function SiteIdentityForm({
           onChange={(event) => onChange(withNameText(draft, event.target.value))}
           className={CONTROL_CLASS}
         />
-        {nameError ? (
-          <p
-            id="general-app-name-error"
-            className={`text-micro ${blank ? 'text-ink-secondary' : 'text-status-error'}`}
-          >
-            {nameError}
-          </p>
-        ) : null}
+        <div className="min-h-[1.25rem]">
+          {nameError ? (
+            <p
+              id="general-app-name-error"
+              className={`text-micro ${blank ? 'text-ink-secondary' : 'text-status-error'}`}
+            >
+              {nameError}
+            </p>
+          ) : null}
+        </div>
         <p id="general-app-name-hint" className="text-micro text-ink-secondary">
           The name under an installed app icon does not change.
         </p>
-        {showsServerDefault(draft, settings) ? (
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => onChange(withServerDefault(draft, settings))}
-            className="tape-deck-btn inline-flex h-11 items-center px-3 text-micro text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {`Use server default (${settings.appName.fallback})`}
-          </button>
-        ) : null}
+        <div className="min-h-[2.75rem]">
+          {showsServerDefault(draft, settings) ? (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onChange(withServerDefault(draft, settings))}
+              className="tape-deck-btn inline-flex h-11 items-center px-3 text-micro text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {`Use server default (${settings.appName.fallback})`}
+            </button>
+          ) : null}
+        </div>
       </div>
       <div className="space-y-1">
         <Field
@@ -128,20 +128,7 @@ export function SiteIdentityForm({
         >
           {saving ? 'Saving…' : 'Save'}
         </button>
-        {saved ? (
-          <span role="status" className="text-xs text-status-success">
-            Saved
-          </span>
-        ) : null}
       </div>
-      {error ? (
-        <div
-          role="alert"
-          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
-        >
-          {error}
-        </div>
-      ) : null}
     </section>
   );
 }
@@ -159,11 +146,10 @@ export function SiteIdentitySection({
   availableFeatures,
   onAppInfoChanged,
 }: SiteIdentitySectionProps): JSX.Element {
+  const toast = useToast();
   const [settings, setSettings] = useState<AdminGeneralSettings | null>(null);
   const [draft, setDraft] = useState<GeneralDraft | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
-  const [saved, setSaved] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const mountedRef = useRef<boolean>(true);
   const inFlightRef = useRef<boolean>(false);
@@ -197,8 +183,6 @@ export function SiteIdentitySection({
 
   const change = useCallback((next: GeneralDraft): void => {
     setDraft(next);
-    setSaved(false);
-    setError(null);
   }, []);
 
   const save = useCallback((): void => {
@@ -208,8 +192,6 @@ export function SiteIdentitySection({
     if (!patch) return;
     inFlightRef.current = true;
     setSaving(true);
-    setSaved(false);
-    setError(null);
     updateGeneralSettings(patch, csrfToken)
       .then((next) => {
         inFlightRef.current = false;
@@ -217,7 +199,7 @@ export function SiteIdentitySection({
         setSettings(next);
         setDraft(draftFromSettings(next));
         setSaving(false);
-        setSaved(true);
+        toast.success('Site identity saved');
         onAppInfoChanged();
       })
       .catch((err: unknown) => {
@@ -226,9 +208,9 @@ export function SiteIdentitySection({
         if (!mountedRef.current) return;
         const reason = err instanceof Error && err.message ? ` ${err.message}` : '';
         setSaving(false);
-        setError(`Could not save those settings.${reason}`);
+        toast.error(`Could not save those settings.${reason}`);
       });
-  }, [csrfToken, settings, draft, onAppInfoChanged]);
+  }, [csrfToken, settings, draft, onAppInfoChanged, toast]);
 
   if (settings === null || draft === null) {
     return loadError ? (
@@ -247,10 +229,23 @@ export function SiteIdentitySection({
         </button>
       </div>
     ) : (
-      <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
-        <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading site identity…
-      </div>
+      <section
+        aria-label="Loading site identity"
+        className="animate-pulse space-y-4 rounded-card border border-line-subtle bg-card p-3"
+      >
+        <div className="h-4 w-28 rounded-ctl bg-elevated" />
+        <div className="space-y-2">
+          <div className="h-3 w-20 rounded-ctl bg-elevated" />
+          <div className="h-11 w-full rounded-ctl bg-elevated" />
+          <div className="min-h-[1.25rem]" />
+          <div className="min-h-[2.75rem]" />
+        </div>
+        <div className="space-y-2">
+          <div className="h-3 w-24 rounded-ctl bg-elevated" />
+          <div className="h-11 w-full rounded-ctl bg-elevated" />
+        </div>
+        <div className="h-11 w-20 rounded-ctl bg-elevated" />
+      </section>
     );
   }
 
@@ -270,8 +265,6 @@ export function SiteIdentitySection({
       draft={draft}
       options={options}
       saving={saving}
-      saved={saved}
-      error={error}
       canSave={csrfToken !== null}
       onChange={change}
       onSave={save}

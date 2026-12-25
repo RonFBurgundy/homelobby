@@ -146,19 +146,27 @@ describe('NotificationDefaultsList rendering', () => {
     expect(rows[1]).not.toContain('disabled=""');
   });
 
-  it('hides Reset while the row is saving', () => {
+  it('keeps Reset mounted and disabled while an overridden row is saving', () => {
     let state = loaded([source('a', { email: true, overridden: true })]);
     state = notificationDefaultsReducer(state, { type: 'started', source: 'a', email: null, seq: 1 });
-    expect(render(state)).not.toContain('>Reset<');
+    const html = render(state);
+    expect(html).toContain('>Reset<');
+    expect(html).toMatch(/disabled=""[^>]*>Reset</);
   });
 
-  it('shows a failed save as an alert on its row', () => {
+  it('reserves the override footer slot height on non-overridden rows', () => {
+    const html = render(loaded([source('a', { email: false, overridden: false })]));
+    expect(html).toContain('invisible');
+    expect(html).not.toContain('>Reset<');
+  });
+
+  it('does not render an inline alert on a row when a save fails (errors go to toast)', () => {
     let state = loaded([source('a')]);
     state = notificationDefaultsReducer(state, { type: 'started', source: 'a', email: true, seq: 1 });
     state = notificationDefaultsReducer(state, { type: 'failed', source: 'a', message: 'Could not change that default. boom' });
     const html = render(state);
-    expect(html).toContain('role="alert"');
-    expect(html).toContain('Could not change that default. boom');
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toContain('Could not change that default. boom');
   });
 
   it('disables switches without a session token', () => {

@@ -2,6 +2,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -10,6 +11,7 @@ import {
   type ThemeColorKey,
   type ThemeColors,
 } from "@homelobby/shared";
+import { useToast } from "../ui";
 import { fetchTheme } from "../../services/themeApi";
 import { isHexColor } from "../../theme/applyTheme";
 import {
@@ -34,11 +36,19 @@ export function ThemeEditorPanel({
   editor,
 }: ThemeEditorPanelProps): JSX.Element {
   const baseId = useId();
+  const toast = useToast();
   const state = useSyncExternalStore(
     editor.subscribe,
     editor.getState,
     editor.getState,
   );
+  const prevErrorRef = useRef<string | null>(state.error);
+  useEffect(() => {
+    if (state.error !== null && state.error !== prevErrorRef.current) {
+      toast.error(state.error);
+    }
+    prevErrorRef.current = state.error;
+  }, [state.error, toast]);
   const hasOverrides = Object.keys(state.saved).length > 0;
 
   return (
@@ -101,22 +111,6 @@ export function ThemeEditorPanel({
         </fieldset>
       ))}
 
-      {state.warnings.length > 0 && (
-        <ul
-          aria-label="Contrast warnings"
-          className="space-y-1 text-xs text-amber"
-        >
-          {state.warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
-        </ul>
-      )}
-      {state.error && (
-        <p role="alert" className="text-xs text-status-error">
-          {state.error}
-        </p>
-      )}
-
       <div className="flex flex-wrap justify-end gap-2">
         <button
           type="button"
@@ -142,6 +136,19 @@ export function ThemeEditorPanel({
         >
           {state.saving ? "Saving…" : "Save"}
         </button>
+      </div>
+
+      <div className="min-h-[2.5rem]">
+        {state.warnings.length > 0 && (
+          <ul
+            aria-label="Contrast warnings"
+            className="space-y-1 text-xs text-amber"
+          >
+            {state.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );
@@ -209,7 +216,20 @@ export function AdminThemeSection({
         </p>
       )}
       {editor === null && !loadError && (
-        <p className="text-xs text-ink-secondary">Loading…</p>
+        <div aria-label="Loading theme editor" className="animate-pulse space-y-4">
+          <div className="flex flex-wrap gap-2">
+            <div className="h-9 w-28 rounded-ctl bg-elevated" />
+            <div className="h-9 w-24 rounded-ctl bg-elevated" />
+            <div className="h-9 w-24 rounded-ctl bg-elevated" />
+          </div>
+          <div className="h-[34rem] w-full rounded-card bg-elevated" />
+          <div className="flex justify-end gap-2">
+            <div className="h-9 w-44 rounded-ctl bg-elevated" />
+            <div className="h-9 w-20 rounded-ctl bg-elevated" />
+            <div className="h-9 w-16 rounded-ctl bg-elevated" />
+          </div>
+          <div className="min-h-[2.5rem]" />
+        </div>
       )}
       {editor !== null && <ThemeEditorPanel editor={editor} />}
     </section>

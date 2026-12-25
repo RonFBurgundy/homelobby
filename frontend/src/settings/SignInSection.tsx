@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, Loader2, Plug } from 'lucide-react';
 import type { AdminOidcConfig, OidcConfigField, OidcDiscoveryTestResponse } from '@homelobby/shared';
-import { Field } from '../components/ui';
+import { Field, fieldLabelClass, useToast } from '../components/ui';
 import {
   copyText,
   fetchOidcConfig,
@@ -89,8 +89,6 @@ export interface OidcFormProps {
   readonly busy: boolean;
   readonly canSave: boolean;
   readonly changed: boolean;
-  readonly error: string | null;
-  readonly saved: boolean;
   readonly copied: boolean;
   readonly testResult: OidcDiscoveryTestResponse | null;
   readonly onChange: (next: OidcDraft) => void;
@@ -106,8 +104,6 @@ export function OidcForm({
   busy,
   canSave,
   changed,
-  error,
-  saved,
   copied,
   testResult,
   onChange,
@@ -120,7 +116,7 @@ export function OidcForm({
   const set = (patch: Partial<OidcDraft>): void => onChange({ ...draft, ...patch });
   return (
     <section aria-labelledby="signin-oidc-title" className="space-y-3 rounded-card border border-line-subtle bg-card p-3">
-      <h3 id="signin-oidc-title" className="text-sm font-semibold text-ink">
+      <h3 id="signin-oidc-title" className="text-sm font-semibold uppercase tracking-wider text-ink">
         OpenID Connect
       </h3>
       <p className="text-xs text-ink-secondary">
@@ -138,7 +134,7 @@ export function OidcForm({
       />
 
       <div className="space-y-1">
-        <p className="text-xs text-ink-secondary">Redirect URI to register at your identity provider</p>
+        <span className={fieldLabelClass}>Redirect URI to register at your identity provider</span>
         <div className="flex items-center gap-2">
           <code
             data-testid="oidc-redirect-uri"
@@ -241,11 +237,17 @@ export function OidcForm({
         onChange={(trustProviderEmails) => set({ trustProviderEmails })}
       />
 
-      {error ? (
-        <div role="alert" className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error">
-          {error}
-        </div>
-      ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={onSave} disabled={off || !changed} className={`${BUTTON_CLASS} text-amber`}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+          <span>Save</span>
+        </button>
+        <button type="button" onClick={onTest} disabled={off || draft.issuer.trim() === ''} className={BUTTON_CLASS}>
+          <Plug className="h-4 w-4" aria-hidden="true" />
+          <span>Test discovery</span>
+        </button>
+      </div>
+
       {testResult ? (
         <div
           role="status"
@@ -267,22 +269,6 @@ export function OidcForm({
           )}
         </div>
       ) : null}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={onSave} disabled={off || !changed} className={`${BUTTON_CLASS} text-amber`}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-          <span>Save</span>
-        </button>
-        <button type="button" onClick={onTest} disabled={off || draft.issuer.trim() === ''} className={BUTTON_CLASS}>
-          <Plug className="h-4 w-4" aria-hidden="true" />
-          <span>Test discovery</span>
-        </button>
-        {saved ? (
-          <span role="status" className="text-micro text-ink-secondary">
-            Saved
-          </span>
-        ) : null}
-      </div>
     </section>
   );
 }
@@ -293,23 +279,23 @@ export interface SignInSectionProps {
 
 /** Admin settings for how people sign in. */
 export function SignInSection({ csrfToken }: SignInSectionProps): JSX.Element {
+  const toast = useToast();
   const [config, setConfig] = useState<AdminOidcConfig | null>(null);
   const [draft, setDraft] = useState<OidcDraft | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [copied, setCopied] = useState<boolean>(false);
   const [testResult, setTestResult] = useState<OidcDiscoveryTestResponse | null>(null);
 
   const load = useCallback((): void => {
-    setError(null);
+    setLoadError(null);
     fetchOidcConfig()
       .then((next) => {
         setConfig(next);
         setDraft(draftFromConfig(next));
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Unable to load sign-in settings.');
+        setLoadError(err instanceof Error ? err.message : 'Unable to load sign-in settings.');
       });
   }, []);
 
@@ -318,10 +304,34 @@ export function SignInSection({ csrfToken }: SignInSectionProps): JSX.Element {
   }, [load]);
 
   if (!config || !draft) {
-    return (
-      <p role={error ? 'alert' : 'status'} className="text-xs text-ink-secondary">
-        {error ?? 'Loading sign-in settings…'}
+    return loadError ? (
+      <p role="alert" className="rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error">
+        {loadError}
       </p>
+    ) : (
+      <section
+        aria-label="Loading sign-in settings"
+        className="animate-pulse space-y-3 rounded-card border border-line-subtle bg-card p-3"
+      >
+        <div className="h-4 w-36 rounded-ctl bg-elevated" />
+        <div className="h-3 w-80 max-w-full rounded-ctl bg-elevated" />
+        <div className="h-16 w-full rounded-card bg-elevated" />
+        <div className="h-11 w-full rounded-ctl bg-elevated" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="h-11 rounded-ctl bg-elevated" />
+          <div className="h-11 rounded-ctl bg-elevated" />
+          <div className="h-11 rounded-ctl bg-elevated" />
+          <div className="h-11 rounded-ctl bg-elevated" />
+          <div className="h-11 rounded-ctl bg-elevated" />
+          <div className="h-11 rounded-ctl bg-elevated" />
+        </div>
+        <div className="h-16 w-full rounded-card bg-elevated" />
+        <div className="h-16 w-full rounded-card bg-elevated" />
+        <div className="flex gap-3">
+          <div className="h-11 w-20 rounded-ctl bg-elevated" />
+          <div className="h-11 w-32 rounded-ctl bg-elevated" />
+        </div>
+      </section>
     );
   }
 
@@ -331,16 +341,14 @@ export function SignInSection({ csrfToken }: SignInSectionProps): JSX.Element {
   const save = (): void => {
     if (!csrfToken) return;
     setBusy(true);
-    setError(null);
-    setSaved(false);
     updateOidcConfig(patch, csrfToken)
       .then((next) => {
         setConfig(next);
         setDraft(draftFromConfig(next));
-        setSaved(true);
+        toast.success('Sign-in settings saved');
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Unable to save sign-in settings.');
+        toast.error(err instanceof Error ? err.message : 'Unable to save sign-in settings.');
       })
       .finally(() => setBusy(false));
   };
@@ -348,11 +356,10 @@ export function SignInSection({ csrfToken }: SignInSectionProps): JSX.Element {
   const test = (): void => {
     if (!csrfToken) return;
     setBusy(true);
-    setError(null);
     testOidcDiscovery(csrfToken, draft.issuer.trim() || undefined)
       .then(setTestResult)
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Unable to test discovery.');
+        toast.error(err instanceof Error ? err.message : 'Unable to test discovery.');
       })
       .finally(() => setBusy(false));
   };
@@ -368,14 +375,9 @@ export function SignInSection({ csrfToken }: SignInSectionProps): JSX.Element {
       busy={busy}
       canSave={csrfToken !== null}
       changed={changed}
-      error={error}
-      saved={saved}
       copied={copied}
       testResult={testResult}
-      onChange={(next) => {
-        setSaved(false);
-        setDraft(next);
-      }}
+      onChange={setDraft}
       onSave={save}
       onTest={test}
       onCopy={copy}

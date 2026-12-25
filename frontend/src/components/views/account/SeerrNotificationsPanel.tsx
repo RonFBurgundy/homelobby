@@ -7,7 +7,7 @@ import { Bell, CheckCircle2 } from 'lucide-react';
 import { runPanelSave, useMounted } from '../../../account/panelActions';
 import { parsePanelData, type AccountPanelProps } from '../../../account/panels';
 import { updateSeerrNotifications } from '../../../services/accountApi';
-import { SettingsCard, ToggleRow } from '../../ui';
+import { Field, SettingsCard, TextInput, ToggleRow } from '../../ui';
 
 export interface SeerrNotificationsFormProps {
   readonly notifications: SeerrUserNotificationSettings | null;
@@ -76,23 +76,15 @@ export function SeerrNotificationsForm({
               onChange={setDiscordEnabled}
             />
             {discordEnabled && (
-              <div>
-                <label
-                  htmlFor={`${formId}-seerr-discord-id`}
-                  className="mb-1 block text-tiny text-ink-secondary"
-                >
-                  Discord user ID
-                </label>
-                <input
-                  id={`${formId}-seerr-discord-id`}
+              <Field label="Discord user ID">
+                <TextInput
                   name="seerrDiscordIds"
                   type="text"
                   value={discordIds}
                   onChange={(e) => setDiscordIds(e.target.value)}
                   placeholder="e.g. 123456789012345678"
-                  className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
                 />
-              </div>
+              </Field>
             )}
           </div>
 

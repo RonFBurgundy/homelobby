@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import type {
+  CreateMusicRequest,
   FavoriteArtist,
   MusicDiscoveryItem,
   MusicDiscoveryRow,
   MusicForMeSetup,
 } from '@homelobby/shared';
-import { FeedRowFrame } from '../../components/ui';
+import { FeedRowFrame, useToast } from '../../components/ui';
 import {
   MusicTasteMapView,
   readMusicViewPreference,
@@ -55,6 +56,111 @@ import type {
 } from './types';
 
 type MusicForMeResult = Awaited<ReturnType<typeof fetchMusicForMe>>;
+type FavoriteArtistsResult = Awaited<ReturnType<typeof fetchFavoriteArtists>>;
+type MusicDiscoverLoadResult = readonly [
+  PromiseSettledResult<MusicForMeResult>,
+  PromiseSettledResult<FavoriteArtistsResult>,
+];
+
+const ONBOARDING_DONE_KEY = 'homelobby:music-onboarding-done';
+const onboardingDoneCache = new Map<string, boolean>();
+const inflightOnboarding = new Map<string, Promise<boolean | null>>();
+
+function onboardingUserKey(userId: number | null): string {
+  return userId === null ? 'anon' : String(userId);
+}
+
+function onboardingStorageKey(userId: number | null): string {
+  return `${ONBOARDING_DONE_KEY}:${onboardingUserKey(userId)}`;
+}
+
+export function readCachedMusicOnboardingDone(userId: number | null): boolean | null {
+  const memKey = onboardingUserKey(userId);
+  const inMem = onboardingDoneCache.get(memKey);
+  if (inMem !== undefined) return inMem;
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(onboardingStorageKey(userId));
+    if (raw === '1') {
+      onboardingDoneCache.set(memKey, true);
+      return true;
+    }
+    if (raw === '0') {
+      onboardingDoneCache.set(memKey, false);
+      return false;
+    }
+    return null;
+  } catch (err: unknown) {
+    console.warn('Could not read music onboarding cache', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+function writeCachedMusicOnboardingDone(userId: number | null, done: boolean): void {
+  onboardingDoneCache.set(onboardingUserKey(userId), done);
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(onboardingStorageKey(userId), done ? '1' : '0');
+  } catch (err: unknown) {
+    console.warn('Could not write music onboarding cache', err instanceof Error ? err.message : err);
+  }
+}
+
+/** Primes music onboarding completion status before Discover paints so the setup banner never shifts rows. */
+export function prefetchMusicOnboarding(userId: number | null): Promise<boolean | null> {
+  const memKey = onboardingUserKey(userId);
+  const existing = onboardingDoneCache.get(memKey);
+  if (existing !== undefined) return Promise.resolve(existing);
+  const inflight = inflightOnboarding.get(memKey);
+  if (inflight !== undefined) return inflight;
+  const req = fetchFavoriteArtists()
+    .then((res) => {
+      writeCachedMusicOnboardingDone(userId, res.onboardingDone);
+      return res.onboardingDone;
+    })
+    .catch((err: unknown) => {
+      console.warn('Could not prefetch favourite artist state', err instanceof Error ? err.message : err);
+      return null;
+    })
+    .finally(() => {
+      if (inflightOnboarding.get(memKey) === req) {
+        inflightOnboarding.delete(memKey);
+      }
+    });
+  inflightOnboarding.set(memKey, req);
+  return req;
+}
+
+/** Clears cached music onboarding state (call on sign-out, user switch, or in tests). */
+export function clearMusicOnboardingCache(): void {
+  onboardingDoneCache.clear();
+  inflightOnboarding.clear();
+}
+
+/** Pure helper: marks matching items in music rows as requested in place without reloading the feed. */
+export function patchMusicRowsRequested(
+  rows: readonly MusicDiscoveryRow[],
+  matches: (item: MusicDiscoveryItem) => boolean,
+): MusicDiscoveryRow[] {
+  let changed = false;
+  const next = rows.map((row) => {
+    let rowChanged = false;
+    const items = row.items.map((item) => {
+      if (!matches(item) || item.requestStatus === 'requested') {
+        return item;
+      }
+      rowChanged = true;
+      changed = true;
+      return {
+        ...item,
+        requestStatus: 'requested',
+        status: item.status ?? 'requested',
+      };
+    });
+    return rowChanged ? { ...row, items } : row;
+  });
+  return changed ? next : [...rows];
+}
 
 /** The window a prefetch warms: the map's default. */
 const TASTE_MAP_PREFETCH_WINDOW = '365d' as const;
@@ -144,7 +250,6 @@ export interface MusicNotice {
   readonly undo?: () => void;
 }
 
-const NOTICE_MS = 8000;
 const LB_PROMPT_DISMISSED_KEY = 'homelobby.discover.lbPromptDismissed';
 
 function lbPromptKey(userId: number | null): string {
@@ -152,6 +257,7 @@ function lbPromptKey(userId: number | null): string {
 }
 
 function readLbDismissed(userId: number | null): boolean {
+  if (typeof window === 'undefined') return false;
   try {
     return window.localStorage.getItem(lbPromptKey(userId)) === '1';
   } catch (err: unknown) {
@@ -161,7 +267,7 @@ function readLbDismissed(userId: number | null): boolean {
 }
 
 export interface MusicDiscoverState {
-  readonly load: DiscoverLoadStep<MusicForMeResult>;
+  readonly load: DiscoverLoadStep<MusicDiscoverLoadResult>;
   readonly configured: boolean;
   readonly allMusicRows: MusicDiscoveryRow[];
   readonly topMusicRows: MusicDiscoveryRow[];
@@ -171,13 +277,14 @@ export interface MusicDiscoverState {
   readonly refreshingPicks: boolean;
   readonly handleRefreshPicks: () => Promise<void>;
   readonly onboardingRefreshKey: number;
+  /** Always null (picks errors float as toasts); retained for backwards compatibility. */
   readonly picksErrorBanner: JSX.Element | null;
   readonly picker: ArtistPickerState;
   /** Which looked-up albums a connected music library already holds. */
   readonly libraryFormats: LibraryFormatsLookup;
   /** Card-level taste hooks (events, feedback menu); null when no taste source is available. */
   readonly taste: MusicCardTaste | null;
-  /** Setup banner and feedback notice for the top of the feed; null when there is nothing to show. */
+  /** Setup banner for the top of the feed; null when there is nothing to show. Transient notices are toasts. */
   readonly feedBanner: JSX.Element | null;
   /** Number of taste sources; the Rows/Map switch needs at least one. */
   readonly tasteSourceCount: number;
@@ -185,6 +292,12 @@ export interface MusicDiscoverState {
   readonly viewMode: MusicViewMode;
   readonly tuning: { readonly open: boolean; readonly setOpen: (open: boolean) => void };
   readonly setViewMode: (mode: MusicViewMode) => void;
+  /** Patches a requested music discovery item in place without triggering a full Discover reload. */
+  readonly patchItemRequested: (item: MusicDiscoveryItem) => void;
+  /** Patches items matching a custom music request in place without triggering a full Discover reload. */
+  readonly patchCustomItemRequested: (input: CreateMusicRequest) => void;
+  /** Patches items matching a detail modal target (album or artist) in place without a full Discover reload. */
+  readonly patchDetailRequested: (kind: string, id: string) => void;
 }
 
 export function useMusicDiscover(
@@ -192,6 +305,7 @@ export function useMusicDiscover(
   userId: number | null = null,
   musicFilterActive: boolean = false,
 ): MusicDiscoverState {
+  const toast = useToast();
   const [musicConfigured, setMusicConfigured] = useState<boolean>(false);
   const [musicRows, setMusicRows] = useState<MusicDiscoveryRow[]>([]);
   const musicRowsRef = useRef<MusicDiscoveryRow[]>([]);
@@ -203,15 +317,15 @@ export function useMusicDiscover(
   const [onboardingRefreshKey, setOnboardingRefreshKey] = useState<number>(0);
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
   const [pickerInitial, setPickerInitial] = useState<FavoriteArtist[]>([]);
-  const [picksError, setPicksError] = useState<string | null>(null);
   const [pickerMode, setPickerMode] = useState<'onboarding' | 'edit'>('edit');
   const [pickerStep, setPickerStep] = useState<PickStep>('artists');
   const pickerDirtyRef = useRef<boolean>(false);
   const [setup, setSetup] = useState<MusicForMeSetup | null>(null);
-  const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
+  const [onboardingDone, setOnboardingDone] = useState<boolean | null>(() =>
+    readCachedMusicOnboardingDone(userId),
+  );
   const [dismissingPicks, setDismissingPicks] = useState<boolean>(false);
   const [lbPromptDismissed, setLbPromptDismissed] = useState<boolean>(() => readLbDismissed(userId));
-  const [notice, setNotice] = useState<MusicNotice | null>(null);
   const tasteSources = useTasteSources();
   const tasteAvailable = tasteSources.sourceId !== null;
   const { artists: hiddenArtists, genres: hiddenGenres } = useTasteHidden(userId, tasteAvailable);
@@ -231,10 +345,18 @@ export function useMusicDiscover(
   }, [musicFilterActive, tasteSourceCount, userId]);
   const events = useDiscoverEvents(tasteSources.sourceId, csrfToken);
 
-  const load = useMemo<DiscoverLoadStep<MusicForMeResult>>(
+  const load = useMemo<DiscoverLoadStep<MusicDiscoverLoadResult>>(
     () => ({
-      start: () => fetchMusicForMe(),
-      apply: (musicRes) => {
+      start: () => Promise.allSettled([fetchMusicForMe(), fetchFavoriteArtists()]),
+      apply: (batchRes) => {
+        if (batchRes.status !== 'fulfilled') {
+          setMusicConfigured(false);
+          setSetup(null);
+          musicPagingRef.current.clear();
+          setMusicRows([]);
+          return;
+        }
+        const [musicRes, favRes] = batchRes.value;
         if (musicRes.status === 'fulfilled') {
           setMusicConfigured(musicRes.value.configured);
           setSetup(musicRes.value.setup);
@@ -246,15 +368,18 @@ export function useMusicDiscover(
           musicPagingRef.current.clear();
           setMusicRows([]);
         }
+        if (favRes.status === 'fulfilled') {
+          writeCachedMusicOnboardingDone(userId, favRes.value.onboardingDone);
+          setOnboardingDone(favRes.value.onboardingDone);
+        }
       },
     }),
-    [],
+    [userId],
   );
 
   const handleRefreshPicks = useCallback(async (): Promise<void> => {
     if (!csrfToken) return;
     setRefreshingPicks(true);
-    setPicksError(null);
     try {
       await refreshMusicForMe(csrfToken);
       const res = await fetchMusicForMe();
@@ -263,29 +388,37 @@ export function useMusicDiscover(
       musicPagingRef.current.clear();
       setMusicRows(res.rows);
     } catch (err: unknown) {
-      setPicksError(err instanceof Error ? err.message : 'Unable to refresh music picks.');
+      toast.error(err instanceof Error ? err.message : 'Unable to refresh music picks.');
     } finally {
       setRefreshingPicks(false);
     }
-  }, [csrfToken]);
+  }, [csrfToken, toast]);
 
   const loadOnboardingState = useCallback((): void => {
     fetchFavoriteArtists()
-      .then((res) => setOnboardingDone(res.onboardingDone))
+      .then((res) => {
+        writeCachedMusicOnboardingDone(userId, res.onboardingDone);
+        setOnboardingDone(res.onboardingDone);
+      })
       .catch((err: unknown) => {
         console.warn('Could not load favourite artist state', err instanceof Error ? err.message : err);
       });
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
-    if (tasteAvailable) loadOnboardingState();
-  }, [tasteAvailable, loadOnboardingState]);
+    setOnboardingDone(readCachedMusicOnboardingDone(userId));
+  }, [userId]);
+
+  useEffect(() => {
+    if (tasteAvailable && onboardingDone === null) loadOnboardingState();
+  }, [tasteAvailable, onboardingDone, loadOnboardingState]);
 
   const openPicker = useCallback(
     (mode: 'onboarding' | 'edit', step: PickStep): void => {
-      setPicksError(null);
       fetchFavoriteArtists()
         .then((res) => {
+          writeCachedMusicOnboardingDone(userId, res.onboardingDone);
+          setOnboardingDone(res.onboardingDone);
           setPickerInitial(res.artists);
           setPickerMode(mode);
           setPickerStep(step);
@@ -293,10 +426,10 @@ export function useMusicDiscover(
           setPickerOpen(true);
         })
         .catch((err: unknown) => {
-          setPicksError(err instanceof Error ? err.message : 'Unable to load favourite artists.');
+          toast.error(err instanceof Error ? err.message : 'Unable to load favourite artists.');
         });
     },
-    [],
+    [toast, userId],
   );
 
   const handleOpenPicker = useCallback((): void => openPicker('onboarding', 'artists'), [openPicker]);
@@ -318,7 +451,17 @@ export function useMusicDiscover(
     }
   }, [handleRefreshPicks, loadOnboardingState]);
 
-  const showNotice = useCallback((next: MusicNotice): void => setNotice(next), []);
+  const showNotice = useCallback(
+    (next: MusicNotice): void => {
+      const options = next.undo ? { action: { label: 'Undo', onClick: next.undo } } : undefined;
+      if (next.tone === 'error') {
+        toast.error(next.message, options);
+      } else {
+        toast.success(next.message, options);
+      }
+    },
+    [toast],
+  );
   const handlePickerFinished = useCallback(
     (message: string): void => showNotice({ message, tone: 'ok' }),
     [showNotice],
@@ -329,13 +472,14 @@ export function useMusicDiscover(
     setDismissingPicks(true);
     try {
       const res = await skipMusicOnboarding(csrfToken);
+      writeCachedMusicOnboardingDone(userId, res.onboardingDone);
       setOnboardingDone(res.onboardingDone);
     } catch (err: unknown) {
-      setPicksError(err instanceof Error ? err.message : 'Could not hide this');
+      toast.error(err instanceof Error ? err.message : 'Could not hide this');
     } finally {
       setDismissingPicks(false);
     }
-  }, [csrfToken]);
+  }, [csrfToken, toast, userId]);
 
   const dismissLbPrompt = useCallback((): void => {
     setLbPromptDismissed(true);
@@ -350,11 +494,44 @@ export function useMusicDiscover(
     setLbPromptDismissed(readLbDismissed(userId));
   }, [userId]);
 
-  useEffect(() => {
-    if (!notice) return undefined;
-    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+  const patchItemRequested = useCallback((target: MusicDiscoveryItem): void => {
+    setMusicRows((prev) =>
+      patchMusicRowsRequested(
+        prev,
+        (item) =>
+          item.id === target.id ||
+          (target.albumDiscoveryId != null && item.albumDiscoveryId === target.albumDiscoveryId) ||
+          (target.itemType === 'artist' &&
+            target.artistDiscoveryId != null &&
+            item.artistDiscoveryId === target.artistDiscoveryId),
+      ),
+    );
+  }, []);
+
+  const patchCustomItemRequested = useCallback((input: CreateMusicRequest): void => {
+    const artistLower = input.artist.trim().toLowerCase();
+    const titleLower = (input.album ?? input.title).trim().toLowerCase();
+    setMusicRows((prev) =>
+      patchMusicRowsRequested(
+        prev,
+        (item) =>
+          item.artist.trim().toLowerCase() === artistLower &&
+          (item.title.trim().toLowerCase() === titleLower ||
+            (item.album ?? '').trim().toLowerCase() === titleLower),
+      ),
+    );
+  }, []);
+
+  const patchDetailRequested = useCallback((kind: string, id: string): void => {
+    setMusicRows((prev) =>
+      patchMusicRowsRequested(prev, (item) => {
+        if (item.id === id) return true;
+        if (kind === 'album' && item.albumDiscoveryId === id) return true;
+        if (kind === 'artist' && item.artistDiscoveryId === id) return true;
+        return false;
+      }),
+    );
+  }, []);
 
   const sendFeedback = useCallback(
     async (rowKey: string, item: MusicDiscoveryItem, kind: CardFeedbackKind, genre?: string): Promise<void> => {
@@ -438,22 +615,7 @@ export function useMusicDiscover(
 
   useEffect(() => registerOnboardingFlow('music.artist-picker', handleOpenPicker), [handleOpenPicker]);
 
-  const picksErrorBanner = picksError ? (
-    <div
-      role="alert"
-      className="flex items-start justify-between gap-2 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-    >
-      <span>{picksError}</span>
-      <button
-        type="button"
-        onClick={() => setPicksError(null)}
-        aria-label="Dismiss error"
-        className="font-semibold underline"
-      >
-        Dismiss
-      </button>
-    </div>
-  ) : null;
+  const picksErrorBanner: JSX.Element | null = null;
 
   useEffect(() => {
     musicRowsRef.current = musicRows;
@@ -514,43 +676,11 @@ export function useMusicDiscover(
   const artUrls = useMemo(() => bannerArtUrls(allMusicRows), [allMusicRows]);
   const openListenBrainz = useCallback((): void => openPicker('edit', 'listenbrainz'), [openPicker]);
 
+  const reservePickBanner = onboardingDone === false && (!musicConfigured || !tasteSources.ready);
   const feedBanner: JSX.Element | null =
-    musicConfigured && (setupBanner || notice) ? (
+    musicConfigured && setupBanner ? (
       <div className="space-y-3">
-        {notice ? (
-          <div
-            role={notice.tone === 'error' ? 'alert' : 'status'}
-            className={`flex items-start justify-between gap-2 rounded-ctl border px-3 py-2 text-xs ${
-              notice.tone === 'error'
-                ? 'border-status-error/40 bg-status-error/10 text-status-error'
-                : 'border-line-subtle bg-card text-ink/90'
-            }`}
-          >
-            <span className="min-w-0 break-words">{notice.message}</span>
-            <span className="flex shrink-0 items-center gap-3">
-              {notice.undo ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    notice.undo?.();
-                  }}
-                  className="inline-flex min-h-[44px] items-center font-semibold text-amber underline sm:min-h-0"
-                >
-                  Undo
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => setNotice(null)}
-                aria-label="Dismiss"
-                className="inline-flex min-h-[44px] items-center font-semibold underline sm:min-h-0"
-              >
-                Dismiss
-              </button>
-            </span>
-          </div>
-        ) : null}
-        {setupBanner?.kind === 'pick' ? (
+        {setupBanner.kind === 'pick' ? (
           <PickArtistsBanner
             onStart={handleOpenPicker}
             onDismiss={() => void handleDismissPickBanner()}
@@ -561,7 +691,7 @@ export function useMusicDiscover(
               : {})}
           />
         ) : null}
-        {setupBanner?.kind === 'listenbrainz' ? (
+        {setupBanner.kind === 'listenbrainz' ? (
           <PickArtistsBanner
             onDismiss={dismissLbPrompt}
             artUrls={artUrls}
@@ -570,6 +700,12 @@ export function useMusicDiscover(
           />
         ) : null}
       </div>
+    ) : reservePickBanner ? (
+      <div
+        aria-busy="true"
+        aria-label="Loading music setup"
+        className="min-h-[132px] animate-pulse rounded-card border border-line-subtle bg-card"
+      />
     ) : null;
 
   return {
@@ -601,6 +737,9 @@ export function useMusicDiscover(
     viewMode,
     setViewMode,
     tuning: { open: tuningOpen, setOpen: setTuningOpen },
+    patchItemRequested,
+    patchCustomItemRequested,
+    patchDetailRequested,
   };
 }
 

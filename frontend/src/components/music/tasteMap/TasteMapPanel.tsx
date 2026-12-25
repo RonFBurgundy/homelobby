@@ -1,7 +1,8 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { TasteMapArtist, TasteMapWindow } from '@homelobby/shared';
 import type { UseTasteMapReturn } from '../../../hooks/useTasteMap';
+import { useToast } from '../../ui';
 import { TasteMapCanvas } from './TasteMapCanvas';
 
 const WINDOW_OPTIONS: ReadonlyArray<{ id: TasteMapWindow; label: string }> = [
@@ -46,6 +47,18 @@ function MapButton({
 /** Music Discover's Map view: window switch, the canvas, and the card for what you tapped. */
 export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.Element {
   const { data, selection, setSelection, selectedArtist, selectedGenre, hiddenArtists, hiddenGenres } = taste;
+  const toast = useToast();
+  const lastNoticeRef = useRef<typeof taste.notice>(null);
+
+  useEffect(() => {
+    if (!taste.notice || taste.notice === lastNoticeRef.current) return;
+    lastNoticeRef.current = taste.notice;
+    if (taste.notice.tone === 'error') {
+      toast.error(taste.notice.message);
+    } else {
+      toast.info(taste.notice.message);
+    }
+  }, [taste.notice, toast]);
 
   const genres = useMemo(
     () => (data?.genres ?? []).filter((g) => !hiddenGenres.has(g.name.trim().toLowerCase())),
@@ -184,21 +197,19 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
             </div>
           </div>
         )}
+        {data !== null && !isBuilding && !isEmpty && (
+          <ul
+            aria-label="Artists on the map"
+            className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:inset-x-2 focus-within:bottom-2 focus-within:z-20 focus-within:flex focus-within:max-h-40 focus-within:flex-wrap focus-within:gap-1.5 focus-within:overflow-y-auto focus-within:rounded-card focus-within:border focus-within:border-line focus-within:bg-surface/95 focus-within:p-2 focus-within:shadow-xl"
+          >
+            {keyboardArtists.map((a) => (
+              <li key={a.key}>
+                <MapButton onClick={() => setSelection({ kind: 'artist', key: a.key })}>{a.name}</MapButton>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      {data !== null && !isBuilding && !isEmpty && (
-        <ul aria-label="Artists on the map" className="sr-only focus-within:not-sr-only focus-within:flex focus-within:flex-wrap focus-within:gap-1.5">
-          {keyboardArtists.map((a) => (
-            <li key={a.key}>
-              <MapButton onClick={() => setSelection({ kind: 'artist', key: a.key })}>{a.name}</MapButton>
-            </li>
-          ))}
-        </ul>
-      )}
-      {taste.notice && (
-        <p role="status" className={`font-mono text-micro ${taste.notice.tone === 'error' ? 'text-status-error' : 'text-ink-secondary'}`}>
-          {taste.notice.message}
-        </p>
-      )}
     </section>
   );
 }

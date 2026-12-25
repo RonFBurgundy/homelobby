@@ -80,14 +80,13 @@ describe('FeatureList', () => {
     expect(noSave).toMatch(/role="switch"[^>]*disabled=""/);
   });
 
-  it('shows a failure message as an alert', () => {
+  it('does not render an inline alert banner on failure (errors go to toast)', () => {
     const failed = run([
       { type: 'loaded', features: LIST },
       { type: 'started', id: 'alpha', enabled: false, seq: 1 },
       { type: 'failed', id: 'alpha', message: 'Could not change that feature. boom' },
     ]);
-    expect(renderList(failed)).toContain('role="alert"');
-    expect(renderList(failed)).toContain('Could not change that feature. boom');
+    expect(renderList(failed)).not.toContain('role="alert"');
     expect(html).not.toContain('role="alert"');
   });
 

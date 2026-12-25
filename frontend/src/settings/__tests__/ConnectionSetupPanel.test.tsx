@@ -129,12 +129,13 @@ describe('ConnectionSetupView', () => {
 });
 
 describe('ConnectionsList setup toggle', () => {
-  it('offers Check values for testable rows and Set up otherwise; panel starts closed', () => {
+  it('offers Check values for testable rows and Set up otherwise on the same row as the status chip; panel starts closed', () => {
     const html = renderToStaticMarkup(<ConnectionsList connections={[item(), FAKE]} csrfToken="t" />);
     expect(html).toContain('Check values');
     expect(html).toContain('Set up</button>');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('Values stay in this browser.');
+    expect(html.indexOf('Check values')).toBeLessThan(html.indexOf('Missing settings'));
   });
 });
 

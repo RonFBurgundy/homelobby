@@ -400,4 +400,109 @@ describe('DiscoverView progressive row rendering', () => {
     expect(applyLog).toEqual([]);
     expect(stateChanges).toEqual([]);
   });
+
+  it('lays out declared-slot skeletons in final order so a fast lower row never jumps above a slow upper row', async () => {
+    const slowUpper = createDeferred<readonly string[]>();
+    const fastLower = createDeferred<readonly string[]>();
+    const layoutDeferred = createDeferred<{ rows: DiscoverLayoutRowPref[] }>();
+    layoutMock.fetchDiscoverLayout.mockReturnValueOnce(layoutDeferred.promise);
+
+    const applyLog: string[] = [];
+    const registry = createDiscoverRegistry();
+    registry.register({
+      ...createTimedProvider('upper', 10, 'upper_row', slowUpper, applyLog),
+      declaredSlots: [{ key: 'upper_row', title: 'Upper Row', density: 'poster' }],
+    });
+    registry.register({
+      ...createTimedProvider('lower', 20, 'lower_row', fastLower, applyLog),
+      declaredSlots: [{ key: 'lower_row', title: 'Lower Row', density: 'wide' }],
+    });
+
+    const props: DiscoverViewProps = {
+      active: true,
+      isAdmin: false,
+      csrfToken: null,
+      userId: 99,
+      onNavigate: noop,
+      availableFeatures: ALL_FEATURES,
+      registry,
+    };
+
+    // First paint: both skeletons rendered in final order (Upper before Lower), no generic spinner.
+    let tree = renderDiscoverOnce(props);
+    let text = collectText(tree);
+    expect(text).not.toContain('Loading Discover feed…');
+    expect(text).toContain('Upper Row');
+    expect(text).toContain('Lower Row');
+    expect(text.indexOf('Upper Row')).toBeLessThan(text.indexOf('Lower Row'));
+
+    // Fast lower provider resolves first: Lower replaces its own skeleton BELOW Upper's pending skeleton.
+    fastLower.resolve(['Lower Row']);
+    await flushMicrotasks();
+    tree = renderDiscoverOnce(props);
+    text = collectText(tree);
+    expect(text).toContain('Upper Row');
+    expect(text).toContain('ROW:Lower Row');
+    expect(text.indexOf('Upper Row')).toBeLessThan(text.indexOf('ROW:Lower Row'));
+
+    // Slow upper provider resolves empty: its skeleton collapses cleanly and Lower remains visible.
+    slowUpper.resolve([]);
+    layoutDeferred.resolve({ rows: [] });
+    await flushMicrotasks();
+    tree = renderDiscoverOnce(props);
+    text = collectText(tree);
+    expect(text).not.toContain('Upper Row');
+    expect(text).toContain('ROW:Lower Row');
+    expect(findToolbarRefreshing(tree)).toBe(false);
+  });
+
+  it('omits likelyPresent: false slots on a cold first paint so server-wide rows do not shift when empty', async () => {
+    const optionalUpper = createDeferred<readonly string[]>();
+    const serverWideLower = createDeferred<readonly string[]>();
+    const layoutDeferred = createDeferred<{ rows: DiscoverLayoutRowPref[] }>();
+    layoutMock.fetchDiscoverLayout.mockReturnValueOnce(layoutDeferred.promise);
+
+    const applyLog: string[] = [];
+    const registry = createDiscoverRegistry();
+    registry.register({
+      ...createTimedProvider('watchlist', 20, 'seerr_watchlist', optionalUpper, applyLog),
+      declaredSlots: [
+        { key: 'seerr_watchlist', title: 'Your watchlist', density: 'poster', likelyPresent: false },
+      ],
+    });
+    registry.register({
+      ...createTimedProvider('seerr', 30, 'trending_movies', serverWideLower, applyLog),
+      declaredSlots: [
+        { key: 'trending_movies', title: 'Trending movies', density: 'poster', likelyPresent: true },
+      ],
+    });
+
+    const props: DiscoverViewProps = {
+      active: true,
+      isAdmin: false,
+      csrfToken: null,
+      userId: 100,
+      onNavigate: noop,
+      availableFeatures: ALL_FEATURES,
+      registry,
+    };
+
+    // Cold first paint: optional per-user slot is omitted, server-wide slot reserves its place.
+    let tree = renderDiscoverOnce(props);
+    let text = collectText(tree);
+    expect(text).not.toContain('Your watchlist');
+    expect(text).toContain('Trending movies');
+
+    // Optional slot resolves empty; Trending movies stays unaffected.
+    optionalUpper.resolve([]);
+    serverWideLower.resolve(['Trending movies']);
+    layoutDeferred.resolve({ rows: [] });
+    await flushMicrotasks();
+
+    tree = renderDiscoverOnce(props);
+    text = collectText(tree);
+    expect(text).not.toContain('Your watchlist');
+    expect(text).toContain('ROW:Trending movies');
+    expect(findToolbarRefreshing(tree)).toBe(false);
+  });
 });

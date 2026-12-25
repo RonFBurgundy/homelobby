@@ -5,7 +5,7 @@ import {
   refreshPageCount,
 } from '../components/views/requests/requestPaging';
 
-interface SourceState<T> {
+export interface SourceState<T> {
   readonly items: readonly T[];
   readonly hasMore: boolean;
   /** Number of REQUEST_PAGE_SIZE slices loaded so far. */
@@ -41,13 +41,13 @@ const EMPTY: SourceState<never> = { items: [], hasMore: false, pages: 1 };
  * keeps `pages`; when it covered the whole loaded depth it replaces the rows and updates
  * `hasMore`, otherwise it merges (keeping older loaded rows) and leaves `hasMore` alone.
  */
-function applyRefresh<T extends { readonly id: string | number }>(
+export function applyRefresh<T extends { readonly id: string | number }>(
   prev: SourceState<T>,
   res: SlicePage<T> | null,
   silent: boolean,
   fetchedPages: number,
 ): SourceState<T> {
-  if (res === null) return silent ? prev : { items: [], hasMore: false, pages: 1 };
+  if (res === null) return silent || prev.items.length > 0 ? prev : { items: [], hasMore: false, pages: 1 };
   if (!silent) return { items: res.requests, hasMore: res.hasMore, pages: 1 };
   if (fetchedPages >= prev.pages) {
     return { items: res.requests, hasMore: res.hasMore, pages: prev.pages };

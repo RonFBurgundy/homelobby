@@ -60,6 +60,7 @@ export interface UseSeerrRequestsResult {
   readonly genreMediaType: MediaRequestType;
   readonly setGenreMediaType: (mediaType: MediaRequestType) => void;
   readonly genres: SeerrGenre[];
+  readonly genresLoading: boolean;
   readonly selectedGenre: SeerrGenre | null;
   readonly genreResults: SeerrMediaItem[];
   readonly genreLoading: boolean;
@@ -114,6 +115,7 @@ export function useSeerrRequests(
 
   const [genreMediaType, setGenreMediaTypeState] = useState<MediaRequestType>('movie');
   const [genres, setGenres] = useState<SeerrGenre[]>([]);
+  const [genresLoading, setGenresLoading] = useState<boolean>(false);
   const [selectedGenre, setSelectedGenre] = useState<SeerrGenre | null>(null);
   const [genreResults, setGenreResults] = useState<SeerrMediaItem[]>([]);
   const [genrePage, setGenrePage] = useState<number>(1);
@@ -167,6 +169,7 @@ export function useSeerrRequests(
     setBusyRequestId(null);
     setGenreMediaTypeState('movie');
     setGenres([]);
+    setGenresLoading(false);
     setSelectedGenre(null);
     setGenreResults([]);
     setGenrePage(1);
@@ -276,18 +279,21 @@ export function useSeerrRequests(
     }
 
     const seq = ++genresSeqRef.current;
+    setGenresLoading(true);
     fetchSeerrGenres(genreMediaType)
       .then((res) => {
         if (genresSeqRef.current !== seq) {
           return;
         }
         setGenres(res.genres);
+        setGenresLoading(false);
       })
       .catch(() => {
         if (genresSeqRef.current !== seq) {
           return;
         }
         setGenres([]);
+        setGenresLoading(false);
       });
   }, [active, userId, subView, genreMediaType, reloadTick]);
 
@@ -623,6 +629,7 @@ export function useSeerrRequests(
     genreMediaType,
     setGenreMediaType,
     genres,
+    genresLoading,
     selectedGenre,
     genreResults,
     genreLoading,

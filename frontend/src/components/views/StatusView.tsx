@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import type {
   ServiceCategory,
@@ -6,6 +7,7 @@ import type {
   StatusOverviewResponse,
 } from '@homelobby/shared';
 import { formatDateTime, formatTime } from '../../lib';
+import { useToast } from '../ui';
 
 export interface StatusViewProps {
   readonly overview: StatusOverviewResponse | null;
@@ -138,7 +140,14 @@ export function StatusView({
   error,
   onRefresh,
 }: StatusViewProps): JSX.Element {
+  const toast = useToast();
   const overallState: ServiceHealthState = overview ? overview.summary.overall : 'unknown';
+
+  useEffect(() => {
+    if (error && overview !== null) {
+      toast.error(error);
+    }
+  }, [error, overview, toast]);
   const overallMeta = OVERALL_STATE_META[overallState];
   const updatedText = overview ? formatTime(overview.updatedAt) : '—';
   const incidentDate = overview?.incident ? formatDateTime(overview.incident.createdDate) : null;
@@ -201,7 +210,7 @@ export function StatusView({
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto pt-4 space-y-3">
-        {error && (
+        {error && overview === null && (
           <div
             role="alert"
             className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"

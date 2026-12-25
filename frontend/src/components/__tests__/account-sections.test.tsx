@@ -152,6 +152,24 @@ describe('feature-gated account sections', () => {
     const active = html.match(/data-active="true"[^>]*>(?:(?!<\/button>).)*/)?.[0] ?? '';
     expect(active).toContain('Profile');
   });
+
+  it('renders a single-row non-wrapping tab strip with the refresh button on the same row', () => {
+    const html = renderToStaticMarkup(
+      <AccountView
+        active={false}
+        csrfToken={null}
+        userId={1}
+        availableFeatures={ALL_FEATURES}
+      />,
+    );
+    const tablistStart = html.indexOf('role="tablist"');
+    const tablistEnd = html.indexOf('</div>', tablistStart);
+    const refreshPos = html.indexOf('aria-label="Refresh account"');
+    expect(tablistStart).toBeGreaterThan(-1);
+    expect(refreshPos).toBeGreaterThan(tablistEnd);
+    expect(html.slice(tablistStart, tablistEnd)).not.toContain('flex-wrap');
+    expect(html).not.toContain('role="status"');
+  });
 });
 
 describe('account tabs hide unconfigured integrations', () => {

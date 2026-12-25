@@ -72,7 +72,7 @@ describe('DisplayTab', () => {
     expect(html).toContain('You haven&#x27;t hidden any services.');
   });
 
-  it('lists hidden services by name with an Unhide button and shows errors', () => {
+  it('lists hidden services by name with an Unhide button and renders no top alert banner on error', () => {
     const html = renderToStaticMarkup(
       <PreferencesProvider
         value={prefs({
@@ -86,8 +86,7 @@ describe('DisplayTab', () => {
     expect(html).toContain('Plex Media');
     expect(html).toContain('mystery');
     expect(html).toContain('aria-label="Unhide Plex Media"');
-    expect(html).toContain('role="alert"');
-    expect(html).toContain('Failed to save preferences');
+    expect(html).not.toContain('role="alert"');
     expect(html).not.toContain('hidden any services');
   });
 });

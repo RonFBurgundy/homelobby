@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, Loader2, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import {
   MUSIC_MIX_MAX_COUNT,
   type FavoriteArtist,
   type CreateMusicMixRequest,
   type MusicMix,
-  type MusicMixErrorCode,
   type MusicMixResult,
   type MusicMixTrack,
   type UpdateMusicMixRequest,
@@ -21,18 +20,27 @@ import {
   updateMusicMix,
 } from '../../../services/mixesApi';
 import { fetchFavoriteArtists, fetchTrackseerrScrobbles } from '../../../services/accountApi';
+import { keepInView } from '../../../lib';
 import { ArtistPickerModal, TasteSetupLine, type PickStep } from '../../music';
 import { needsListeningHistory } from './mixSetup';
-import { ConfirmDialog, ListRow, StatusChip, ToolButton, ToolTray } from '../../ui';
+import { ConfirmDialog, ListRow, Modal, StatusChip, ToolButton, ToolTray, useToast } from '../../ui';
 import { MixEditorModal } from './MixEditorModal';
 import {
-  MixErrorCallout,
   MixPreviewPanel,
   MixResultPanel,
   formatMixMeta,
   mixErrorMessage,
   mixTypeLabel,
 } from './MixPanels';
+
+export function upsertMix(mixes: readonly MusicMix[], saved: MusicMix): MusicMix[] {
+  const exists = mixes.some((m) => m.id === saved.id);
+  return exists ? mixes.map((m) => (m.id === saved.id ? saved : m)) : [saved, ...mixes];
+}
+
+export function removeMix(mixes: readonly MusicMix[], id: string): MusicMix[] {
+  return mixes.filter((m) => m.id !== id);
+}
 
 export interface TrackseerrMixesTabProps {
   readonly active: boolean;
@@ -44,10 +52,6 @@ type MixPanel =
   | { readonly kind: 'preview'; readonly tracks: ReadonlyArray<MusicMixTrack> }
   | { readonly kind: 'result'; readonly result: MusicMixResult | null; readonly generating: boolean };
 
-interface MixErrorState {
-  readonly code: MusicMixErrorCode | null;
-}
-
 interface EditorState {
   readonly open: boolean;
   readonly mix?: MusicMix;
@@ -58,11 +62,13 @@ export function TrackseerrMixesTab({
   csrfToken,
   onOpenAccount,
 }: TrackseerrMixesTabProps): JSX.Element {
+  const toast = useToast();
   const [mixes, setMixes] = useState<MusicMix[]>([]);
   const [maxMixes, setMaxMixes] = useState<number>(MUSIC_MIX_MAX_COUNT);
   const [loading, setLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<MixErrorState | null>(null);
+  const [historyPromptOpen, setHistoryPromptOpen] = useState<boolean>(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [panels, setPanels] = useState<Record<string, MixPanel>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -74,10 +80,12 @@ export function TrackseerrMixesTab({
   const [pickerStep, setPickerStep] = useState<PickStep>('artists');
   const [pickerInitial, setPickerInitial] = useState<readonly FavoriteArtist[]>([]);
   const [pickerMode, setPickerMode] = useState<'onboarding' | 'edit'>('edit');
-  const needsHistory = needsListeningHistory(actionError?.code);
+  const mixesRef = useRef<MusicMix[]>(mixes);
+  mixesRef.current = mixes;
+  const rowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
 
   useEffect(() => {
-    if (!needsHistory) return undefined;
+    if (!historyPromptOpen) return undefined;
     let cancelled = false;
     fetchTrackseerrScrobbles()
       .then((res) => {
@@ -102,9 +110,10 @@ export function TrackseerrMixesTab({
     return () => {
       cancelled = true;
     };
-  }, [needsHistory]);
+  }, [historyPromptOpen]);
 
   const openPicker = (step: PickStep): void => {
+    setHistoryPromptOpen(false);
     setPickerStep(step);
     setPickerOpen(true);
   };
@@ -117,44 +126,70 @@ export function TrackseerrMixesTab({
       setMixes(res.mixes);
       setMaxMixes(res.maxMixes);
     } catch (err: unknown) {
-      setLoadError(err instanceof Error ? err.message : 'Failed to load mixes');
+      const message = err instanceof Error ? err.message : 'Failed to load mixes';
+      if (mixesRef.current.length > 0) {
+        toast.error(message);
+      } else {
+        setLoadError(message);
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     if (!active) return;
     void loadMixes();
   }, [active, loadMixes]);
 
+  const setRowRef = useCallback((id: string, el: HTMLLIElement | null): void => {
+    if (el) rowRefs.current.set(id, el);
+    else rowRefs.current.delete(id);
+  }, []);
+
   const setPanel = (id: string, panel: MixPanel | null): void => {
-    setPanels((prev) => {
-      const next = { ...prev };
-      if (panel) next[id] = panel;
-      else delete next[id];
-      return next;
+    keepInView(rowRefs.current.get(id) ?? null, () => {
+      setPanels((prev) => {
+        const next = { ...prev };
+        if (panel) next[id] = panel;
+        else delete next[id];
+        return next;
+      });
     });
   };
 
   const run = async (id: string, work: () => Promise<void>): Promise<void> => {
     if (!csrfToken || busyId) return;
     setBusyId(id);
-    setActionError(null);
     try {
       await work();
     } catch (err: unknown) {
-      setActionError({ code: mixErrorCode(err) });
+      const code = mixErrorCode(err);
+      if (needsListeningHistory(code)) {
+        setHistoryPromptOpen(true);
+      } else {
+        toast.error(
+          mixErrorMessage(code),
+          code === 'music_unlinked' && onOpenAccount
+            ? { action: { label: 'Open Account', onClick: onOpenAccount } }
+            : undefined,
+        );
+      }
     } finally {
       setBusyId(null);
     }
   };
 
-  const handlePreview = (mix: MusicMix): Promise<void> =>
-    run(mix.id, async () => {
+  const handlePreview = (mix: MusicMix): Promise<void> => {
+    if (panels[mix.id]?.kind === 'preview') {
+      setPanel(mix.id, null);
+      return Promise.resolve();
+    }
+    return run(mix.id, async () => {
       const res = await previewMusicMix(mix.id, csrfToken ?? '');
       setPanel(mix.id, { kind: 'preview', tracks: res.tracks });
     });
+  };
 
   const handleGenerate = (mix: MusicMix): Promise<void> =>
     run(mix.id, async () => {
@@ -165,7 +200,7 @@ export function TrackseerrMixesTab({
         result: prior?.kind === 'result' ? prior.result : null,
         generating: true,
       });
-      await loadMixes();
+      toast.success(`Generating "${mix.name}"…`);
     });
 
   const handleCheckResult = (mix: MusicMix): Promise<void> =>
@@ -176,7 +211,12 @@ export function TrackseerrMixesTab({
         result: res.result,
         generating: res.result === null || res.result.generatedAt === null,
       });
-      await loadMixes();
+      const generatedAt = res.result?.generatedAt;
+      if (generatedAt) {
+        setMixes((prev) =>
+          prev.map((m) => (m.id === mix.id ? { ...m, lastGeneratedAt: generatedAt } : m)),
+        );
+      }
     });
 
   const handleToggleResult = (mix: MusicMix): Promise<void> => {
@@ -187,21 +227,31 @@ export function TrackseerrMixesTab({
     return handleCheckResult(mix);
   };
 
-  const handleDelete = (mix: MusicMix): Promise<void> =>
-    run(mix.id, async () => {
-      await deleteMusicMix(mix.id, csrfToken ?? '');
+  const handleDelete = async (mix: MusicMix): Promise<void> => {
+    if (!csrfToken || busyId) return;
+    setBusyId(mix.id);
+    setDeleteError(null);
+    try {
+      await deleteMusicMix(mix.id, csrfToken);
       setConfirmDeleteId(null);
       setPanel(mix.id, null);
-      await loadMixes();
-    });
+      setMixes((prev) => removeMix(prev, mix.id));
+      toast.success('Mix deleted.');
+    } catch (err: unknown) {
+      setDeleteError(mixErrorMessage(mixErrorCode(err)));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const handleCreate = async (payload: CreateMusicMixRequest): Promise<string | null> => {
     if (!csrfToken) return 'Sign in again to continue.';
     setSaving(true);
     try {
-      await createMusicMix(payload, csrfToken);
+      const created = await createMusicMix(payload, csrfToken);
+      setMixes((prev) => upsertMix(prev, created));
       setEditor({ open: false });
-      await loadMixes();
+      toast.success(`Created mix "${created.name}".`);
       return null;
     } catch (err: unknown) {
       return mixErrorMessage(mixErrorCode(err));
@@ -214,9 +264,10 @@ export function TrackseerrMixesTab({
     if (!csrfToken) return 'Sign in again to continue.';
     setSaving(true);
     try {
-      await updateMusicMix(id, payload, csrfToken);
+      const updated = await updateMusicMix(id, payload, csrfToken);
+      setMixes((prev) => upsertMix(prev, updated));
       setEditor({ open: false });
-      await loadMixes();
+      toast.success(`Updated mix "${updated.name}".`);
       return null;
     } catch (err: unknown) {
       return mixErrorMessage(mixErrorCode(err));
@@ -232,7 +283,7 @@ export function TrackseerrMixesTab({
     const busy = busyId === mix.id;
     const panel = panels[mix.id];
     return (
-      <li key={mix.id} className="space-y-2">
+      <li key={mix.id} ref={(el) => setRowRef(mix.id, el)} className="space-y-2">
         <ListRow
           as="div"
           tag={<StatusChip tone="neutral" label={mixTypeLabel(mix.mixType, mix.seedArtist)} />}
@@ -271,7 +322,10 @@ export function TrackseerrMixesTab({
                 variant="danger"
                 icon={<Trash2 />}
                 label="Delete"
-                onClick={() => setConfirmDeleteId(mix.id)}
+                onClick={() => {
+                  setDeleteError(null);
+                  setConfirmDeleteId(mix.id);
+                }}
               />
             </ToolTray>
           }
@@ -318,7 +372,7 @@ export function TrackseerrMixesTab({
         </div>
       </div>
 
-      {loadError && (
+      {loadError && mixes.length === 0 && (
         <div
           role="alert"
           className="rounded-card border border-status-error/40 bg-status-error/10 px-4 py-2.5 text-xs text-status-error"
@@ -326,28 +380,37 @@ export function TrackseerrMixesTab({
           {loadError}
         </div>
       )}
-      {actionError && needsHistory ? (
-        <div className="space-y-2">
+
+      <Modal
+        open={historyPromptOpen}
+        onClose={() => setHistoryPromptOpen(false)}
+        title="Listening history needed"
+        size="sm"
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-ink-secondary">
+            This mix needs some listening history (or favourite artists) first.
+          </p>
           <TasteSetupLine
             showPicks={hasPicks === false}
             showListenBrainz={lbConnected === false}
             onPickArtists={() => openPicker('artists')}
             onSetupListenBrainz={() => openPicker('listenbrainz')}
           />
-          <p className="text-xs font-mono text-ink-secondary">
-            This mix needs some listening history first.{' '}
+          {onOpenAccount && (
             <button
               type="button"
-              onClick={() => setActionError(null)}
-              className="underline underline-offset-2 hover:text-ink"
+              onClick={() => {
+                setHistoryPromptOpen(false);
+                onOpenAccount();
+              }}
+              className="tape-deck-btn h-8 px-3 text-micro text-amber"
             >
-              Dismiss
+              Set up favourite artists
             </button>
-          </p>
+          )}
         </div>
-      ) : actionError ? (
-        <MixErrorCallout code={actionError.code} onOpenAccount={onOpenAccount} />
-      ) : null}
+      </Modal>
       <ArtistPickerModal
         open={pickerOpen}
         csrfToken={csrfToken}
@@ -362,8 +425,13 @@ export function TrackseerrMixesTab({
       />
 
       {loading && mixes.length === 0 ? (
-        <div className="rounded-card border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
-          Loading mixes…
+        <div
+          aria-busy="true"
+          aria-label="Loading mixes"
+          className="min-h-[12rem] space-y-2"
+        >
+          <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
+          <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
         </div>
       ) : mixes.length === 0 ? (
         <div className="rounded-card border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
@@ -378,13 +446,13 @@ export function TrackseerrMixesTab({
         title="Delete mix"
         message={`Delete ${confirmMix?.name ?? 'this mix'}? This cannot be undone.`}
         busy={busyId !== null}
-        error={actionError ? mixErrorMessage(actionError.code) : null}
+        error={deleteError}
         onConfirm={() => {
           if (confirmMix) void handleDelete(confirmMix);
         }}
         onCancel={() => {
           setConfirmDeleteId(null);
-          setActionError(null);
+          setDeleteError(null);
         }}
       />
 

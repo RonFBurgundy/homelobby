@@ -12,6 +12,12 @@ export {
   placementForDiscoverFilter,
 } from './flows';
 export type { OnboardingFlowHandler } from './flows';
-export { useOnboardingCards, removeCard } from './useOnboardingCards';
+export {
+  useOnboardingCards,
+  removeCard,
+  prefetchOnboardingCards,
+  getCachedOnboardingCards,
+  clearOnboardingCardsCache,
+} from './useOnboardingCards';
 export type { OnboardingCardsState } from './useOnboardingCards';
 export * from './adminHelpers';

@@ -25,7 +25,7 @@ import {
   StoreLinksSection,
   releaseGroupMbidFromAlbumId,
 } from './MusicShowsAndStores';
-import { Field, Modal } from '../../ui';
+import { Field, Modal, useToast } from '../../ui';
 import { useFeatureAvailable } from '../../../features/FeaturesContext';
 import { MusicArtistProfile, useMusicArtistProfile } from '../../music/artistProfile';
 import { formatTrackDurationPlaceholder as formatDuration } from '../../../lib';
@@ -124,16 +124,15 @@ export function MusicDetailModal({
   const profileState = useMusicArtistProfile(
     open && !loading && detail?.kind === 'artist' ? detail.id : null,
   );
+  const toast = useToast();
+  const issueErrorId = useId();
   const [requestedTrackIds, setRequestedTrackIds] = useState<ReadonlySet<string>>(new Set());
   const [albumRequestedLocally, setAlbumRequestedLocally] = useState<boolean>(false);
   const [issueOpen, setIssueOpen] = useState<boolean>(false);
   const [issueType, setIssueType] = useState<TrackseerrIssueType>('audio_quality');
   const [issueMessage, setIssueMessage] = useState<string>('');
   const [reportingIssue, setReportingIssue] = useState<boolean>(false);
-  const [issueFeedback, setIssueFeedback] = useState<{
-    readonly kind: 'success' | 'error';
-    readonly message: string;
-  } | null>(null);
+  const [issueValidationError, setIssueValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     setRequestedTrackIds(new Set());
@@ -141,7 +140,7 @@ export function MusicDetailModal({
     setIssueOpen(false);
     setIssueType('audio_quality');
     setIssueMessage('');
-    setIssueFeedback(null);
+    setIssueValidationError(null);
   }, [detail?.id, detail?.kind]);
 
   if (!open) {
@@ -207,27 +206,18 @@ export function MusicDetailModal({
     }
     const trimmed = issueMessage.trim();
     if (trimmed.length < 3) {
-      setIssueFeedback({
-        kind: 'error',
-        message: 'Please describe the issue (at least 3 characters).',
-      });
+      setIssueValidationError('Please describe the issue (at least 3 characters).');
       return;
     }
 
     setReportingIssue(true);
-    setIssueFeedback(null);
+    setIssueValidationError(null);
     try {
       await createIssue(report.provider, toCreateRequest(report, issueType, trimmed), csrfToken);
       setIssueMessage('');
-      setIssueFeedback({
-        kind: 'success',
-        message: 'Issue reported.',
-      });
+      toast.success('Issue reported.');
     } catch (err: unknown) {
-      setIssueFeedback({
-        kind: 'error',
-        message: err instanceof Error ? err.message : 'Failed to submit issue.',
-      });
+      toast.error(err instanceof Error ? err.message : 'Failed to submit issue.');
     } finally {
       setReportingIssue(false);
     }
@@ -592,24 +582,25 @@ export function MusicDetailModal({
                       minLength={3}
                       maxLength={1000}
                       value={issueMessage}
-                      onChange={(event) => setIssueMessage(event.target.value)}
+                      aria-invalid={issueValidationError ? true : undefined}
+                      aria-describedby={issueValidationError ? issueErrorId : undefined}
+                      onChange={(event) => {
+                        setIssueMessage(event.target.value);
+                        if (issueValidationError) {
+                          setIssueValidationError(null);
+                        }
+                      }}
                       placeholder="Describe the audio, tracklist, or metadata issue…"
                       className="w-full rounded-ctl border border-line bg-obsidian p-2.5 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
                     />
-                  </Field>
-
-                  {issueFeedback && (
-                    <div
-                      role={issueFeedback.kind === 'error' ? 'alert' : 'status'}
-                      className={`rounded-ctl border px-3 py-2 text-xs ${
-                        issueFeedback.kind === 'success'
-                          ? 'border-status-success/40 bg-status-success/10 text-status-success'
-                          : 'border-status-error/40 bg-status-error/10 text-status-error'
-                      }`}
+                    <p
+                      id={issueErrorId}
+                      role={issueValidationError ? 'alert' : undefined}
+                      className="mt-1 min-h-[1.25rem] text-tiny text-status-error"
                     >
-                      {issueFeedback.message}
-                    </div>
-                  )}
+                      {issueValidationError ?? ''}
+                    </p>
+                  </Field>
 
                   <div className="flex justify-end">
                     <button

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ArtistPickerModal,
   MusicViewToggle,
@@ -7,9 +7,15 @@ import {
   TasteTuningModal,
   shouldShowMusicViewToggle,
 } from '../components/music';
+import { browseRowKey, listBrowseSources, loadBrowseEntities } from '../components/browse';
 import { SeerrRequestsPanel } from '../components/views/requests/SeerrRequestsPanel';
-import { refFromRecentRequest } from '../detail';
-import { FEATURE_IDS, type RecentRequestItem } from '@homelobby/shared';
+import { refFromRecentRequest, type DetailRef } from '../detail';
+import {
+  FEATURE_IDS,
+  type RecentRequestItem,
+  type SeerrDiscoverRow,
+  type SeerrMediaItem,
+} from '@homelobby/shared';
 import {
   audiobooksTabRowKeys,
   booksTabRowKeys,
@@ -34,12 +40,14 @@ import {
   buildRecommendationsRows,
   buildSeerrRows,
   buildWatchlistRows,
+  RECENT_COMICS_ROW_KEY,
+  RECENT_PODCAST_EPISODES_ROW_KEY,
+  RECOMMENDATIONS_ROW_KEY,
   renderAudiobooksFilterView,
   renderBooksFilterView,
   renderMusicFilterView,
   useAudiobooksDiscover,
   useBooksDiscover,
-  useBrowseRows,
   useComicsDiscover,
   useMusicDiscover,
   usePodcastsDiscover,
@@ -59,11 +67,12 @@ import {
   type SeerrDiscoverState,
   type WatchlistRowState,
 } from './providers';
+import type { BrowseEntitiesBySource } from './providers/browse';
+import type { SeerrSplit } from './utils';
 import {
   defineLoad,
   discoverViewKey,
   type DiscoverFilterContext,
-  type DiscoverLoadHandle,
   type DiscoverRowProvider,
 } from './registryTypes';
 
@@ -78,10 +87,72 @@ export const RECOMMENDATIONS_VIEW = discoverViewKey<RecommendationsRowState>('re
 export const RECENT_VIEW = discoverViewKey<RecentRequestsRowState>('recent');
 export const BROWSE_VIEW = discoverViewKey<BrowseRowsState>('browse');
 
-const NO_LOAD: DiscoverLoadHandle = {
-  start: () => Promise.resolve(undefined),
-  apply: () => undefined,
-};
+function seerrPatchKey(mediaType: string, id: number | string): string {
+  return `${mediaType}:${String(id)}`;
+}
+
+function patchSeerrItemList<T extends SeerrMediaItem>(
+  items: readonly T[],
+  patched: ReadonlySet<string>,
+): readonly T[] {
+  if (patched.size === 0) return items;
+  let changed = false;
+  const next = items.map((item) => {
+    if (
+      patched.has(seerrPatchKey(item.mediaType, item.id)) &&
+      (item.status === 'unknown' || item.status === 'partially_available')
+    ) {
+      changed = true;
+      return { ...item, status: 'pending' as const };
+    }
+    return item;
+  });
+  return changed ? next : items;
+}
+
+function patchSeerrRow(
+  row: SeerrDiscoverRow | null,
+  patched: ReadonlySet<string>,
+): SeerrDiscoverRow | null {
+  if (!row || patched.size === 0) return row;
+  const items = patchSeerrItemList(row.items, patched);
+  return items === row.items ? row : { ...row, items: [...items] };
+}
+
+function patchSeerrSplit(split: SeerrSplit, patched: ReadonlySet<string>): SeerrSplit {
+  if (patched.size === 0) return split;
+  return {
+    trendingMovies: patchSeerrRow(split.trendingMovies, patched),
+    popularMovies: patchSeerrRow(split.popularMovies, patched),
+    trendingTv: patchSeerrRow(split.trendingTv, patched),
+    popularTv: patchSeerrRow(split.popularTv, patched),
+    extras: split.extras
+      .map((row) => patchSeerrRow(row, patched))
+      .filter((row): row is SeerrDiscoverRow => row !== null),
+  };
+}
+
+function useSeerrPatchSet(): {
+  readonly patched: ReadonlySet<string>;
+  readonly markChanged: (ref: DetailRef) => void;
+  readonly clear: () => void;
+} {
+  const [patched, setPatched] = useState<ReadonlySet<string>>(() => new Set());
+  const markChanged = useCallback((ref: DetailRef): void => {
+    if (ref.provider !== 'seerr') return;
+    const key = seerrPatchKey(ref.kind, ref.id);
+    setPatched((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  }, []);
+  const clear = useCallback((): void => {
+    setPatched((prev) => (prev.size === 0 ? prev : new Set()));
+  }, []);
+  return { patched, markChanged, clear };
+}
 
 function filterViewParts(ctx: DiscoverFilterContext): FilterViewContext {
   return {
@@ -116,6 +187,7 @@ function renderSeerrFilter(mediaType: 'movie' | 'tv', ctx: DiscoverFilterContext
 const recentProvider: DiscoverRowProvider = {
   id: 'recent',
   order: 10,
+  declaredSlots: [{ key: 'recently_requested', title: 'Recently requested', density: 'poster', likelyPresent: true }],
   useProvider(ctx) {
     const { openDetail, closeDetail, onNavigate } = ctx;
     const openRecentRequest = useCallback(
@@ -162,17 +234,35 @@ const watchlistProvider: DiscoverRowProvider = {
   id: 'watchlist',
   requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 20,
+  declaredSlots: [{ key: 'seerr_watchlist', title: 'Your watchlist', density: 'poster', likelyPresent: false }],
   useProvider(ctx) {
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
     const watchlistRow = useWatchlistRow();
+    const { patched, markChanged, clear } = useSeerrPatchSet();
+    const load = useMemo(
+      () =>
+        defineLoad({
+          start: () => watchlistRow.load.start(),
+          apply: (res) => {
+            clear();
+            watchlistRow.load.apply(res);
+          },
+        }),
+      [watchlistRow.load, clear],
+    );
+    const items = useMemo(
+      () => patchSeerrItemList(watchlistRow.watchlist, patched),
+      [watchlistRow.watchlist, patched],
+    );
     return {
-      load: defineLoad(watchlistRow.load),
-      configured: watchlistRow.watchlist.length > 0,
+      load,
+      configured: items.length > 0,
       view: watchlistRow,
       buildRows: (peers) =>
-        buildWatchlistRows(watchlistRow.watchlist, peers.view(SEERR_VIEW).configured, {
+        buildWatchlistRows(items, peers.view(SEERR_VIEW).configured, {
           openSeerrDetail,
         }),
+      onItemChanged: markChanged,
     };
   },
 };
@@ -181,14 +271,37 @@ const recommendationsProvider: DiscoverRowProvider = {
   id: 'recommendations',
   requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 25,
+  declaredSlots: [
+    { key: RECOMMENDATIONS_ROW_KEY, title: 'Recommended for you', density: 'poster', likelyPresent: false },
+  ],
   useProvider(ctx) {
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
     const row = useRecommendationsRow();
+    const { patched, markChanged, clear } = useSeerrPatchSet();
+    const load = useMemo(
+      () =>
+        defineLoad({
+          start: () => row.load.start(),
+          apply: (res) => {
+            clear();
+            row.load.apply(res);
+          },
+        }),
+      [row.load, clear],
+    );
+    const patchedData = useMemo(
+      () => ({
+        ...row.data,
+        items: patchSeerrItemList(row.data.items, patched),
+      }),
+      [row.data, patched],
+    );
     return {
-      load: defineLoad(row.load),
-      configured: row.data.configured && row.data.items.length > 0,
+      load,
+      configured: patchedData.configured && patchedData.items.length > 0,
       view: row,
-      buildRows: () => buildRecommendationsRows(row.data, { openSeerrDetail }),
+      buildRows: () => buildRecommendationsRows(patchedData, { openSeerrDetail }),
+      onItemChanged: markChanged,
     };
   },
 };
@@ -197,18 +310,38 @@ const seerrProvider: DiscoverRowProvider = {
   id: 'seerr',
   requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 30,
+  declaredSlots: [
+    { key: 'trending_movies', title: 'Trending movies', density: 'poster', likelyPresent: true },
+    { key: 'popular_movies', title: 'Popular Movies', density: 'poster', likelyPresent: true },
+    { key: 'trending_tv', title: 'Trending TV', density: 'poster', likelyPresent: true },
+    { key: 'popular_tv', title: 'Popular TV', density: 'poster', likelyPresent: true },
+  ],
   useProvider(ctx) {
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
     const seerr = useSeerrDiscover();
+    const { patched, markChanged, clear } = useSeerrPatchSet();
+    const load = useMemo(
+      () =>
+        defineLoad({
+          start: () => seerr.load.start(),
+          apply: (res) => {
+            clear();
+            seerr.load.apply(res);
+          },
+        }),
+      [seerr.load, clear],
+    );
+    const split = useMemo(() => patchSeerrSplit(seerr.split, patched), [seerr.split, patched]);
     return {
-      load: defineLoad(seerr.load),
+      load,
       configured: seerr.configured,
       view: seerr,
       buildRows: () =>
-        buildSeerrRows(seerr.configured, seerr.split, {
+        buildSeerrRows(seerr.configured, split, {
           openSeerrDetail,
           setFilter: ctx.setFilter,
         }),
+      onItemChanged: markChanged,
     };
   },
   filters: [
@@ -243,13 +376,36 @@ const browseProvider: DiscoverRowProvider = {
   id: 'browse',
   requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 40,
-  useProvider(ctx) {
-    const browse = useBrowseRows(ctx.active, ctx.userId, ctx.reloadTick);
+  declaredSlots: () =>
+    listBrowseSources().map((source) => ({
+      key: browseRowKey(source.id),
+      title: source.rowTitle,
+      density: 'wide' as const,
+      likelyPresent: true,
+    })),
+  useProvider() {
+    const [browseEntities, setBrowseEntities] = useState<BrowseEntitiesBySource>({});
+    const load = useMemo(
+      () =>
+        defineLoad({
+          start: () => loadBrowseEntities(),
+          apply: (res) => {
+            if (res.status === 'fulfilled') {
+              setBrowseEntities(res.value);
+            } else {
+              setBrowseEntities({});
+            }
+          },
+        }),
+      [],
+    );
+    const view = useMemo<BrowseRowsState>(() => ({ browseEntities }), [browseEntities]);
+    const configured = Object.values(browseEntities).some((list) => list.length > 0);
     return {
-      load: NO_LOAD,
-      configured: false,
-      view: browse,
-      buildRows: () => buildBrowseRows(browse.browseEntities),
+      load,
+      configured,
+      view,
+      buildRows: () => buildBrowseRows(browseEntities),
     };
   },
 };
@@ -277,12 +433,12 @@ const musicProvider: DiscoverRowProvider = {
           music.taste ?? undefined,
         ),
       onFilterSelect: () => music.setExpandedMusicRowKey(null),
-      banner: (
-        <>
-          {music.picksErrorBanner}
-          {music.feedBanner}
-        </>
-      ),
+      onItemChanged: (ref) => {
+        if (ref.provider === 'music') {
+          music.patchDetailRequested(ref.kind, ref.id);
+        }
+      },
+      banner: music.feedBanner,
       overlay: (
         <>
         <TasteTuningModal
@@ -357,6 +513,10 @@ const booksProvider: DiscoverRowProvider = {
   id: 'books',
   requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks],
   order: 60,
+  declaredSlots: [
+    { key: 'books_trending', title: 'Trending books', density: 'poster', likelyPresent: true },
+    { key: 'books_new', title: 'New in Library', density: 'poster', likelyPresent: true },
+  ],
   useProvider(ctx) {
     const { openDiscoverBook, openBook } = useDetailOpeners(ctx.openDetail);
     const books = useBooksDiscover(ctx.csrfToken);
@@ -433,6 +593,7 @@ const audiobooksProvider: DiscoverRowProvider = {
   id: 'audiobooks',
   requiresAnyFeature: [FEATURE_IDS.audiobooks, FEATURE_IDS.books],
   order: 70,
+  declaredSlots: [{ key: 'audiobooks_new', title: 'New audiobooks', density: 'square', likelyPresent: true }],
   useProvider(ctx) {
     const { openAudiobook } = useDetailOpeners(ctx.openDetail);
     const audiobooks = useAudiobooksDiscover();
@@ -483,6 +644,9 @@ const comicsProvider: DiscoverRowProvider = {
   id: 'comics',
   requiresAnyFeature: [FEATURE_IDS.comics],
   order: 80,
+  declaredSlots: [
+    { key: RECENT_COMICS_ROW_KEY, title: 'Recently added comics', density: 'poster', likelyPresent: true },
+  ],
   useProvider(ctx) {
     const { openComic } = useDetailOpeners(ctx.openDetail);
     const comics = useComicsDiscover();
@@ -503,6 +667,9 @@ const podcastsProvider: DiscoverRowProvider = {
   id: 'podcasts',
   requiresAnyFeature: [FEATURE_IDS.podcasts],
   order: 90,
+  declaredSlots: [
+    { key: RECENT_PODCAST_EPISODES_ROW_KEY, title: 'New podcast episodes', density: 'square', likelyPresent: true },
+  ],
   useProvider(ctx) {
     const { openPodcastEpisode } = useDetailOpeners(ctx.openDetail);
     const podcasts = usePodcastsDiscover();

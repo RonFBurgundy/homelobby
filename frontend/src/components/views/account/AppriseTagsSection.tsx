@@ -3,7 +3,7 @@ import type { AppriseSettingsResponse, AppriseTagOption } from '@homelobby/share
 import { Radio } from 'lucide-react';
 import { fetchAppriseSettings, updateAppriseTags } from '../../../services';
 import { toggleAppriseTag } from './appriseTags';
-import { SettingsCard, ToggleRow } from '../../ui';
+import { SettingsCard, ToggleRow, useToast } from '../../ui';
 
 export interface AppriseTagListProps {
   readonly tags: readonly AppriseTagOption[];
@@ -46,9 +46,10 @@ export interface AppriseTagsSectionProps {
 
 /** Choose which of the admin's Apprise tags receive your notifications. Hidden when Apprise is off. */
 export function AppriseTagsSection({ csrfToken }: AppriseTagsSectionProps): JSX.Element | null {
+  const toast = useToast();
   const [settings, setSettings] = useState<AppriseSettingsResponse | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -57,7 +58,7 @@ export function AppriseTagsSection({ csrfToken }: AppriseTagsSectionProps): JSX.
         if (active) setSettings(res);
       })
       .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load Apprise settings');
+        if (active) setLoadError(err instanceof Error ? err.message : 'Failed to load Apprise settings');
       });
     return () => {
       active = false;
@@ -69,18 +70,39 @@ export function AppriseTagsSection({ csrfToken }: AppriseTagsSectionProps): JSX.
       if (!csrfToken || !settings) return;
       const next = toggleAppriseTag(settings.selected, tag, checked);
       setSaving(true);
-      setError(null);
       updateAppriseTags(next, csrfToken)
         .then((res) => setSettings(res))
         .catch((err: unknown) => {
-          setError(err instanceof Error ? err.message : 'Failed to save Apprise tags');
+          toast.error(err instanceof Error ? err.message : 'Failed to save Apprise tags');
         })
         .finally(() => setSaving(false));
     },
-    [csrfToken, settings],
+    [csrfToken, settings, toast],
   );
 
-  if (!settings?.available || settings.tags.length === 0) return null;
+  if (loadError) {
+    return (
+      <SettingsCard icon={<Radio className="h-4 w-4 text-amber" aria-hidden="true" />} title="Apprise destinations">
+        <p role="alert" className="text-xs text-status-error">
+          {loadError}
+        </p>
+      </SettingsCard>
+    );
+  }
+
+  if (!settings) {
+    return (
+      <SettingsCard icon={<Radio className="h-4 w-4 text-amber" aria-hidden="true" />} title="Apprise destinations">
+        <div role="status" aria-label="Loading Apprise destinations" className="min-h-[8rem] space-y-2">
+          <div className="h-4 w-2/3 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-9 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-9 animate-pulse rounded-ctl bg-elevated" />
+        </div>
+      </SettingsCard>
+    );
+  }
+
+  if (!settings.available || settings.tags.length === 0) return null;
   return (
     <SettingsCard icon={<Radio className="h-4 w-4 text-amber" aria-hidden="true" />} title="Apprise destinations">
       <p className="mb-3 text-xs text-ink-muted">
@@ -93,11 +115,6 @@ export function AppriseTagsSection({ csrfToken }: AppriseTagsSectionProps): JSX.
         disabled={saving || !csrfToken}
         onToggle={handleToggle}
       />
-      {error ? (
-        <p role="alert" className="mt-3 text-xs text-status-error">
-          {error}
-        </p>
-      ) : null}
     </SettingsCard>
   );
 }

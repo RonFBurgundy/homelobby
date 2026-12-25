@@ -29,7 +29,6 @@ describe('BrandingForm rendering', () => {
         logoScale={1}
         selectedFiles={{ logo: null, 'login-art': null }}
         busy={null}
-        error={null}
         canEdit
         inputKeys={{ logo: 0, 'login-art': 0 }}
         onFileChange={() => undefined}
@@ -85,10 +84,10 @@ describe('BrandingForm rendering', () => {
     expect(html.match(/<input[^>]*disabled=""/g)).toHaveLength(3);
   });
 
-  it('renders an alert banner when error is set', () => {
-    const html = render({ error: 'Unsupported image format' });
-    expect(html).toContain('role="alert"');
-    expect(html).toContain('Unsupported image format');
+  it('renders no inline alert banner and uses uppercase card headings', () => {
+    const html = render();
+    expect(html).not.toContain('role="alert"');
+    expect(html).toContain('uppercase tracking-wider');
   });
 
   it('renders the logo scale slider and formatted multiplier', () => {

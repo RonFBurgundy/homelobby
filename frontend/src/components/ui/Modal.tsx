@@ -15,6 +15,7 @@ import {
   lockScroll,
   nextFocusIndex,
   registerModal,
+  restoreFocus,
   shouldCloseOnBackdrop,
   shouldCloseOnEscape,
 } from './modalCore';
@@ -174,7 +175,7 @@ export function Modal(props: ModalProps): JSX.Element | null {
       unlock();
       unregister();
       if (previouslyFocused && document.contains(previouslyFocused)) {
-        previouslyFocused.focus();
+        restoreFocus(previouslyFocused);
       }
     };
     // initialFocusRef is a stable ref object; only `open`/`dismissible` change behaviour.

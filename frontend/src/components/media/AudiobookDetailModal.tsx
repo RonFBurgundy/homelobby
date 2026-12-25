@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, BookOpen, Check, Clock, Flag, Layers, Loader2, User } from 'lucide-react';
+import { BookOpen, Check, Clock, Flag, Layers, Loader2, User } from 'lucide-react';
 import type { AudiobookItem } from '@homelobby/shared';
 import { postBookRequest } from '../../services';
 import { AudiobookCover, AudiobookCoverCard, formatAudiobookDuration } from './AudiobookCoverCard';
 import { AudiobookIcon } from './AudiobookIcon';
-import { Modal } from '../ui';
+import { Modal, useToast } from '../ui';
 import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
 import { ReportIssueModal } from './ReportIssueModal';
 import { buildBookReport } from '../views/issues/issuesRegistry';
@@ -102,15 +102,14 @@ export function AudiobookDetailModal({
   onOpenSimilarItem,
 }: AudiobookDetailModalProps): JSX.Element | null {
   const issuesAvailable = useFeatureAvailable('issues');
+  const toast = useToast();
   const [requestingEbook, setRequestingEbook] = useState<boolean>(false);
   const [ebookRequested, setEbookRequested] = useState<boolean>(false);
-  const [ebookError, setEbookError] = useState<string | null>(null);
   const [reportIssueOpen, setReportIssueOpen] = useState<boolean>(false);
 
   useEffect(() => {
     setRequestingEbook(false);
     setEbookRequested(false);
-    setEbookError(null);
     setReportIssueOpen(false);
   }, [item?.id]);
 
@@ -161,7 +160,6 @@ export function AudiobookDetailModal({
       return;
     }
     setRequestingEbook(true);
-    setEbookError(null);
     try {
       await postBookRequest(
         {
@@ -183,7 +181,7 @@ export function AudiobookDetailModal({
       setEbookRequested(true);
       onEbookRequested?.();
     } catch (err: unknown) {
-      setEbookError(err instanceof Error ? err.message : 'Unable to submit ebook request.');
+      toast.error(err instanceof Error ? err.message : 'Unable to submit ebook request.');
     } finally {
       setRequestingEbook(false);
     }
@@ -292,16 +290,6 @@ export function AudiobookDetailModal({
                 </p>
               ) : (
                 <p className="text-xs text-ink-muted">No description available.</p>
-              )}
-
-              {ebookError && (
-                <div
-                  role="alert"
-                  className="flex items-center gap-2 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-                >
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{ebookError}</span>
-                </div>
               )}
             </div>
           </div>

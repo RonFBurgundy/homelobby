@@ -65,11 +65,14 @@ describe('SeriesGapsList', () => {
     expect(render({ format: 'audiobook' })).not.toContain('A Court of Mist and Fury');
   });
 
-  it('offers Refresh to admins only, with the wait note while working', () => {
+  it('offers Refresh to admins only, showing the wait note before series load and spinning in place once shown', () => {
     expect(render()).not.toContain('Refresh');
     expect(render({ canRefresh: true })).toContain('Refresh');
-    const working = render({ data: ready({ pending: 3 }) });
-    expect(working).toContain('This can take a couple of minutes');
+    const initialWorking = render({ data: ready({ series: [], pending: 3 }) });
+    expect(initialWorking).toContain('This can take a couple of minutes');
+    const workingWithSeries = render({ canRefresh: true, data: ready({ pending: 3 }) });
+    expect(workingWithSeries).not.toContain('This can take a couple of minutes');
+    expect(workingWithSeries).toContain('animate-spin');
   });
 
   it('shows the reason when the source is unavailable', () => {

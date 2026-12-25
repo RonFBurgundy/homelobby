@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ExternalLink,
   ListMusic,
@@ -7,7 +7,6 @@ import {
   Play,
   Plus,
   Trash2,
-  X,
 } from 'lucide-react';
 import type { MusicPlaylist, MusicPlaylistTrack } from '@homelobby/shared';
 import {
@@ -15,8 +14,8 @@ import {
   type PlaylistTracksTotals,
   type TrackseerrSubTab,
 } from '../../../hooks';
-import { safeHref } from '../../../lib';
-import { OnboardingBanner, ViewToolbar } from '../../../components/ui';
+import { keepInView, safeHref } from '../../../lib';
+import { OnboardingBanner, ViewToolbar, useToast } from '../../../components/ui';
 import { consumeRequestsFocus } from '../../../navigation/requestsFocus';
 import { AddPlaylistModal } from './AddPlaylistModal';
 import { MusicDetailModal } from './MusicDetailModal';
@@ -71,14 +70,12 @@ function MusicPlaylistsSection({
   playlists,
   loading,
   mutating,
-  feedback,
   selectedPlaylistId,
   playlistTracks,
   playlistTracksTotals,
   playlistTracksLoading,
   trackseerrUrl,
   requestingId,
-  onClearFeedback,
   onSelectPlaylist,
   onTogglePlaylist,
   onDeletePlaylist,
@@ -89,14 +86,12 @@ function MusicPlaylistsSection({
   readonly playlists: MusicPlaylist[];
   readonly loading: boolean;
   readonly mutating: boolean;
-  readonly feedback: string | null;
   readonly selectedPlaylistId: string | null;
   readonly playlistTracks: MusicPlaylistTrack[];
   readonly playlistTracksTotals: PlaylistTracksTotals | null;
   readonly playlistTracksLoading: boolean;
   readonly trackseerrUrl: string | null;
   readonly requestingId: string | null;
-  readonly onClearFeedback: () => void;
   readonly onSelectPlaylist: (id: string) => void;
   readonly onTogglePlaylist: (playlistId: string, enabled: boolean) => Promise<void>;
   readonly onDeletePlaylist: (playlistId: string) => Promise<void>;
@@ -111,6 +106,21 @@ function MusicPlaylistsSection({
   const [requestedTrackKeys, setRequestedTrackKeys] = useState<ReadonlySet<string>>(new Set());
 
   const [selectedTrackKeys, setSelectedTrackKeys] = useState<ReadonlySet<string>>(new Set());
+  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  const setCardRef = useCallback((id: string, el: HTMLDivElement | null): void => {
+    if (el) cardRefs.current.set(id, el);
+    else cardRefs.current.delete(id);
+  }, []);
+
+  const handleAnchoredSelect = useCallback(
+    (id: string): void => {
+      keepInView(cardRefs.current.get(id) ?? null, () => {
+        onSelectPlaylist(id);
+      });
+    },
+    [onSelectPlaylist],
+  );
 
   useEffect(() => {
     setSelectedTrackKeys(new Set());
@@ -179,26 +189,15 @@ function MusicPlaylistsSection({
         })()}
       </div>
 
-      {feedback && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-2 rounded-card border border-amber/40 bg-amber/10 px-3 py-2 text-xs text-amber"
-        >
-          <span>{feedback}</span>
-          <button
-            type="button"
-            onClick={onClearFeedback}
-            aria-label="Dismiss playlist feedback"
-            className="rounded-ctl p-0.5 text-amber hover:bg-amber/20"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
       {loading && playlists.length === 0 ? (
-        <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
-          Loading playlists…
+        <div
+          aria-busy="true"
+          aria-label="Loading playlists"
+          className="grid min-h-[10rem] grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
+        >
+          <div className="h-28 animate-pulse rounded-card border border-line bg-card" />
+          <div className="h-28 animate-pulse rounded-card border border-line bg-card" />
+          <div className="h-28 animate-pulse rounded-card border border-line bg-card" />
         </div>
       ) : playlists.length === 0 ? (
         <div className="rounded-card border border-line bg-card p-6 text-center">
@@ -225,13 +224,14 @@ function MusicPlaylistsSection({
             return (
               <div
                 key={pl.id}
+                ref={(el) => setCardRef(pl.id, el)}
                 className={`flex flex-col rounded-card border bg-card ${
                   isSelected ? 'border-amber/60' : 'border-line'
                 }`}
               >
                 <button
                   type="button"
-                  onClick={() => onSelectPlaylist(pl.id)}
+                  onClick={() => handleAnchoredSelect(pl.id)}
                   className="flex w-full items-center gap-3 p-3 text-left transition-colors hover:bg-card-hover"
                 >
                   <div className="aspect-square w-14 shrink-0 overflow-hidden rounded-ctl border border-line-subtle bg-surface">
@@ -313,9 +313,15 @@ function MusicPlaylistsSection({
                 {isSelected && (
                   <div className="border-t border-line-subtle bg-surface p-3">
                     {playlistTracksLoading ? (
-                      <p className="text-center text-micro text-ink-secondary">
-                        Loading tracks…
-                      </p>
+                      <div
+                        aria-busy="true"
+                        aria-label="Loading playlist tracks"
+                        className="min-h-[8rem] space-y-2"
+                      >
+                        <div className="h-8 animate-pulse rounded-ctl bg-elevated" />
+                        <div className="h-8 animate-pulse rounded-ctl bg-elevated" />
+                        <div className="h-8 animate-pulse rounded-ctl bg-elevated" />
+                      </div>
                     ) : playlistTracks.length === 0 ? (
                       <p className="text-center text-micro text-ink-muted">
                         No tracks in this playlist.
@@ -366,8 +372,11 @@ export function TrackseerrRequestsPanel({
   userId,
   onOpenAccount,
 }: TrackseerrRequestsPanelProps): JSX.Element {
+  const toast = useToast();
   const state = useTrackseerrRequests(active, csrfToken, userId);
   const [addPlaylistOpen, setAddPlaylistOpen] = useState<boolean>(false);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const lastErrorRef = useRef<string | null>(null);
 
   // Consume a pending "open this playlist" deep link when the panel becomes active.
   const stateRef = useRef(state);
@@ -393,6 +402,31 @@ export function TrackseerrRequestsPanel({
     state.subTab === 'concerts' ? 'concerts' : state.subTab === 'mixes' ? 'mixes' : 'playlists';
   const refreshing =
     state.loading || state.requestsLoading || state.playlistsLoading || state.accountLoading;
+  const showInitialPlaylistsError =
+    state.error !== null &&
+    activeTab === 'playlists' &&
+    state.playlists.length === 0 &&
+    !state.playlistsLoading;
+
+  useEffect(() => {
+    if (state.playlistFeedback) {
+      toast.success(state.playlistFeedback);
+      state.clearPlaylistFeedback();
+    }
+  }, [state.playlistFeedback, state.clearPlaylistFeedback, toast]);
+
+  useEffect(() => {
+    if (state.error && !showInitialPlaylistsError && state.error !== lastErrorRef.current) {
+      toast.error(state.error);
+    }
+    lastErrorRef.current = state.error;
+  }, [state.error, showInitialPlaylistsError, toast]);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [activeTab]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -441,8 +475,8 @@ export function TrackseerrRequestsPanel({
       />
       </div>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
-      {state.error && (
+      <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+      {showInitialPlaylistsError && state.error && (
         <div
           role="alert"
           className="rounded-card border border-status-error/40 bg-status-error/10 px-4 py-2.5 text-xs text-status-error"
@@ -458,14 +492,12 @@ export function TrackseerrRequestsPanel({
           playlists={state.playlists}
           loading={state.playlistsLoading}
           mutating={state.playlistMutating}
-          feedback={state.playlistFeedback}
           selectedPlaylistId={state.selectedPlaylistId}
           playlistTracks={state.playlistTracks}
           playlistTracksTotals={state.playlistTracksTotals}
           playlistTracksLoading={state.playlistTracksLoading}
           trackseerrUrl={state.trackseerrUrl}
           requestingId={state.requestingId}
-          onClearFeedback={state.clearPlaylistFeedback}
           onSelectPlaylist={state.selectPlaylist}
           onTogglePlaylist={state.togglePlaylist}
           onDeletePlaylist={state.removePlaylist}

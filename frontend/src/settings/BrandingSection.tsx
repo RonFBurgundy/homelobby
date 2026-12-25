@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
-import { Field } from '../components/ui';
+import { RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Field, useToast } from '../components/ui';
 import {
   fetchBranding,
   resetBrandingAsset,
@@ -53,7 +53,6 @@ export interface BrandingFormProps {
   readonly logoScale: number;
   readonly selectedFiles: Readonly<Record<BrandingKind, File | null>>;
   readonly busy: BrandingKind | null;
-  readonly error: string | null;
   readonly canEdit: boolean;
   readonly inputKeys: Readonly<Record<BrandingKind, number>>;
   readonly onFileChange: (kind: BrandingKind, file: File | null) => void;
@@ -69,7 +68,6 @@ export function BrandingForm({
   logoScale,
   selectedFiles,
   busy,
-  error,
   canEdit,
   inputKeys,
   onFileChange,
@@ -98,7 +96,7 @@ export function BrandingForm({
               aria-labelledby={headingId}
               className="space-y-4 rounded-card border border-line-subtle bg-card p-3"
             >
-              <h3 id={headingId} className="text-sm font-semibold text-ink">
+              <h3 id={headingId} className="text-sm font-semibold uppercase tracking-wider text-ink">
                 {card.title}
               </h3>
 
@@ -195,15 +193,6 @@ export function BrandingForm({
           );
         })}
       </div>
-
-      {error ? (
-        <div
-          role="alert"
-          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
-        >
-          {error}
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -219,6 +208,7 @@ export function BrandingSection({
   csrfToken,
   onAppInfoChanged,
 }: BrandingSectionProps): JSX.Element {
+  const toast = useToast();
   const [loaded, setLoaded] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
@@ -233,7 +223,6 @@ export function BrandingSection({
     'login-art': 0,
   });
   const [busy, setBusy] = useState<BrandingKind | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef<boolean>(true);
   const inFlightRef = useRef<boolean>(false);
   const scaleInFlightRef = useRef<boolean>(false);
@@ -270,7 +259,6 @@ export function BrandingSection({
 
   const handleFileChange = useCallback((kind: BrandingKind, file: File | null): void => {
     setSelectedFiles((prev) => ({ ...prev, [kind]: file }));
-    setError(null);
   }, []);
 
   const handleUpload = useCallback(
@@ -279,7 +267,6 @@ export function BrandingSection({
       if (!csrfToken || !file || inFlightRef.current) return;
       inFlightRef.current = true;
       setBusy(kind);
-      setError(null);
 
       void uploadBrandingAsset(kind, file, csrfToken)
         .then((next) => {
@@ -292,12 +279,13 @@ export function BrandingSection({
           setLogoScaleState(next.logoScale);
           setSelectedFiles((prev) => ({ ...prev, [kind]: null }));
           setInputKeys((prev) => ({ ...prev, [kind]: prev[kind] + 1 }));
+          toast.success(kind === 'logo' ? 'Logo uploaded' : 'Login art uploaded');
           onAppInfoChanged();
         })
         .catch((err: unknown) => {
           console.error('Unable to upload branding asset', err);
           if (!mountedRef.current) return;
-          setError(err instanceof Error ? err.message : 'Unable to upload branding asset.');
+          toast.error(err instanceof Error ? err.message : 'Unable to upload branding asset.');
         })
         .finally(() => {
           inFlightRef.current = false;
@@ -306,7 +294,7 @@ export function BrandingSection({
           }
         });
     },
-    [csrfToken, selectedFiles, onAppInfoChanged],
+    [csrfToken, selectedFiles, onAppInfoChanged, toast],
   );
 
   const handleRemove = useCallback(
@@ -314,7 +302,6 @@ export function BrandingSection({
       if (!csrfToken || inFlightRef.current) return;
       inFlightRef.current = true;
       setBusy(kind);
-      setError(null);
 
       void resetBrandingAsset(kind, csrfToken)
         .then((next) => {
@@ -325,12 +312,13 @@ export function BrandingSection({
             setLoginArtUrl(next.loginArtUrl);
           }
           setLogoScaleState(next.logoScale);
+          toast.success(kind === 'logo' ? 'Logo removed' : 'Login art removed');
           onAppInfoChanged();
         })
         .catch((err: unknown) => {
           console.error('Unable to remove branding asset', err);
           if (!mountedRef.current) return;
-          setError(err instanceof Error ? err.message : 'Unable to remove branding asset.');
+          toast.error(err instanceof Error ? err.message : 'Unable to remove branding asset.');
         })
         .finally(() => {
           inFlightRef.current = false;
@@ -339,7 +327,7 @@ export function BrandingSection({
           }
         });
     },
-    [csrfToken, onAppInfoChanged],
+    [csrfToken, onAppInfoChanged, toast],
   );
 
   const flushScaleSave = useCallback(
@@ -350,7 +338,6 @@ export function BrandingSection({
         return;
       }
       scaleInFlightRef.current = true;
-      setError(null);
 
       void setLogoScale(scale, csrfToken)
         .then((next) => {
@@ -363,7 +350,7 @@ export function BrandingSection({
         .catch((err: unknown) => {
           console.error('Unable to update logo scale', err);
           if (!mountedRef.current) return;
-          setError(err instanceof Error ? err.message : 'Unable to update logo scale.');
+          toast.error(err instanceof Error ? err.message : 'Unable to update logo scale.');
         })
         .finally(() => {
           scaleInFlightRef.current = false;
@@ -374,7 +361,7 @@ export function BrandingSection({
           }
         });
     },
-    [csrfToken, onAppInfoChanged],
+    [csrfToken, onAppInfoChanged, toast],
   );
 
   const handleLogoScaleChange = useCallback(
@@ -402,9 +389,12 @@ export function BrandingSection({
         </button>
       </div>
     ) : (
-      <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
-        <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading branding assets…
+      <div
+        aria-label="Loading branding assets"
+        className="grid animate-pulse grid-cols-1 gap-4 xl:grid-cols-2"
+      >
+        <div className="h-72 rounded-card border border-line-subtle bg-card p-3" />
+        <div className="h-72 rounded-card border border-line-subtle bg-card p-3" />
       </div>
     );
   }
@@ -416,7 +406,6 @@ export function BrandingSection({
       logoScale={logoScale}
       selectedFiles={selectedFiles}
       busy={busy}
-      error={error}
       canEdit={csrfToken !== null}
       inputKeys={inputKeys}
       onFileChange={handleFileChange}

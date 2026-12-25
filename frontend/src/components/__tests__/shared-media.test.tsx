@@ -917,7 +917,7 @@ describe('Unified hybrid issues UI', () => {
     const html = renderToStaticMarkup(
       <IssuesView active={false} csrfToken="csrf-1" userId={1} isAdmin={true} />,
     );
-    expect(html).toContain('>All</button>');
+    expect(html).toContain('<span>All</span></button>');
     expect(html).not.toContain('Books &amp; Audio');
     expect(html).not.toContain('Movies &amp; TV');
     expect(html).not.toContain('Report Music Issue');

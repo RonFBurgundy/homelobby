@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { REQUEST_STATUS_LABELS, type RecentRequestItem } from '@homelobby/shared';
 import type {
@@ -7,7 +7,7 @@ import type {
   RequestMemberList,
 } from '../../../detail/requestSources';
 import { domainPresentation } from '../../../requests';
-import { Modal, StatusChip, toneForRequestStatus } from '../../ui';
+import { Modal, StatusChip, toneForRequestStatus, useToast } from '../../ui';
 
 export interface RequestDetailViewProps {
   readonly item: RecentRequestItem;
@@ -130,11 +130,17 @@ export function RequestDetailView({
               </p>
             )}
 
-            {loading ? (
-              <div className="rounded-card border border-line bg-card p-6 text-center text-xs text-ink-secondary">
-                Loading items…
+            {loading && list === null ? (
+              <div
+                aria-busy="true"
+                aria-label="Loading items"
+                className="min-h-[10rem] space-y-2 rounded-card border border-line bg-card p-3"
+              >
+                <div className="h-9 animate-pulse rounded-ctl bg-elevated" />
+                <div className="h-9 animate-pulse rounded-ctl bg-elevated" />
+                <div className="h-9 animate-pulse rounded-ctl bg-elevated" />
               </div>
-            ) : error !== null ? (
+            ) : error !== null && list === null ? (
               <div
                 role="alert"
                 className="rounded-card border border-status-error/40 bg-status-error/10 p-4 text-xs text-status-error"
@@ -142,7 +148,7 @@ export function RequestDetailView({
                 {error}
               </div>
             ) : list !== null && list.members.length > 0 ? (
-              <section aria-label="Items in this request">
+              <section aria-label="Items in this request" aria-busy={loading ? 'true' : undefined}>
                 {list.summary !== null && (
                   <p className="pb-2 text-micro text-ink-secondary" aria-live="polite">
                     {list.summary}
@@ -203,12 +209,14 @@ export function RequestDetailModal({
   onViewRequest,
   onOpenFocus,
 }: RequestDetailModalProps): JSX.Element {
+  const toast = useToast();
   const [list, setList] = useState<RequestMemberList | null>(null);
   const [loading, setLoading] = useState<boolean>(source !== null);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
   const [requestingKey, setRequestingKey] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState<number>(0);
+  const listRef = useRef<RequestMemberList | null>(list);
+  listRef.current = list;
 
   useEffect(() => {
     if (source === null) {
@@ -227,14 +235,19 @@ export function RequestDetailModal({
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Unable to load the items in this request.');
+          const message = err instanceof Error ? err.message : 'Unable to load the items in this request.';
+          if (listRef.current !== null) {
+            toast.error(message);
+          } else {
+            setError(message);
+          }
           setLoading(false);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [source, item, reloadTick]);
+  }, [source, item, reloadTick, toast]);
 
   const requestMember = useCallback(
     (member: RequestMember): void => {
@@ -242,7 +255,6 @@ export function RequestDetailModal({
         return;
       }
       setRequestingKey(member.key);
-      setFeedback(null);
       member
         .request(csrfToken)
         .then((result) => {
@@ -259,19 +271,20 @@ export function RequestDetailModal({
                     ),
                   },
             );
+            toast.success('Request submitted.');
           } else {
-            setFeedback(result.message);
+            toast.info(result.message);
             setReloadTick((tick) => tick + 1);
           }
         })
         .catch((err: unknown) => {
-          setFeedback(err instanceof Error ? err.message : 'Request failed.');
+          toast.error(err instanceof Error ? err.message : 'Request failed.');
         })
         .finally(() => {
           setRequestingKey(null);
         });
     },
-    [csrfToken],
+    [csrfToken, toast],
   );
 
   const hasFocus = source !== null && source.focusFor !== undefined && source.focusFor(item) !== null;
@@ -282,7 +295,7 @@ export function RequestDetailModal({
       list={list}
       loading={loading}
       error={error}
-      feedback={feedback}
+      feedback={null}
       requestingKey={requestingKey}
       canRequest={csrfToken !== null}
       focusLabel={hasFocus ? (source.focusLabel ?? 'Open') : null}

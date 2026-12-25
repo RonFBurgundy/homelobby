@@ -217,7 +217,7 @@ describe('BookRoutingForm rendering', () => {
     expect(html).toMatch(/<option value="readarr" selected="">Readarr<\/option>/);
   });
 
-  it('disables Save when unchanged, saving, or lacking CSRF token, and displays Saved/alert states', () => {
+  it('disables Save when unchanged, saving, or lacking CSRF token, and renders no inline Saved/alert banners', () => {
     const data = routingResponse();
     const base = draftFromBookRouting(data);
     const saveDisabled = (html: string): boolean =>
@@ -236,17 +236,10 @@ describe('BookRoutingForm rendering', () => {
       ),
     ).toBe(true);
 
-    const savedHtml = renderForm(data, {
-      status: { saving: false, saved: true, error: null },
-    });
-    expect(savedHtml).toContain('role="status"');
-    expect(savedHtml).toContain('Saved');
-
-    const errorHtml = renderForm(data, {
-      status: { saving: false, saved: false, error: 'Could not save request routing. boom' },
-    });
-    expect(errorHtml).toContain('role="alert"');
-    expect(errorHtml).toContain('Could not save request routing. boom');
+    const idleHtml = renderForm(data);
+    expect(idleHtml).toContain('uppercase tracking-wider');
+    expect(idleHtml).not.toContain('role="status"');
+    expect(idleHtml).not.toContain('role="alert"');
   });
 });
 

@@ -4,6 +4,7 @@ import {
   OnboardingDeleteResponseSchema,
   OnboardingDismissResponseSchema,
   type OnboardingAdminResponse,
+  type OnboardingBulkUpdate,
   type OnboardingCard,
   type OnboardingCreate,
   type OnboardingTemplateUpdate,
@@ -53,6 +54,24 @@ export async function updateAdminOnboardingTemplate(
     `/api/admin/onboarding/${encodeURIComponent(templateId)}`,
     {
       method: 'PUT',
+      headers: mutationHeaders(csrfToken),
+      body: JSON.stringify(input),
+    },
+    fetchImpl,
+  );
+  return OnboardingAdminResponseSchema.parse(data);
+}
+
+/** Applies a bulk enable/disable or placement update to multiple templates at once. */
+export async function bulkUpdateOnboarding(
+  input: OnboardingBulkUpdate,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<OnboardingAdminResponse> {
+  const data = await requestJson(
+    '/api/admin/onboarding/bulk',
+    {
+      method: 'POST',
       headers: mutationHeaders(csrfToken),
       body: JSON.stringify(input),
     },

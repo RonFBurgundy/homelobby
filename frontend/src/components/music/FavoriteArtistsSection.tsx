@@ -57,6 +57,17 @@ export function FavoriteArtistsSection({ csrfToken }: FavoriteArtistsSectionProp
         </button>
       }
     >
+      {data === null && !error ? (
+        <div
+          role="status"
+          aria-label="Loading favourite artists"
+          className="grid min-h-[5rem] grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+        >
+          <div className="h-12 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-12 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-12 animate-pulse rounded-ctl bg-elevated" />
+        </div>
+      ) : null}
       {error ? (
         <p
           role="alert"

@@ -8,7 +8,7 @@ import type {
 } from '@homelobby/shared';
 import { postBookRequest } from '../../services/api';
 import { fetchCollectionGaps, refreshCollectionGaps } from '../../services/collectionGapsApi';
-import { ListRow, StatusChip } from '../ui';
+import { ListRow, StatusChip, useToast } from '../ui';
 
 const POLL_MS = 5_000;
 const MAX_POLLS = 120;
@@ -44,12 +44,12 @@ export function SeriesGapsPanel({
   isAdmin = false,
   fetchImpl = fetch,
 }: SeriesGapsPanelProps): JSX.Element {
+  const toast = useToast();
   const [data, setData] = useState<CollectionGapsResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [requested, setRequested] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const [requestErrors, setRequestErrors] = useState<Readonly<Record<string, string>>>({});
   const polls = useRef<number>(0);
 
   const load = useCallback(async (): Promise<CollectionGapsResponse | null> => {
@@ -60,10 +60,18 @@ export function SeriesGapsPanel({
       return next;
     } catch (err) {
       console.error('Unable to load missing series volumes', err);
-      setLoadError(messageOf(err, 'Unable to load missing volumes.'));
+      const msg = messageOf(err, 'Unable to load missing volumes.');
+      setData((current) => {
+        if (current !== null) {
+          toast.error(msg);
+        } else {
+          setLoadError(msg);
+        }
+        return current;
+      });
       return null;
     }
-  }, [fetchImpl]);
+  }, [fetchImpl, toast]);
 
   useEffect(() => {
     let cancelled = false;
@@ -91,10 +99,13 @@ export function SeriesGapsPanel({
   const onRefresh = (): void => {
     if (!csrfToken) return;
     refreshCollectionGaps(csrfToken, fetchImpl)
-      .then(() => setRefreshing(true))
+      .then(() => {
+        setRefreshing(true);
+        toast.info('Checking your series. This can take a couple of minutes.');
+      })
       .catch((err: unknown) => {
         console.error('Unable to refresh missing series volumes', err);
-        setLoadError(messageOf(err, 'Unable to refresh right now.'));
+        toast.error(messageOf(err, 'Unable to refresh right now.'));
       });
   };
 
@@ -102,11 +113,6 @@ export function SeriesGapsPanel({
     if (!csrfToken) return;
     const key = volumeKey(volume);
     setBusy((prev) => new Set(prev).add(key));
-    setRequestErrors((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
     postBookRequest(
       {
         kind: volume.contentType,
@@ -127,7 +133,7 @@ export function SeriesGapsPanel({
       .then(() => setRequested((prev) => new Set(prev).add(key)))
       .catch((err: unknown) => {
         console.error('Unable to request a missing volume', err);
-        setRequestErrors((prev) => ({ ...prev, [key]: messageOf(err, 'Request failed.') }));
+        toast.error(messageOf(err, 'Request failed.'));
       })
       .finally(() =>
         setBusy((prev) => {
@@ -148,7 +154,7 @@ export function SeriesGapsPanel({
       canRequest={csrfToken !== null && csrfToken !== ''}
       requested={requested}
       busy={busy}
-      requestErrors={requestErrors}
+      requestErrors={{}}
       onRefresh={onRefresh}
       onRequest={request}
     />
@@ -200,16 +206,16 @@ export function SeriesGapsList({
           <button
             type="button"
             onClick={onRefresh}
-            disabled={refreshing || !canRefresh}
+            disabled={working || !canRefresh}
             className="tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 self-start px-3 text-micro text-ink-secondary disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <RefreshCw className={`h-3.5 w-3.5 ${working ? 'animate-spin' : ''}`} aria-hidden="true" />
             Refresh
           </button>
         ) : null}
       </div>
 
-      {loadError ? (
+      {loadError && data === null ? (
         <div
           role="alert"
           className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
@@ -218,7 +224,7 @@ export function SeriesGapsList({
         </div>
       ) : null}
 
-      {working ? (
+      {working && series.length === 0 ? (
         <p
           role="status"
           className="flex items-center gap-2 rounded-card border border-line-subtle bg-card p-3 text-xs text-ink-secondary"

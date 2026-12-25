@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { AdminQuotaIntegration, AdminQuotaKind } from '@homelobby/shared';
 import { fetchAdminQuotas, updateQuota } from '../services/quotaSettingsApi';
+import { useToast } from '../components/ui';
 import {
   buildQuotaPatch,
   draftFromIntegration,
@@ -91,16 +92,18 @@ function LimitRow({ idBase, kind, draft, error, disabled, onChange }: LimitRowPr
             disabled={disabled}
             className={`${CONTROL_CLASS} ${DISABLED_CLASS}`}
           />
-          {error ? (
-            <p id={errorId} className={`mt-1 text-micro ${blank ? 'text-ink-secondary' : 'text-status-error'}`}>
-              {error}
-            </p>
-          ) : null}
-          {isZero ? (
-            <p id={zeroId} className="mt-1 text-micro text-ink-secondary">
-              Requests of this kind are turned off.
-            </p>
-          ) : null}
+          <div className="min-h-[1.5rem]">
+            {error ? (
+              <p id={errorId} className={`mt-1 text-micro ${blank ? 'text-ink-secondary' : 'text-status-error'}`}>
+                {error}
+              </p>
+            ) : null}
+            {isZero ? (
+              <p id={zeroId} className="mt-1 text-micro text-ink-secondary">
+                Requests of this kind are turned off.
+              </p>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </div>
@@ -185,18 +188,20 @@ export function QuotaCard({ item, draft, status, canSave, onChange, onSave }: Qu
               disabled={status.saving}
               className={`${CONTROL_CLASS} ${DISABLED_CLASS}`}
             />
-            {errors.window ? (
-              <p
-                id={windowErrorId}
-                className={`mt-1 text-micro ${windowBlank ? 'text-ink-secondary' : 'text-status-error'}`}
-              >
-                {errors.window}
-              </p>
-            ) : null}
+            <div className="min-h-[1.5rem]">
+              {errors.window ? (
+                <p
+                  id={windowErrorId}
+                  className={`mt-1 text-micro ${windowBlank ? 'text-ink-secondary' : 'text-status-error'}`}
+                >
+                  {errors.window}
+                </p>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={onSave}
@@ -205,20 +210,7 @@ export function QuotaCard({ item, draft, status, canSave, onChange, onSave }: Qu
         >
           {status.saving ? 'Saving…' : 'Save'}
         </button>
-        {status.saved ? (
-          <span role="status" className="text-xs text-status-success">
-            Saved
-          </span>
-        ) : null}
       </div>
-      {status.error ? (
-        <div
-          role="alert"
-          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
-        >
-          {status.error}
-        </div>
-      ) : null}
     </section>
   );
 }
@@ -267,12 +259,34 @@ export interface QuotasSectionProps {
   readonly csrfToken: string | null;
 }
 
+function QuotasSkeleton(): JSX.Element {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading request limits…">
+      <div className="h-4 w-2/3 animate-pulse rounded-ctl bg-elevated" />
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+        {[0, 1].map((idx) => (
+          <div
+            key={idx}
+            className="space-y-3 rounded-card border border-line-subtle bg-card p-3"
+          >
+            <div className="h-4 w-32 animate-pulse rounded-ctl bg-elevated" />
+            <div className="h-11 w-full animate-pulse rounded-ctl bg-elevated" />
+            <div className="h-11 w-full animate-pulse rounded-ctl bg-elevated" />
+            <div className="h-11 w-24 animate-pulse rounded-ctl bg-elevated" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Admin editor for per-user request limits of each integration. */
 export function QuotasSection({ csrfToken }: QuotasSectionProps): JSX.Element {
   const [integrations, setIntegrations] = useState<AdminQuotaIntegration[] | null>(null);
   const [drafts, setDrafts] = useState<Record<string, QuotaDraft>>({});
   const [statuses, setStatuses] = useState<Record<string, QuotaCardStatus>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
+  const toast = useToast();
   const mountedRef = useRef<boolean>(true);
   const inFlightRef = useRef<Set<string>>(new Set());
 
@@ -332,19 +346,22 @@ export function QuotasSection({ csrfToken }: QuotasSectionProps): JSX.Element {
             setDrafts((prev) => ({ ...prev, [integration]: draftFromIntegration(fresh) }));
           }
           setStatuses((prev) => ({ ...prev, [integration]: { saving: false, saved: true, error: null } }));
+          toast.success('Limits saved');
         })
         .catch((err: unknown) => {
           inFlightRef.current.delete(integration);
           console.error('Unable to save request limits', { integration, err });
           if (!mountedRef.current) return;
           const reason = err instanceof Error && err.message ? ` ${err.message}` : '';
+          const message = `Could not save those limits.${reason}`;
           setStatuses((prev) => ({
             ...prev,
-            [integration]: { saving: false, saved: false, error: `Could not save those limits.${reason}` },
+            [integration]: { saving: false, saved: false, error: message },
           }));
+          toast.error(message);
         });
     },
-    [csrfToken, integrations, drafts],
+    [csrfToken, integrations, drafts, toast],
   );
 
   if (integrations === null) {
@@ -364,10 +381,7 @@ export function QuotasSection({ csrfToken }: QuotasSectionProps): JSX.Element {
         </button>
       </div>
     ) : (
-      <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
-        <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading request limits…
-      </div>
+      <QuotasSkeleton />
     );
   }
 

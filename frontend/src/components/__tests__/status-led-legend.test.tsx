@@ -31,6 +31,15 @@ describe('DiscoverFooter legend', () => {
   it('omits the stats strip when there are no stats', () => {
     const html = renderToStaticMarkup(<DiscoverFooter stats={[]} />);
     expect(html).not.toContain('Your stats');
+    expect(html).not.toContain('Loading stats');
+  });
+
+  it('reserves a stats skeleton row while loading with empty stats', () => {
+    const html = renderToStaticMarkup(<DiscoverFooter stats={[]} loading />);
+    expect(html).toContain('aria-label="Loading stats"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('min-h-[4.5rem]');
+    expect(html).not.toContain('Your stats');
   });
 
   it('renders every returned stat generically, whatever integration provided it', () => {

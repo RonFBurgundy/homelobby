@@ -8,7 +8,7 @@ import type {
   SeerrMediaItem,
 } from '@homelobby/shared';
 import { SeerrCollectionSection, SeerrPersonView } from './SeerrPersonCollection';
-import { Modal } from '../../ui';
+import { Modal, useToast } from '../../ui';
 import { ReportIssueModal } from '../../media/ReportIssueModal';
 import { buildSeerrReport } from '../issues/issuesRegistry';
 import { useFeatureAvailable } from '../../../features/FeaturesContext';
@@ -120,14 +120,11 @@ export function SeerrMediaDetailModal({
   const fourKId = useId();
   const allSeasonsId = useId();
 
+  const toast = useToast();
   const [personId, setPersonId] = useState<number | null>(null);
   const [allSeasons, setAllSeasons] = useState<boolean>(true);
   const [selectedSeasons, setSelectedSeasons] = useState<number[]>([]);
   const [is4k, setIs4k] = useState<boolean>(false);
-  const [feedback, setFeedback] = useState<{
-    readonly kind: 'success' | 'error';
-    readonly message: string;
-  } | null>(null);
 
   const [issueOpen, setIssueOpen] = useState<boolean>(false);
   const issuesAvailable = useFeatureAvailable('issues');
@@ -148,7 +145,6 @@ export function SeerrMediaDetailModal({
     setAllSeasons(true);
     setSelectedSeasons([]);
     setIs4k(false);
-    setFeedback(null);
     setIssueOpen(false);
     setPersonId(null);
   }, [open, detail?.id, detail?.mediaType]);
@@ -193,7 +189,6 @@ export function SeerrMediaDetailModal({
     if (!detail || !canSubmit) {
       return;
     }
-    setFeedback(null);
 
     const payload: CreateMediaRequest =
       detail.mediaType === 'tv' && detail.seasons.length > 0
@@ -211,15 +206,9 @@ export function SeerrMediaDetailModal({
 
     const result = await onSubmitRequest(payload);
     if (result) {
-      setFeedback({
-        kind: 'success',
-        message: 'Request submitted.',
-      });
+      toast.success('Request submitted.');
     } else {
-      setFeedback({
-        kind: 'error',
-        message: 'Unable to submit request. Please try again.',
-      });
+      toast.error('Unable to submit request. Please try again.');
     }
   };
 
@@ -509,19 +498,6 @@ export function SeerrMediaDetailModal({
                   >
                     <span>View request</span>
                   </button>
-                </div>
-              )}
-
-              {feedback && (
-                <div
-                  role={feedback.kind === 'error' ? 'alert' : 'status'}
-                  className={`rounded-ctl border px-3 py-2 text-xs ${
-                    feedback.kind === 'success'
-                      ? 'border-status-success/40 bg-status-success/10 text-status-success'
-                      : 'border-status-error/40 bg-status-error/10 text-status-error'
-                  }`}
-                >
-                  {feedback.message}
                 </div>
               )}
 

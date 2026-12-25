@@ -47,11 +47,13 @@ export function CollectionPageView({
               onClick={goBackOrHome}
             />
             {page.logoUrl ? (
-              <img
-                src={page.logoUrl}
-                alt=""
-                className="h-7 max-w-[8rem] shrink-0 rounded-ctl bg-card object-contain p-1"
-              />
+              <span className="inline-flex aspect-[16/9] h-7 shrink-0 items-center justify-center rounded-ctl bg-card p-1">
+                <img
+                  src={page.logoUrl}
+                  alt=""
+                  className="h-full w-full object-contain"
+                />
+              </span>
             ) : null}
             <h1 className="min-w-0 truncate text-sm font-black uppercase tracking-wide text-ink">
               {heading}

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import type { TrackseerrScrobbleConfig } from '@homelobby/shared';
 import { fetchTrackseerrScrobbles, updateTrackseerrScrobbles } from '../../services/accountApi';
+import { useToast } from '../ui';
 
 export interface ListenBrainzStepProps {
   readonly csrfToken: string | null;
@@ -12,10 +13,11 @@ export interface ListenBrainzStepProps {
 
 /** Onboarding step: connect (or confirm) the signed-in user's own ListenBrainz account. */
 export function ListenBrainzStep({ csrfToken, onConnectedChange }: ListenBrainzStepProps): JSX.Element {
+  const toast = useToast();
   const [config, setConfig] = useState<TrackseerrScrobbleConfig | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [token, setToken] = useState<string>('');
   const connected = config?.listenbrainzConnected ?? false;
 
@@ -26,7 +28,7 @@ export function ListenBrainzStep({ csrfToken, onConnectedChange }: ListenBrainzS
         if (!cancelled) setConfig(res.config);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load your ListenBrainz settings');
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Could not load your ListenBrainz settings');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -45,18 +47,17 @@ export function ListenBrainzStep({ csrfToken, onConnectedChange }: ListenBrainzS
     const value = token.trim();
     if (!value) return;
     if (!csrfToken) {
-      setError('Session expired. Reload and try again.');
+      toast.error('Session expired. Reload and try again.');
       return;
     }
     setSaving(true);
-    setError(null);
     updateTrackseerrScrobbles({ listenbrainzToken: value }, csrfToken)
       .then((next) => {
         setConfig(next);
         setToken('');
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Could not save your ListenBrainz token');
+        toast.error(err instanceof Error ? err.message : 'Could not save your ListenBrainz token');
       })
       .finally(() => setSaving(false));
   };
@@ -73,12 +74,12 @@ export function ListenBrainzStep({ csrfToken, onConnectedChange }: ListenBrainzS
   return (
     <div className="space-y-3">
       <p className="text-sm text-ink/85">Connecting ListenBrainz makes your recommendations much better.</p>
-      {error ? (
+      {loadError ? (
         <p
           role="alert"
           className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
-          {error}
+          {loadError}
         </p>
       ) : null}
       {connected ? (

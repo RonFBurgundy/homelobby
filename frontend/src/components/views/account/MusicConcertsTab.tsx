@@ -17,7 +17,7 @@ import {
   updateTrackseerrScrobbles,
 } from '../../../services/accountApi';
 import { FavoriteArtistsSection, ListeningHistorySection } from '../../music';
-import { SettingsCard, ToggleRow } from '../../ui';
+import { Field, Select, SettingsCard, TextInput, ToggleRow } from '../../ui';
 
 export interface MusicConcertsTabProps {
   /** `summary.integrations.trackseerr`; undefined when the integration is not configured. */
@@ -211,22 +211,21 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
                 </span>
               )}
             </div>
-            <div>
-              <label htmlFor={`${formId}-lb-token`} className="mb-1 block text-tiny text-ink-secondary">
-                {scrobbles?.listenbrainzConnected
+            <Field
+              label={
+                scrobbles?.listenbrainzConnected
                   ? 'Replace user token (leave blank to keep existing)'
-                  : 'User token'}
-              </label>
-              <input
-                id={`${formId}-lb-token`}
+                  : 'User token'
+              }
+            >
+              <TextInput
                 name="listenbrainzToken"
                 type="password"
                 value={lbToken}
                 onChange={(e) => setLbToken(e.target.value)}
                 placeholder={scrobbles?.listenbrainzConnected ? '••••••••••••' : 'Paste ListenBrainz token'}
-                className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
               />
-            </div>
+            </Field>
           </div>
 
           <div className="flex items-center justify-between gap-2 rounded-ctl border border-line-subtle bg-card px-3 py-2 text-xs">
@@ -292,14 +291,13 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
             <label htmlFor={`${formId}-place-search`} className="sr-only">
               Search city or place
             </label>
-            <input
+            <TextInput
               id={`${formId}-place-search`}
               name="concertLocationQuery"
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search city (e.g. Austin, TX)"
-              className="w-full rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
             />
           </div>
           <button
@@ -312,7 +310,9 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
           </button>
         </form>
 
-        {searchError && <p className="mt-2 text-xs text-status-error">{searchError}</p>}
+        <div className="mt-1 min-h-[1.25rem] text-xs text-status-error">
+          {searchError ? <p role="alert">{searchError}</p> : null}
+        </div>
 
         {suggestions.length > 0 && (
           <ul className="mt-2 max-h-44 divide-y divide-line-subtle overflow-y-auto rounded-ctl border border-line bg-card">
@@ -339,24 +339,19 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
         )}
 
         <div className="mt-3 flex flex-wrap items-end gap-3">
-          <div>
-            <label htmlFor={`${formId}-radius`} className="mb-1 block text-tiny text-ink-secondary">
-              Radius
-            </label>
-            <select
-              id={`${formId}-radius`}
+          <Field label="Radius">
+            <Select
               name="concertRadiusKm"
               value={radiusKm}
               onChange={(e) => setRadiusKm(Number(e.target.value))}
-              className="rounded-ctl border border-line bg-obsidian px-2.5 py-1.5 text-xs text-ink focus:border-amber focus:outline-none"
             >
               {RADIUS_OPTIONS.map((km) => (
                 <option key={km} value={km}>
                   {km} km
                 </option>
               ))}
-            </select>
-          </div>
+            </Select>
+          </Field>
           <button
             type="button"
             disabled={saving || !selectedPlace}

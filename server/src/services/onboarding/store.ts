@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import {
   OnboardingActionSchema,
   OnboardingExtraLinkSchema,
+  OnboardingPlacementSchema,
   type OnboardingAction,
   type OnboardingCreate,
   type OnboardingExtraLink,
@@ -15,6 +16,7 @@ export interface OnboardingOverride {
   readonly actionLabel: string | null;
   readonly action: OnboardingAction | null;
   readonly extraLinks: readonly OnboardingExtraLink[] | null;
+  readonly placements: readonly string[] | null;
 }
 
 interface OverrideRow {
@@ -25,6 +27,7 @@ interface OverrideRow {
   readonly action_label_override: string | null;
   readonly action_override: string | null;
   readonly extra_links_override: string | null;
+  readonly placements_override: string | null;
 }
 
 export interface CustomTemplateRow {
@@ -134,6 +137,42 @@ function safeJsonParsePlacements(
   }
 }
 
+function safeJsonParseOverridePlacements(
+  raw: string,
+  context: string,
+  logger?: OnboardingLogger,
+): readonly string[] | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      logger?.warn({ context }, '[onboarding/store] Invalid placements_override JSON');
+      return null;
+    }
+    const placements: string[] = [];
+    for (const item of parsed) {
+      const validated = OnboardingPlacementSchema.safeParse(item);
+      if (!validated.success) {
+        logger?.warn({ context }, '[onboarding/store] Invalid placements_override entry');
+        continue;
+      }
+      if (!placements.includes(validated.data)) {
+        placements.push(validated.data);
+      }
+    }
+    if (placements.length === 0) {
+      logger?.warn({ context }, '[onboarding/store] Empty placements_override after filtering');
+      return null;
+    }
+    return placements;
+  } catch (err) {
+    logger?.warn(
+      { context, err: err instanceof Error ? err.message : String(err) },
+      '[onboarding/store] Failed to parse placements_override JSON',
+    );
+    return null;
+  }
+}
+
 export function listOverrides(
   db: Database.Database,
   logger?: OnboardingLogger,
@@ -141,7 +180,8 @@ export function listOverrides(
   const rows = db
     .prepare<[], OverrideRow>(
       `SELECT template_id, enabled, title_override, body_override,
-              action_label_override, action_override, extra_links_override
+              action_label_override, action_override, extra_links_override,
+              placements_override
        FROM service_onboarding`,
     )
     .all();
@@ -161,6 +201,10 @@ export function listOverrides(
           r.extra_links_override === null
             ? null
             : safeJsonParseExtraLinks(r.extra_links_override, r.template_id, logger),
+        placements:
+          r.placements_override === null
+            ? null
+            : safeJsonParseOverridePlacements(r.placements_override, r.template_id, logger),
       },
     ]),
   );
@@ -177,6 +221,7 @@ export function saveOverride(
     actionLabel?: string | null;
     action?: OnboardingAction | null;
     extraLinks?: readonly OnboardingExtraLink[] | null;
+    placements?: readonly string[] | null;
   },
   logger?: OnboardingLogger,
 ): void {
@@ -187,6 +232,7 @@ export function saveOverride(
     actionLabel: null,
     action: null,
     extraLinks: null,
+    placements: null,
   };
   const next: OnboardingOverride = {
     enabled: patch.enabled === undefined ? current.enabled : patch.enabled,
@@ -195,6 +241,7 @@ export function saveOverride(
     actionLabel: patch.actionLabel === undefined ? current.actionLabel : patch.actionLabel,
     action: patch.action === undefined ? current.action : patch.action,
     extraLinks: patch.extraLinks === undefined ? current.extraLinks : patch.extraLinks,
+    placements: patch.placements === undefined ? current.placements : patch.placements,
   };
   if (
     next.enabled === null &&
@@ -202,7 +249,8 @@ export function saveOverride(
     next.body === null &&
     next.actionLabel === null &&
     next.action === null &&
-    next.extraLinks === null
+    next.extraLinks === null &&
+    next.placements === null
   ) {
     db.prepare('DELETE FROM service_onboarding WHERE template_id = ?').run(templateId);
     return;
@@ -210,9 +258,10 @@ export function saveOverride(
   db.prepare(
     `INSERT INTO service_onboarding (
        template_id, enabled, title_override, body_override,
-       action_label_override, action_override, extra_links_override, updated_at
+       action_label_override, action_override, extra_links_override,
+       placements_override, updated_at
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(template_id) DO UPDATE SET
        enabled = excluded.enabled,
        title_override = excluded.title_override,
@@ -220,6 +269,7 @@ export function saveOverride(
        action_label_override = excluded.action_label_override,
        action_override = excluded.action_override,
        extra_links_override = excluded.extra_links_override,
+       placements_override = excluded.placements_override,
        updated_at = excluded.updated_at`,
   ).run(
     templateId,
@@ -229,6 +279,7 @@ export function saveOverride(
     next.actionLabel,
     next.action === null ? null : JSON.stringify(next.action),
     next.extraLinks === null ? null : JSON.stringify(next.extraLinks),
+    next.placements === null ? null : JSON.stringify(next.placements),
     new Date().toISOString(),
   );
 }

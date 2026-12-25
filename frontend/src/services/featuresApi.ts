@@ -1,7 +1,10 @@
 import {
   AdminFeaturesResponseSchema,
+  BulkFeatureAccessResponseSchema,
   FeatureAccessListResponseSchema,
   type AdminFeatureItem,
+  type BulkFeatureAccessRequest,
+  type BulkFeatureAccessResponse,
   type FeatureAccessUser,
   type SetFeatureAccessRequest,
   type UpdateFeatureRequest,
@@ -63,4 +66,22 @@ export async function setFeatureAccess(
     fetchImpl,
   );
   return FeatureAccessListResponseSchema.parse(data).users;
+}
+
+/** Allows or denies a single feature across multiple users at once. */
+export async function bulkSetFeatureAccess(
+  input: BulkFeatureAccessRequest,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<BulkFeatureAccessResponse> {
+  const data = await requestJson(
+    '/api/admin/feature-access/bulk',
+    {
+      method: 'PUT',
+      headers: mutationHeaders(csrfToken),
+      body: JSON.stringify(input),
+    },
+    fetchImpl,
+  );
+  return BulkFeatureAccessResponseSchema.parse(data);
 }

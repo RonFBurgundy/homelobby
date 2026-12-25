@@ -55,6 +55,15 @@ export function scrollLockCount(): number {
   return lockCount;
 }
 
+export interface FocusRestorable {
+  focus(options?: FocusOptions): void;
+}
+
+/** Restores focus to the trigger element without scrolling the underlying page. */
+export function restoreFocus(target: FocusRestorable | null): void {
+  target?.focus({ preventScroll: true });
+}
+
 /** Next focus index when Tab (or Shift+Tab) is pressed inside a trap of `count` items. */
 export function nextFocusIndex(current: number, count: number, backwards: boolean): number {
   if (count <= 0) {

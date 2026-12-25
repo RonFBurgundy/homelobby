@@ -6,7 +6,7 @@ import {
   type SettingsSectionRegistry,
 } from '../../settings';
 import { PageFrame } from '../layout';
-import { ViewToolbar } from '../ui';
+import { TabStrip, ViewToolbar } from '../ui';
 
 /** Section id; the built-in ids are exported from `../../settings`. */
 export type SettingsSection = string;
@@ -123,36 +123,29 @@ export function SettingsView({
   const nav = (
     <ViewToolbar
       left={
-        <div className="flex w-full flex-col gap-2 lg:w-auto">
+        <div className="flex w-full min-w-0 flex-col gap-2 lg:w-auto">
           {searchControl}
-          <div
-            className="tape-transport-bay flex flex-wrap items-center gap-1 lg:hidden"
-            role="tablist"
-            aria-label="Settings sections"
-          >
+          <div className="w-full min-w-0 max-w-full lg:hidden">
             {filteredSections.length > 0 ? (
-              filteredSections.map((tab) => {
-                const Icon = tab.icon;
-                const isSelected = activeDef?.id === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    data-active={isSelected ? 'true' : 'false'}
-                    title={tab.description}
-                    onClick={() => setSection(tab.id)}
-                    className="tape-deck-btn relative inline-flex h-8 items-center gap-1.5 whitespace-nowrap px-3 text-micro text-ink-secondary sm:text-xs"
-                  >
-                    {isSelected && <span className="tape-deck-indicator" aria-hidden="true" />}
-                    <Icon className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })
+              <TabStrip
+                items={filteredSections.map((tab) => ({
+                  id: tab.id,
+                  label: tab.label,
+                  icon: tab.icon,
+                  title: tab.description,
+                }))}
+                activeId={activeDef?.id ?? ''}
+                onSelect={(id) => setSection(id)}
+                ariaLabel="Settings sections"
+              />
             ) : (
-              <span className="px-2 py-1 text-xs text-ink-muted">No matching sections.</span>
+              <div
+                className="tape-transport-bay flex items-center"
+                role="tablist"
+                aria-label="Settings sections"
+              >
+                <span className="px-2 py-1 text-xs text-ink-muted">No matching sections.</span>
+              </div>
             )}
           </div>
         </div>

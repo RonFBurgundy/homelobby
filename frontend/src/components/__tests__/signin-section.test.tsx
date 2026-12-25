@@ -40,8 +40,6 @@ function render(config: AdminOidcConfig = CONFIG, over: Partial<React.ComponentP
       busy={false}
       canSave
       changed={false}
-      error={null}
-      saved={false}
       copied={false}
       testResult={null}
       onChange={() => undefined}
@@ -89,7 +87,7 @@ describe('OidcForm', () => {
     expect(html).toMatch(/<input[^>]*id="signin-oidc-label"[^>]*disabled=""/);
   });
 
-  it('renders a failed and a successful discovery test', () => {
+  it('renders a failed and a successful discovery test below the action buttons', () => {
     expect(render(CONFIG, { testResult: { ok: false, error: 'discovery failed' } })).toContain('discovery failed');
     const ok = render(CONFIG, {
       testResult: {
@@ -106,6 +104,8 @@ describe('OidcForm', () => {
     });
     expect(ok).toContain('PKCE S256: supported');
     expect(ok).toContain('Sign-out endpoint: none');
+    expect(ok.indexOf('Test discovery')).toBeLessThan(ok.indexOf('PKCE S256: supported'));
+    expect(ok).toContain('uppercase tracking-wider');
   });
 });
 

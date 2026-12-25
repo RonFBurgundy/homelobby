@@ -94,6 +94,7 @@ describe('db and sessions', () => {
       { version: 50, name: '050_admin_bootstrap' },
       { version: 55, name: '055_library_series_lookups' },
       { version: 56, name: '056_service_launch_link_visibility' },
+      { version: 57, name: '057_onboarding_placements_override' },
     ]);
 
     const seriesCols = db

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { AdminNotificationDefault } from '@homelobby/shared';
 import { fetchNotificationDefaults, updateNotificationDefault } from '../services/notificationDefaultsApi';
-import { ListRow } from '../components/ui';
+import { ListRow, useToast } from '../components/ui';
 import { FeatureSwitch } from './FeaturesSection';
 import {
   INITIAL_NOTIFICATION_DEFAULTS_STATE,
@@ -35,8 +35,6 @@ function SourceRow({
 }): JSX.Element {
   const labelId = `notification-default-${item.source}`;
   const busy = isSaving(state, item.source);
-  const error = state.errors[item.source];
-  const showOverride = item.overridden && !busy;
   return (
     <ListRow
       title={<span id={labelId}>{item.label}</span>}
@@ -51,27 +49,27 @@ function SourceRow({
         />
       }
     >
-      {showOverride ? (
-        <div className="mt-1 flex flex-wrap items-center gap-3 border-t border-line-subtle pt-2">
-          <span className="text-micro text-ink-secondary">Changed from the built-in default</span>
+      {item.overridden ? (
+        <div className="mt-1 flex items-center justify-between gap-3 border-t border-line-subtle pt-2">
+          <span className="min-w-0 truncate text-micro text-ink-secondary">Changed from the built-in default</span>
           <button
             type="button"
-            disabled={!canSave}
+            disabled={busy || !canSave}
             onClick={() => onReset(item.source)}
-            className="tape-deck-btn inline-flex h-11 items-center px-3 text-micro text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50"
+            className="tape-deck-btn inline-flex h-11 shrink-0 items-center whitespace-nowrap px-3 text-micro text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50"
           >
             Reset
           </button>
         </div>
-      ) : null}
-      {error ? (
+      ) : (
         <div
-          role="alert"
-          className="mt-1 break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
+          aria-hidden="true"
+          className="invisible mt-1 flex items-center justify-between gap-3 border-t border-transparent pt-2"
         >
-          {error}
+          <span className="text-micro">&nbsp;</span>
+          <span className="inline-flex h-11 items-center px-3 text-micro">&nbsp;</span>
         </div>
-      ) : null}
+      )}
     </ListRow>
   );
 }
@@ -121,10 +119,35 @@ export interface NotificationDefaultsSectionProps {
   readonly csrfToken: string | null;
 }
 
+function NotificationDefaultsSkeleton(): JSX.Element {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading notification defaults…">
+      <div className="h-4 w-3/4 animate-pulse rounded-ctl bg-elevated" />
+      <div className="space-y-2">
+        {[0, 1, 2].map((idx) => (
+          <div
+            key={idx}
+            className="h-[118px] rounded-card border border-line-subtle bg-card p-3"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="space-y-2">
+                <div className="h-3.5 w-36 animate-pulse rounded-ctl bg-elevated" />
+                <div className="h-3 w-44 animate-pulse rounded-ctl bg-elevated" />
+              </div>
+              <div className="h-6 w-11 shrink-0 animate-pulse rounded-card bg-elevated" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Admin switches for which notifications are emailed by default. */
 export function NotificationDefaultsSection({ csrfToken }: NotificationDefaultsSectionProps): JSX.Element {
   const [state, dispatch] = useReducer(notificationDefaultsReducer, INITIAL_NOTIFICATION_DEFAULTS_STATE);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const toast = useToast();
   const seqRef = useRef<number>(0);
   const mountedRef = useRef<boolean>(true);
   const inFlightRef = useRef<Set<string>>(new Set());
@@ -170,10 +193,12 @@ export function NotificationDefaultsSection({ csrfToken }: NotificationDefaultsS
           console.error('Unable to change notification default', { source, err });
           if (!mountedRef.current) return;
           const reason = err instanceof Error && err.message ? ` ${err.message}` : '';
-          dispatch({ type: 'failed', source, message: `Could not change that default.${reason}` });
+          const message = `Could not change that default.${reason}`;
+          dispatch({ type: 'failed', source, message });
+          toast.error(message);
         });
     },
-    [csrfToken],
+    [csrfToken, toast],
   );
 
   const toggle = useCallback((source: string, email: boolean): void => send(source, email), [send]);
@@ -196,10 +221,7 @@ export function NotificationDefaultsSection({ csrfToken }: NotificationDefaultsS
         </button>
       </div>
     ) : (
-      <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
-        <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading notification defaults…
-      </div>
+      <NotificationDefaultsSkeleton />
     );
   }
 

@@ -215,15 +215,6 @@ export function LoginView({
           </div>
         </div>
 
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-          >
-            {error}
-          </div>
-        )}
-
         <div className="mt-6">
           {status === 'mfa_required' ? (
             <div className="space-y-3">
@@ -281,7 +272,7 @@ export function LoginView({
               </button>
             </div>
           ) : providersLoading ? (
-            <div role="status" className="text-xs text-ink-secondary">
+            <div role="status" className="flex min-h-[2.5rem] items-center text-xs text-ink-secondary">
               Loading sign-in options…
             </div>
           ) : (
@@ -322,6 +313,17 @@ export function LoginView({
                 .map((p) => (
                   <CredentialsForm key={p.id} provider={p} onSubmit={onCredentials} />
                 ))}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-3 min-h-[2.25rem]">
+          {error && (
+            <div
+              role="alert"
+              className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+            >
+              {error}
             </div>
           )}
         </div>

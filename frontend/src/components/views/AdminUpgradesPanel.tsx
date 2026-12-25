@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import {
   DonationProviderSchema,
@@ -12,8 +12,18 @@ import {
   type UpgradeGoal,
   type UpgradeGoalStatus,
 } from '@homelobby/shared';
-import { ConfirmDialog, Field, Select, TextArea, TextInput } from '../ui';
-import { formatDollars } from '../../lib';
+import {
+  ConfirmDialog,
+  Field,
+  Modal,
+  Select,
+  TextArea,
+  TextInput,
+  ToolButton,
+  ToolTray,
+  useToast,
+} from '../ui';
+import { compareByOrderAndId, formatDollars, keepInView, orderWithFrozenIds } from '../../lib';
 
 export interface AdminUpgradesPanelProps {
   readonly goals: UpgradeGoal[];
@@ -90,6 +100,14 @@ const PROVIDER_LABELS: Record<DonationProvider, string> = {
   other: 'Other',
 };
 
+function compareGoals(a: UpgradeGoal, b: UpgradeGoal): number {
+  return compareByOrderAndId(a.priority, b.priority, a.id, b.id);
+}
+
+function compareDonations(a: DonationLink, b: DonationLink): number {
+  return compareByOrderAndId(a.sortOrder, b.sortOrder, a.id, b.id);
+}
+
 function centsToDollarsInput(cents: number): string {
   return (cents / 100).toFixed(2);
 }
@@ -128,6 +146,28 @@ function donationFormFromItem(link: DonationLink): DonationFormState {
   };
 }
 
+function ListSkeleton({ label }: { readonly label: string }): JSX.Element {
+  return (
+    <ul aria-label={label} aria-busy="true" className="divide-y divide-line-subtle">
+      {[0, 1].map((idx) => (
+        <li key={idx} className="px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              <div className="h-4 w-36 animate-pulse rounded-ctl bg-elevated" />
+              <div className="h-4 w-16 animate-pulse rounded-ctl bg-elevated" />
+              <div className="h-4 w-24 animate-pulse rounded-ctl bg-elevated" />
+            </div>
+            <div className="flex gap-1.5">
+              <div className="h-7 w-9 animate-pulse rounded-ctl bg-elevated sm:w-16" />
+              <div className="h-7 w-9 animate-pulse rounded-ctl bg-elevated sm:w-16" />
+            </div>
+          </div>
+          <div className="mt-2 h-3.5 w-60 animate-pulse rounded-ctl bg-elevated" />
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function AdminUpgradesPanel({
   goals,
@@ -142,19 +182,36 @@ export function AdminUpgradesPanel({
   onUpdateDonation,
   onDeleteDonation,
 }: AdminUpgradesPanelProps): JSX.Element {
-  const [showGoalForm, setShowGoalForm] = useState<boolean>(false);
+  const toast = useToast();
+  const [creatingGoal, setCreatingGoal] = useState<boolean>(false);
   const [editingGoalId, setEditingGoalId] = useState<number | null>(null);
+  const [frozenGoalIds, setFrozenGoalIds] = useState<readonly number[] | null>(null);
   const [goalForm, setGoalForm] = useState<GoalFormState>(DEFAULT_GOAL_FORM);
   const [goalFormError, setGoalFormError] = useState<string | null>(null);
 
-  const [showDonationForm, setShowDonationForm] = useState<boolean>(false);
+  const [creatingDonation, setCreatingDonation] = useState<boolean>(false);
   const [editingDonationId, setEditingDonationId] = useState<number | null>(null);
+  const [frozenDonationIds, setFrozenDonationIds] = useState<readonly number[] | null>(null);
   const [donationForm, setDonationForm] = useState<DonationFormState>(DEFAULT_DONATION_FORM);
   const [donationFormError, setDonationFormError] = useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
+  const goalRowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
+  const donationRowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
+
+  const orderedGoals = useMemo(
+    () => orderWithFrozenIds(goals, frozenGoalIds, compareGoals),
+    [goals, frozenGoalIds],
+  );
+  const orderedDonationLinks = useMemo(
+    () => orderWithFrozenIds(donationLinks, frozenDonationIds, compareDonations),
+    [donationLinks, frozenDonationIds],
+  );
+
   const baseId = useId();
+  const createGoalFormId = `${baseId}-goal-create`;
+  const createDonationFormId = `${baseId}-donation-create`;
   const goalTitleId = `${baseId}-goal-title`;
   const goalStatusId = `${baseId}-goal-status`;
   const goalTargetId = `${baseId}-goal-target`;
@@ -169,47 +226,89 @@ export function AdminUpgradesPanel({
   const donationUrlId = `${baseId}-donation-url`;
   const donationDescriptionId = `${baseId}-donation-description`;
 
+  const resetGoalForm = (): void => {
+    setGoalForm(DEFAULT_GOAL_FORM);
+    setGoalFormError(null);
+  };
 
   const openCreateGoal = (): void => {
     setEditingGoalId(null);
-    setGoalForm(DEFAULT_GOAL_FORM);
-    setGoalFormError(null);
-    setShowGoalForm(true);
+    setFrozenGoalIds(null);
+    resetGoalForm();
+    setCreatingGoal(true);
   };
 
-  const openEditGoal = (goal: UpgradeGoal): void => {
-    setEditingGoalId(goal.id);
-    setGoalForm(goalFormFromItem(goal));
-    setGoalFormError(null);
-    setShowGoalForm(true);
+  const closeCreateGoalModal = (): void => {
+    if (mutating) return;
+    setCreatingGoal(false);
+    resetGoalForm();
   };
 
-  const closeGoalForm = (): void => {
-    setShowGoalForm(false);
-    setEditingGoalId(null);
-    setGoalForm(DEFAULT_GOAL_FORM);
-    setGoalFormError(null);
+  const closeEditGoal = (): void => {
+    const rowEl = editingGoalId !== null ? (goalRowRefs.current.get(editingGoalId) ?? null) : null;
+    keepInView(rowEl, () => {
+      setEditingGoalId(null);
+      setFrozenGoalIds(null);
+      resetGoalForm();
+    });
+  };
+
+  const toggleEditGoal = (goal: UpgradeGoal): void => {
+    if (editingGoalId === goal.id) {
+      closeEditGoal();
+      return;
+    }
+    const rowEl = goalRowRefs.current.get(goal.id) ?? null;
+    keepInView(rowEl, () => {
+      setCreatingGoal(false);
+      setFrozenGoalIds((prev) => prev ?? orderedGoals.map((item) => item.id));
+      setEditingGoalId(goal.id);
+      setGoalForm(goalFormFromItem(goal));
+      setGoalFormError(null);
+    });
+  };
+
+  const resetDonationForm = (): void => {
+    setDonationForm(DEFAULT_DONATION_FORM);
+    setDonationFormError(null);
   };
 
   const openCreateDonation = (): void => {
     setEditingDonationId(null);
-    setDonationForm(DEFAULT_DONATION_FORM);
-    setDonationFormError(null);
-    setShowDonationForm(true);
+    setFrozenDonationIds(null);
+    resetDonationForm();
+    setCreatingDonation(true);
   };
 
-  const openEditDonation = (link: DonationLink): void => {
-    setEditingDonationId(link.id);
-    setDonationForm(donationFormFromItem(link));
-    setDonationFormError(null);
-    setShowDonationForm(true);
+  const closeCreateDonationModal = (): void => {
+    if (mutating) return;
+    setCreatingDonation(false);
+    resetDonationForm();
   };
 
-  const closeDonationForm = (): void => {
-    setShowDonationForm(false);
-    setEditingDonationId(null);
-    setDonationForm(DEFAULT_DONATION_FORM);
-    setDonationFormError(null);
+  const closeEditDonation = (): void => {
+    const rowEl =
+      editingDonationId !== null ? (donationRowRefs.current.get(editingDonationId) ?? null) : null;
+    keepInView(rowEl, () => {
+      setEditingDonationId(null);
+      setFrozenDonationIds(null);
+      resetDonationForm();
+    });
+  };
+
+  const toggleEditDonation = (link: DonationLink): void => {
+    if (editingDonationId === link.id) {
+      closeEditDonation();
+      return;
+    }
+    const rowEl = donationRowRefs.current.get(link.id) ?? null;
+    keepInView(rowEl, () => {
+      setCreatingDonation(false);
+      setFrozenDonationIds((prev) => prev ?? orderedDonationLinks.map((item) => item.id));
+      setEditingDonationId(link.id);
+      setDonationForm(donationFormFromItem(link));
+      setDonationFormError(null);
+    });
   };
 
   const handleGoalSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
@@ -252,12 +351,16 @@ export function AdminUpgradesPanel({
     try {
       if (editingGoalId === null) {
         await onCreateGoal(payload);
+        toast.success('Upgrade goal created');
+        setCreatingGoal(false);
+        resetGoalForm();
       } else {
         await onUpdateGoal(editingGoalId, payload);
+        toast.success('Upgrade goal saved');
+        closeEditGoal();
       }
-      closeGoalForm();
     } catch (err: unknown) {
-      setGoalFormError(err instanceof Error ? err.message : 'Failed to save upgrade goal.');
+      toast.error(err instanceof Error ? err.message : 'Failed to save upgrade goal.');
     }
   };
 
@@ -295,12 +398,16 @@ export function AdminUpgradesPanel({
     try {
       if (editingDonationId === null) {
         await onCreateDonation(payload);
+        toast.success('Donation link created');
+        setCreatingDonation(false);
+        resetDonationForm();
       } else {
         await onUpdateDonation(editingDonationId, payload);
+        toast.success('Donation link saved');
+        closeEditDonation();
       }
-      closeDonationForm();
     } catch (err: unknown) {
-      setDonationFormError(err instanceof Error ? err.message : 'Failed to save donation link.');
+      toast.error(err instanceof Error ? err.message : 'Failed to save donation link.');
     }
   };
 
@@ -308,56 +415,60 @@ export function AdminUpgradesPanel({
     if (!deleteTarget) {
       return;
     }
+    const target = deleteTarget;
 
     try {
-      if (deleteTarget.kind === 'goal') {
-        await onDeleteGoal(deleteTarget.item.id);
-        if (editingGoalId === deleteTarget.item.id) {
-          closeGoalForm();
+      if (target.kind === 'goal') {
+        await onDeleteGoal(target.item.id);
+        toast.success(`Removed ${target.item.title}`);
+        if (editingGoalId === target.item.id) {
+          setEditingGoalId(null);
+          setFrozenGoalIds(null);
+          resetGoalForm();
         }
       } else {
-        await onDeleteDonation(deleteTarget.item.id);
-        if (editingDonationId === deleteTarget.item.id) {
-          closeDonationForm();
+        await onDeleteDonation(target.item.id);
+        toast.success(`Removed ${target.item.label}`);
+        if (editingDonationId === target.item.id) {
+          setEditingDonationId(null);
+          setFrozenDonationIds(null);
+          resetDonationForm();
         }
       }
       setDeleteTarget(null);
-    } catch {
-      // Hook state surfaces API error.
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : target.kind === 'goal'
+            ? 'Failed to delete upgrade goal.'
+            : 'Failed to delete donation link.',
+      );
       setDeleteTarget(null);
     }
   };
 
-  const goalFormNode = showGoalForm ? (
+  const renderGoalForm = (inModal: boolean): JSX.Element => (
     <form
-      id={editingGoalId === null ? undefined : `${baseId}-goal-edit-${editingGoalId}`}
+      id={inModal ? createGoalFormId : `${baseId}-goal-edit-${editingGoalId}`}
       onSubmit={(event) => {
         void handleGoalSubmit(event);
       }}
-      className={`rounded-card border border-line bg-card p-4${
-        editingGoalId !== null ? ' mt-3' : ''
-      }`}
+      className={inModal ? undefined : 'mt-3 rounded-card border border-line bg-surface p-4'}
     >
-      <div className="mb-3 flex items-center justify-between border-b border-line-subtle pb-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
-          {editingGoalId === null ? 'New upgrade goal' : 'Edit upgrade goal'}
-        </h3>
-        <button
-          type="button"
-          onClick={closeGoalForm}
-          aria-label="Close goal form"
-          className="tape-deck-btn h-7 px-2 text-micro"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      </div>
-
-      {goalFormError && (
-        <div
-          role="alert"
-          className="mb-3 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-        >
-          {goalFormError}
+      {!inModal && (
+        <div className="mb-3 flex items-center justify-between border-b border-line-subtle pb-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
+            Edit upgrade goal
+          </h3>
+          <button
+            type="button"
+            onClick={closeEditGoal}
+            aria-label="Close goal form"
+            className="tape-deck-btn h-7 px-2 text-micro"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
 
@@ -449,59 +560,60 @@ export function AdminUpgradesPanel({
           </Field>
         </div>
 
-        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle pt-3">
-          <button
-            type="button"
-            onClick={closeGoalForm}
-            disabled={mutating}
-            className="tape-deck-btn h-9 px-4 text-xs"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Cancel</span>
-          </button>
-          <button
-            type="submit"
-            disabled={mutating}
-            className="tape-deck-btn h-9 px-4 text-xs text-amber"
-          >
-            <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{mutating ? 'Saving…' : 'Save goal'}</span>
-          </button>
-        </div>
+        {!inModal && (
+          <div className="col-span-full flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
+            <p
+              role={goalFormError ? 'alert' : undefined}
+              className="min-h-[1.25rem] text-xs text-status-error"
+            >
+              {goalFormError ?? ''}
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeEditGoal}
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cancel</span>
+              </button>
+              <button
+                type="submit"
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs text-amber"
+              >
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{mutating ? 'Saving…' : 'Save goal'}</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </form>
-  ) : null;
+  );
 
-  const donationFormNode = showDonationForm ? (
+  const renderDonationForm = (inModal: boolean): JSX.Element => (
     <form
-      id={editingDonationId === null ? undefined : `${baseId}-donation-edit-${editingDonationId}`}
+      id={inModal ? createDonationFormId : `${baseId}-donation-edit-${editingDonationId}`}
       onSubmit={(event) => {
         void handleDonationSubmit(event);
       }}
-      className={`rounded-card border border-line bg-card p-4${
-        editingDonationId !== null ? ' mt-3' : ''
-      }`}
+      className={inModal ? undefined : 'mt-3 rounded-card border border-line bg-surface p-4'}
     >
-      <div className="mb-3 flex items-center justify-between border-b border-line-subtle pb-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
-          {editingDonationId === null ? 'New donation link' : 'Edit donation link'}
-        </h3>
-        <button
-          type="button"
-          onClick={closeDonationForm}
-          aria-label="Close donation form"
-          className="tape-deck-btn h-7 px-2 text-micro"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      </div>
-
-      {donationFormError && (
-        <div
-          role="alert"
-          className="mb-3 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-        >
-          {donationFormError}
+      {!inModal && (
+        <div className="mb-3 flex items-center justify-between border-b border-line-subtle pb-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
+            Edit donation link
+          </h3>
+          <button
+            type="button"
+            onClick={closeEditDonation}
+            aria-label="Close donation form"
+            className="tape-deck-btn h-7 px-2 text-micro"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
 
@@ -560,7 +672,7 @@ export function AdminUpgradesPanel({
             onChange={(event) => {
               setDonationForm((prev) => ({ ...prev, enabled: event.target.checked }));
             }}
-            className="h-4 w-4 rounded-ctl border border-line bg-surface accent-amber"
+            className="h-4 w-4 shrink-0 rounded-ctl border border-line bg-surface accent-amber"
           />
           <label
             htmlFor={donationEnabledId}
@@ -599,32 +711,45 @@ export function AdminUpgradesPanel({
           </Field>
         </div>
 
-        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle pt-3">
-          <button
-            type="button"
-            onClick={closeDonationForm}
-            disabled={mutating}
-            className="tape-deck-btn h-9 px-4 text-xs"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Cancel</span>
-          </button>
-          <button
-            type="submit"
-            disabled={mutating}
-            className="tape-deck-btn h-9 px-4 text-xs text-amber"
-          >
-            <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{mutating ? 'Saving…' : 'Save link'}</span>
-          </button>
-        </div>
+        {!inModal && (
+          <div className="col-span-full flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
+            <p
+              role={donationFormError ? 'alert' : undefined}
+              className="min-h-[1.25rem] text-xs text-status-error"
+            >
+              {donationFormError ?? ''}
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeEditDonation}
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cancel</span>
+              </button>
+              <button
+                type="submit"
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs text-amber"
+              >
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{mutating ? 'Saving…' : 'Save link'}</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </form>
-  ) : null;
+  );
+
+  const showInitialLoadError =
+    !loading && error !== null && goals.length === 0 && donationLinks.length === 0;
 
   return (
     <div className="space-y-6">
-      {error && (
+      {showInitialLoadError && (
         <div
           role="alert"
           className="rounded-card border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
@@ -648,78 +773,82 @@ export function AdminUpgradesPanel({
             type="button"
             onClick={openCreateGoal}
             disabled={mutating}
-            className="tape-deck-btn h-9 px-3 text-xs text-amber"
+            className="tape-deck-btn h-9 px-3 text-xs text-amber disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Add goal</span>
           </button>
         </div>
 
-        {editingGoalId === null ? goalFormNode : null}
-
         <div className="rounded-card border border-line bg-card">
           {loading && goals.length === 0 ? (
-            <div className="p-6 text-center text-xs text-ink-secondary">
-              Loading upgrade goals…
-            </div>
+            <ListSkeleton label="Loading upgrade goals" />
           ) : goals.length === 0 ? (
             <div className="p-6 text-center text-xs text-ink-secondary">
               No upgrade goals configured yet. Use Add Goal to create the first milestone.
             </div>
           ) : (
             <ul className="divide-y divide-line-subtle">
-              {goals.map((goal) => {
-                const isEditing = showGoalForm && editingGoalId === goal.id;
+              {orderedGoals.map((goal) => {
+                const isEditing = editingGoalId === goal.id;
                 return (
-                <li key={goal.id} className="px-4 py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-ink">
-                        {goal.title}
-                      </span>
-                      <span className="rounded-ctl border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro uppercase tracking-wider text-amber">
-                        {GOAL_STATUS_LABELS[goal.status]}
-                      </span>
-                      <span className="rounded-ctl border border-line bg-elevated px-1.5 py-0.5 font-mono text-micro text-ink-secondary">
-                        {formatDollars(goal.currentCents)} / {formatDollars(goal.targetCents)}
-                      </span>
-                      <span className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro text-ink-muted">
-                        P{goal.priority}
-                      </span>
-                    </div>
-                    {goal.description && (
-                      <p className="mt-1 truncate text-xs text-ink-secondary">
-                        {goal.description}
-                      </p>
-                    )}
-                  </div>
+                  <li
+                    key={goal.id}
+                    ref={(node) => {
+                      if (node) {
+                        goalRowRefs.current.set(goal.id, node);
+                      } else {
+                        goalRowRefs.current.delete(goal.id);
+                      }
+                    }}
+                    className="px-4 py-3"
+                  >
+                    <div className="flex items-start justify-between gap-2 sm:items-center sm:gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold text-ink">
+                            {goal.title}
+                          </span>
+                          <span className="rounded-ctl border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro uppercase tracking-wider text-amber">
+                            {GOAL_STATUS_LABELS[goal.status]}
+                          </span>
+                          <span className="rounded-ctl border border-line bg-elevated px-1.5 py-0.5 font-mono text-micro text-ink-secondary">
+                            {formatDollars(goal.currentCents)} / {formatDollars(goal.targetCents)}
+                          </span>
+                          <span className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro text-ink-muted">
+                            P{goal.priority}
+                          </span>
+                        </div>
+                        {goal.description && (
+                          <p className="mt-1 truncate text-xs text-ink-secondary">
+                            {goal.description}
+                          </p>
+                        )}
+                      </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      aria-expanded={isEditing}
-                      aria-controls={isEditing ? `${baseId}-goal-edit-${goal.id}` : undefined}
-                      onClick={() => openEditGoal(goal)}
-                      disabled={mutating}
-                      className="tape-deck-btn h-8 px-2.5 text-micro"
-                    >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget({ kind: 'goal', item: goal })}
-                      disabled={mutating}
-                      className="tape-deck-btn h-8 px-2.5 text-micro text-status-error"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Delete</span>
-                    </button>
-                  </div>
-                  </div>
-                  {isEditing ? goalFormNode : null}
-                </li>
+                      <ToolTray className="shrink-0">
+                        <ToolButton
+                          icon={<Pencil className="h-3.5 w-3.5" />}
+                          label="Edit"
+                          ariaLabel={`Edit ${goal.title}`}
+                          ariaExpanded={isEditing}
+                          ariaControls={isEditing ? `${baseId}-goal-edit-${goal.id}` : undefined}
+                          variant={isEditing ? 'accent' : 'default'}
+                          disabled={mutating}
+                          onClick={() => toggleEditGoal(goal)}
+                        />
+                        <ToolButton
+                          icon={<Trash2 className="h-3.5 w-3.5" />}
+                          label="Delete"
+                          ariaLabel={`Delete ${goal.title}`}
+                          variant="danger"
+                          disabled={mutating}
+                          onClick={() => setDeleteTarget({ kind: 'goal', item: goal })}
+                        />
+                      </ToolTray>
+                    </div>
+                    {isEditing ? renderGoalForm(false) : null}
+                  </li>
                 );
               })}
             </ul>
@@ -742,85 +871,169 @@ export function AdminUpgradesPanel({
             type="button"
             onClick={openCreateDonation}
             disabled={mutating}
-            className="tape-deck-btn h-9 px-3 text-xs text-amber"
+            className="tape-deck-btn h-9 px-3 text-xs text-amber disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Add donation link</span>
           </button>
         </div>
 
-        {editingDonationId === null ? donationFormNode : null}
-
         <div className="rounded-card border border-line bg-card">
           {loading && donationLinks.length === 0 ? (
-            <div className="p-6 text-center text-xs text-ink-secondary">
-              Loading donation links…
-            </div>
+            <ListSkeleton label="Loading donation links" />
           ) : donationLinks.length === 0 ? (
             <div className="p-6 text-center text-xs text-ink-secondary">
               No donation links configured yet. Use Add Donation Link to create the first entry.
             </div>
           ) : (
             <ul className="divide-y divide-line-subtle">
-              {donationLinks.map((link) => {
-                const isEditing = showDonationForm && editingDonationId === link.id;
+              {orderedDonationLinks.map((link) => {
+                const isEditing = editingDonationId === link.id;
                 return (
-                <li key={link.id} className="px-4 py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-ink">
-                        {link.label}
-                      </span>
-                      <span className="rounded-ctl border border-line bg-elevated px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
-                        {PROVIDER_LABELS[link.provider]}
-                      </span>
-                      <span
-                        className={`rounded-ctl border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${
-                          link.enabled
-                            ? 'border-status-success/40 bg-status-success/10 text-status-success'
-                            : 'border-line bg-surface text-ink-muted'
-                        }`}
-                      >
-                        {link.enabled ? 'Enabled' : 'Disabled'}
-                      </span>
-                    </div>
-                    <p className="mt-1 truncate text-xs text-ink-secondary">
-                      {link.url}
-                    </p>
-                  </div>
+                  <li
+                    key={link.id}
+                    ref={(node) => {
+                      if (node) {
+                        donationRowRefs.current.set(link.id, node);
+                      } else {
+                        donationRowRefs.current.delete(link.id);
+                      }
+                    }}
+                    className="px-4 py-3"
+                  >
+                    <div className="flex items-start justify-between gap-2 sm:items-center sm:gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold text-ink">
+                            {link.label}
+                          </span>
+                          <span className="rounded-ctl border border-line bg-elevated px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
+                            {PROVIDER_LABELS[link.provider]}
+                          </span>
+                          <span
+                            className={`rounded-ctl border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${
+                              link.enabled
+                                ? 'border-status-success/40 bg-status-success/10 text-status-success'
+                                : 'border-line bg-surface text-ink-muted'
+                            }`}
+                          >
+                            {link.enabled ? 'Enabled' : 'Disabled'}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-xs text-ink-secondary" title={link.url}>
+                          {link.url}
+                        </p>
+                      </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      aria-expanded={isEditing}
-                      aria-controls={isEditing ? `${baseId}-donation-edit-${link.id}` : undefined}
-                      onClick={() => openEditDonation(link)}
-                      disabled={mutating}
-                      className="tape-deck-btn h-8 px-2.5 text-micro"
-                    >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget({ kind: 'donation', item: link })}
-                      disabled={mutating}
-                      className="tape-deck-btn h-8 px-2.5 text-micro text-status-error"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Delete</span>
-                    </button>
-                  </div>
-                  </div>
-                  {isEditing ? donationFormNode : null}
-                </li>
+                      <ToolTray className="shrink-0">
+                        <ToolButton
+                          icon={<Pencil className="h-3.5 w-3.5" />}
+                          label="Edit"
+                          ariaLabel={`Edit ${link.label}`}
+                          ariaExpanded={isEditing}
+                          ariaControls={isEditing ? `${baseId}-donation-edit-${link.id}` : undefined}
+                          variant={isEditing ? 'accent' : 'default'}
+                          disabled={mutating}
+                          onClick={() => toggleEditDonation(link)}
+                        />
+                        <ToolButton
+                          icon={<Trash2 className="h-3.5 w-3.5" />}
+                          label="Delete"
+                          ariaLabel={`Delete ${link.label}`}
+                          variant="danger"
+                          disabled={mutating}
+                          onClick={() => setDeleteTarget({ kind: 'donation', item: link })}
+                        />
+                      </ToolTray>
+                    </div>
+                    {isEditing ? renderDonationForm(false) : null}
+                  </li>
                 );
               })}
             </ul>
           )}
         </div>
       </section>
+
+      <Modal
+        open={creatingGoal}
+        onClose={closeCreateGoalModal}
+        title="New upgrade goal"
+        size="lg"
+        dismissible={!mutating}
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <p
+              role={goalFormError ? 'alert' : undefined}
+              className="min-h-[1.25rem] text-xs text-status-error"
+            >
+              {goalFormError ?? ''}
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeCreateGoalModal}
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cancel</span>
+              </button>
+              <button
+                type="submit"
+                form={createGoalFormId}
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs text-amber"
+              >
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{mutating ? 'Saving…' : 'Save goal'}</span>
+              </button>
+            </div>
+          </div>
+        }
+      >
+        {renderGoalForm(true)}
+      </Modal>
+
+      <Modal
+        open={creatingDonation}
+        onClose={closeCreateDonationModal}
+        title="New donation link"
+        size="lg"
+        dismissible={!mutating}
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <p
+              role={donationFormError ? 'alert' : undefined}
+              className="min-h-[1.25rem] text-xs text-status-error"
+            >
+              {donationFormError ?? ''}
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeCreateDonationModal}
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cancel</span>
+              </button>
+              <button
+                type="submit"
+                form={createDonationFormId}
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs text-amber"
+              >
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{mutating ? 'Saving…' : 'Save link'}</span>
+              </button>
+            </div>
+          </div>
+        }
+      >
+        {renderDonationForm(true)}
+      </Modal>
 
       <ConfirmDialog
         open={deleteTarget !== null}

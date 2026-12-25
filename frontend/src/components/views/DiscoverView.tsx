@@ -6,14 +6,24 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import type {
-  CreateMusicRequest,
-  DiscoverLayoutRowPref,
-  MusicDiscoveryItem,
+import {
+  FEATURE_IDS,
+  type CreateMusicRequest,
+  type DiscoverLayoutRowPref,
+  type MusicDiscoveryItem,
 } from '@homelobby/shared';
 import { useFocusedRow } from '../../hooks/useFocusedRow';
 import { useUnifiedSearch } from '../../hooks/useUnifiedSearch';
-import { BannerStack, DiscoverFooter, OnboardingBanner, ViewToolbar } from '../ui';
+import {
+  BannerStack,
+  DiscoverFooter,
+  FeedRowFrame,
+  OnboardingBanner,
+  ViewToolbar,
+  useDensity,
+  type FeedRowDensity,
+} from '../ui';
+import { keepInView } from '../../lib';
 import { useFooterStats } from '../../hooks/useFooterStats';
 import { postMusicRequest } from '../../services/api';
 import { fetchDiscoverLayout, saveDiscoverLayout } from '../../services/accountApi';
@@ -22,7 +32,7 @@ import { DiscoverSearchResults, type SearchDomainFilter } from './DiscoverSearch
 import { DiscoverCustomizeModal, type DiscoverRowOption } from './DiscoverCustomizeModal';
 import { computeFilterRowKeys, RECENT_ROW_KEY } from '../../discover/activeRowKeys';
 import { createDetailOpeners } from '../../discover/detailOpeners';
-import { AUDIOBOOKS_VIEW, BOOKS_VIEW } from '../../discover/defaultProviders';
+import { AUDIOBOOKS_VIEW, BOOKS_VIEW, MUSIC_VIEW } from '../../discover/defaultProviders';
 import type { DiscoverFilter } from '../../discover/filters';
 import { defineLoad } from '../../discover/registryTypes';
 import { createPeerContext } from '../../discover/peers';
@@ -31,6 +41,16 @@ import {
   getDefaultDiscoverRegistry,
   type DiscoverRegistry,
 } from '../../discover/registry';
+import {
+  computeRowSlots,
+  planEmptyRowCollapse,
+  readCachedRowSlots,
+  writeCachedRowSlots,
+  type CachedRowSlot,
+  type ProviderDeclaredSlot,
+  type RowRect,
+  type RowSlotSpec,
+} from '../../discover/rowSlots';
 import {
   describeDiscoverTopics,
   searchLabelFor,
@@ -42,7 +62,7 @@ import type {
   DiscoverProviderInstance,
 } from '../../discover/registryTypes';
 import { concatRowGroups } from '../../discover/unifiedRows';
-import type { UnifiedRowEntry } from '../../discover/providers/types';
+import type { RegisterRowRef, UnifiedRowEntry } from '../../discover/providers/types';
 import {
   AUDIOBOOK_FORMAT,
   EBOOK_FORMAT,
@@ -56,7 +76,7 @@ import {
   type BrowseHost,
 } from '../browse';
 import type { BrowseRef } from '../../navigation';
-import { DetailHost, createDefaultDetailRegistry, useDetailHost } from '../../detail';
+import { DetailHost, createDefaultDetailRegistry, useDetailHost, type DetailRef } from '../../detail';
 
 export interface DiscoverViewProps {
   readonly active: boolean;
@@ -85,6 +105,72 @@ const NO_LIBRARY_FORMATS: LibraryFormatsLookup = {
 const NO_REQUESTED_BOOKS: ReadonlySet<string> = new Set<string>();
 const noopAsync = (): Promise<void> => Promise.resolve();
 const noop = (): void => undefined;
+const SKELETON_CARD_COUNT = 8;
+
+function FeedRowSkeleton({
+  rowKey,
+  title,
+  density,
+  registerRowRef,
+}: {
+  readonly rowKey: string;
+  readonly title: string;
+  readonly density: FeedRowDensity;
+  readonly registerRowRef: RegisterRowRef;
+}): JSX.Element {
+  const compact = useDensity() === 'compact';
+  return (
+    <div aria-busy="true" data-row-skeleton={rowKey}>
+      <FeedRowFrame
+        rowKey={rowKey}
+        title={title}
+        isFocused={false}
+        registerRowRef={registerRowRef}
+        cardDensity={density}
+        fullWidth
+      >
+        {Array.from({ length: SKELETON_CARD_COUNT }).map((_, idx) =>
+          density === 'wide' ? (
+            <div
+              key={`${rowKey}-sk-${idx}`}
+              className="aspect-[16/9] w-full animate-pulse rounded-card border border-line-subtle bg-card"
+            />
+          ) : (
+            <div
+              key={`${rowKey}-sk-${idx}`}
+              className="flex flex-col overflow-hidden rounded-card border border-line-subtle bg-card"
+            >
+              <div
+                className={`w-full animate-pulse bg-elevated ${
+                  density === 'square' ? 'aspect-square' : 'aspect-[2/3]'
+                }`}
+              />
+              <div className={`flex flex-1 flex-col gap-0.5 ${compact ? 'p-1.5' : 'p-2.5'}`}>
+                <div className="text-xs font-semibold leading-snug">
+                  <span className="block h-[2.75em] w-4/5 animate-pulse rounded-ctl bg-elevated" />
+                </div>
+                <div className="text-micro">
+                  <span className="block h-[1.35em] w-1/2 animate-pulse rounded-ctl bg-elevated" />
+                </div>
+              </div>
+            </div>
+          ),
+        )}
+      </FeedRowFrame>
+    </div>
+  );
+}
+
+function inferRowDensity(
+  key: string,
+  declaredByKey: ReadonlyMap<string, ProviderDeclaredSlot>,
+): FeedRowDensity {
+  const declared = declaredByKey.get(key);
+  if (declared) return declared.density;
+  if (key.startsWith('music-')) return 'square';
+  if (key.startsWith('browse_')) return 'wide';
+  return 'poster';
+}
 
 function mergeDiscoverPrefs(
   available: readonly DiscoverRowOption[],
@@ -148,10 +234,38 @@ export function DiscoverView({
     setLocalFilter(initialFilter);
   }, [initialFilter]);
 
-  const [loading, setLoading] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(active);
   const [reloadTick, setReloadTick] = useState<number>(0);
+  const [cachedSlots, setCachedSlots] = useState<CachedRowSlot[]>(() => readCachedRowSlots(userId));
+  const [settledProviders, setSettledProviders] = useState<ReadonlySet<string>>(() => new Set());
+  const prevUserIdRef = useRef<number | null>(userId);
+  const rowElementsRef = useRef<Map<string, HTMLElement>>(new Map());
+  const displaySlotKeysRef = useRef<readonly string[]>([]);
+  const displaySlotsRef = useRef<readonly RowSlotSpec[]>([]);
+
+  useEffect(() => {
+    if (prevUserIdRef.current !== userId) {
+      prevUserIdRef.current = userId;
+      setCachedSlots(readCachedRowSlots(userId));
+      setSettledProviders(new Set());
+    }
+  }, [userId]);
+
+  // Changing the domain filter tab resets the feed scroller to the top.
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+  }, [filter]);
+
   const footerStats = useFooterStats(active, userId, reloadTick);
-  const footer = <DiscoverFooter stats={footerStats} />;
+  const safeFooterStats = Array.isArray(footerStats) ? footerStats : [];
+  const footer = (
+    <DiscoverFooter
+      stats={safeFooterStats}
+      loading={loading && safeFooterStats.length === 0 && availableFeatures.has(FEATURE_IDS.stats)}
+    />
+  );
   const [quickQuery, setQuickQuery] = useState<string>('');
   const [searchDomainFilter, setSearchDomainFilter] = useState<SearchDomainFilter>(
     () => registry.getFilter(initialFilter)?.searchDomain ?? 'all',
@@ -207,20 +321,76 @@ export function DiscoverView({
   for (const provider of providers) {
     instances.push(provider.useProvider(hostCtx));
   }
+  const instancesRef = useRef<readonly DiscoverProviderInstance[]>(instances);
+  instancesRef.current = instances;
+  const currentDetailRef = useRef<DetailRef | null>(detailHost.current?.ref ?? null);
+  currentDetailRef.current = detailHost.current?.ref ?? null;
   const peerCtx = createPeerContext(hostCtx, providers, instances);
 
-  // Without book services neither provider is mounted, so there is no view to read.
+  // Without book/music services those providers are absent, so there is no view to read.
   const books = providers.some((provider) => provider.id === BOOKS_VIEW.id)
     ? peerCtx.view(BOOKS_VIEW)
     : null;
   const audiobooks = providers.some((provider) => provider.id === AUDIOBOOKS_VIEW.id)
     ? peerCtx.view(AUDIOBOOKS_VIEW)
     : null;
+  const music = providers.some((provider) => provider.id === MUSIC_VIEW.id)
+    ? peerCtx.view(MUSIC_VIEW)
+    : null;
+  const musicRef = useRef(music);
+  musicRef.current = music;
   const bookDiscoverCanRequest = books?.bookDiscoverCanRequest ?? false;
   const ebookFormats = books?.libraryFormats ?? NO_LIBRARY_FORMATS;
   const audiobookFormats = audiobooks?.libraryFormats ?? NO_LIBRARY_FORMATS;
   const filteredRecent = instances.find((instance) => instance.filteredRecent)?.filteredRecent;
   const showFilteredRecentRow = filteredRecent?.show ?? false;
+
+  const markProviderSettled = useCallback((providerId: string): void => {
+    const ownedKeys = displaySlotsRef.current
+      .filter((slot) => slot.providerId === providerId)
+      .map((slot) => slot.key);
+    const applySettle = (): void => {
+      setSettledProviders((prev) => {
+        if (prev.has(providerId)) return prev;
+        const next = new Set(prev);
+        next.add(providerId);
+        return next;
+      });
+    };
+
+    const scroller = scrollContainerRef.current;
+    if (!scroller || ownedKeys.length === 0) {
+      applySettle();
+      return;
+    }
+
+    const viewportRect = scroller.getBoundingClientRect();
+    const viewport: RowRect = { top: viewportRect.top, bottom: viewportRect.bottom };
+    const rects = new Map<string, RowRect>();
+    for (const [key, el] of rowElementsRef.current.entries()) {
+      const r = el.getBoundingClientRect();
+      rects.set(key, { top: r.top, bottom: r.bottom });
+    }
+    const ownedSet = new Set(ownedKeys);
+    let anchorKey: string | null = null;
+    for (const key of ownedKeys) {
+      const plan = planEmptyRowCollapse(key, displaySlotKeysRef.current, rects, viewport, ownedSet);
+      if (plan.mode === 'anchored') {
+        anchorKey = plan.anchorKey;
+        break;
+      }
+    }
+
+    if (anchorKey !== null) {
+      const anchorEl = rowElementsRef.current.get(anchorKey) ?? null;
+      keepInView(anchorEl, applySettle);
+    } else {
+      applySettle();
+    }
+  }, []);
+
+  const markProviderSettledRef = useRef(markProviderSettled);
+  markProviderSettledRef.current = markProviderSettled;
 
   useEffect(() => {
     if (!active) {
@@ -238,7 +408,13 @@ export function DiscoverView({
         }
       },
     });
-    const steps = [...instances.map((instance) => instance.load), layoutLoad];
+    const steps: ReadonlyArray<{ readonly providerId: string | null; readonly step: DiscoverProviderInstance['load'] }> = [
+      ...instances.map((instance, index) => ({
+        providerId: providers[index]?.id ?? null,
+        step: instance.load,
+      })),
+      { providerId: null, step: layoutLoad },
+    ];
     let remaining = steps.length;
     const settle = (): void => {
       remaining -= 1;
@@ -246,15 +422,21 @@ export function DiscoverView({
         setLoading(false);
       }
     };
-    for (const step of steps) {
+    for (const { providerId, step } of steps) {
       step
         .start()
         .then(
           (value) => {
-            if (!cancelled) step.apply({ status: 'fulfilled', value });
+            if (!cancelled) {
+              step.apply({ status: 'fulfilled', value });
+              if (providerId !== null) markProviderSettledRef.current(providerId);
+            }
           },
           (reason: unknown) => {
-            if (!cancelled) step.apply({ status: 'rejected', reason });
+            if (!cancelled) {
+              step.apply({ status: 'rejected', reason });
+              if (providerId !== null) markProviderSettledRef.current(providerId);
+            }
           },
         )
         .finally(settle);
@@ -292,7 +474,7 @@ export function DiscoverView({
             ),
           item.artist || item.title,
         );
-        setReloadTick((t) => t + 1);
+        musicRef.current?.patchItemRequested(item);
       } finally {
         setMusicRequestingId(null);
       }
@@ -306,7 +488,7 @@ export function DiscoverView({
       setMusicRequestingId(key);
       try {
         await runThenNotifyRequested(() => postMusicRequest(input, csrfToken), input.artist);
-        setReloadTick((t) => t + 1);
+        musicRef.current?.patchCustomItemRequested(input);
         return true;
       } catch {
         return false;
@@ -338,7 +520,13 @@ export function DiscoverView({
   const detailRegistry = useMemo(
     () =>
       createDefaultDetailRegistry({
-        onChanged: () => setReloadTick((t) => t + 1),
+        onChanged: () => {
+          const ref = currentDetailRef.current;
+          if (!ref) return;
+          for (const instance of instancesRef.current) {
+            instance.onItemChanged?.(ref);
+          }
+        },
         requestMusicItem: handleRequestMusicItem,
         requestCustomMusic: handleRequestCustomMusic,
         musicRequestingId,
@@ -368,9 +556,42 @@ export function DiscoverView({
     ],
   );
 
-  const availableUnifiedRows: UnifiedRowEntry[] = concatRowGroups(
-    instances.map((instance) => instance.buildRows(peerCtx)),
+  const declaredSlots = useMemo<ProviderDeclaredSlot[]>(() => {
+    const out: ProviderDeclaredSlot[] = [];
+    for (const provider of providers) {
+      if (!provider.declaredSlots) continue;
+      const list =
+        typeof provider.declaredSlots === 'function'
+          ? provider.declaredSlots()
+          : provider.declaredSlots;
+      for (const slot of list) {
+        out.push({ ...slot, providerId: provider.id });
+      }
+    }
+    return out;
+  }, [providers]);
+
+  const declaredByKey = useMemo(
+    () => new Map(declaredSlots.map((slot) => [slot.key, slot])),
+    [declaredSlots],
   );
+  const enabledProviderIds = useMemo(() => new Set(providers.map((p) => p.id)), [providers]);
+  const providerOrder = useMemo(() => providers.map((p) => p.id), [providers]);
+
+  const rowGroups = instances.map((instance, index) => ({
+    providerId: providers[index]?.id ?? null,
+    rows: instance.buildRows(peerCtx),
+  }));
+  const availableUnifiedRows: UnifiedRowEntry[] = concatRowGroups(
+    rowGroups.map((group) => group.rows),
+  );
+  const rowProviderByKey = new Map<string, string | null>();
+  for (const group of rowGroups) {
+    for (const row of group.rows) {
+      rowProviderByKey.set(row.key, group.providerId);
+    }
+  }
+  const resolvedByKey = new Map(availableUnifiedRows.map((row) => [row.key, row]));
 
   const mergedPrefs = useMemo(
     () =>
@@ -394,6 +615,48 @@ export function DiscoverView({
     return ordered;
   }, [availableUnifiedRows, mergedPrefs]);
 
+  const orderedSlots = computeRowSlots({
+    savedLayout,
+    declaredSlots,
+    cachedSlots,
+    resolvedRows: availableUnifiedRows.map((row) => ({
+      key: row.key,
+      title: row.title,
+      density: inferRowDensity(row.key, declaredByKey),
+      providerId: rowProviderByKey.get(row.key) ?? null,
+    })),
+    enabledProviderIds,
+    providerOrder,
+  });
+
+  // Render every resolved row in its slot position, plus skeletons for slots whose provider
+  // has not settled yet during an active load.
+  const displaySlots: RowSlotSpec[] = orderedSlots.filter((slot) => {
+    if (resolvedByKey.has(slot.key)) return true;
+    if (!active) return false;
+    if (slot.providerId !== null) {
+      return !settledProviders.has(slot.providerId);
+    }
+    return loading;
+  });
+  displaySlotsRef.current = displaySlots;
+  displaySlotKeysRef.current = displaySlots.map((slot) => slot.key);
+
+  const resolvedCacheEntries: CachedRowSlot[] = visibleUnifiedRows.map((row) => ({
+    key: row.key,
+    title: row.title,
+    density: inferRowDensity(row.key, declaredByKey),
+    providerId: rowProviderByKey.get(row.key) ?? null,
+  }));
+  const resolvedCacheSignature = resolvedCacheEntries
+    .map((entry) => `${entry.key}:${entry.title}:${entry.density}:${entry.providerId ?? ''}`)
+    .join('\n');
+
+  useEffect(() => {
+    if (!active || loading || resolvedCacheEntries.length === 0) return;
+    writeCachedRowSlots(userId, resolvedCacheEntries);
+  }, [active, loading, userId, resolvedCacheSignature]);
+
   const rawRowKeys = computeFilterRowKeys({
     filter,
     visibleRowKeys: visibleUnifiedRows.map((r) => r.key),
@@ -409,6 +672,18 @@ export function DiscoverView({
   const { focusedKey, registerRowRef } = useFocusedRow(activeRowKeys, {
     scrollContainerRef,
   });
+
+  const registerFeedRowRef = useCallback(
+    (key: string, el: HTMLElement | null): void => {
+      if (el) {
+        rowElementsRef.current.set(key, el);
+      } else {
+        rowElementsRef.current.delete(key);
+      }
+      registerRowRef(key, el);
+    },
+    [registerRowRef],
+  );
 
   const handleOpenCustomize = useCallback((): void => {
     setDraftPrefs(mergedPrefs);
@@ -450,6 +725,21 @@ export function DiscoverView({
     void saveDiscoverLayout(draftPrefs, csrfToken)
       .then((res) => {
         setSavedLayout(res.rows);
+        const nextSlots = computeRowSlots({
+          savedLayout: res.rows,
+          declaredSlots,
+          cachedSlots,
+          resolvedRows: availableUnifiedRows.map((row) => ({
+            key: row.key,
+            title: row.title,
+            density: inferRowDensity(row.key, declaredByKey),
+            providerId: rowProviderByKey.get(row.key) ?? null,
+          })),
+          enabledProviderIds,
+          providerOrder,
+        });
+        setCachedSlots(nextSlots);
+        writeCachedRowSlots(userId, nextSlots);
         setCustomizeOpen(false);
       })
       .catch((err: unknown) => {
@@ -458,7 +748,18 @@ export function DiscoverView({
       .finally(() => {
         setSavingLayout(false);
       });
-  }, [csrfToken, draftPrefs]);
+  }, [
+    csrfToken,
+    draftPrefs,
+    declaredSlots,
+    cachedSlots,
+    availableUnifiedRows,
+    declaredByKey,
+    rowProviderByKey,
+    enabledProviderIds,
+    providerOrder,
+    userId,
+  ]);
 
   const anyConfigured = instances.some((instance) => instance.configured);
 
@@ -619,13 +920,13 @@ export function DiscoverView({
         </div>
       ) : (
         <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto pt-4 pr-1">
-          {loading && !anyConfigured ? (
+          {loading && !anyConfigured && displaySlots.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-3 py-16 text-ink-secondary">
               <Loader2 className="h-6 w-6 animate-spin text-amber" aria-hidden="true" />
               <p className="font-mono text-xs uppercase tracking-wider">Loading Discover feed…</p>
             </div>
           ) : filter === 'all' ? (
-            !anyConfigured ? (
+            !anyConfigured && displaySlots.length === 0 ? (
               <div className="mx-auto my-10 max-w-lg rounded-card border border-line bg-surface p-6 text-center">
                 <Compass className="mx-auto mb-3 h-8 w-8 text-amber" aria-hidden="true" />
                 <h2 className="text-sm font-bold uppercase tracking-wider text-ink">
@@ -644,7 +945,7 @@ export function DiscoverView({
                   </button>
                 )}
               </div>
-            ) : visibleUnifiedRows.length === 0 ? (
+            ) : displaySlots.length === 0 ? (
               <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
                 All Discover rows are hidden. Click{' '}
                 <button
@@ -663,9 +964,20 @@ export function DiscoverView({
                 ))}
                 <BannerStack csrfToken={csrfToken} />
                 {onboardingBanner}
-                {visibleUnifiedRows.map((entry) =>
-                  entry.render(focusedKey === entry.key, registerRowRef),
-                )}
+                {displaySlots.map((slot) => {
+                  const entry = resolvedByKey.get(slot.key);
+                  return entry ? (
+                    entry.render(focusedKey === entry.key, registerFeedRowRef)
+                  ) : (
+                    <FeedRowSkeleton
+                      key={slot.key}
+                      rowKey={slot.key}
+                      title={slot.title}
+                      density={slot.density}
+                      registerRowRef={registerFeedRowRef}
+                    />
+                  );
+                })}
               </div>
             )
           ) : (

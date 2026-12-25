@@ -2,6 +2,8 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import {
   AdminFeaturesResponseSchema,
+  BulkFeatureAccessRequestSchema,
+  BulkFeatureAccessResponseSchema,
   FeatureAccessListResponseSchema,
   FeaturesResponseSchema,
   SetFeatureAccessRequestSchema,
@@ -28,12 +30,19 @@ export async function registerFeaturesRoutes(
     opts.sessionSecret,
   );
 
+  const getDbUsersBySubject = () => {
+    const dbUsers = listUsers(opts.db);
+    return {
+      dbUsers,
+      bySubject: new Map(
+        dbUsers.flatMap((user) => (user.subject === null ? [] : [[user.subject, user] as const])),
+      ),
+    };
+  };
+
   const listFeatureAccess = async () => {
     const directoryUsers = await opts.userDirectory.listUsers();
-    const dbUsers = listUsers(opts.db);
-    const dbUsersBySubject = new Map(
-      dbUsers.flatMap((user) => (user.subject === null ? [] : [[user.subject, user] as const])),
-    );
+    const { dbUsers, bySubject: dbUsersBySubject } = getDbUsersBySubject();
     const seen = new Set<string>();
     const users = [];
 
@@ -118,6 +127,69 @@ export async function registerFeaturesRoutes(
 
   app.get('/api/admin/feature-access', { preHandler: [requireAuth, requireAdmin] }, async () =>
     listFeatureAccess(),
+  );
+
+  // Registered before /:subject so "bulk" is never parsed as a subject parameter.
+  app.put(
+    '/api/admin/feature-access/bulk',
+    { preHandler: [requireAuth, requireAdmin, requireCsrf] },
+    async (request, reply) => {
+      const parsed = BulkFeatureAccessRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'Invalid bulk feature access' });
+      }
+      const { subjects, featureId, denied } = parsed.data;
+      const uniqueSubjects = [...new Set(subjects)];
+      const invalidSubjects = uniqueSubjects.filter((subject) => parseSubject(subject) === null);
+      if (invalidSubjects.length > 0) {
+        return reply.code(400).send({
+          error: `Invalid user subject(s): ${invalidSubjects.join(', ')}`,
+          invalidSubjects,
+        });
+      }
+      const knownFeatureIds = new Set(opts.features.adminList().map((f) => f.id));
+      if (!knownFeatureIds.has(featureId)) {
+        return reply.code(400).send({ error: `Unknown feature: ${featureId}` });
+      }
+
+      const { bySubject } = getDbUsersBySubject();
+      const skipped: string[] = [];
+      const targets: string[] = [];
+      for (const subject of uniqueSubjects) {
+        if (bySubject.get(subject)?.role === 'admin') {
+          skipped.push(subject);
+        } else {
+          targets.push(subject);
+        }
+      }
+
+      // FeatureService does not expose db and owns the in-memory userDenials cache alongside SQLite,
+      // so validated updates run sequentially through setUserDeniedFeatures.
+      for (const subject of targets) {
+        const nextDenied = new Set(opts.features.getUserDeniedIds(subject));
+        if (denied) {
+          nextDenied.add(featureId);
+        } else {
+          nextDenied.delete(featureId);
+        }
+        opts.features.setUserDeniedFeatures(subject, [...nextDenied].sort());
+      }
+
+      request.log.info(
+        {
+          featureId,
+          denied,
+          updatedCount: targets.length,
+          skippedCount: skipped.length,
+          adminUserId: request.authSession?.user.id,
+        },
+        'Bulk feature access changed',
+      );
+      return BulkFeatureAccessResponseSchema.parse({
+        ...(await listFeatureAccess()),
+        skipped,
+      });
+    },
   );
 
   app.put<{ Params: { subject: string } }>(

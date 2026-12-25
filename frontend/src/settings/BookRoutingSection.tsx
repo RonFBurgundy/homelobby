@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Loader2, RefreshCw } from 'lucide-react';
+import { ArrowLeftRight, RefreshCw } from 'lucide-react';
 import { BOOK_ROUTING_AUTO, type AdminBookRoutingResponse } from '@homelobby/shared';
 import { fetchAdminBookRouting, updateAdminBookRouting } from '../services/bookRoutingApi';
-import { Field, ListRow } from '../components/ui';
+import { Field, ListRow, useToast } from '../components/ui';
 import { FeatureSwitch } from './FeaturesSection';
 import {
   buildBookRoutingPatch,
@@ -62,7 +62,7 @@ export function BookRoutingForm({
       <div className="space-y-1">
         <h3
           id="book-routing-title"
-          className="flex items-center gap-2 text-sm font-semibold text-ink"
+          className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-ink"
         >
           <ArrowLeftRight className="h-4 w-4 text-amber" aria-hidden="true" />
           Request routing
@@ -143,21 +143,7 @@ export function BookRoutingForm({
         >
           {status.saving ? 'Saving…' : 'Save'}
         </button>
-        {status.saved ? (
-          <span role="status" className="text-xs text-status-success">
-            Saved
-          </span>
-        ) : null}
       </div>
-
-      {status.error ? (
-        <div
-          role="alert"
-          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
-        >
-          {status.error}
-        </div>
-      ) : null}
     </section>
   );
 }
@@ -168,6 +154,7 @@ export interface BookRoutingSectionProps {
 
 /** Admin editor for choosing which configured integration fulfils ebook vs audiobook requests. */
 export function BookRoutingSection({ csrfToken }: BookRoutingSectionProps): JSX.Element | null {
+  const toast = useToast();
   const [data, setData] = useState<AdminBookRoutingResponse | null>(null);
   const [draft, setDraft] = useState<BookRoutingDraft | null>(null);
   const [status, setStatus] = useState<BookRoutingStatus>(IDLE_BOOK_ROUTING_STATUS);
@@ -221,20 +208,18 @@ export function BookRoutingSection({ csrfToken }: BookRoutingSectionProps): JSX.
         if (!mountedRef.current) return;
         setData(fresh);
         setDraft(draftFromBookRouting(fresh));
-        setStatus({ saving: false, saved: true, error: null });
+        setStatus(IDLE_BOOK_ROUTING_STATUS);
+        toast.success('Request routing saved');
       })
       .catch((err: unknown) => {
         inFlightRef.current = false;
         console.error('Unable to save request routing settings', err);
         if (!mountedRef.current) return;
         const reason = err instanceof Error && err.message ? ` ${err.message}` : '';
-        setStatus({
-          saving: false,
-          saved: false,
-          error: `Could not save request routing.${reason}`,
-        });
+        setStatus(IDLE_BOOK_ROUTING_STATUS);
+        toast.error(`Could not save request routing.${reason}`);
       });
-  }, [csrfToken, data, draft]);
+  }, [csrfToken, data, draft, toast]);
 
   if (data === null || draft === null) {
     return loadError ? (
@@ -253,10 +238,21 @@ export function BookRoutingSection({ csrfToken }: BookRoutingSectionProps): JSX.
         </button>
       </div>
     ) : (
-      <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
-        <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading request routing…
-      </div>
+      <section
+        aria-label="Loading request routing"
+        className="animate-pulse space-y-4 rounded-card border border-line-subtle bg-card p-3"
+      >
+        <div className="space-y-1.5">
+          <div className="h-4 w-36 rounded-ctl bg-elevated" />
+          <div className="h-3 w-72 rounded-ctl bg-elevated" />
+        </div>
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <div className="h-11 w-full rounded-ctl bg-elevated" />
+          <div className="h-11 w-full rounded-ctl bg-elevated" />
+        </div>
+        <div className="h-14 w-full rounded-card bg-elevated" />
+        <div className="h-11 w-20 rounded-ctl bg-elevated" />
+      </section>
     );
   }
 

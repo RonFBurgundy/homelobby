@@ -73,3 +73,17 @@ export const SetFeatureAccessRequestSchema = z
   .object({ deniedFeatureIds: z.array(FeatureIdSchema) })
   .strict();
 export type SetFeatureAccessRequest = z.infer<typeof SetFeatureAccessRequestSchema>;
+
+export const BulkFeatureAccessRequestSchema = z
+  .object({
+    subjects: z.array(z.string().trim().min(1).max(200)).min(1).max(500),
+    featureId: z.string().min(1).max(80),
+    denied: z.boolean(),
+  })
+  .strict();
+export type BulkFeatureAccessRequest = z.infer<typeof BulkFeatureAccessRequestSchema>;
+
+export const BulkFeatureAccessResponseSchema = FeatureAccessListResponseSchema.extend({
+  skipped: z.array(z.string()),
+});
+export type BulkFeatureAccessResponse = z.infer<typeof BulkFeatureAccessResponseSchema>;

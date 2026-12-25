@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Globe } from 'lucide-react';
 import type { AccountPanelProps } from '../../../account/panels';
-import { Select, TextInput } from '../../ui';
+import { Field, Select, TextInput, useToast } from '../../ui';
 import { fetchSeerrDiscoverPrefs, updateSeerrDiscoverPrefs } from '../../../services/accountApi';
 
 const REGIONS: readonly string[] = [
@@ -15,12 +15,12 @@ const LANGUAGES: readonly string[] = [
 /** Region and language for the movies and shows discovery rows; loads and saves its own settings. */
 export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Element {
   const formId = useId();
+  const toast = useToast();
   const [region, setRegion] = useState('');
   const [language, setLanguage] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,7 +45,6 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
     e.preventDefault();
     if (!csrfToken) return;
     setSaving(true);
-    setMessage(null);
     try {
       const saved = await updateSeerrDiscoverPrefs(
         { region: region.trim() || null, originalLanguage: language.trim() || null },
@@ -53,10 +52,10 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
       );
       setRegion(saved.region ?? '');
       setLanguage(saved.originalLanguage ?? '');
-      setMessage('Saved');
+      toast.success('Saved');
     } catch (err) {
       console.warn('Failed to save Seerr discovery prefs', err);
-      setMessage('Could not save discovery settings');
+      toast.error('Could not save discovery settings');
     } finally {
       setSaving(false);
     }
@@ -79,12 +78,8 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
             </p>
           ) : (
             <>
-              <div>
-                <label htmlFor={`${formId}-region`} className="mb-1 block text-tiny text-ink-secondary">
-                  Region
-                </label>
+              <Field label="Region">
                 <TextInput
-                  id={`${formId}-region`}
                   name="seerrRegion"
                   type="text"
                   list={`${formId}-region-options`}
@@ -92,18 +87,14 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
                   onChange={(e) => setRegion(e.target.value)}
                   placeholder="e.g. US or United States (blank for none)"
                 />
-                <datalist id={`${formId}-region-options`}>
-                  {REGIONS.map((code) => (
-                    <option key={code} value={code} />
-                  ))}
-                </datalist>
-              </div>
-              <div>
-                <label htmlFor={`${formId}-lang`} className="mb-1 block text-tiny text-ink-secondary">
-                  Original language
-                </label>
+              </Field>
+              <datalist id={`${formId}-region-options`}>
+                {REGIONS.map((code) => (
+                  <option key={code} value={code} />
+                ))}
+              </datalist>
+              <Field label="Original language">
                 <Select
-                  id={`${formId}-lang`}
                   name="seerrOriginalLanguage"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
@@ -115,7 +106,7 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
                     </option>
                   ))}
                 </Select>
-              </div>
+              </Field>
               <div className="flex items-center gap-3">
                 <button
                   type="submit"
@@ -123,11 +114,6 @@ export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Eleme
                 >
                   {saving ? 'Saving…' : 'Save'}
                 </button>
-                {message && (
-                  <span role="status" className="text-xs text-ink-secondary">
-                    {message}
-                  </span>
-                )}
               </div>
             </>
           )}

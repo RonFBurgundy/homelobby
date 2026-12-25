@@ -19,7 +19,15 @@ import {
   usePreferences,
   useStatus,
 } from './hooks';
-import { DensityProvider, ReadOnlyBar } from './components/ui';
+import {
+  DensityProvider,
+  ReadOnlyBar,
+  ToastProvider,
+  clearBannerCache,
+  prefetchBanners,
+} from './components/ui';
+import { clearOnboardingCardsCache, prefetchOnboardingCards } from './onboarding';
+import { clearMusicOnboardingCache, prefetchMusicOnboarding } from './discover/providers/music';
 import { fetchHealth } from './services';
 import {
   HOME_ROUTE,
@@ -120,6 +128,30 @@ export function App(): JSX.Element {
   useEffect(() => {
     document.title = appName;
   }, [appName]);
+
+  // Prime top-of-feed banner caches as soon as the session is authenticated so Discover
+  // and library views render banners on first paint without pushing rows down.
+  const prevBannerUserRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (auth.status !== 'authenticated') {
+      if (prevBannerUserRef.current !== null) {
+        clearBannerCache();
+        clearOnboardingCardsCache();
+        clearMusicOnboardingCache();
+        prevBannerUserRef.current = null;
+      }
+      return;
+    }
+    if (prevBannerUserRef.current !== null && prevBannerUserRef.current !== userId) {
+      clearBannerCache();
+      clearOnboardingCardsCache();
+      clearMusicOnboardingCache();
+    }
+    prevBannerUserRef.current = userId;
+    void prefetchBanners();
+    void prefetchOnboardingCards('discover');
+    void prefetchMusicOnboarding(userId);
+  }, [auth.status, userId]);
 
   const lastHashRef = useRef<string>(window.location.hash);
   useHistoryLayer(menuOpen, () => setMenuOpen(false));
@@ -400,6 +432,7 @@ export function App(): JSX.Element {
     <PreferencesProvider value={preferencesState}>
     <FeaturesProvider available={featuresState.available}>
     <DensityProvider density={preferencesState.preferences.density}>
+    <ToastProvider>
     <div className="flex h-dvh flex-col bg-obsidian text-ink">
       <ReadOnlyBar readOnly={health?.readOnly === true} />
       <Header
@@ -455,6 +488,7 @@ export function App(): JSX.Element {
         </PageFrame>
       </main>
     </div>
+    </ToastProvider>
     </DensityProvider>
     </FeaturesProvider>
     </PreferencesProvider>

@@ -42,6 +42,14 @@ export function ListeningHistoryBody({
           {error}
         </p>
       ) : null}
+      {loading && items.length === 0 && !error ? (
+        <div role="status" aria-label="Loading listening history" className="min-h-[14rem] space-y-2">
+          <div className="h-12 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-12 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-12 animate-pulse rounded-ctl bg-elevated" />
+          <div className="h-12 animate-pulse rounded-ctl bg-elevated" />
+        </div>
+      ) : null}
       {items.length === 0 && !error && !loading ? (
         <p className="text-xs text-ink-muted">
           Nothing played yet. Listens from Plex show up here once scrobbling is on.

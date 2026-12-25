@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { AdminFeatureItem } from '@homelobby/shared';
 import { fetchAdminFeatures, updateFeature } from '../services/featuresApi';
-import { ListRow } from '../components/ui';
+import { ListRow, useToast } from '../components/ui';
 import {
   INITIAL_FEATURE_SWITCH_STATE,
   displayedEnabled,
@@ -11,7 +11,8 @@ import {
 } from './featureSwitchState';
 
 export interface FeatureSwitchProps {
-  readonly labelId: string;
+  readonly labelId?: string;
+  readonly ariaLabel?: string;
   readonly checked: boolean;
   readonly disabled: boolean;
   readonly busy: boolean;
@@ -19,13 +20,14 @@ export interface FeatureSwitchProps {
 }
 
 /** Accessible on/off switch with a 44 px touch target. */
-export function FeatureSwitch({ labelId, checked, disabled, busy, onChange }: FeatureSwitchProps): JSX.Element {
+export function FeatureSwitch({ labelId, ariaLabel, checked, disabled, busy, onChange }: FeatureSwitchProps): JSX.Element {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-labelledby={labelId}
+      aria-labelledby={ariaLabel ? undefined : labelId}
+      aria-label={ariaLabel}
       aria-busy={busy ? 'true' : undefined}
       disabled={disabled}
       onClick={() => onChange(!checked)}
@@ -111,14 +113,6 @@ export function FeatureList({ state, canSave, onToggle, onOpenConnections }: Fea
       <p className="text-xs text-ink-secondary">
         Turning a feature off hides it for everyone and blocks it on the server. Requests and history are kept.
       </p>
-      {state.error ? (
-        <div
-          role="alert"
-          className="break-words rounded-card border border-status-error/40 bg-status-error/10 p-3 text-xs text-status-error"
-        >
-          {state.error}
-        </div>
-      ) : null}
       {features.length === 0 ? (
         <p className="rounded-card border border-line-subtle bg-card p-4 text-xs text-ink-secondary">
           This server does not report any features.
@@ -171,10 +165,33 @@ export interface FeaturesSectionProps {
   readonly openSection: (id: string) => void;
 }
 
+function FeaturesSkeleton(): JSX.Element {
+  return (
+    <div className="space-y-5" aria-busy="true" aria-label="Loading features…">
+      <div className="h-4 w-3/4 animate-pulse rounded-ctl bg-elevated" />
+      <div className="space-y-2">
+        {[0, 1, 2, 3].map((idx) => (
+          <div
+            key={idx}
+            className="flex h-[68px] items-center justify-between gap-3 rounded-card border border-line-subtle bg-card px-3"
+          >
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="h-3.5 w-32 animate-pulse rounded-ctl bg-elevated" />
+              <div className="h-3 w-56 max-w-full animate-pulse rounded-ctl bg-elevated" />
+            </div>
+            <div className="h-6 w-11 shrink-0 animate-pulse rounded-card bg-elevated" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Admin switches that hide a configured feature for everyone. Cannot enable what is not set up. */
 export function FeaturesSection({ csrfToken, onFeaturesChanged, openSection }: FeaturesSectionProps): JSX.Element {
   const [state, dispatch] = useReducer(featureSwitchReducer, INITIAL_FEATURE_SWITCH_STATE);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const toast = useToast();
   const seqRef = useRef<number>(0);
   const mountedRef = useRef<boolean>(true);
 
@@ -218,10 +235,12 @@ export function FeaturesSection({ csrfToken, onFeaturesChanged, openSection }: F
           console.error('Unable to change feature', { id, err });
           if (!mountedRef.current) return;
           const reason = err instanceof Error && err.message ? ` ${err.message}` : '';
-          dispatch({ type: 'failed', id, message: `Could not change that feature.${reason}` });
+          const message = `Could not change that feature.${reason}`;
+          dispatch({ type: 'failed', id, message });
+          toast.error(message);
         });
     },
-    [csrfToken, onFeaturesChanged],
+    [csrfToken, onFeaturesChanged, toast],
   );
 
   const openConnections = useCallback(() => openSection('connections'), [openSection]);
@@ -239,10 +258,7 @@ export function FeaturesSection({ csrfToken, onFeaturesChanged, openSection }: F
         </button>
       </div>
     ) : (
-      <div className="flex items-center gap-2 py-6 text-xs text-ink-secondary">
-        <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
-        Loading features…
-      </div>
+      <FeaturesSkeleton />
     );
   }
 

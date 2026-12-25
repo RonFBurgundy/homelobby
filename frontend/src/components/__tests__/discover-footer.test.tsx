@@ -67,4 +67,24 @@ describe('SeerrRequestsPanel trailingContent', () => {
     );
     expect(without).not.toContain('TRAILING');
   });
+
+  it('renders genre-strip and 3 poster-rail skeletons above trailingContent on initial active paint', () => {
+    const html = renderToStaticMarkup(
+      <SeerrRequestsPanel
+        active={true}
+        csrfToken={null}
+        userId={1}
+        mediaType="movie"
+        hideToolbar
+        trailingContent={<footer>TRAILING</footer>}
+      />,
+    );
+    expect(html).toContain('aria-label="Loading genres"');
+    expect(html).toContain('aria-label="Loading discovery"');
+    expect(html).toContain('Trending movies');
+    expect(html).toContain('Popular movies');
+    expect(html).toContain('Upcoming movies');
+    expect(html).not.toContain('Loading discovery…');
+    expect(html.indexOf('TRAILING')).toBeGreaterThan(html.indexOf('Upcoming movies'));
+  });
 });

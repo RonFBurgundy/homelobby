@@ -181,6 +181,7 @@ POST /api/admin/branding/login-art
 POST /api/admin/branding/logo
 POST /api/admin/connections/:slug/test
 POST /api/admin/onboarding
+POST /api/admin/onboarding/bulk
 POST /api/admin/services
 POST /api/admin/services/sync-env
 POST /api/admin/status/refresh
@@ -239,6 +240,7 @@ PUT /api/admin/auth-providers/oidc
 PUT /api/admin/book-routing
 PUT /api/admin/branding/logo-scale
 PUT /api/admin/feature-access/:subject
+PUT /api/admin/feature-access/bulk
 PUT /api/admin/features/:id
 PUT /api/admin/general
 PUT /api/admin/notifications/defaults/:source

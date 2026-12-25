@@ -237,7 +237,7 @@ describe("theme editor", () => {
     });
   });
 
-  it("shows the server contrast error and keeps the preview", async () => {
+  it("tracks the server contrast error in editor state and renders contrast warnings below buttons without an inline alert", async () => {
     const message = "Contrast too low: text-primary on canvas";
     const fetchImpl = fetchStub(() => jsonResponse(400, { error: message }));
     const { editor, root } = makeEditor(fetchImpl);
@@ -248,8 +248,10 @@ describe("theme editor", () => {
     expect(editor.getState().saving).toBe(false);
     expect(root.props.get("--c-canvas")).toBe("255 255 255");
     const html = renderToStaticMarkup(<ThemeEditorPanel editor={editor} />);
-    expect(html).toContain(message);
+    expect(html).not.toContain('role="alert"');
     expect(html).toContain("Contrast warnings");
+    expect(html).toContain("min-h-[2.5rem]");
+    expect(html.indexOf("Save")).toBeLessThan(html.indexOf("Contrast warnings"));
   });
 
   it("cancel reverts the preview to the saved theme", () => {

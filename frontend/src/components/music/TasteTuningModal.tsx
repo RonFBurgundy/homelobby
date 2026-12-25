@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import type { TasteSettings } from '@homelobby/shared';
 import { fetchTasteSettings, undoTasteFeedback } from '../../services/musicTasteApi';
-import { ListRow, Modal } from '../ui';
+import { ListRow, Modal, useToast } from '../ui';
 import { tasteMapCache } from './tasteMap/tasteMapCache';
 import { tasteHiddenStore } from './tasteHiddenStore';
 import { buildTuningLists, type TuningEntry } from './tasteTuning';
@@ -40,16 +40,17 @@ export function TasteTuningModal({
   userId,
   onClose,
 }: TasteTuningModalProps): JSX.Element | null {
+  const toast = useToast();
   const [settings, setSettings] = useState<TasteSettings | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return undefined;
     let cancelled = false;
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     fetchTasteSettings()
       .then((res) => {
         if (!cancelled) setSettings(res);
@@ -57,7 +58,7 @@ export function TasteTuningModal({
       .catch((err: unknown) => {
         console.warn('Could not load taste choices', err instanceof Error ? err.message : err);
         if (!cancelled)
-          setError(err instanceof Error ? err.message : 'Could not load your choices');
+          setLoadError(err instanceof Error ? err.message : 'Could not load your choices');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -70,11 +71,10 @@ export function TasteTuningModal({
   const handleUndo = useCallback(
     async (entry: TuningEntry): Promise<void> => {
       if (!csrfToken) {
-        setError('Sign in again to save that');
+        toast.error('Sign in again to save that');
         return;
       }
       setBusyId(entry.id);
-      setError(null);
       try {
         const next = await undoTasteFeedback(entry.kind, entry.key, csrfToken);
         setSettings(next);
@@ -86,12 +86,12 @@ export function TasteTuningModal({
           kind: entry.kind,
           err: err instanceof Error ? err.message : 'Unknown error',
         });
-        setError(err instanceof Error ? err.message : 'Could not undo that');
+        toast.error(err instanceof Error ? err.message : 'Could not undo that');
       } finally {
         setBusyId(null);
       }
     },
-    [csrfToken, userId],
+    [csrfToken, toast, userId],
   );
 
   if (!open) return null;
@@ -142,12 +142,12 @@ export function TasteTuningModal({
       <p className="text-micro text-ink-secondary">
         Artists and genres you hid, and artists you asked for more of.
       </p>
-      {error ? (
+      {loadError ? (
         <div
           role="alert"
           className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
         >
-          {error}
+          {loadError}
         </div>
       ) : null}
       {loading && !settings ? (

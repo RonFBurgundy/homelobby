@@ -225,7 +225,7 @@ describe('QuotaCards rendering', () => {
     expect(saveDisabled(render([item], { drafts: { alpha: changed }, statuses: saving }))).toBe(true);
   });
 
-  it('shows Saved as a status and a failure as an alert, per card', () => {
+  it('does not render inline Saved status or error alert banners (handled via toast)', () => {
     const a = integration();
     const b = integration({ integration: 'beta', label: 'Beta' });
     const html = render([a, b], {
@@ -234,10 +234,15 @@ describe('QuotaCards rendering', () => {
         beta: { saving: false, saved: false, error: 'Could not save those limits. boom' },
       },
     });
-    expect(html).toContain('role="status"');
-    expect(html.match(/role="status"/g)).toHaveLength(1);
-    expect(html).toContain('role="alert"');
-    expect(html).toContain('Could not save those limits. boom');
+    expect(html).not.toContain('role="status"');
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toContain('Could not save those limits. boom');
+  });
+
+  it('reserves helper/error slot height below custom inputs to avoid layout jumps', () => {
+    const item = withKind(integration(), 'movie', { overridden: true, limit: 5 });
+    const html = render([item]);
+    expect(html).toContain('min-h-[1.5rem]');
   });
 });
 

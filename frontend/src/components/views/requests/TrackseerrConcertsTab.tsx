@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   CalendarPlus,
@@ -18,7 +18,31 @@ import {
   unsaveTrackseerrConcert,
   showCalendarUrl,
 } from '../../../services/trackseerrApi';
+import { useToast } from '../../ui';
 import { formatConcertDate, formatLocation } from './concertFormat';
+
+export function toggleConcertSaved(
+  nearMe: readonly TrackseerrConcertShow[],
+  saved: readonly TrackseerrConcertShow[],
+  show: TrackseerrConcertShow,
+  nextSaved: boolean,
+): { readonly nearMe: TrackseerrConcertShow[]; readonly saved: TrackseerrConcertShow[] } {
+  const updatedShow: TrackseerrConcertShow = { ...show, saved: nextSaved };
+  const nextNearMe = nearMe.map((item) => (item.id === show.id ? updatedShow : item));
+  if (!nextSaved) {
+    return {
+      nearMe: nextNearMe,
+      saved: saved.filter((item) => item.id !== show.id),
+    };
+  }
+  const alreadySaved = saved.some((item) => item.id === show.id);
+  return {
+    nearMe: nextNearMe,
+    saved: alreadySaved
+      ? saved.map((item) => (item.id === show.id ? updatedShow : item))
+      : [updatedShow, ...saved],
+  };
+}
 
 export interface TrackseerrConcertsTabProps {
   readonly active: boolean;
@@ -33,16 +57,19 @@ export function TrackseerrConcertsTab({
   userId,
   onOpenAccount,
 }: TrackseerrConcertsTabProps): JSX.Element {
+  const toast = useToast();
   const [nearMe, setNearMe] = useState<TrackseerrConcertShow[]>([]);
   const [saved, setSaved] = useState<TrackseerrConcertShow[]>([]);
-  const [locationConfigured, setLocationConfigured] = useState<boolean>(true);
+  const [locationConfigured, setLocationConfigured] = useState<boolean | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const hasContentRef = useRef<boolean>(false);
+  hasContentRef.current = nearMe.length > 0 || saved.length > 0;
 
   const loadConcerts = useCallback(async (): Promise<void> => {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       const [nearRes, savedRes] = await Promise.all([
         fetchTrackseerrConcertsNearMe(),
@@ -52,11 +79,16 @@ export function TrackseerrConcertsTab({
       setLocationConfigured(nearRes.locationConfigured ?? true);
       setSaved(savedRes.items);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load concerts');
+      const message = err instanceof Error ? err.message : 'Failed to load concerts';
+      if (hasContentRef.current) {
+        toast.error(message);
+      } else {
+        setLoadError(message);
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     if (!active) {
@@ -69,17 +101,20 @@ export function TrackseerrConcertsTab({
     if (!csrfToken || togglingId) {
       return;
     }
+    const nextSaved = !show.saved;
     setTogglingId(show.id);
-    setError(null);
     try {
       if (show.saved) {
         await unsaveTrackseerrConcert(show.id, csrfToken);
       } else {
         await saveTrackseerrConcert(show.id, csrfToken);
       }
-      await loadConcerts();
+      const next = toggleConcertSaved(nearMe, saved, show, nextSaved);
+      setNearMe(next.nearMe);
+      setSaved(next.saved);
+      toast.success(nextSaved ? 'Show saved.' : 'Removed from saved shows.');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to update saved concert');
+      toast.error(err instanceof Error ? err.message : 'Failed to update saved concert');
     } finally {
       setTogglingId(null);
     }
@@ -208,32 +243,12 @@ export function TrackseerrConcertsTab({
         </button>
       </div>
 
-      {error && (
+      {loadError && nearMe.length === 0 && saved.length === 0 && (
         <div
           role="alert"
           className="rounded-card border border-status-error/40 bg-status-error/10 px-4 py-2.5 text-xs text-status-error"
         >
-          {error}
-        </div>
-      )}
-
-      {!locationConfigured && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-amber/40 bg-amber/10 p-4">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold text-ink">Concert location not configured</p>
-            <p className="text-micro text-ink-secondary">
-              Set your city or postal code in Account &rarr; Music &amp; Concerts to discover nearby shows.
-            </p>
-          </div>
-          {onOpenAccount && (
-            <button
-              type="button"
-              onClick={onOpenAccount}
-              className="tape-deck-btn h-8 px-3 text-micro text-amber"
-            >
-              Open Account &rarr; Music &amp; Concerts
-            </button>
-          )}
+          {loadError}
         </div>
       )}
 
@@ -249,14 +264,35 @@ export function TrackseerrConcertsTab({
         </div>
 
         {loading && nearMe.length === 0 ? (
-          <div className="rounded-card border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
-            Loading nearby concerts…
+          <div
+            aria-busy="true"
+            aria-label="Loading nearby concerts"
+            className="min-h-[8rem] space-y-2 rounded-card border border-line-subtle bg-card p-3"
+          >
+            <div className="h-12 animate-pulse rounded-ctl bg-elevated" />
+            <div className="h-12 animate-pulse rounded-ctl bg-elevated" />
+          </div>
+        ) : locationConfigured === false && nearMe.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-amber/40 bg-amber/10 p-4">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-ink">Concert location not configured</p>
+              <p className="text-micro text-ink-secondary">
+                Set your city or postal code in Account &rarr; Music &amp; Concerts to discover nearby shows.
+              </p>
+            </div>
+            {onOpenAccount && (
+              <button
+                type="button"
+                onClick={onOpenAccount}
+                className="tape-deck-btn h-8 px-3 text-micro text-amber"
+              >
+                Open Account &rarr; Music &amp; Concerts
+              </button>
+            )}
           </div>
         ) : nearMe.length === 0 ? (
           <div className="rounded-card border border-line-subtle bg-card p-6 text-center text-xs text-ink-secondary">
-            {locationConfigured
-              ? 'No upcoming concerts found near your configured location.'
-              : 'Configure your location to see concerts near you.'}
+            No upcoming concerts found near your configured location.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">

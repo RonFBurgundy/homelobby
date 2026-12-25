@@ -184,8 +184,6 @@ describe('SiteIdentityForm rendering', () => {
         draft={draftFromSettings(base)}
         options={options}
         saving={false}
-        saved={false}
-        error={null}
         canSave
         onChange={() => undefined}
         onSave={() => undefined}
@@ -235,11 +233,13 @@ describe('SiteIdentityForm rendering', () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Use server default/);
   });
 
-  it('shows saved and failure states', () => {
-    expect(render({ saved: true })).toContain('role="status"');
-    const failed = render({ error: 'Could not save those settings. boom' });
-    expect(failed).toContain('role="alert"');
-    expect(failed).toContain('Could not save those settings. boom');
+  it('renders no inline saved/error banner and reserves slots for validation and server-default button', () => {
+    const html = render();
+    expect(html).toContain('min-h-[1.25rem]');
+    expect(html).toContain('min-h-[2.75rem]');
+    expect(html).toContain('uppercase tracking-wider');
+    expect(html).not.toContain('role="status"');
+    expect(html).not.toContain('role="alert"');
   });
 
   it('cannot save without a session token', () => {
@@ -249,7 +249,7 @@ describe('SiteIdentityForm rendering', () => {
 });
 
 describe('SiteIdentitySection initial render', () => {
-  it('renders the loading indicator while fetching settings', () => {
+  it('renders a skeleton placeholder while fetching settings', () => {
     const html = renderToStaticMarkup(
       <SiteIdentitySection
         csrfToken="tok"
@@ -257,7 +257,8 @@ describe('SiteIdentitySection initial render', () => {
         onAppInfoChanged={() => undefined}
       />,
     );
-    expect(html).toContain('Loading site identity…');
+    expect(html).toContain('aria-label="Loading site identity"');
+    expect(html).toContain('animate-pulse');
   });
 });
 

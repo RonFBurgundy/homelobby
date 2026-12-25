@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Pencil, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import {
   APP_LINK_PLATFORMS,
@@ -22,9 +22,22 @@ import {
   type ServiceVisibility,
   type UpdateServiceRequest,
 } from '@homelobby/shared';
-import { ConfirmDialog, Field, Select, TextArea, TextInput, ToggleRow, fieldLabelClass } from '../ui';
+import {
+  ConfirmDialog,
+  Field,
+  Modal,
+  Select,
+  StatusChip,
+  TextArea,
+  TextInput,
+  ToggleRow,
+  ToolButton,
+  ToolTray,
+  fieldLabelClass,
+  useToast,
+} from '../ui';
+import { compareByOrderAndId, keepInView, orderWithFrozenIds } from '../../lib';
 import { fetchFeatureAccess } from '../../services/featuresApi';
-import { StatusChip } from '../ui/StatusChip';
 import { LAN_ONLY_HINT } from './ServiceCard';
 import { LAUNCH_LINK_OPTIONS, launchLinkPreviewText } from './launchLinkPreview';
 
@@ -126,6 +139,10 @@ const ICON_LABELS: Record<ServiceIcon, string> = {
   sparkles: 'Sparkles',
 };
 
+function compareAdminServices(a: AdminServiceItem, b: AdminServiceItem): number {
+  return compareByOrderAndId(a.sortOrder, b.sortOrder, a.id, b.id);
+}
+
 function slugifyName(value: string): string {
   return value
     .toLowerCase()
@@ -155,6 +172,29 @@ function formStateFromService(service: AdminServiceItem): FormState {
   };
 }
 
+function ServicesSkeleton(): JSX.Element {
+  return (
+    <ul aria-label="Loading services" aria-busy="true" className="divide-y divide-line-subtle">
+      {[0, 1, 2].map((idx) => (
+        <li key={idx} className="px-4 py-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-1 flex-wrap items-center gap-1.5">
+              <div className="h-4 w-32 animate-pulse rounded-ctl bg-elevated" />
+              <div className="h-4 w-20 animate-pulse rounded-ctl bg-elevated" />
+              <div className="h-4 w-16 animate-pulse rounded-ctl bg-elevated" />
+            </div>
+            <div className="flex gap-1.5">
+              <div className="h-7 w-9 animate-pulse rounded-ctl bg-elevated sm:w-16" />
+              <div className="h-7 w-9 animate-pulse rounded-ctl bg-elevated sm:w-16" />
+            </div>
+          </div>
+          <div className="mt-2 h-3.5 w-56 animate-pulse rounded-ctl bg-elevated" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function AdminServicesPanel({
   services,
   loading,
@@ -166,17 +206,20 @@ export function AdminServicesPanel({
   onSyncFromEnv,
   loadUsers = fetchFeatureAccess,
 }: AdminServicesPanelProps): JSX.Element {
+  const toast = useToast();
+  const [creating, setCreating] = useState<boolean>(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [showForm, setShowForm] = useState<boolean>(false);
+  const [frozenIds, setFrozenIds] = useState<readonly number[] | null>(null);
   const [slugTouched, setSlugTouched] = useState<boolean>(false);
   const [form, setForm] = useState<FormState>(DEFAULT_FORM_STATE);
   const [formError, setFormError] = useState<string | null>(null);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminServiceItem | null>(null);
+  const rowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
 
   const [directoryUsers, setDirectoryUsers] = useState<FeatureAccessUser[] | null>(null);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
-  const needsDirectory = showForm && form.visibility === 'allowlist';
+  const formOpen = creating || editingId !== null;
+  const needsDirectory = formOpen && form.visibility === 'allowlist';
   useEffect(() => {
     if (!needsDirectory || directoryUsers !== null) {
       return;
@@ -199,6 +242,11 @@ export function AdminServicesPanel({
     };
   }, [needsDirectory, directoryUsers, loadUsers]);
 
+  const orderedServices = useMemo(
+    () => orderWithFrozenIds(services, frozenIds, compareAdminServices),
+    [services, frozenIds],
+  );
+
   const toggleSubject = (subject: string): void => {
     setForm((prev) => ({
       ...prev,
@@ -209,6 +257,7 @@ export function AdminServicesPanel({
   };
 
   const baseId = useId();
+  const createFormId = `${baseId}-service-create`;
   const nameId = `${baseId}-name`;
   const slugId = `${baseId}-slug`;
   const iconId = `${baseId}-icon`;
@@ -223,28 +272,48 @@ export function AdminServicesPanel({
   const healthProbeUrlId = `${baseId}-health-probe-url`;
   const allowedUsersId = `${baseId}-allowed-users`;
 
+  const resetFormState = (): void => {
+    setSlugTouched(false);
+    setForm(DEFAULT_FORM_STATE);
+    setFormError(null);
+  };
+
   const openCreateForm = (): void => {
     setEditingId(null);
-    setSlugTouched(false);
-    setForm(DEFAULT_FORM_STATE);
-    setFormError(null);
-    setShowForm(true);
+    setFrozenIds(null);
+    resetFormState();
+    setCreating(true);
   };
 
-  const openEditForm = (service: AdminServiceItem): void => {
-    setEditingId(service.id);
-    setSlugTouched(true);
-    setForm(formStateFromService(service));
-    setFormError(null);
-    setShowForm(true);
+  const closeCreateModal = (): void => {
+    if (mutating) return;
+    setCreating(false);
+    resetFormState();
   };
 
-  const closeForm = (): void => {
-    setShowForm(false);
-    setEditingId(null);
-    setSlugTouched(false);
-    setForm(DEFAULT_FORM_STATE);
-    setFormError(null);
+  const closeEditForm = (): void => {
+    const rowEl = editingId !== null ? (rowRefs.current.get(editingId) ?? null) : null;
+    keepInView(rowEl, () => {
+      setEditingId(null);
+      setFrozenIds(null);
+      resetFormState();
+    });
+  };
+
+  const toggleEditForm = (service: AdminServiceItem): void => {
+    if (editingId === service.id) {
+      closeEditForm();
+      return;
+    }
+    const rowEl = rowRefs.current.get(service.id) ?? null;
+    keepInView(rowEl, () => {
+      setCreating(false);
+      setFrozenIds((prev) => prev ?? orderedServices.map((item) => item.id));
+      setEditingId(service.id);
+      setSlugTouched(true);
+      setForm(formStateFromService(service));
+      setFormError(null);
+    });
   };
 
   const toggleCategory = (cat: ServiceCategory): void => {
@@ -389,12 +458,16 @@ export function AdminServicesPanel({
     try {
       if (editingId === null) {
         await onCreate(payload);
+        toast.success('Service created');
+        setCreating(false);
+        resetFormState();
       } else {
         await onUpdate(editingId, payload);
+        toast.success('Service saved');
+        closeEditForm();
       }
-      closeForm();
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : 'Failed to save service.');
+      toast.error(err instanceof Error ? err.message : 'Failed to save service.');
     }
   };
 
@@ -402,14 +475,18 @@ export function AdminServicesPanel({
     if (!deleteTarget) {
       return;
     }
+    const target = deleteTarget;
     try {
-      await onDelete(deleteTarget.id);
-      if (editingId === deleteTarget.id) {
-        closeForm();
+      await onDelete(target.id);
+      toast.success(`Removed ${target.name}`);
+      if (editingId === target.id) {
+        setEditingId(null);
+        setFrozenIds(null);
+        resetFormState();
       }
       setDeleteTarget(null);
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : 'Failed to delete service.');
+      toast.error(err instanceof Error ? err.message : 'Failed to delete service.');
       setDeleteTarget(null);
     }
   };
@@ -418,51 +495,44 @@ export function AdminServicesPanel({
     if (!onSyncFromEnv) {
       return;
     }
-    setFormError(null);
-    setSyncMessage(null);
     try {
       const result = await onSyncFromEnv();
       const count = result.created.length;
       if (count === 0) {
-        setSyncMessage('All configured environment services are already added');
+        toast.info('All configured environment services are already added');
       } else {
-        setSyncMessage(
-          `Added ${count} ${count === 1 ? 'service' : 'services'} from environment`,
-        );
+        toast.success(`Added ${count} ${count === 1 ? 'service' : 'services'} from environment`);
       }
     } catch (err: unknown) {
-      setFormError(
+      toast.error(
         err instanceof Error ? err.message : 'Failed to sync services from environment.',
       );
     }
   };
 
-  const activeError = formError ?? error;
-
-
-  const serviceForm = showForm ? (
+  const renderFormFields = (inModal: boolean): JSX.Element => (
     <form
-      id={editingId === null ? undefined : `${baseId}-service-edit-${editingId}`}
+      id={inModal ? createFormId : `${baseId}-service-edit-${editingId}`}
       onSubmit={(event) => {
         void handleSubmit(event);
       }}
-      className={`rounded-card border border-line bg-card p-4${
-        editingId !== null ? ' mt-3' : ''
-      }`}
+      className={inModal ? undefined : 'mt-3 rounded-card border border-line bg-surface p-4'}
     >
-      <div className="mb-3 flex items-center justify-between border-b border-line-subtle pb-2.5">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
-          {editingId === null ? 'New service' : 'Edit service'}
-        </h3>
-        <button
-          type="button"
-          onClick={closeForm}
-          aria-label="Close form"
-          className="tape-deck-btn h-8 px-2 text-xs"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      </div>
+      {!inModal && (
+        <div className="mb-3 flex items-center justify-between border-b border-line-subtle pb-2.5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-amber">
+            Edit service
+          </h3>
+          <button
+            type="button"
+            onClick={closeEditForm}
+            aria-label="Close form"
+            className="tape-deck-btn h-8 px-2 text-xs"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         <Field label="Name" htmlFor={nameId}>
@@ -662,7 +732,7 @@ export function AdminServicesPanel({
           />
         </Field>
 
-        <div className="col-span-full space-y-2 rounded-card border border-line-subtle bg-surface p-3">
+        <div className="col-span-full space-y-2 rounded-card border border-line-subtle bg-card p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="block text-micro font-semibold uppercase tracking-wider text-ink-secondary">
@@ -735,7 +805,7 @@ export function AdminServicesPanel({
           )}
         </div>
 
-        <div className="col-span-full space-y-2 rounded-card border border-line-subtle bg-surface p-3">
+        <div className="col-span-full space-y-2 rounded-card border border-line-subtle bg-card p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="block text-micro font-semibold uppercase tracking-wider text-ink-secondary">
@@ -826,11 +896,13 @@ export function AdminServicesPanel({
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
-                    {urlError !== null && (
-                      <p id={errorId} role="alert" className="text-micro text-status-error">
-                        {urlError}
-                      </p>
-                    )}
+                    <p
+                      id={urlError !== null ? errorId : undefined}
+                      role={urlError !== null ? 'alert' : undefined}
+                      className="min-h-[1.25rem] text-micro text-status-error"
+                    >
+                      {urlError ?? ''}
+                    </p>
                   </div>
                 );
               })}
@@ -865,6 +937,22 @@ export function AdminServicesPanel({
               </p>
             ) : null}
             {(() => {
+              if (directoryUsers === null && directoryError === null) {
+                return (
+                  <div
+                    aria-label="Loading users"
+                    aria-busy="true"
+                    className="h-40 space-y-1.5 overflow-hidden"
+                  >
+                    {[0, 1, 2, 3].map((idx) => (
+                      <div
+                        key={idx}
+                        className="h-8 animate-pulse rounded-card border border-line-subtle bg-card"
+                      />
+                    ))}
+                  </div>
+                );
+              }
               const known = new Set((directoryUsers ?? []).map((user) => user.subject));
               const rows = [
                 ...(directoryUsers ?? []).map((user) => ({
@@ -878,14 +966,10 @@ export function AdminServicesPanel({
                   .map((subject) => ({ subject, label: subject, provider: subject.split(':')[0] ?? '' })),
               ];
               if (rows.length === 0) {
-                return (
-                  <p className="text-xs text-ink-secondary">
-                    {directoryUsers === null && directoryError === null ? 'Loading users…' : 'No users found yet.'}
-                  </p>
-                );
+                return <p className="text-xs text-ink-secondary">No users found yet.</p>;
               }
               return (
-                <ul className="max-h-56 space-y-1 overflow-y-auto">
+                <ul className="max-h-56 min-h-[10rem] space-y-1 overflow-y-auto">
                   {rows.map((row) => {
                     const checkboxId = `${allowedUsersId}-${row.subject}`;
                     return (
@@ -901,6 +985,7 @@ export function AdminServicesPanel({
                             value={row.subject}
                             checked={form.allowedSubjects.includes(row.subject)}
                             onChange={() => toggleSubject(row.subject)}
+                            className="h-4 w-4 shrink-0 accent-amber"
                           />
                           <span className="min-w-0 flex-1 truncate">{row.label}</span>
                           <span className="font-mono text-micro uppercase text-ink-secondary">{row.provider}</span>
@@ -914,28 +999,38 @@ export function AdminServicesPanel({
           </fieldset>
         )}
 
-        <div className="col-span-full flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle pt-3">
-          <button
-            type="button"
-            onClick={closeForm}
-            disabled={mutating}
-            className="tape-deck-btn h-9 px-4 text-xs"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Cancel</span>
-          </button>
-          <button
-            type="submit"
-            disabled={mutating}
-            className="tape-deck-btn h-9 px-4 text-xs text-amber"
-          >
-            <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{mutating ? 'Saving…' : 'Save service'}</span>
-          </button>
-        </div>
+        {!inModal && (
+          <div className="col-span-full flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
+            <p
+              role={formError ? 'alert' : undefined}
+              className="min-h-[1.25rem] text-xs text-status-error"
+            >
+              {formError ?? ''}
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeEditForm}
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cancel</span>
+              </button>
+              <button
+                type="submit"
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs text-amber"
+              >
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{mutating ? 'Saving…' : 'Save service'}</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </form>
-  ) : null;
+  );
 
   return (
     <div className="space-y-4">
@@ -949,60 +1044,44 @@ export function AdminServicesPanel({
           </p>
         </div>
 
-        {!showForm && (
-          <div className="flex flex-wrap items-center gap-2">
-            {onSyncFromEnv && (
-              <button
-                type="button"
-                disabled={mutating}
-                onClick={() => {
-                  void handleSyncFromEnv();
-                }}
-                className="tape-deck-btn h-9 px-3 text-xs disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 text-amber ${mutating ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>Sync from Env</span>
-              </button>
-            )}
+        <div className="flex flex-wrap items-center gap-2">
+          {onSyncFromEnv && (
             <button
               type="button"
-              onClick={openCreateForm}
-              className="tape-deck-btn h-9 px-3 text-xs text-amber"
+              disabled={mutating}
+              onClick={() => {
+                void handleSyncFromEnv();
+              }}
+              className="tape-deck-btn h-9 px-3 text-xs disabled:opacity-50"
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Add service</span>
+              <RefreshCw
+                className={`h-3.5 w-3.5 text-amber ${mutating ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>Sync from Env</span>
             </button>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            disabled={mutating}
+            onClick={openCreateForm}
+            className="tape-deck-btn h-9 px-3 text-xs text-amber disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Add service</span>
+          </button>
+        </div>
       </div>
-
-      {syncMessage && (
-        <div
-          role="status"
-          className="rounded-ctl border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-status-success"
-        >
-          {syncMessage}
-        </div>
-      )}
-
-      {activeError && (
-        <div
-          role="alert"
-          className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
-        >
-          {activeError}
-        </div>
-      )}
-
-      {editingId === null ? serviceForm : null}
 
       <div className="rounded-card border border-line bg-card">
         {loading && services.length === 0 ? (
-          <div className="p-6 text-center text-xs text-ink-secondary">
-            Loading services…
+          <ServicesSkeleton />
+        ) : services.length === 0 && error ? (
+          <div
+            role="alert"
+            className="m-4 rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2 text-xs text-status-error"
+          >
+            {error}
           </div>
         ) : services.length === 0 ? (
           <div className="p-6 text-center text-xs text-ink-secondary">
@@ -1010,48 +1089,85 @@ export function AdminServicesPanel({
           </div>
         ) : (
           <ul className="divide-y divide-line-subtle">
-            {services.map((service) => {
-              const isEditing = showForm && editingId === service.id;
+            {orderedServices.map((service) => {
+              const isEditing = editingId === service.id;
               return (
-              <li key={service.id} className="px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-ink">
-                      {service.name}
-                    </span>
-                    <span className="rounded-ctl border border-line bg-elevated px-1.5 py-0.5 font-mono text-micro text-ink-secondary">
-                      {service.slug}
-                    </span>
-                    {service.categories.map((cat) => (
-                      <span
-                        key={cat}
-                        className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary"
-                      >
-                        {CATEGORY_LABELS[cat]}
-                      </span>
-                    ))}
-                    {service.extraLinks.length > 0 && (
-                      <span className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
-                        +{service.extraLinks.length}{' '}
-                        {service.extraLinks.length === 1 ? 'Link' : 'Links'}
-                      </span>
-                    )}
-                    <span className="rounded-ctl border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro uppercase tracking-wider text-amber">
-                      {VISIBILITY_LABELS[service.visibility]}
-                    </span>
-                    <span
-                      className={`rounded-ctl border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${
-                        service.enabled
-                          ? 'border-status-success/40 bg-status-success/10 text-status-success'
-                          : 'border-line bg-surface text-ink-muted'
-                      }`}
-                    >
-                      {service.enabled ? 'Enabled' : 'Disabled'}
-                    </span>
+                <li
+                  key={service.id}
+                  ref={(node) => {
+                    if (node) {
+                      rowRefs.current.set(service.id, node);
+                    } else {
+                      rowRefs.current.delete(service.id);
+                    }
+                  }}
+                  className="px-4 py-3"
+                >
+                  <div className="flex items-start justify-between gap-2 sm:items-center sm:gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-sm font-semibold text-ink">
+                          {service.name}
+                        </span>
+                        <span className="rounded-ctl border border-line bg-elevated px-1.5 py-0.5 font-mono text-micro text-ink-secondary">
+                          {service.slug}
+                        </span>
+                        {service.categories.map((cat) => (
+                          <span
+                            key={cat}
+                            className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary"
+                          >
+                            {CATEGORY_LABELS[cat]}
+                          </span>
+                        ))}
+                        {service.extraLinks.length > 0 && (
+                          <span className="rounded-ctl border border-line bg-surface px-1.5 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
+                            +{service.extraLinks.length}{' '}
+                            {service.extraLinks.length === 1 ? 'Link' : 'Links'}
+                          </span>
+                        )}
+                        <span className="rounded-ctl border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro uppercase tracking-wider text-amber">
+                          {VISIBILITY_LABELS[service.visibility]}
+                        </span>
+                        <span
+                          className={`rounded-ctl border px-1.5 py-0.5 text-micro font-semibold uppercase tracking-wider ${
+                            service.enabled
+                              ? 'border-status-success/40 bg-status-success/10 text-status-success'
+                              : 'border-line bg-surface text-ink-muted'
+                          }`}
+                        >
+                          {service.enabled ? 'Enabled' : 'Disabled'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <ToolTray className="shrink-0">
+                      <ToolButton
+                        icon={<Pencil className="h-3.5 w-3.5" />}
+                        label="Edit"
+                        ariaLabel={`Edit ${service.name}`}
+                        ariaExpanded={isEditing}
+                        ariaControls={isEditing ? `${baseId}-service-edit-${service.id}` : undefined}
+                        variant={isEditing ? 'accent' : 'default'}
+                        disabled={mutating}
+                        onClick={() => toggleEditForm(service)}
+                      />
+                      <ToolButton
+                        icon={<Trash2 className="h-3.5 w-3.5" />}
+                        label="Delete"
+                        ariaLabel={`Delete ${service.name}`}
+                        variant="danger"
+                        disabled={mutating}
+                        onClick={() => setDeleteTarget(service)}
+                      />
+                    </ToolTray>
                   </div>
-                  <div className="mt-1 flex min-w-0 items-center gap-2">
-                    <p className="truncate text-xs text-ink-secondary">
+
+                  <div className="mt-1 flex min-w-0 items-center gap-1.5">
+                    <p
+                      className="min-w-0 flex-1 truncate text-xs text-ink-secondary"
+                      title={service.launchUrl}
+                    >
                       {service.launchUrl}
                     </p>
                     {launchLinkVisibleToUsers(service.launchLinkVisibility, service.launchUrl) ? null : (
@@ -1063,38 +1179,54 @@ export function AdminServicesPanel({
                       />
                     )}
                   </div>
-                </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    aria-expanded={isEditing}
-                    aria-controls={isEditing ? `${baseId}-service-edit-${service.id}` : undefined}
-                    onClick={() => openEditForm(service)}
-                    disabled={mutating}
-                    className="tape-deck-btn h-8 px-2.5 text-micro"
-                  >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Edit</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(service)}
-                    disabled={mutating}
-                    className="tape-deck-btn h-8 px-2.5 text-micro text-status-error"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Delete</span>
-                  </button>
-                </div>
-                </div>
-                {isEditing ? serviceForm : null}
-              </li>
+                  {isEditing ? renderFormFields(false) : null}
+                </li>
               );
             })}
           </ul>
         )}
       </div>
+
+      <Modal
+        open={creating}
+        onClose={closeCreateModal}
+        title="New service"
+        size="lg"
+        dismissible={!mutating}
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            <p
+              role={formError ? 'alert' : undefined}
+              className="min-h-[1.25rem] text-xs text-status-error"
+            >
+              {formError ?? ''}
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeCreateModal}
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Cancel</span>
+              </button>
+              <button
+                type="submit"
+                form={createFormId}
+                disabled={mutating}
+                className="tape-deck-btn h-9 px-4 text-xs text-amber"
+              >
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{mutating ? 'Saving…' : 'Save service'}</span>
+              </button>
+            </div>
+          </div>
+        }
+      >
+        {renderFormFields(true)}
+      </Modal>
 
       <ConfirmDialog
         open={deleteTarget !== null}

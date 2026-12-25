@@ -12,3 +12,17 @@ export {
   formatTrackDurationMinutes,
   formatTrackDurationPlaceholder,
 } from './format';
+export { keepInView, findScrollableAncestor, type ScrollAnchorNode } from './scrollAnchor';
+export {
+  compareByOrderAndId,
+  orderWithFrozenIds,
+  removeById,
+  replaceById,
+  upsertSorted,
+  type Identifiable,
+} from './listOrder';
+export {
+  groupSelectionState,
+  toggleGroupSelection,
+  type SelectionState,
+} from './selection';

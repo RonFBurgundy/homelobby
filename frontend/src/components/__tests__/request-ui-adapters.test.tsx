@@ -177,7 +177,7 @@ describe('MyRequestsView with a fake adapter', () => {
         registry={registry}
       />,
     );
-    expect(html).toContain('Fakeflix</button>');
+    expect(html).toContain('<span>Fakeflix</span></button>');
     expect(html).toContain('Fakeflix Original');
     expect(html).toContain('Fakeflix Show');
     expect(html).toContain('Cancel');
@@ -230,7 +230,7 @@ describe('request adapters and feature requirements', () => {
     const off = view(registry, new Set<string>());
     expect(useItems).not.toHaveBeenCalled();
     expect(off).not.toContain('Comic One');
-    expect(off).not.toContain('Comics</button>');
+    expect(off).not.toContain('<span>Comics</span></button>');
   });
 
   it('shows a fake second integration once its feature is available', () => {
@@ -239,7 +239,7 @@ describe('request adapters and feature requirements', () => {
     const on = view(registry, new Set(['comics']));
     expect(useItems).toHaveBeenCalled();
     expect(on).toContain('Comic One');
-    expect(on).toContain('Comics</button>');
+    expect(on).toContain('<span>Comics</span></button>');
   });
 
   it('offers Report issue on a request only while the issues feature is available', () => {

@@ -2527,6 +2527,26 @@ export const OnboardingPlacementSchema = z
   .regex(/^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/);
 export type OnboardingPlacement = z.infer<typeof OnboardingPlacementSchema>;
 
+export const ONBOARDING_PLACEMENTS_MAX = 4;
+
+export const ONBOARDING_PLACEMENTS: readonly OnboardingPlacement[] = [
+  'discover',
+  'discover:movies',
+  'discover:tv',
+  'discover:music',
+  'discover:books',
+  'music',
+  'music-library',
+  'books',
+  'audiobooks',
+  'podcasts',
+  'comics',
+  'requests',
+  'services',
+  'profile',
+  'notifications',
+] as const;
+
 export const OnboardingActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('flow'), flow: z.string().min(1).max(80) }),
   z.object({ type: z.literal('route'), route: z.string().min(3).max(200).startsWith('#/') }),
@@ -2563,6 +2583,8 @@ export type OnboardingCardsResponse = z.infer<typeof OnboardingCardsResponseSche
 export const OnboardingAdminTemplateSchema = z.object({
   id: OnboardingTemplateIdSchema,
   placements: z.array(OnboardingPlacementSchema).min(1),
+  defaultPlacements: z.array(OnboardingPlacementSchema).min(1).optional(),
+  placementsOverridden: z.boolean().optional(),
   title: z.string(),
   defaultTitle: z.string(),
   body: z.string(),
@@ -2604,10 +2626,27 @@ export const OnboardingTemplateUpdateSchema = z
     actionLabel: z.string().trim().min(1).max(60).nullable().optional(),
     action: OnboardingActionSchema.nullable().optional(),
     extraLinks: z.array(OnboardingExtraLinkSchema).max(6).nullable().optional(),
-    placements: z.array(OnboardingPlacementSchema).min(1).max(4).optional(),
+    placements: z.array(OnboardingPlacementSchema).min(1).max(ONBOARDING_PLACEMENTS_MAX).nullable().optional(),
   })
   .strict();
 export type OnboardingTemplateUpdate = z.infer<typeof OnboardingTemplateUpdateSchema>;
+
+export const OnboardingBulkUpdateSchema = z
+  .object({
+    templateIds: z.array(OnboardingTemplateIdSchema).min(1).max(200),
+    enabled: z.boolean().optional(),
+    addPlacements: z.array(OnboardingPlacementSchema).max(8).optional(),
+    removePlacements: z.array(OnboardingPlacementSchema).max(8).optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.enabled !== undefined ||
+      (data.addPlacements !== undefined && data.addPlacements.length > 0) ||
+      (data.removePlacements !== undefined && data.removePlacements.length > 0),
+    { message: 'At least one change is required' },
+  );
+export type OnboardingBulkUpdate = z.infer<typeof OnboardingBulkUpdateSchema>;
 
 export const OnboardingCreateSchema = z
   .object({
@@ -2617,7 +2656,7 @@ export const OnboardingCreateSchema = z
       .min(1)
       .max(80)
       .regex(/^[a-z0-9][a-z0-9-]*$/),
-    placements: z.array(OnboardingPlacementSchema).min(1).max(4),
+    placements: z.array(OnboardingPlacementSchema).min(1).max(ONBOARDING_PLACEMENTS_MAX),
     title: z.string().trim().min(1).max(ONBOARDING_TITLE_MAX),
     body: z.string().trim().min(1).max(ONBOARDING_BODY_MAX),
     actionLabel: z.string().trim().min(1).max(60),
