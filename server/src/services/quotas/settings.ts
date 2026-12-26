@@ -20,9 +20,10 @@ interface IntegrationOverride {
 type Overrides = Map<string, IntegrationOverride>;
 
 const StoredSchema = z.record(
+  z.string(),
   z.object({
     days: z.number().int().min(1).max(MAX_QUOTA_DAYS).optional(),
-    limits: z.record(z.number().int().min(0).nullable()).optional(),
+    limits: z.record(z.string(), z.number().int().min(0).nullable()).optional(),
   }),
 );
 

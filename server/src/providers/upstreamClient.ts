@@ -47,10 +47,10 @@ export interface UpstreamClient {
   /** Parses a JSON response; `null` for 404 when `allowNotFound` is set. */
   readJson<T>(
     response: Response,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    schema: z.ZodType<T, unknown>,
     opts?: { readonly allowNotFound?: boolean },
   ): Promise<T | null>;
-  readJsonOrThrow<T>(response: Response, schema: z.ZodType<T, z.ZodTypeDef, unknown>): Promise<T>;
+  readJsonOrThrow<T>(response: Response, schema: z.ZodType<T, unknown>): Promise<T>;
 }
 
 export function createUpstreamClient(opts: UpstreamClientOptions): UpstreamClient {
@@ -96,7 +96,7 @@ export function createUpstreamClient(opts: UpstreamClientOptions): UpstreamClien
 
   async function readJson<T>(
     response: Response,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    schema: z.ZodType<T, unknown>,
     readOpts: { readonly allowNotFound?: boolean } = {},
   ): Promise<T | null> {
     if (response.status === 404 && readOpts.allowNotFound === true) {
@@ -120,7 +120,7 @@ export function createUpstreamClient(opts: UpstreamClientOptions): UpstreamClien
 
   async function readJsonOrThrow<T>(
     response: Response,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    schema: z.ZodType<T, unknown>,
   ): Promise<T> {
     // Without allowNotFound `readJson` only returns parsed data.
     return (await readJson(response, schema)) as T;

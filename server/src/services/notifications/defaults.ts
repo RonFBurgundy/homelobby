@@ -7,7 +7,7 @@ import type { NotificationSourceDefinition, NotificationSourceRegistry } from '.
 
 export const NOTIFICATION_EMAIL_DEFAULTS_KEY = 'notifications.emailDefaults';
 
-const StoredSchema = z.record(z.boolean());
+const StoredSchema = z.record(z.string(), z.boolean());
 
 export interface NotificationDefaultsLogger {
   warn(obj: object, msg?: string): void;

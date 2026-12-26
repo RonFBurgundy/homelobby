@@ -583,7 +583,7 @@ export function createOmbiClient(options: CreateOmbiClientOptions): OmbiClient {
   async function fetchBlock<T>(
     asUser: string | null,
     path: string,
-    schema: z.ZodType<T[], z.ZodTypeDef, unknown>,
+    schema: z.ZodType<T[], unknown>,
   ): Promise<T[]> {
     return readJson(
       await call('GET', path, { asUser, timeoutMs: SEARCH_TIMEOUT_MS }),

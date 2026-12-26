@@ -76,7 +76,7 @@ export function createPanelarrClient(options: CreatePanelarrClientOptions): Pane
   async function call<T>(
     method: 'GET' | 'POST',
     path: string,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    schema: z.ZodType<T, unknown>,
     body?: unknown,
   ): Promise<T> {
     if (!isConfigured) throw new PanelarrError('Panelarr is not configured');

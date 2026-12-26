@@ -355,7 +355,7 @@ export function createKavitaClient(options: CreateKavitaClientOptions): KavitaCl
   /** Parses a JSON response; `null` for 404 so callers can map "gone" to a not-found result. */
   function readJson<T>(
     response: Response,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    schema: z.ZodType<T, unknown>,
     allowNotFound = false,
   ): Promise<T | null> {
     return upstream.readJson(response, schema, { allowNotFound });

@@ -62,7 +62,7 @@ export type ConnectionsResponse = z.infer<typeof ConnectionsResponseSchema>;
 /** Values the admin typed into the setup form. Used once for the test, never stored or echoed. */
 export const ConnectionTestRequestSchema = z.object({
   values: z
-    .record(z.string().max(512))
+    .record(z.string(), z.string().max(512))
     .refine((o) => Object.keys(o).length <= 10, { message: 'Too many values' }),
 });
 export type ConnectionTestRequest = z.infer<typeof ConnectionTestRequestSchema>;

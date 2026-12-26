@@ -98,7 +98,7 @@ export interface PanelSchema<T> {
     | {
         readonly success: false;
         readonly error: {
-          readonly issues: ReadonlyArray<{ readonly path: ReadonlyArray<string | number>; readonly code: string }>;
+          readonly issues: ReadonlyArray<{ readonly path: ReadonlyArray<PropertyKey>; readonly code: string }>;
         };
       };
 }
@@ -116,7 +116,7 @@ export function parsePanelData<T>(panelId: string, schema: PanelSchema<T>, data:
     warnedPanels.add(panelId);
     console.warn(
       `Account panel "${panelId}" ignored a payload it could not read`,
-      parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.code}`),
+      parsed.error.issues.map((i) => `${i.path.map(String).join('.') || '(root)'}: ${i.code}`),
     );
   }
   return null;

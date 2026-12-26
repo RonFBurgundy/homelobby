@@ -239,7 +239,7 @@ export function createOidcClient(options: OidcClientOptions) {
 
   async function loadJwks(jwksUri: string): Promise<{ jwks: JSONWebKeySet; at: number }> {
     const raw = await fetchJson(jwksUri, { method: 'GET', headers: { accept: 'application/json' } }, 'OIDC JWKS');
-    const parsed = z.object({ keys: z.array(z.record(z.unknown())) }).safeParse(raw);
+    const parsed = z.object({ keys: z.array(z.record(z.string(), z.unknown())) }).safeParse(raw);
     if (!parsed.success) {
       throw new OidcUpstreamError('OIDC JWKS document is malformed');
     }
@@ -357,7 +357,7 @@ export function createOidcClient(options: OidcClientOptions) {
           { method: 'GET', headers: { accept: 'application/json', authorization: `Bearer ${accessToken}` } },
           'OIDC userinfo',
         );
-        const parsed = z.record(z.unknown()).safeParse(raw);
+        const parsed = z.record(z.string(), z.unknown()).safeParse(raw);
         if (!parsed.success || parsed.data.sub !== expectedSub) {
           options.logger.warn({}, 'OIDC userinfo response ignored (malformed or subject mismatch)');
           return {};
