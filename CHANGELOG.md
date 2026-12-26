@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to Home Lobby are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/).
+
+Each release has up to four groups: **Added**, **Changed**, **Fixed** and
+**Removed**. Write entries for users, not developers: say what changed in the
+app, in one line each. New entries go under `[Unreleased]`; on release, that
+heading becomes the version and date.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-26
+
+The first release.
+
+### Added
+- Sign in with Plex, Jellyfin (password or Quick Connect), Emby, or any OpenID Connect provider such as Authentik, Authelia, Keycloak or Pocket ID. Accounts link only by a verified email.
+- Optional authenticator-app codes with recovery codes; admins can require them for admin accounts.
+- Discover: one home page with All, Movies, TV, Music, Books and Audiobooks views, Recently Requested, "Because you watched", new comics and podcast episodes, live search, and rows each person can reorder or hide.
+- One title window for every integration, with the same tools everywhere: request (with Seerr's request options, season picker and 4K), report an issue, watchlist, copy link and open in the app.
+- Requests for movies and TV through Seerr (Overseerr, Jellyseerr) or Ombi, music through TrackSeerr, and ebooks and audiobooks through Shelfmark or AudioBookRequest. Admins pick which app handles each type, with fallback.
+- My Requests for every integration, with an admin view of everyone's requests.
+- Watchlist: Plex users see and edit their real Plex watchlist; everyone else gets a Home Lobby list. Old Seerr watchlists carry over.
+- Ebooks from Calibre-Web, audiobooks and podcasts from Audiobookshelf, comics and manga from Komga or Kavita, and music from Navidrome, all downloadable through Home Lobby.
+- Send to Kindle and Kobo by email, with editable e-readers.
+- Missing-volume rows for book and audiobook series you have started (needs Shelfmark 1.9 or later).
+- Issues page for every integration: each issue shows the real title, cover and season/episode, and opens that title's window. Reported music tracks open their album with the track highlighted; request issues open the request.
+- Plex "Report an issue" reports sync into the Issues page every 5 minutes. Admins get a notification for each new one and resolve it in Home Lobby; reporters see their own.
+- Notifications when a request is approved, ready or declined, plus personal Discord, Slack or ntfy webhooks and delivery through Apprise and email.
+- Guides for Kindle, Kobo, audiobook players, comic readers, music apps, authenticator apps and Jellyfin Quick Connect, plus launchpad cards for the Plex, Jellyfin, Emby and Navidrome apps.
+- Launchpad with live status lights, announcements, Uptime Kuma incident banners, watch stats from Tautulli or Jellystat, and server upgrade goals.
+- Feature switches for everyone or per person, and launchpad links limited to chosen people.
+- App name, logo and colour theme editable from the admin panel.
+- Forward-auth gate so Home Lobby's sign-in can protect other web apps.
+- Hardened single container: non-root, read-only, no Docker socket, no shell commands, signed cookies, CSRF protection, rate limiting and a strict content security policy.

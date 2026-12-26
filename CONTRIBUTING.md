@@ -58,6 +58,7 @@ docker build -t homelobby:verify .
 
 ## Pull requests
 
+- Branch from `dev` and open pull requests against `dev`. `main` only moves when a release is tagged.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages and pull request titles: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `perf:`, `ci:`, or `build:`, followed by a short summary, for example `fix: keep the notification bell in sync`.
 - Keep a pull request to one change. Small ones are reviewed faster.
 - Add or update tests for behavior you change, and update the docs when you add or change an environment variable (`.env.example`, [configuration reference](docs/CONFIGURATION.md)).
