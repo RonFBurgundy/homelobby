@@ -8,9 +8,7 @@
 [![Docker publish](https://github.com/RonFBurgundy/homelobby/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/RonFBurgundy/homelobby/actions/workflows/docker-publish.yml)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-29abe0.svg?logo=ko-fi&logoColor=white)](https://ko-fi.com/ronfburgundy)
 
-**One front door for your media server.**
-
-You run Plex or Jellyfin, plus Seerr, Calibre-Web, Audiobookshelf and a few more apps. Your users don't want six logins and six bookmarks. Home Lobby gives them one site where they request movies, TV, music and books, read and listen, report problems, and see what's up. You keep every other app on your LAN.
+Home Lobby is a self-hosted site for the people who use your media server. They sign in once and can request movies, TV, music and books, read and listen, report problems, and check what's up. Your other apps (Seerr, Calibre-Web, Audiobookshelf and so on) stay on your LAN; Home Lobby talks to them for you.
 
 <p align="center">
   <a href="docs/screenshots/discover.png"><img src="docs/screenshots/discover.png" width="720" alt="Discover: one home page for movies, TV, music and books"></a>
@@ -19,14 +17,14 @@ You run Plex or Jellyfin, plus Seerr, Calibre-Web, Audiobookshelf and a few more
 ## At a glance
 
 - **One sign-in.** Plex, Jellyfin, Emby or your own identity provider (Authentik, Authelia, Keycloak, Pocket ID). Authenticator codes are optional.
-- **One home page.** Movies, TV, music, books and audiobooks in one feed. Stuff you already have shows as available.
-- **Request anything.** Movies and TV through Seerr or Ombi, music through TrackSeerr, books through Shelfmark or AudioBookRequest.
-- **Read, listen, download.** Ebooks, audiobooks, podcasts, comics and your music library, with Send to Kindle and Kobo.
-- **Problems get seen.** Issues from every app land on one page with the real title and cover. Even Plex's own "Report an issue" shows up.
-- **Hides what you don't use.** Only connect what you run. Everything else stays out of sight.
+- **One home page.** Movies, TV, music, books and audiobooks in one feed. Titles you already have show as available.
+- **Requests.** Movies and TV through Seerr or Ombi, music through TrackSeerr, books through Shelfmark or AudioBookRequest.
+- **Reading and listening.** Ebooks, audiobooks, podcasts, comics and your music library, with Send to Kindle and Kobo.
+- **Issues in one place.** Issues from every app show up on one page with the real title and cover, including reports made with Plex's own "Report an issue".
+- **Only what you set up.** Connect the apps you run; features for the rest stay hidden.
 
 <details>
-<summary><strong>📸 Screenshots</strong></summary>
+<summary><strong>Screenshots</strong></summary>
 
 Desktop
 
@@ -58,7 +56,7 @@ Names in the screenshots are replaced. All pictures are in [docs/screenshots](do
 </details>
 
 <details>
-<summary><strong>🔌 What it works with</strong></summary>
+<summary><strong>What it works with</strong></summary>
 
 Connect what you run and skip the rest. Anything you don't set up stays hidden.
 
@@ -78,7 +76,7 @@ Home Lobby never talks to `*arr` apps or download clients and never needs the Do
 </details>
 
 <details>
-<summary><strong>✨ Everything it does</strong></summary>
+<summary><strong>Everything it does</strong></summary>
 
 **For your users**
 - **Discover.** `All`, `Movies`, `TV`, `Music`, `Books` and `Audiobooks` views, a Recently Requested row, "Because you watched", new comics and podcast episodes, and live search across everything. Rows can be reordered or hidden per person.
@@ -166,7 +164,7 @@ Put it behind HTTPS before you share it, and set `APP_ORIGIN` to the exact publi
 <details>
 <summary><strong>Is it safe to put on the internet?</strong></summary>
 
-That's what it's built for. Home Lobby is the only thing your users reach; your other apps stay on your LAN and it talks to them for you. It runs as a non-root, read-only container, never runs shell commands and never needs the Docker socket. Sessions are signed cookies, changes are CSRF-protected, sign-in is rate limited, and API keys are never sent to the browser. Details and how to report a problem: [Security](docs/SECURITY.md).
+Yes, that's the intended setup. Home Lobby is the only thing your users reach; your other apps stay on your LAN and it talks to them for you. It runs as a non-root, read-only container, never runs shell commands and never needs the Docker socket. Sessions are signed cookies, changes are CSRF-protected, sign-in is rate limited, and API keys are never sent to the browser. Details and how to report a problem: [Security](docs/SECURITY.md).
 
 </details>
 
