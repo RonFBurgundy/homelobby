@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { vi, type Mock } from 'vitest';
 
 interface FakeEntry {
   state: unknown;
@@ -11,10 +11,10 @@ export interface FakeWindow {
   readonly entries: FakeEntry[];
   readonly index: () => number;
   readonly historyLength: () => number;
-  readonly backSpy: ReturnType<typeof vi.fn>;
-  readonly goSpy: ReturnType<typeof vi.fn>;
-  readonly pushSpy: ReturnType<typeof vi.fn>;
-  readonly replaceSpy: ReturnType<typeof vi.fn>;
+  readonly backSpy: Mock<() => void>;
+  readonly goSpy: Mock<(delta: number) => void>;
+  readonly pushSpy: Mock<(state: unknown, title: string, url?: string | null) => void>;
+  readonly replaceSpy: Mock<(state: unknown, title: string, url?: string | null) => void>;
   readonly dispatch: (type: string) => void;
   /** Resolves after queued history traversals (popstate delivery is async, as in browsers). */
   readonly flush: () => Promise<void>;

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import type { ResolvedTitleLink, TitleLinkTarget } from '@homelobby/shared';
 import {
   createDefaultTitleActionRegistry,
@@ -21,7 +21,7 @@ const MOVIE_ITEM = {
   status: 'available' as const,
 };
 
-function lookup(link: ResolvedTitleLink | null): { get: ReturnType<typeof vi.fn> } {
+function lookup(link: ResolvedTitleLink | null): { get: Mock<(target: TitleLinkTarget) => ResolvedTitleLink | null> } {
   return { get: vi.fn((_target: TitleLinkTarget) => link) };
 }
 

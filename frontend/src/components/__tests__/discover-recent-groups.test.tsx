@@ -1,7 +1,7 @@
 import { clickRecentRequestCard } from './recentCardClick';
 import { isValidElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import type { MusicDetailResponse, RecentRequestItem, SeerrMediaDetail } from '@homelobby/shared';
 import { RecentRequestCard } from '../views/RecentRequestCard';
 import { createDefaultDiscoverRegistry } from '../../discover/registry';
@@ -75,8 +75,8 @@ const bookItem: RecentRequestItem = {
 };
 
 function clickCard(req: RecentRequestItem, handlers: {
-  onNavigate?: ReturnType<typeof vi.fn>;
-  onOpen?: ReturnType<typeof vi.fn>;
+  onNavigate?: Mock<(tab: string) => void>;
+  onOpen?: Mock<(req: RecentRequestItem) => void>;
 }): void {
   const element: unknown = RecentRequestCard({
     req,
