@@ -457,6 +457,27 @@ export interface MusicRequestProvider {
     user: AuthUser,
     event: { readonly row: string; readonly artist: string; readonly event: DiscoverItemEventKind },
   ): Promise<void>;
+  startHistoryImport(
+    user: AuthUser,
+    request: import('@homelobby/shared').StartHistoryImportRequest,
+  ): Promise<import('@homelobby/shared').StartHistoryImportResponse>;
+  sendHistoryImportBatch(
+    user: AuthUser,
+    jobId: string,
+    request: import('@homelobby/shared').HistoryImportBatchRequest,
+  ): Promise<import('@homelobby/shared').HistoryImportBatchResponse>;
+  finishHistoryImport(
+    user: AuthUser,
+    jobId: string,
+  ): Promise<import('@homelobby/shared').HistoryImportProgress>;
+  abortHistoryImport(
+    user: AuthUser,
+    jobId: string,
+  ): Promise<import('@homelobby/shared').HistoryImportProgress>;
+  getHistoryImportStatus(
+    user: AuthUser,
+    jobId: string,
+  ): Promise<import('@homelobby/shared').HistoryImportProgress>;
   saveConcert(eventId: string, user?: AuthUser): Promise<{ readonly ok: true }>;
   unsaveConcert(eventId: string, user?: AuthUser): Promise<{ readonly ok: true }>;
   listIssues(user?: AuthUser): Promise<TrackseerrIssuesResponse>;

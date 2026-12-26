@@ -157,6 +157,8 @@ GET /api/stats/footer
 GET /api/stats/me
 GET /api/stats/me/history
 GET /api/status
+GET /api/taste/history-import/:sourceId/jobs/:jobId
+GET /api/taste/history-import/sources
 GET /api/taste/map
 GET /api/taste/settings
 GET /api/taste/sources
@@ -231,6 +233,10 @@ POST /api/requests/music/playlists
 POST /api/requests/music/requests/batch
 POST /api/taste/events
 POST /api/taste/feedback
+POST /api/taste/history-import/:sourceId/jobs
+POST /api/taste/history-import/:sourceId/jobs/:jobId/abort
+POST /api/taste/history-import/:sourceId/jobs/:jobId/finish
+POST /api/taste/history-import/:sourceId/jobs/:jobId/plays
 POST /api/title-links/resolve
 POST /api/watchlist
 PUT /api/account/discover-layout

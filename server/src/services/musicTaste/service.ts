@@ -1,7 +1,12 @@
 import type {
   AuthUser,
   DiscoverItemEvent,
+  HistoryImportBatchRequest,
+  HistoryImportBatchResponse,
+  HistoryImportProgress,
   MusicTasteSourceInfo,
+  StartHistoryImportRequest,
+  StartHistoryImportResponse,
   TasteFeedbackKind,
   TasteFeedbackRequest,
   TasteFeedbackResponse,
@@ -10,9 +15,11 @@ import type {
   TasteSettings,
 } from '@homelobby/shared';
 import {
+  MusicHistoryImportError,
   MusicTasteNotFoundError,
   MusicTasteUnavailableError,
   NoMusicTasteSourceError,
+  type MusicHistoryImporter,
   type MusicTasteLogger,
   type MusicTasteSource,
   type MusicTasteSourceRegistry,
@@ -34,6 +41,34 @@ export interface MusicTasteService {
   undoFeedback(user: AuthUser, kind: TasteFeedbackKind, key: string): Promise<TasteSettings>;
   /** Fire-and-forget: an upstream failure is logged and swallowed, so it never blocks the UI. */
   recordEvent(user: AuthUser, event: DiscoverItemEvent): Promise<void>;
+  /** Configured sources available for `user` that support listening-history import. */
+  historyImportSources(user: AuthUser): MusicTasteSourceInfo[];
+  startHistoryImport(
+    user: AuthUser,
+    sourceId: string,
+    request: StartHistoryImportRequest,
+  ): Promise<StartHistoryImportResponse>;
+  sendHistoryImportBatch(
+    user: AuthUser,
+    sourceId: string,
+    jobId: string,
+    request: HistoryImportBatchRequest,
+  ): Promise<HistoryImportBatchResponse>;
+  finishHistoryImport(
+    user: AuthUser,
+    sourceId: string,
+    jobId: string,
+  ): Promise<HistoryImportProgress>;
+  getHistoryImportStatus(
+    user: AuthUser,
+    sourceId: string,
+    jobId: string,
+  ): Promise<HistoryImportProgress>;
+  abortHistoryImport(
+    user: AuthUser,
+    sourceId: string,
+    jobId: string,
+  ): Promise<HistoryImportProgress>;
 }
 
 export interface CreateMusicTasteServiceOptions {
@@ -58,13 +93,23 @@ export function createMusicTasteService(options: CreateMusicTasteServiceOptions)
     return chosen;
   }
 
+  function pickHistoryImporter(
+    user: AuthUser,
+    sourceId: string,
+  ): { source: MusicTasteSource; importer: MusicHistoryImporter } {
+    const source = available(user).find((s) => s.id === sourceId);
+    if (!source?.historyImport) throw new NoMusicTasteSourceError();
+    return { source, importer: source.historyImport };
+  }
+
   async function call<T>(source: MusicTasteSource, op: string, run: () => Promise<T>): Promise<T> {
     try {
       return await run();
     } catch (err) {
       if (
         err instanceof MusicTasteUnavailableError ||
-        err instanceof MusicTasteNotFoundError
+        err instanceof MusicTasteNotFoundError ||
+        err instanceof MusicHistoryImportError
       ) {
         throw err;
       }
@@ -113,6 +158,32 @@ export function createMusicTasteService(options: CreateMusicTasteServiceOptions)
           'Music taste event was not recorded',
         );
       }
+    },
+    historyImportSources: (user) =>
+      available(user)
+        .filter((s) => s.historyImport !== undefined)
+        .map((s) => ({ id: s.id, label: s.label })),
+    startHistoryImport(user, sourceId, request) {
+      const { source, importer } = pickHistoryImporter(user, sourceId);
+      return call(source, 'historyImport.start', () => importer.start(user, request));
+    },
+    sendHistoryImportBatch(user, sourceId, jobId, request) {
+      const { source, importer } = pickHistoryImporter(user, sourceId);
+      return call(source, 'historyImport.sendBatch', () =>
+        importer.sendBatch(user, jobId, request),
+      );
+    },
+    finishHistoryImport(user, sourceId, jobId) {
+      const { source, importer } = pickHistoryImporter(user, sourceId);
+      return call(source, 'historyImport.finish', () => importer.finish(user, jobId));
+    },
+    getHistoryImportStatus(user, sourceId, jobId) {
+      const { source, importer } = pickHistoryImporter(user, sourceId);
+      return call(source, 'historyImport.status', () => importer.status(user, jobId));
+    },
+    abortHistoryImport(user, sourceId, jobId) {
+      const { source, importer } = pickHistoryImporter(user, sourceId);
+      return call(source, 'historyImport.abort', () => importer.abort(user, jobId));
     },
   };
 }
