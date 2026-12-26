@@ -6,12 +6,12 @@
   "type": "module",
   "packageManager": "pnpm@12.16.1",
   "engines": {
-    "node": ">=20.18.0"
+    "node": ">=26"
   },
   "scripts": {
     "dev": "pnpm --parallel -r dev",
     "build": "pnpm --filter @homelobby/shared build && pnpm --filter @homelobby/server build && pnpm --filter @homelobby/frontend build",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm --filter @homelobby/shared build && pnpm -r typecheck",
     "test": "vitest run"
   },
   "devDependencies": {

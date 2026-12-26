@@ -30,7 +30,7 @@ Home Lobby is built to be the only internet-facing container in your media stack
 
 **Secrets.** API keys, tokens, and passwords stay on the server. They are redacted from logs and are never returned by the API after being set.
 
-**Container.** A single non-root `node:20-slim` container with a read-only root filesystem, all capabilities dropped, and `no-new-privileges`. There is no Docker socket, no shell execution, and no host access.
+**Container.** A single non-root `node:26-slim` container with a read-only root filesystem, all capabilities dropped, and `no-new-privileges`. There is no Docker socket, no shell execution, and no host access.
 
 **Per-user attribution.** When music requests go to TrackSeerr, Home Lobby can sign each request with an HMAC-SHA256 assertion (`TRACKSEERR_INTERNAL_SECRET`) so TrackSeerr trusts who it came from.
 

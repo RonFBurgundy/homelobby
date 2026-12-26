@@ -5,6 +5,7 @@ packages:
 
 overrides:
   cookie: "^1.0.2"
+  # keeps @fastify/static loadable on Node 20 hosts; harmless on 26
   content-disposition: "^1.0.1"
 
 allowBuilds:

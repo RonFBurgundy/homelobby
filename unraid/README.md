@@ -1,6 +1,6 @@
 # Unraid Installation Guide - Home Lobby
 
-Home Lobby ships as a single hardened `node:20-slim` container (`ghcr.io/ronfburgundy/homelobby:latest`, listening on port `3001`, storing SQLite data in `/data`). The image and this repository are public, so no registry login is needed. For Docker Compose and general setup, see the [install guide](../docs/INSTALL.md).
+Home Lobby ships as a single hardened `node:26-slim` container (`ghcr.io/ronfburgundy/homelobby:latest`, listening on port `3001`, storing SQLite data in `/data`). The image and this repository are public, so no registry login is needed. For Docker Compose and general setup, see the [install guide](../docs/INSTALL.md).
 
 ---
 

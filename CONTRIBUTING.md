@@ -10,7 +10,7 @@ Thanks for helping with Home Lobby. This page covers setting up a development co
 
 ## Development setup
 
-You need Node 20 and [pnpm](https://pnpm.io/).
+You need Node 26 and [pnpm](https://pnpm.io/).
 
 ```bash
 cp .env.example .env
