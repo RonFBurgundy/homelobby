@@ -35,6 +35,22 @@ describe('code scanning regressions', () => {
   });
 
   it.each([
+    '<rect/><!-- <script>alert(1)</script>',
+    '<rect/><?xml-stylesheet href="x"',
+  ])('svg sanitizer rejects an unterminated comment or processing instruction %j', (body) => {
+    const result = sanitizeSvg(svg(body));
+    expect(result).toEqual({
+      ok: false,
+      reason: 'SVG contains an unterminated comment or processing instruction',
+    });
+  });
+
+  it('svg sanitizer still accepts a closed comment', () => {
+    const result = sanitizeSvg(svg('<!-- note --><rect/>'));
+    expect(result.ok).toBe(true);
+  });
+
+  it.each([
     'vbscript:msgbox(1)',
     'java\nscript:alert(1)',
     'jav&#x61;script:alert(1)',
