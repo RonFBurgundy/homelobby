@@ -15,6 +15,8 @@ import {
 } from '../views/guides';
 
 const STATIC_GUIDES: ReadonlyArray<StaticGuideId> = [
+  'getting-started',
+  'report-problems',
   'audio-players',
   'comic-readers',
   'subsonic-apps',
@@ -62,17 +64,31 @@ describe('Discover onboarding placements', () => {
 });
 
 describe('availableGuideIds', () => {
+  it('starts GUIDE_IDS with getting-started and report-problems', () => {
+    expect(GUIDE_IDS.slice(0, 2)).toEqual(['getting-started', 'report-problems']);
+  });
+
   it('offers feature guides only with their feature, Quick Connect only when offered, and the authenticator only when recommended', () => {
-    expect(availableGuideIds(new Set(), false, true)).toEqual(['authenticator']);
-    expect(availableGuideIds(new Set(), false, false)).toEqual([]);
-    expect(availableGuideIds(new Set(['ereader_delivery']), false, true)).toEqual(['kindle', 'kobo', 'authenticator']);
-    expect(availableGuideIds(new Set(['podcasts']), false, true)).toEqual(['audio-players', 'authenticator']);
-    expect(availableGuideIds(new Set(['podcasts']), false, false)).toEqual(['audio-players']);
+    expect(availableGuideIds(new Set(), false, true)).toEqual(['getting-started', 'authenticator']);
+    expect(availableGuideIds(new Set(), false, false)).toEqual(['getting-started']);
+    expect(availableGuideIds(new Set(['issues']), false, false)).toEqual(['getting-started', 'report-problems']);
+    expect(availableGuideIds(new Set(['ereader_delivery']), false, true)).toEqual([
+      'getting-started',
+      'kindle',
+      'kobo',
+      'authenticator',
+    ]);
+    expect(availableGuideIds(new Set(['podcasts']), false, true)).toEqual([
+      'getting-started',
+      'audio-players',
+      'authenticator',
+    ]);
+    expect(availableGuideIds(new Set(['podcasts']), false, false)).toEqual(['getting-started', 'audio-players']);
     expect(availableGuideIds(new Set(['audiobooks']), false, false)).toContain('audio-players');
     expect(availableGuideIds(new Set(['comics']), false, false)).toContain('comic-readers');
     expect(availableGuideIds(new Set(['music_library']), false, false)).toContain('subsonic-apps');
-    expect(availableGuideIds(new Set(), true, true)).toEqual(['authenticator', 'quick-connect']);
-    expect(availableGuideIds(new Set(), true, false)).toEqual(['quick-connect']);
+    expect(availableGuideIds(new Set(), true, true)).toEqual(['getting-started', 'authenticator', 'quick-connect']);
+    expect(availableGuideIds(new Set(), true, false)).toEqual(['getting-started', 'quick-connect']);
   });
 });
 
@@ -95,6 +111,18 @@ describe('static guides', () => {
       expect(html).toContain(step.title.replace(/'/g, '&#x27;'));
     }
     expect(html).not.toContain('Loading guide');
+  });
+
+  it('renders Getting started and Report a problem with their headings and first step titles', () => {
+    const gettingStarted = renderGuide('getting-started');
+    expect(gettingStarted).toContain('Getting started');
+    expect(gettingStarted).toContain('Find your way around');
+    expect(gettingStarted).toContain('Sign in once');
+
+    const reportProblems = renderGuide('report-problems');
+    expect(reportProblems).toContain('Report a problem');
+    expect(reportProblems).toContain('Tell the admin when something is wrong');
+    expect(reportProblems).toContain('Report it here');
   });
 
   it('lists the recommended apps with official links', () => {

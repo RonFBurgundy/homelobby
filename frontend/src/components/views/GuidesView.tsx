@@ -3,12 +3,14 @@ import type { GuidesConfigResponse } from '@homelobby/shared';
 import {
   BookOpen,
   BookOpenText,
+  Compass,
   Copy,
   Headphones,
   Music,
   ShieldCheck,
   Smartphone,
   TabletSmartphone,
+  TriangleAlert,
 } from 'lucide-react';
 import { safeHref } from '../../lib';
 import { copyText } from '../../services/clipboard';
@@ -45,6 +47,12 @@ interface GuideTab {
 }
 
 const GUIDE_TABS: Readonly<Record<GuideId, GuideTab>> = {
+  'getting-started': { label: 'Getting started', heading: 'Find your way around', icon: Compass },
+  'report-problems': {
+    label: 'Report a problem',
+    heading: 'Tell the admin when something is wrong',
+    icon: TriangleAlert,
+  },
   kindle: { label: 'Kindle', heading: 'Send books to your Kindle', icon: BookOpen },
   kobo: { label: 'Kobo', heading: 'Send books to your Kobo', icon: TabletSmartphone },
   'audio-players': {
