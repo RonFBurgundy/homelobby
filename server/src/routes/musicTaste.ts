@@ -3,7 +3,13 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import {
   DiscoverItemEventSchema,
+  HistoryImportBatchRequestSchema,
+  HistoryImportBatchResponseSchema,
+  HistoryImportProgressSchema,
+  HistoryImportSourcesResponseSchema,
   MusicTasteSourcesResponseSchema,
+  StartHistoryImportRequestSchema,
+  StartHistoryImportResponseSchema,
   TasteFeedbackKindSchema,
   TasteFeedbackRequestSchema,
   TasteFeedbackResponseSchema,
@@ -14,6 +20,7 @@ import {
 } from '@homelobby/shared';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import {
+  MusicHistoryImportError,
   MusicTasteNotFoundError,
   MusicTasteUnavailableError,
   NoMusicTasteSourceError,
@@ -27,9 +34,12 @@ export interface MusicTasteRoutesOptions {
 }
 
 const KeySchema = z.string().trim().min(1).max(300);
+const SourceIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
+const JobIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 const READ_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } };
 const WRITE_LIMIT = { rateLimit: { max: 30, timeWindow: '1 minute' } };
 const EVENT_LIMIT = { rateLimit: { max: 240, timeWindow: '1 minute' } };
+const PLAYS_LIMIT = { rateLimit: { max: 400, timeWindow: '15 minutes' } };
 
 function sendError(reply: FastifyReply, err: unknown): FastifyReply {
   if (err instanceof NoMusicTasteSourceError) {
@@ -37,6 +47,9 @@ function sendError(reply: FastifyReply, err: unknown): FastifyReply {
   }
   if (err instanceof MusicTasteNotFoundError) {
     return reply.code(404).send({ error: 'Not found' });
+  }
+  if (err instanceof MusicHistoryImportError) {
+    return reply.code(err.status).send({ error: err.reason });
   }
   if (err instanceof MusicTasteUnavailableError) {
     return reply.code(503).send({ error: err.reason });
@@ -155,6 +168,128 @@ export async function registerMusicTasteRoutes(
         return sendError(reply, err);
       }
       return reply.code(202).send({ ok: true });
+    },
+  );
+
+  app.get(
+    '/api/taste/history-import/sources',
+    { preHandler: [requireAuth], config: READ_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      return HistoryImportSourcesResponseSchema.parse({
+        sources: service.historyImportSources(user),
+      });
+    },
+  );
+
+  app.post<{ Params: { sourceId: string } }>(
+    '/api/taste/history-import/:sourceId/jobs',
+    { preHandler: [requireAuth, requireCsrf], config: WRITE_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const sourceId = SourceIdSchema.safeParse(request.params.sourceId);
+      if (!sourceId.success) return reply.code(400).send({ error: 'Invalid source id' });
+      const body = StartHistoryImportRequestSchema.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: 'Invalid import request' });
+      try {
+        return reply
+          .code(202)
+          .send(
+            StartHistoryImportResponseSchema.parse(
+              await service.startHistoryImport(user, sourceId.data, body.data),
+            ),
+          );
+      } catch (err) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post<{ Params: { sourceId: string; jobId: string } }>(
+    '/api/taste/history-import/:sourceId/jobs/:jobId/plays',
+    { preHandler: [requireAuth, requireCsrf], bodyLimit: 1_048_576, config: PLAYS_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const sourceId = SourceIdSchema.safeParse(request.params.sourceId);
+      const jobId = JobIdSchema.safeParse(request.params.jobId);
+      if (!sourceId.success || !jobId.success) {
+        return reply.code(400).send({ error: 'Invalid import job' });
+      }
+      const body = HistoryImportBatchRequestSchema.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: 'Invalid plays batch' });
+      try {
+        return HistoryImportBatchResponseSchema.parse(
+          await service.sendHistoryImportBatch(user, sourceId.data, jobId.data, body.data),
+        );
+      } catch (err) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post<{ Params: { sourceId: string; jobId: string } }>(
+    '/api/taste/history-import/:sourceId/jobs/:jobId/finish',
+    { preHandler: [requireAuth, requireCsrf], config: WRITE_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const sourceId = SourceIdSchema.safeParse(request.params.sourceId);
+      const jobId = JobIdSchema.safeParse(request.params.jobId);
+      if (!sourceId.success || !jobId.success) {
+        return reply.code(400).send({ error: 'Invalid import job' });
+      }
+      try {
+        return HistoryImportProgressSchema.parse(
+          await service.finishHistoryImport(user, sourceId.data, jobId.data),
+        );
+      } catch (err) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.post<{ Params: { sourceId: string; jobId: string } }>(
+    '/api/taste/history-import/:sourceId/jobs/:jobId/abort',
+    { preHandler: [requireAuth, requireCsrf], config: WRITE_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const sourceId = SourceIdSchema.safeParse(request.params.sourceId);
+      const jobId = JobIdSchema.safeParse(request.params.jobId);
+      if (!sourceId.success || !jobId.success) {
+        return reply.code(400).send({ error: 'Invalid import job' });
+      }
+      try {
+        return HistoryImportProgressSchema.parse(
+          await service.abortHistoryImport(user, sourceId.data, jobId.data),
+        );
+      } catch (err) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.get<{ Params: { sourceId: string; jobId: string } }>(
+    '/api/taste/history-import/:sourceId/jobs/:jobId',
+    { preHandler: [requireAuth], config: READ_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const sourceId = SourceIdSchema.safeParse(request.params.sourceId);
+      const jobId = JobIdSchema.safeParse(request.params.jobId);
+      if (!sourceId.success || !jobId.success) {
+        return reply.code(400).send({ error: 'Invalid import job' });
+      }
+      try {
+        return HistoryImportProgressSchema.parse(
+          await service.getHistoryImportStatus(user, sourceId.data, jobId.data),
+        );
+      } catch (err) {
+        return sendError(reply, err);
+      }
     },
   );
 }

@@ -1,7 +1,12 @@
 import type {
   AuthUser,
   DiscoverItemEvent,
+  HistoryImportBatchRequest,
+  HistoryImportBatchResponse,
+  HistoryImportProgress,
   MusicTasteSourceInfo,
+  StartHistoryImportRequest,
+  StartHistoryImportResponse,
   TasteFeedbackKind,
   TasteFeedbackRequest,
   TasteFeedbackResponse,
@@ -43,6 +48,36 @@ export class NoMusicTasteSourceError extends Error {
   }
 }
 
+export type MusicHistoryImportErrorStatus = 409 | 429 | 403 | 400 | 502;
+
+/**
+ * Thrown when a history import operation fails. `reason` is fixed user-facing text, never an
+ * upstream response body.
+ */
+export class MusicHistoryImportError extends Error {
+  readonly status: MusicHistoryImportErrorStatus;
+  readonly reason: string;
+  constructor(status: MusicHistoryImportErrorStatus, reason: string) {
+    super(reason);
+    this.name = 'MusicHistoryImportError';
+    this.status = status;
+    this.reason = reason;
+  }
+}
+
+/** Optional capability for a taste source that accepts compact listening-history imports. */
+export interface MusicHistoryImporter {
+  start(user: AuthUser, request: StartHistoryImportRequest): Promise<StartHistoryImportResponse>;
+  sendBatch(
+    user: AuthUser,
+    jobId: string,
+    request: HistoryImportBatchRequest,
+  ): Promise<HistoryImportBatchResponse>;
+  finish(user: AuthUser, jobId: string): Promise<HistoryImportProgress>;
+  status(user: AuthUser, jobId: string): Promise<HistoryImportProgress>;
+  abort(user: AuthUser, jobId: string): Promise<HistoryImportProgress>;
+}
+
 /**
  * A service that knows a user's listening taste and can show it as a map, take "more of this /
  * less of that" feedback, and learn from what they do with Discover cards (TrackSeerr, ...).
@@ -67,6 +102,7 @@ export interface MusicTasteSource {
   undoFeedback(user: AuthUser, kind: TasteFeedbackKind, key: string): Promise<TasteSettings>;
   /** Reports a Discover card view or tap. Throws on failure; the service decides to ignore it. */
   recordEvent(user: AuthUser, event: DiscoverItemEvent): Promise<void>;
+  readonly historyImport?: MusicHistoryImporter;
 }
 
 export interface MusicTasteSourceRegistry {

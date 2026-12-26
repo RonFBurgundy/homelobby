@@ -1,6 +1,12 @@
 import type {
   AuthUser,
   DiscoverItemEventKind,
+  HistoryImportBatchRequest,
+  HistoryImportBatchResponse,
+  HistoryImportProgress,
+  HistoryImportStatus,
+  StartHistoryImportRequest,
+  StartHistoryImportResponse,
   TasteArtist,
   TasteFeedbackKind,
   TasteFeedbackRequest,
@@ -9,8 +15,44 @@ import type {
   TasteMapWindow,
   TasteSettings,
 } from '@homelobby/shared';
+import { TrackseerrHttpError } from './errors.js';
 import { asRec } from './normalize/common.js';
 import type { TrackseerrContext } from './transport.js';
+
+const HISTORY_JOB_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
+
+function assertValidJobId(jobId: string): string {
+  if (!HISTORY_JOB_ID_RE.test(jobId)) {
+    throw new TrackseerrHttpError(400, 'Invalid history import job id');
+  }
+  return jobId;
+}
+
+function nonNegInt(val: unknown): number {
+  return typeof val === 'number' && Number.isInteger(val) && val >= 0 ? val : 0;
+}
+
+function normalizeHistoryStatus(val: unknown): HistoryImportStatus {
+  if (val === 'queued' || val === 'running' || val === 'completed' || val === 'failed') {
+    return val;
+  }
+  return 'failed';
+}
+
+function normalizeHistoryProgress(raw: unknown, fallbackJobId: string): HistoryImportProgress {
+  const rec = asRec(raw) ?? {};
+  return {
+    jobId: tasteString(rec['job_id'], 100) ?? fallbackJobId,
+    parsed: nonNegInt(rec['parsed']),
+    imported: nonNegInt(rec['imported']),
+    duplicates: nonNegInt(rec['duplicates']),
+    skippedShort: nonNegInt(rec['skipped_short']),
+    sentToListenbrainz: nonNegInt(rec['sent_to_listenbrainz']),
+    totalPlays: nonNegInt(rec['total_plays']),
+    status: normalizeHistoryStatus(rec['status']),
+    message: typeof rec['message'] === 'string' ? rec['message'] : null,
+  };
+}
 
 function tasteString(val: unknown, max = 300): string | null {
   return typeof val === 'string' && val.trim().length > 0 && val.length <= max ? val : null;
@@ -197,6 +239,79 @@ export function createTrackseerrTaste(ctx: TrackseerrContext) {
     return ctx.isConfigured && !ctx.isUnlinked(user);
   }
 
+  async function startHistoryImport(
+    user: AuthUser,
+    request: StartHistoryImportRequest,
+  ): Promise<StartHistoryImportResponse> {
+    const raw = await ctx.requestJson<unknown>(user, '/api/account/spotify-history/jobs', {
+      method: 'POST',
+      body: {
+        send_to_listenbrainz: request.sendToListenbrainz,
+        total_plays: request.totalPlays,
+      },
+    });
+    const rec = asRec(raw);
+    const jobId = rec ? tasteString(rec['job_id'], 100) : null;
+    if (jobId === null) {
+      throw new TrackseerrHttpError(502, 'TrackSeerr returned an invalid history import job id');
+    }
+    return { jobId };
+  }
+
+  async function sendHistoryImportBatch(
+    user: AuthUser,
+    jobId: string,
+    request: HistoryImportBatchRequest,
+  ): Promise<HistoryImportBatchResponse> {
+    const validJobId = assertValidJobId(jobId);
+    const raw = await ctx.requestJson<unknown>(
+      user,
+      `/api/account/spotify-history/jobs/${validJobId}/plays`,
+      {
+        method: 'POST',
+        body: {
+          plays: request.plays,
+          batch_no: request.batchNo,
+        },
+      },
+    );
+    const rec = asRec(raw) ?? {};
+    return {
+      accepted: nonNegInt(rec['accepted']),
+      duplicates: nonNegInt(rec['duplicates']),
+      rejected: nonNegInt(rec['rejected']),
+    };
+  }
+
+  async function finishHistoryImport(user: AuthUser, jobId: string): Promise<HistoryImportProgress> {
+    const validJobId = assertValidJobId(jobId);
+    const raw = await ctx.requestJson<unknown>(
+      user,
+      `/api/account/spotify-history/jobs/${validJobId}/finish`,
+      { method: 'POST' },
+    );
+    return normalizeHistoryProgress(raw, validJobId);
+  }
+
+  async function abortHistoryImport(user: AuthUser, jobId: string): Promise<HistoryImportProgress> {
+    const validJobId = assertValidJobId(jobId);
+    const raw = await ctx.requestJson<unknown>(
+      user,
+      `/api/account/spotify-history/jobs/${validJobId}/abort`,
+      { method: 'POST' },
+    );
+    return normalizeHistoryProgress(raw, validJobId);
+  }
+
+  async function getHistoryImportStatus(
+    user: AuthUser,
+    jobId: string,
+  ): Promise<HistoryImportProgress> {
+    const validJobId = assertValidJobId(jobId);
+    const raw = await ctx.requestJson<unknown>(user, `/api/account/spotify-history/${validJobId}`);
+    return normalizeHistoryProgress(raw, validJobId);
+  }
+
   return {
     getTasteMap,
     getTasteSettings,
@@ -206,5 +321,10 @@ export function createTrackseerrTaste(ctx: TrackseerrContext) {
     postGemEvent,
     postDiscoverEvent,
     isTasteAvailableFor,
+    startHistoryImport,
+    sendHistoryImportBatch,
+    finishHistoryImport,
+    abortHistoryImport,
+    getHistoryImportStatus,
   };
 }

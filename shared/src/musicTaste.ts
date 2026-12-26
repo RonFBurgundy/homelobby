@@ -124,3 +124,57 @@ export const MusicTasteSourcesResponseSchema = z.object({
   sources: z.array(MusicTasteSourceInfoSchema),
 });
 export type MusicTasteSourcesResponse = z.infer<typeof MusicTasteSourcesResponseSchema>;
+
+export const HistoryPlaySchema = z.object({
+  a: z.string().min(1).max(500),
+  t: z.string().min(1).max(500),
+  l: z.string().max(500).nullable(),
+  p: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
+  ms: z.number().int().min(0).max(86_400_000),
+});
+export type HistoryPlay = z.infer<typeof HistoryPlaySchema>;
+
+export const StartHistoryImportRequestSchema = z.object({
+  sendToListenbrainz: z.boolean().default(false),
+  totalPlays: z.number().int().min(0).max(1_000_000),
+});
+export type StartHistoryImportRequest = z.infer<typeof StartHistoryImportRequestSchema>;
+
+export const StartHistoryImportResponseSchema = z.object({
+  jobId: z.string(),
+});
+export type StartHistoryImportResponse = z.infer<typeof StartHistoryImportResponseSchema>;
+
+export const HistoryImportBatchRequestSchema = z.object({
+  plays: z.array(HistoryPlaySchema).max(5000),
+  batchNo: z.number().int().min(0).max(299),
+});
+export type HistoryImportBatchRequest = z.infer<typeof HistoryImportBatchRequestSchema>;
+
+export const HistoryImportBatchResponseSchema = z.object({
+  accepted: z.number().int().min(0),
+  duplicates: z.number().int().min(0),
+  rejected: z.number().int().min(0),
+});
+export type HistoryImportBatchResponse = z.infer<typeof HistoryImportBatchResponseSchema>;
+
+export const HistoryImportStatusSchema = z.enum(['queued', 'running', 'completed', 'failed']);
+export type HistoryImportStatus = z.infer<typeof HistoryImportStatusSchema>;
+
+export const HistoryImportProgressSchema = z.object({
+  jobId: z.string(),
+  parsed: z.number().int().min(0),
+  imported: z.number().int().min(0),
+  duplicates: z.number().int().min(0),
+  skippedShort: z.number().int().min(0),
+  sentToListenbrainz: z.number().int().min(0),
+  totalPlays: z.number().int().min(0),
+  status: HistoryImportStatusSchema,
+  message: z.string().nullable(),
+});
+export type HistoryImportProgress = z.infer<typeof HistoryImportProgressSchema>;
+
+export const HistoryImportSourcesResponseSchema = z.object({
+  sources: z.array(MusicTasteSourceInfoSchema),
+});
+export type HistoryImportSourcesResponse = z.infer<typeof HistoryImportSourcesResponseSchema>;
