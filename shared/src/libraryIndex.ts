@@ -5,7 +5,25 @@ const SUBTITLE_SEPARATOR = /[:–—]/;
  * Bracketed suffixes like "(Omnibus)" are noise, but any containing a digit ("(Book 2)",
  * "(Series, Book 2)") identify a volume and stay in the key: a false match hides a request.
  */
-const BRACKETED_SUFFIX = /\s*[([][^)\]\d]*[)\]]\s*$/;
+const MAX_TITLE_CHARS = 500;
+
+/** Linear equivalent of `/\s*[([][^)\]\d]*[)\]]\s*$/`: drops one trailing digit-free bracket group. */
+function stripBracketedSuffix(value: string): string {
+  let end = value.length;
+  while (end > 0 && /\s/.test(value[end - 1] ?? '')) end -= 1;
+  const closer = value[end - 1];
+  if (closer !== ')' && closer !== ']') return value;
+  let opener = -1;
+  for (let i = end - 2; i >= 0; i -= 1) {
+    const ch = value[i] ?? '';
+    if (ch === ')' || ch === ']' || /\d/.test(ch)) break;
+    if (ch === '(' || ch === '[') opener = i;
+  }
+  if (opener < 0) return value;
+  let start = opener;
+  while (start > 0 && /\s/.test(value[start - 1] ?? '')) start -= 1;
+  return value.slice(0, start);
+}
 
 /**
  * Runs of two or more space-separated single-letter tokens (e.g. "j r r" -> "jrr",
@@ -30,11 +48,12 @@ function squash(value: string): string {
  * both use this one function so their answers can never disagree. Drops subtitles and every trailing digit-free
  * bracketed note, then flattens punctuation and diacritics. Volume numbers are kept.
  */
-export function normalizeCrossFormatTitle(title: string): string {
+export function normalizeCrossFormatTitle(rawTitle: string): string {
+  const title = rawTitle.slice(0, MAX_TITLE_CHARS);
   const withoutSubtitle = title.split(SUBTITLE_SEPARATOR)[0] ?? title;
   let withoutBrackets = withoutSubtitle;
   for (;;) {
-    const stripped = withoutBrackets.replace(BRACKETED_SUFFIX, '');
+    const stripped = stripBracketedSuffix(withoutBrackets);
     if (stripped === withoutBrackets) break;
     withoutBrackets = stripped;
   }

@@ -92,7 +92,13 @@ export function stripHtml(raw: unknown): string | null {
   const withBreaks = withoutBlocks
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|h[1-6]|blockquote)\s*>/gi, '\n');
-  const withoutTags = withBreaks.replace(/<[^>]*>/g, '');
+  // Repeat until stable so `<<b>script>` cannot leave a tag behind after one pass.
+  let withoutTags = withBreaks;
+  for (let pass = 0; pass < 10; pass += 1) {
+    const next = withoutTags.replace(/<[^>]*>/g, '');
+    if (next === withoutTags) break;
+    withoutTags = next;
+  }
   const text = decodeEntities(withoutTags)
     .replace(/\r\n?/g, '\n')
     .replace(/[ \t\f\v\u00a0]+/g, ' ')

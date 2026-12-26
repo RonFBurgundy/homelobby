@@ -97,13 +97,16 @@ const FORBIDDEN_SVG_ELEMENTS_LOWER = new Set([
 const URL_ATTRS_LOWER = new Set(['href', 'xlink:href', 'src', 'data']);
 
 function decodeXmlEntities(value: string): string {
-  return value.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|lt|gt|amp|quot|apos);/g, (full, entity: string) => {
+  return value.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|lt|gt|amp|quot|apos|colon|tab|newline);/g, (full, entity: string) => {
     const lower = entity.toLowerCase();
     if (lower === 'lt') return '<';
     if (lower === 'gt') return '>';
     if (lower === 'amp') return '&';
     if (lower === 'quot') return '"';
     if (lower === 'apos') return "'";
+    if (lower === 'colon') return ':';
+    if (lower === 'tab') return '\t';
+    if (lower === 'newline') return '\n';
     if (lower.startsWith('#x')) {
       const code = Number.parseInt(lower.slice(2), 16);
       return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : full;
@@ -137,6 +140,7 @@ function hasDangerousScheme(rawValue: string): boolean {
   const lower = normalized.toLowerCase();
   return (
     lower.startsWith('javascript:') ||
+    lower.startsWith('vbscript:') ||
     lower.startsWith('data:') ||
     lower.startsWith('http://') ||
     lower.startsWith('https://')
@@ -225,9 +229,22 @@ export function sanitizeSvg(input: Buffer): { ok: true; data: Buffer } | { ok: f
   }
 
   // Strip XML comments and processing instructions (e.g. <?xml ...?>) before tokenizing tags.
-  const withoutCommentsAndPi = raw
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<\?[\s\S]*?\?>/g, '');
+  // Repeat until stable so nested sequences such as `<!<!---->-->` cannot reassemble into markup.
+  let withoutCommentsAndPi = raw;
+  let stable = false;
+  for (let pass = 0; pass < 10; pass += 1) {
+    const next = withoutCommentsAndPi
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<\?[\s\S]*?\?>/g, '');
+    if (next === withoutCommentsAndPi) {
+      stable = true;
+      break;
+    }
+    withoutCommentsAndPi = next;
+  }
+  if (!stable) {
+    return { ok: false, reason: 'SVG contains nested comments or processing instructions' };
+  }
 
   const out: string[] = [];
   // Stack tracks whether each open element is being kept (true) or stripped (false).

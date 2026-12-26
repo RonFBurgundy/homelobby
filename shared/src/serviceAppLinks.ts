@@ -55,9 +55,16 @@ function isPrivateIpv4(host: string): boolean {
   );
 }
 
+/** Removes trailing dots without a backtracking regex. */
+export function trimTrailingDots(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '.') end -= 1;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 /** True for hosts that are not reachable public names (LAN, loopback, single-label, IPv6 literals). */
 export function isNonPublicAppLinkHost(rawHost: string): boolean {
-  const host = rawHost.toLowerCase().replace(/\.+$/, '');
+  const host = trimTrailingDots(rawHost.toLowerCase());
   if (host === '' || host.startsWith('[') || host.includes(':')) {
     return true;
   }
@@ -107,11 +114,11 @@ export function validateAppLinkUrl(rawUrl: string, ownHost?: string | null): App
   if (protocol !== 'https:') {
     return { ok: false, reason: `Unsupported app link scheme: ${protocol}` };
   }
-  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+  const host = trimTrailingDots(parsed.hostname.toLowerCase());
   if (isNonPublicAppLinkHost(host)) {
     return { ok: false, reason: 'Private or local hosts are not allowed in app links' };
   }
-  const own = ownHost ? ownHost.toLowerCase().replace(/\.+$/, '') : null;
+  const own = ownHost ? trimTrailingDots(ownHost.toLowerCase()) : null;
   if ((APP_LINK_HTTPS_HOSTS as readonly string[]).includes(host) || (own !== null && host === own)) {
     return { ok: true };
   }
