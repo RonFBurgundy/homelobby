@@ -29,11 +29,16 @@ export function musicLibraryAlbumRef(album: MusicLibraryAlbum): DetailRef {
   };
 }
 
-export function musicLibraryAlbumIdRef(sourceId: string, albumId: string): DetailRef {
+export function musicLibraryAlbumIdRef(
+  sourceId: string,
+  albumId: string,
+  focusTrackId?: string,
+): DetailRef {
   return {
     provider: 'music-library',
     kind: 'album',
     id: `${sourceId}:${albumId}`,
+    ...(focusTrackId !== undefined && focusTrackId !== '' ? { focusId: focusTrackId } : {}),
   };
 }
 
@@ -136,6 +141,14 @@ export function requestGroupRef(item: RecentRequestItem): DetailRef {
 /** Detail ref for a single request that has no richer detail of its own (e.g. one track). */
 export function requestTrackRef(item: RecentRequestItem): DetailRef {
   return { provider: REQUEST_DETAIL_PROVIDER, kind: 'track', id: item.id, seed: item };
+}
+
+/**
+ * Detail ref for a request known only by its source and item id (e.g. from an issue), with no
+ * preloaded seed; the request window fetches the item itself.
+ */
+export function requestItemIdRef(sourceId: string, itemId: string): DetailRef {
+  return { provider: REQUEST_DETAIL_PROVIDER, kind: 'item', id: `${sourceId}:${itemId}` };
 }
 
 /** The request a `requests` ref was opened for, or null when the seed is not a request item. */

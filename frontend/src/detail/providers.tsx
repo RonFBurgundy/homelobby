@@ -17,6 +17,7 @@ import type {
   MusicLibraryTrack,
   PodcastEpisode,
   PodcastSummary,
+  RecentRequestItem,
   SeerrMediaDetail,
 } from '@homelobby/shared';
 import { AudiobookDetailModal, BookDetailModal, BookRequestModal } from '../components/media';
@@ -37,6 +38,7 @@ import {
   fetchMusicLibraryAlbum,
   fetchMusicLibraryArtist,
 } from '../services/musicLibraryApi';
+import { fetchRequestItem } from '../services/accountApi';
 import { fetchPodcastDetail } from '../services/podcastsApi';
 import { fetchSeerrMediaDetail, submitSeerrMediaRequest } from '../services/seerrApi';
 import { fetchMusicDetail } from '../services/trackseerrApi';
@@ -562,39 +564,55 @@ function createRequestsProvider(deps: DefaultDetailDeps): DetailProvider {
     id: REQUEST_DETAIL_PROVIDER,
     canOpen: (ref) =>
       ref.provider === REQUEST_DETAIL_PROVIDER &&
-      (ref.kind === 'group' || ref.kind === 'track') &&
-      requestItemFromSeed(ref.seed) !== null,
+      (((ref.kind === 'group' || ref.kind === 'track') && requestItemFromSeed(ref.seed) !== null) ||
+        (ref.kind === 'item' &&
+          ref.seed === undefined &&
+          splitSourceAndId(ref.id) !== null)),
     render: (ref, ctx) => {
-      const item = requestItemFromSeed(ref.seed);
-      if (item === null) return null;
-      const onViewRequest =
-        ctx.onViewRequest ??
-        (ctx.existingRequest === undefined
-          ? () => {
-              setRequestsFocus(
-                requestsFocusForRecentRequest(item, ctx.isAdmin ? 'all' : undefined),
-              );
+      const renderItem = (item: RecentRequestItem): JSX.Element => {
+        const onViewRequest =
+          ctx.onViewRequest ??
+          (ctx.existingRequest === undefined
+            ? () => {
+                setRequestsFocus(
+                  requestsFocusForRecentRequest(item, ctx.isAdmin ? 'all' : undefined),
+                );
+                ctx.onClose();
+                ctx.onNavigate('requests');
+              }
+            : undefined);
+        return (
+          <RequestDetailModal
+            item={item}
+            source={findRequestSource(sources, item)}
+            csrfToken={ctx.csrfToken}
+            onClose={ctx.onClose}
+            {...(onViewRequest ? { onViewRequest } : {})}
+            onOpenFocus={(source) => {
+              const focus = source.focusFor?.(item) ?? null;
               ctx.onClose();
+              if (focus !== null) {
+                setRequestsFocus(focus);
+              }
               ctx.onNavigate('requests');
-            }
-          : undefined);
-      return (
-        <RequestDetailModal
-          item={item}
-          source={findRequestSource(sources, item)}
-          csrfToken={ctx.csrfToken}
-          onClose={ctx.onClose}
-          {...(onViewRequest ? { onViewRequest } : {})}
-          onOpenFocus={(source) => {
-            const focus = source.focusFor?.(item) ?? null;
-            ctx.onClose();
-            if (focus !== null) {
-              setRequestsFocus(focus);
-            }
-            ctx.onNavigate('requests');
-          }}
-        />
-      );
+            }}
+          />
+        );
+      };
+      if (ref.kind === 'item') {
+        const parts = splitSourceAndId(ref.id);
+        if (ref.seed !== undefined || parts === null) return null;
+        return (
+          <SeedLoader<RecentRequestItem>
+            label="request"
+            ctx={ctx}
+            load={() => fetchRequestItem(parts[0], parts[1])}
+            render={renderItem}
+          />
+        );
+      }
+      const item = requestItemFromSeed(ref.seed);
+      return item === null ? null : renderItem(item);
     },
   };
 }
@@ -756,9 +774,11 @@ function createComicsProvider(): DetailProvider {
 function MusicLibraryAlbumDetail({
   seed,
   ctx,
+  focusTrackId,
 }: {
   readonly seed: MusicLibraryAlbum;
   readonly ctx: DetailContext;
+  readonly focusTrackId?: string | undefined;
 }): JSX.Element {
   const [album, setAlbum] = useState<MusicLibraryAlbum>(seed);
   const [tracks, setTracks] = useState<MusicLibraryTrack[]>([]);
@@ -798,6 +818,7 @@ function MusicLibraryAlbumDetail({
       loading={loading}
       error={error}
       csrfToken={ctx.csrfToken}
+      {...(focusTrackId !== undefined ? { focusTrackId } : {})}
       onOpenArtist={(artist) => ctx.openDetail(musicLibraryArtistRef(artist))}
       onClose={ctx.onClose}
     />
@@ -855,8 +876,12 @@ function MusicLibraryArtistDetail({
   );
 }
 
-function renderMusicLibraryAlbumDetail(album: MusicLibraryAlbum, ctx: DetailContext): JSX.Element {
-  return <MusicLibraryAlbumDetail seed={album} ctx={ctx} />;
+function renderMusicLibraryAlbumDetail(
+  album: MusicLibraryAlbum,
+  ctx: DetailContext,
+  focusTrackId?: string,
+): JSX.Element {
+  return <MusicLibraryAlbumDetail seed={album} ctx={ctx} focusTrackId={focusTrackId} />;
 }
 
 function renderMusicLibraryArtistDetail(artist: MusicLibraryArtist, ctx: DetailContext): JSX.Element {
@@ -875,7 +900,7 @@ function createMusicLibraryProvider(): DetailProvider {
     render: (ref, ctx) => {
       if (ref.kind === 'album') {
         if (isMusicLibraryAlbumSeed(ref.seed)) {
-          return renderMusicLibraryAlbumDetail(ref.seed, ctx);
+          return renderMusicLibraryAlbumDetail(ref.seed, ctx, ref.focusId);
         }
         if (ref.seed === undefined && ref.id !== '') {
           return (
@@ -895,7 +920,7 @@ function createMusicLibraryProvider(): DetailProvider {
                   throw err;
                 }
               }}
-              render={(album) => renderMusicLibraryAlbumDetail(album, ctx)}
+              render={(album) => renderMusicLibraryAlbumDetail(album, ctx, ref.focusId)}
             />
           );
         }

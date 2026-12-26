@@ -10,6 +10,8 @@ export interface DetailRef {
   readonly id: string;
   /** Optional preloaded item (e.g. a BookItem); each provider narrows it itself. */
   readonly seed?: unknown;
+  /** Item inside the detail to highlight, e.g. a reported track. */
+  readonly focusId?: string;
 }
 
 /** Per-open extras supplied by whoever opens a detail. */

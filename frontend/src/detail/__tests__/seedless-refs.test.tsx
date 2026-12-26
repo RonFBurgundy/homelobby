@@ -8,6 +8,7 @@ import type {
   MusicLibraryAlbumDetailResponse,
   MusicLibraryArtistDetailResponse,
   PodcastDetailResponse,
+  RecentRequestItem,
 } from '@homelobby/shared';
 
 type EffectFn = () => void | (() => void);
@@ -90,6 +91,7 @@ import {
   musicLibraryAlbumIdRef,
   musicLibraryArtistIdRef,
   podcastIdRef,
+  requestItemIdRef,
   type DetailHostState,
   type DetailRef,
 } from '../index';
@@ -231,6 +233,22 @@ const PODCAST_DETAIL: PodcastDetailResponse = {
   episodes: [],
   totalEpisodes: 150,
   hasMore: true,
+};
+
+const REQUEST_ITEM: RecentRequestItem = {
+  id: 'music:77',
+  sourceId: 'trackseerr',
+  domain: 'music',
+  mediaType: 'album',
+  externalId: 'mb-1',
+  title: 'Discovery',
+  subtitle: 'Daft Punk',
+  imageUrl: null,
+  status: 'pending',
+  requestedBy: 'alice',
+  createdAt: '2026-01-01T00:00:00Z',
+  group: null,
+  book: null,
 };
 
 afterEach(() => {
@@ -430,6 +448,47 @@ describe('seedless detail refs through DetailHost', () => {
       expect.objectContaining({ method: 'GET' }),
     );
     expect(mounted.renderHtml()).toContain('Daft Punk');
+    mounted.unmount();
+  });
+
+  it('loads requestItemIdRef via /api/requests/item/<source>/<id> and renders the request window', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(REQUEST_ITEM));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const mounted = new MountedDetail(requestItemIdRef('trackseerr', 'music:77'));
+    expect(mounted.renderHtml()).toContain('aria-busy="true"');
+    await flush();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/requests/item/trackseerr/music%3A77',
+      expect.objectContaining({ method: 'GET' }),
+    );
+    expect(mounted.renderHtml()).toContain('Discovery');
+    mounted.unmount();
+  });
+
+  it('shows the not-found state when the request is gone or hidden (404)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'Not found' }, 404)));
+    const mounted = new MountedDetail(requestItemIdRef('trackseerr', 'music:404'));
+    mounted.renderHtml();
+    await flush();
+    expect(mounted.renderHtml()).toContain('no longer');
+    mounted.unmount();
+  });
+
+  it('opens a request from any registered source by its ids alone', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ ...REQUEST_ITEM, id: 'x:1', sourceId: 'fakesrc', title: 'Fake Source Request' }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const mounted = new MountedDetail(requestItemIdRef('fakesrc', 'x:1'));
+    mounted.renderHtml();
+    await flush();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/requests/item/fakesrc/x%3A1',
+      expect.objectContaining({ method: 'GET' }),
+    );
+    expect(mounted.renderHtml()).toContain('Fake Source Request');
     mounted.unmount();
   });
 

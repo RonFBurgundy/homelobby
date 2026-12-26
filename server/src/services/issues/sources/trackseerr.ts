@@ -19,11 +19,13 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
 function toSummary(item: TrackseerrIssueItem, viewer: AuthUser): IssueSummary {
   const status = item.status.toLowerCase();
   const target =
-    item.itemType && item.discoveryId
-      ? { kind: item.itemType, id: item.discoveryId }
-      : item.requestId
-        ? { kind: 'request', id: item.requestId }
-        : null;
+    item.itemType === 'track' && item.requestId
+      ? { kind: 'request', id: item.requestId }
+      : item.itemType && item.discoveryId
+        ? { kind: item.itemType, id: item.discoveryId }
+        : item.requestId
+          ? { kind: 'request', id: item.requestId }
+          : null;
   const subtitle =
     item.itemType === 'track' && item.artistName && item.albumTitle
       ? `${item.artistName} · ${item.albumTitle}`

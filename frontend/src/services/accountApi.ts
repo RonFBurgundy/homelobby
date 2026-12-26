@@ -4,6 +4,7 @@ import {
   FavoriteArtistsResponseSchema,
   GuidesConfigResponseSchema,
   DiscoverLayoutResponseSchema,
+  RecentRequestItemSchema,
   RecentRequestsResponseSchema,
   LocalNotificationInboxResponseSchema,
   AppriseSettingsResponseSchema,
@@ -40,6 +41,7 @@ import {
   type AppriseSettingsResponse,
   type LocalNotificationSourcesResponse,
   type LocalNotificationUnreadCountResponse,
+  type RecentRequestItem,
   type RecentRequestsQuery,
   type RecentRequestsResponse,
   type SeerrDiscoverPrefs,
@@ -484,6 +486,30 @@ export async function fetchRecentRequests(
     fetchImpl,
   );
   return RecentRequestsResponseSchema.parse(data);
+}
+
+/**
+ * Fetches one request by its source and item id. Returns null when it no longer exists (404) or
+ * the viewer may not see it (403); every other failure is thrown.
+ */
+export async function fetchRequestItem(
+  sourceId: string,
+  itemId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<RecentRequestItem | null> {
+  try {
+    const data = await requestJson(
+      `/api/requests/item/${encodeURIComponent(sourceId)}/${encodeURIComponent(itemId)}`,
+      { method: 'GET' },
+      fetchImpl,
+    );
+    return RecentRequestItemSchema.parse(data);
+  } catch (err: unknown) {
+    if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+      return null;
+    }
+    throw err;
+  }
 }
 
 const MAX_SUGGESTION_SEEDS = 10;

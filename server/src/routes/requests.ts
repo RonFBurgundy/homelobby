@@ -1,6 +1,12 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
-import { RecentRequestsQuerySchema, RecentRequestsResponseSchema, type RecentRequestsResponse } from '@homelobby/shared';
+import {
+  RecentRequestItemSchema,
+  RecentRequestsQuerySchema,
+  RecentRequestsResponseSchema,
+  type RecentRequestsResponse,
+} from '@homelobby/shared';
+import { z } from 'zod';
 import { isNoCacheRequest, type SwrCache } from '../lib/swrCache.js';
 import { createUpstreamCaches } from '../lib/upstreamCaches.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
@@ -12,6 +18,11 @@ import { requireSession } from './shared.js';
  * Registry-driven request routes only. Each integration's own `/api/requests/<domain>/*` routes
  * live in `integrations/<slug>/routes.ts` and are registered by that descriptor's `registerRoutes`.
  */
+const RequestItemParamsSchema = z.object({
+  sourceId: z.string().min(1).max(200),
+  itemId: z.string().min(1).max(200),
+});
+
 export interface RequestsRoutesOptions {
   readonly db: Database.Database;
   /** Sources feeding GET /api/requests/recent. */
@@ -75,6 +86,51 @@ export async function registerRequestsRoutes(
         },
         { bypass },
       );
+    },
+  );
+
+  // --- One request, for its window ---
+
+  app.get(
+    '/api/requests/item/:sourceId/:itemId',
+    {
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+
+      const params = RequestItemParamsSchema.safeParse(request.params);
+      if (!params.success || !opts.requestSources.get(params.data.sourceId)) {
+        return reply.code(400).send({ error: 'Invalid request reference' });
+      }
+      const { sourceId, itemId } = params.data;
+
+      // Same builder as the feed, narrowed to one source and dug deeper so older requests resolve;
+      // ownership and per-user feature denials stay identical.
+      const viewer = authSession.user;
+      const cacheKey = `${viewer.id}:${viewer.role}:item:${sourceId}`;
+      const bypass = isNoCacheRequest(request.headers['cache-control']);
+      const feed = await recentCache.get(
+        cacheKey,
+        async () => {
+          const items = await buildRecentFeed(opts.requestSources, {
+            viewer,
+            isAdmin: viewer.role === 'admin',
+            sourceIds: [sourceId],
+            take: 200,
+            ...(opts.features ? { features: opts.features } : {}),
+            log: request.log,
+          });
+          return RecentRequestsResponseSchema.parse({ items });
+        },
+        { bypass },
+      );
+      const found = feed.items.find((item) => item.sourceId === sourceId && item.id === itemId);
+      if (!found) {
+        return reply.code(404).send({ error: 'Request not found' });
+      }
+      return RecentRequestItemSchema.parse(found);
     },
   );
 }

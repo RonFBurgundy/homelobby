@@ -8,6 +8,7 @@ import {
   musicLibraryArtistIdRef,
   musicRef,
   podcastIdRef,
+  requestItemIdRef,
   seerrRef,
 } from '../../../detail';
 
@@ -62,7 +63,12 @@ function splitCompositeTargetId(id: string): readonly [string, string] | null {
 function splitMusicLibraryTargetId(
   id: string,
 ):
-  | { readonly kind: 'album'; readonly sourceId: string; readonly albumId: string }
+  | {
+      readonly kind: 'album';
+      readonly sourceId: string;
+      readonly albumId: string;
+      readonly trackId?: string;
+    }
   | { readonly kind: 'artist'; readonly sourceId: string; readonly artistId: string }
   | null {
   const parts = id.split(':');
@@ -79,7 +85,7 @@ function splitMusicLibraryTargetId(
     parts[2] !== '' &&
     parts[3] !== ''
   ) {
-    return { kind: 'album', sourceId: parts[1]!, albumId: parts[2]! };
+    return { kind: 'album', sourceId: parts[1]!, albumId: parts[2]!, trackId: parts[3]! };
   }
   return null;
 }
@@ -90,8 +96,12 @@ export const issueTargetRefs: IssueTargetRefRegistry = createIssueTargetRefRegis
 issueTargetRefs.register({
   providerId: 'trackseerr',
   toDetailRef(target) {
-    // No single-track or request detail window exists yet.
-    if (target.kind === 'track' || target.kind === 'request') return null;
+    // TrackSeerr request items are keyed `music:<id>` by the trackseerr request source.
+    if (target.kind === 'request' && target.id !== '') {
+      return requestItemIdRef('trackseerr', `music:${target.id}`);
+    }
+    // No single-track window exists.
+    if (target.kind === 'track') return null;
     return (target.kind === 'album' || target.kind === 'artist') && target.id !== ''
       ? musicRef(target.kind, target.id)
       : null;
@@ -108,6 +118,11 @@ function toSeerrDetailRef(target: IssueTarget): DetailRef | null {
 // Ombi and Seerr issue list targets both carry the TMDB id, which the Seerr title window takes.
 issueTargetRefs.register({
   providerId: 'ombi',
+  toDetailRef: toSeerrDetailRef,
+});
+
+issueTargetRefs.register({
+  providerId: 'plex',
   toDetailRef: toSeerrDetailRef,
 });
 
@@ -134,7 +149,7 @@ issueTargetRefs.register({
       const parsed = splitMusicLibraryTargetId(target.id);
       if (parsed === null) return null;
       return parsed.kind === 'album'
-        ? musicLibraryAlbumIdRef(parsed.sourceId, parsed.albumId)
+        ? musicLibraryAlbumIdRef(parsed.sourceId, parsed.albumId, parsed.trackId)
         : musicLibraryArtistIdRef(parsed.sourceId, parsed.artistId);
     }
     return null;

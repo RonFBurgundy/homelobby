@@ -175,12 +175,22 @@ describe('Issue rows open their title window', () => {
       provider: 'music-library', kind: 'artist', id: 'navidrome:ar1',
     });
     expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'music_library_item', id: 'track:navidrome:al1:tr1' } })).toEqual({
-      provider: 'music-library', kind: 'album', id: 'navidrome:al1',
+      provider: 'music-library', kind: 'album', id: 'navidrome:al1', focusId: 'tr1',
     });
     expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'music_library_item', id: 'album:navidrome' } })).toBeNull();
     expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'music_library_item', id: 'track:navidrome:al1' } })).toBeNull();
     expect(issueTargetRefs.resolve({ provider: 'trackseerr', target: { kind: 'track', id: 'trk-1' } })).toBeNull();
-    expect(issueTargetRefs.resolve({ provider: 'trackseerr', target: { kind: 'request', id: 'req-1' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'trackseerr', target: { kind: 'request', id: 'req-1' } })).toEqual({
+      provider: 'requests', kind: 'item', id: 'trackseerr:music:req-1',
+    });
+    expect(issueTargetRefs.resolve({ provider: 'plex', target: { kind: 'movie', id: '603' } })).toEqual({
+      provider: 'seerr', kind: 'movie', id: '603',
+    });
+    expect(issueTargetRefs.resolve({ provider: 'plex', target: { kind: 'tv', id: '1396' } })).toEqual({
+      provider: 'seerr', kind: 'tv', id: '1396',
+    });
+    expect(issueTargetRefs.resolve({ provider: 'plex', target: { kind: 'movie', id: 'abc' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'plex', target: { kind: 'album', id: '603' } })).toBeNull();
     expect(issueTargetRefs.resolve({ provider: 'unknown', target: { kind: 'book', id: '3' } })).toBeNull();
     expect(issueTargetRefs.resolve({ provider: 'trackseerr', target: null })).toBeNull();
   });

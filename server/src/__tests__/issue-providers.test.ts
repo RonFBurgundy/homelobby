@@ -517,6 +517,43 @@ describe('issue providers', () => {
       expect(bobBody.items.filter((i) => i.provider === 'trackseerr')).toEqual([]);
     });
 
+    it('points track issues at their request when the upstream row has one', async () => {
+      const row = (id: string, extra: Record<string, unknown>): Record<string, unknown> => ({
+        id,
+        issue_type: 'audio_quality',
+        status: 'open',
+        media_title: `Song ${id}`,
+        problem_details: 'Skips',
+        artist: 'Radiohead',
+        created_at: '2026-02-01T00:00:00Z',
+        updated_at: '2026-02-02T00:00:00Z',
+        comment_count: 0,
+        unread: false,
+        ...extra,
+      });
+      const items = [
+        row('t-req', { item_type: 'track', discovery_id: 'disc-9', request_id: 77 }),
+        row('t-only', { item_type: 'track', discovery_id: 'disc-9' }),
+        row('a-req', { item_type: 'album', discovery_id: 'disc-1', request_id: 78 }),
+      ];
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockImplementation(async () => json({ items }));
+      const config = loadConfig({
+        NODE_ENV: 'test',
+        COOKIE_SECURE: 'false',
+        TRACKSEERR_URL: 'http://192.168.1.10:5251',
+        TRACKSEERR_API_KEY: 'trackseerr-secret-key',
+      });
+      const h = await setup({ trackseerr: createTrackseerrClient({ config, fetchImpl }) });
+      const res = await h.app.inject({ method: 'GET', url: '/api/issues', headers: { cookie: h.alice.cookie } });
+      const body = IssueListResponseSchema.parse(res.json());
+      const target = (id: string) => body.items.find((i) => i.id === id)?.target;
+      expect(target('t-req')).toEqual({ kind: 'request', id: '77' });
+      expect(target('t-only')).toEqual({ kind: 'track', id: 'disc-9' });
+      expect(target('a-req')).toEqual({ kind: 'album', id: 'disc-1' });
+    });
+
     it('creates through each provider', async () => {
       const h = await setup();
       const seerr = await h.app.inject({

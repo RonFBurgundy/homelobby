@@ -34,6 +34,7 @@ export {
   REQUEST_DETAIL_PROVIDER,
   requestGroupRef,
   requestItemFromSeed,
+  requestItemIdRef,
   requestTrackRef,
   seerrRef,
 } from './refs';

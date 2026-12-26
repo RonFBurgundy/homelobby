@@ -101,6 +101,8 @@ describe('db and sessions', () => {
       { version: 61, name: '061_watchlist_imports' },
       { version: 62, name: '062_plex_resign_in' },
       { version: 63, name: '063_media_issues_poster' },
+      { version: 64, name: '064_plex_reports' },
+      { version: 65, name: '065_plex_reports_notify' },
     ]);
 
     const seriesCols = db

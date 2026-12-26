@@ -302,11 +302,12 @@ describe('GET /api/account/summary integrations', () => {
     readonly extra?: readonly AccountDataProvider[];
     readonly disabledFeatures?: readonly string[];
     readonly timeoutMs?: number;
+    readonly role?: 'admin' | 'user';
   }): Promise<z.infer<typeof AccountSummaryResponseSchema>> {
     const config = loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false' });
     db = openDatabase(':memory:');
     if (opts.disabledFeatures) writeSetting(db, DISABLED_FEATURES_KEY, opts.disabledFeatures);
-    const user = upsertUser(db, { plexUserId: '9', username: 'alice', email: null, thumb: null, role: 'user' });
+    const user = upsertUser(db, { plexUserId: '9', username: 'alice', email: null, thumb: null, role: opts.role ?? 'user' });
     const session = createSession(db, { userId: user.id, ttlDays: 7 }, config.sessionSecret);
     app = await buildApp({
       config,
@@ -385,6 +386,17 @@ describe('GET /api/account/summary integrations', () => {
     await app?.close();
     db?.close();
     expect(await sources({ seerr: seerrStub(), disabledFeatures: ['movies_tv'] })).toEqual([]);
+  });
+
+  it('lists an admin-only notification source for admins and hides it from other users', async () => {
+    const sources = async (opts: Parameters<typeof summary>[0]): Promise<string[]> => {
+      await summary(opts);
+      return lastSources;
+    };
+    expect(await sources({ seerr: seerrStub() })).not.toContain('plex');
+    await app?.close();
+    db?.close();
+    expect(await sources({ seerr: seerrStub(), role: 'admin' })).toContain('plex');
   });
 
   it('survives a failing, a slow and a malformed provider', async () => {

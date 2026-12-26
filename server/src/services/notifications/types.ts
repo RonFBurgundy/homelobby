@@ -42,6 +42,8 @@ export interface NotificationSourceDefinition {
    * available (configured and on). Absent means always listed. Delivery is not affected.
    */
   readonly featureIds?: readonly string[];
+  /** Only admins receive it; the account page lists it only for admins. Delivery is not affected. */
+  readonly adminOnly?: boolean;
 }
 
 export interface NotificationSourceRegistry {

@@ -307,6 +307,7 @@ export async function registerAccountRoutes(
           prefKey: c.preferenceKey,
         })),
         sources: (service?.sources.list() ?? [])
+          .filter((def) => !def.adminOnly || authSession.user.role === 'admin')
           .filter(
             (def) =>
               !opts.features ||

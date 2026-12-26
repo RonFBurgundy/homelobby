@@ -252,7 +252,7 @@ describe('default capability registries keep their pre-descriptor registration o
       createDefaultIssueProviderRegistry(shared)
         .list()
         .map((p) => p.id),
-    ).toEqual(['seerr', 'ombi', 'trackseerr', 'books']);
+    ).toEqual(['plex', 'seerr', 'ombi', 'trackseerr', 'books']);
     expect(
       createDefaultNativeQuotaRegistry(shared)
         .list()
@@ -267,12 +267,12 @@ describe('default capability registries keep their pre-descriptor registration o
 
   it('notification sources, watchers, webhook adapters, availability listeners', () => {
     const shared = createTestShared();
-    expect(createDefaultNotificationSourceRegistry(shared).list().map((s) => s.source)).toEqual(['books', 'seerr']);
+    expect(createDefaultNotificationSourceRegistry(shared).list().map((s) => s.source)).toEqual(['books', 'plex', 'seerr']);
     expect(
       createDefaultWatcherRegistry(shared)
         .list()
         .map((w) => w.id),
-    ).toEqual(['books-availability', 'book-fulfilment', 'request-status']);
+    ).toEqual(['plex-reports', 'books-availability', 'book-fulfilment', 'request-status']);
     expect(createDefaultWebhookAdapterRegistry(shared).list().map((a) => a.integration)).toEqual(['seerr']);
     expect(
       createDefaultAvailabilityListenerRegistry(shared)

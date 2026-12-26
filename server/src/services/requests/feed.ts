@@ -13,6 +13,8 @@ export interface BuildRecentFeedOptions {
   readonly domain?: string;
   readonly mediaType?: string;
   readonly take?: number;
+  /** Limits the feed to these request sources (used to look up one older request). */
+  readonly sourceIds?: readonly string[];
   /** Hides sources (and, where a source narrows it, single records) whose features are off. */
   readonly features?: FeatureGate;
   readonly log: RequestSourceLogger;
@@ -22,20 +24,23 @@ export async function buildRecentFeed(
   registry: RequestSourceRegistry,
   options: BuildRecentFeedOptions,
 ): Promise<RecentRequestItem[]> {
-  const { viewer, isAdmin, domain, mediaType, features, log } = options;
+  const { viewer, isAdmin, domain, mediaType, features, log, sourceIds } = options;
   const take = options.take ?? RECENT_FEED_TAKE;
 
   const sources = filterVisible(features, registry.list(), viewer)
     .filter((s) => domain === undefined || s.domain === domain)
     .filter((s) => mediaType === undefined || s.mediaTypes.includes(mediaType))
+    .filter((s) => sourceIds === undefined || sourceIds.includes(s.id))
     .filter((s) => s.isConfigured());
+  // A narrowed lookup digs as deep as the caller wants; the shared feed keeps the historical per-source limit.
+  const sourceTake = sourceIds === undefined ? SOURCE_FETCH_LIMIT : Math.max(SOURCE_FETCH_LIMIT, take);
 
   const results = await Promise.allSettled(
     sources.map((s) =>
       s.listRecent({
         viewer,
         allUsers: isAdmin,
-        take: SOURCE_FETCH_LIMIT,
+        take: sourceTake,
         ...(mediaType !== undefined ? { mediaType } : {}),
         log,
       }),

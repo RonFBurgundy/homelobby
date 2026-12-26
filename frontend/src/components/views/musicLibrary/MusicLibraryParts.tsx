@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { Disc3, Loader2, Mic2 } from 'lucide-react';
 import type { MusicLibraryAlbum, MusicLibraryArtist, MusicLibraryTrack } from '@homelobby/shared';
 import {
@@ -174,6 +174,8 @@ export interface MusicLibraryTrackListProps {
   readonly tracks: readonly MusicLibraryTrack[];
   readonly album?: MusicLibraryAlbum;
   readonly csrfToken?: string | null;
+  /** Track to highlight and scroll into view, e.g. the one an issue was reported on. */
+  readonly focusTrackId?: string;
 }
 
 /** Track rows are text only: this app lists the library, it does not stream it. */
@@ -181,31 +183,60 @@ export function MusicLibraryTrackList({
   tracks,
   album,
   csrfToken,
+  focusTrackId,
 }: MusicLibraryTrackListProps): JSX.Element {
   const multiDisc = new Set(tracks.map((t) => t.discNumber)).size > 1;
+  const focusedRef = useRef<HTMLLIElement | null>(null);
+  const scrolledRef = useRef<boolean>(false);
+  const hasFocused = focusTrackId !== undefined && tracks.some((t) => t.id === focusTrackId);
+  useEffect(() => {
+    if (!hasFocused || scrolledRef.current) return;
+    const el = focusedRef.current;
+    if (el === null) return;
+    scrolledRef.current = true;
+    el.scrollIntoView({ block: 'center' });
+  }, [hasFocused]);
   return (
     <ul className="space-y-2" aria-label="Tracks">
       {tracks.map((track) => {
         const number = trackNumberLabel(track, multiDisc);
         const length = formatTrackDuration(track.durationSeconds);
+        const focused = hasFocused && track.id === focusTrackId;
+        const tag = number ? <StatusChip tone="neutral" label={number} /> : undefined;
         return (
-          <ListRow
+          <li
             key={track.id}
-            title={track.title}
-            subtitle={track.artist ?? undefined}
-            tag={number ? <StatusChip tone="neutral" label={number} /> : undefined}
-            meta={
-              length ? (
-                <span className="font-mono text-micro text-ink-muted">{length}</span>
-              ) : undefined
-            }
-            tools={
-              <RowActions
-                target={musicLibraryTrackActionTarget(track, album)}
-                csrfToken={csrfToken}
-              />
-            }
-          />
+            ref={focused ? focusedRef : undefined}
+            {...(focused ? { 'aria-current': 'true' as const } : {})}
+            className={focused ? 'rounded-card ring-1 ring-amber bg-amber/10' : undefined}
+          >
+            <ListRow
+              as="div"
+              title={track.title}
+              subtitle={track.artist ?? undefined}
+              tag={
+                focused ? (
+                  <span className="flex items-center gap-1">
+                    <StatusChip tone="attention" label="Reported" />
+                    {tag}
+                  </span>
+                ) : (
+                  tag
+                )
+              }
+              meta={
+                length ? (
+                  <span className="font-mono text-micro text-ink-muted">{length}</span>
+                ) : undefined
+              }
+              tools={
+                <RowActions
+                  target={musicLibraryTrackActionTarget(track, album)}
+                  csrfToken={csrfToken}
+                />
+              }
+            />
+          </li>
         );
       })}
     </ul>
@@ -218,6 +249,8 @@ export interface MusicLibraryAlbumModalProps {
   readonly loading: boolean;
   readonly error: string | null;
   readonly csrfToken?: string | null;
+  /** Track to highlight once tracks load (the one an issue was reported on). */
+  readonly focusTrackId?: string;
   readonly onOpenArtist?: (artist: MusicLibraryArtist) => void;
   readonly onClose: () => void;
 }
@@ -228,6 +261,7 @@ export function MusicLibraryAlbumModal({
   loading,
   error,
   csrfToken = null,
+  focusTrackId,
   onOpenArtist,
   onClose,
 }: MusicLibraryAlbumModalProps): JSX.Element {
@@ -280,7 +314,12 @@ export function MusicLibraryAlbumModal({
       <div className="mt-5">
         {error ? <ErrorNote message={error} /> : null}
         {tracks.length > 0 ? (
-          <MusicLibraryTrackList tracks={tracks} album={album} csrfToken={csrfToken} />
+          <MusicLibraryTrackList
+            tracks={tracks}
+            album={album}
+            csrfToken={csrfToken}
+            {...(focusTrackId !== undefined ? { focusTrackId } : {})}
+          />
         ) : null}
         {!loading && !error && tracks.length === 0 ? (
           <p className="text-xs text-ink-muted">No tracks listed.</p>

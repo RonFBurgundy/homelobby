@@ -110,6 +110,7 @@ GET /api/requests/books/discover
 GET /api/requests/books/issues
 GET /api/requests/books/search
 GET /api/requests/books/shelfmark-status
+GET /api/requests/item/:sourceId/:itemId
 GET /api/requests/media
 GET /api/requests/media/backend
 GET /api/requests/media/collection/:id

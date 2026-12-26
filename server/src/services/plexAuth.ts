@@ -34,6 +34,8 @@ export interface PlexAuthClient {
   getPlexUser(userToken: string): Promise<PlexUserProfile>;
   verifyServerAccess(plexUserId: string): Promise<PlexAccessResult>;
   listDirectoryUsers(): Promise<PlexUserProfile[]>;
+  /** The Plex server's machine identifier (configured, or read once from the server's /identity). */
+  getMachineId?(): Promise<string>;
 }
 
 const PlexPinResponseSchema = z.object({
@@ -303,5 +305,6 @@ export function createPlexAuthClient(
     getPlexUser,
     verifyServerAccess,
     listDirectoryUsers,
+    getMachineId: resolveMachineId,
   };
 }

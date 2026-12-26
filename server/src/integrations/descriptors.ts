@@ -86,6 +86,10 @@ import {
   createBooksAvailabilityWatcher,
 } from '../services/notifications/books.js';
 import { seerrNotificationSource } from '../services/notifications/seerr.js';
+import { createPlexReportsWatcher, plexNotificationSource } from '../services/notifications/plex.js';
+import { createPlexIssueProvider } from '../services/issues/sources/plex.js';
+import { createPlexReportsClient } from '../providers/plexReports.js';
+import { listUsers } from '../db/index.js';
 import { ombiNotificationSource } from '../services/notifications/ombi.js';
 import {
   adminAuthenticatorTemplate,
@@ -172,6 +176,60 @@ export const plexDescriptor: IntegrationDescriptor = {
           readOnly: core.config.readOnly,
         }),
       ),
+    issueProviders: (registry, { core }) =>
+      registry.register(
+        createPlexIssueProvider({
+          db: core.db,
+          isConfigured: () =>
+            core.config.plexServerUrl.length > 0 && core.config.plexServerToken.length > 0,
+        }),
+      ),
+    notificationSources: (registry) => registry.register(plexNotificationSource),
+    watchers: (registry, { core }) => {
+      const DIRECTORY_TTL_MS = 10 * 60_000;
+      const DIRECTORY_FAILURE_TTL_MS = 60_000;
+      let directory: { readonly at: number; readonly ttl: number; readonly byName: Map<string, string> } | null =
+        null;
+      const resolveMember = async (username: string): Promise<string | null> => {
+        if (!directory || Date.now() - directory.at > directory.ttl) {
+          const byName = new Map<string, string>();
+          try {
+            for (const member of await core.plexAuth.listDirectoryUsers()) {
+              byName.set(member.username.toLowerCase(), member.plexUserId);
+            }
+            directory = { at: Date.now(), ttl: DIRECTORY_TTL_MS, byName };
+          } catch (err) {
+            // Cache the failure briefly so one sweep warns once instead of once per report.
+            directory = { at: Date.now(), ttl: DIRECTORY_FAILURE_TTL_MS, byName };
+            core.logger.warn(
+              { err: err instanceof Error ? err.message : 'unknown error' },
+              'Plex member lookup for reports failed',
+            );
+          }
+        }
+        return directory.byName.get(username.toLowerCase()) ?? null;
+      };
+      return registry.register(
+        createPlexReportsWatcher({
+          db: core.db,
+          client: createPlexReportsClient({
+            serverUrl: core.config.plexServerUrl,
+            token: core.config.plexServerToken,
+            machineId: async () => {
+              if (!core.plexAuth.getMachineId) throw new Error('Plex machine id is unavailable');
+              return core.plexAuth.getMachineId();
+            },
+            fetchImpl: core.fetchFor?.('plex'),
+            logger: core.logger,
+          }),
+          mediaBackends: core.mediaBackends,
+          listAdmins: () => listUsers(core.db).filter((user) => user.role === 'admin'),
+          isConfigured: () => core.config.plexServerUrl !== '' && core.config.plexServerToken !== '',
+          resolveMember,
+          logger: core.logger,
+        }),
+      );
+    },
   },
   create: () => ({}),
 };

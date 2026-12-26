@@ -607,6 +607,17 @@ describe('notification routes and a second registered integration', () => {
     expect(after.sources.map((s: { emailEnabled: boolean }) => s.emailEnabled)).toEqual([true, false, false]);
   });
 
+  it('lists the Plex reports source for admins only', async () => {
+    const ctx = await setup();
+    const admin = upsertUser(ctx.db, { plexUserId: '9900', username: 'root', email: null, thumb: null, role: 'admin' });
+    const session = createSession(ctx.db, { userId: admin.id, ttlDays: 7 }, loadConfig({ NODE_ENV: 'test', COOKIE_SECURE: 'false', APP_ORIGIN: 'https://home.example.com', SHELFMARK_URL: 'http://192.168.1.20:8084', SEERR_URL: 'http://192.168.1.10:5055', SEERR_API_KEY: 'seerr-secret-key' }).sessionSecret);
+    const adminUser = { id: admin.id, cookie: `${SESSION_COOKIE_NAME}=${session.rawToken}`, csrf: session.csrfToken };
+    const names = async (u: { cookie: string; csrf: string }): Promise<string[]> =>
+      (await get(ctx.app, u, '/api/account/notifications/sources')).json().sources.map((s: { source: string }) => s.source);
+    expect(await names(ctx.a)).not.toContain('plex');
+    expect(await names(adminUser)).toContain('plex');
+  });
+
   it('reports email unavailable when SMTP is not configured', async () => {
     const ctx = await setup(mailer(false));
     const sources = (await get(ctx.app, ctx.a, '/api/account/notifications/sources')).json();
