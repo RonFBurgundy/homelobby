@@ -198,12 +198,8 @@ export function createPlexAuthClient(
   }
 
   function decodeXmlAttr(value: string): string {
-    return value
-      .replace(/&amp;/g, '&')
-      .replace(/&quot;/g, '"')
-      .replace(/&apos;/g, "'")
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>');
+    const entities: Record<string, string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' };
+    return value.replace(/&(amp|quot|apos|lt|gt);/g, (_match, name: string) => entities[name] ?? _match);
   }
 
   async function fetchSharedServerUsers(): Promise<PlexUserProfile[]> {
