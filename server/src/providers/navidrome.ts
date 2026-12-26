@@ -347,7 +347,7 @@ export function createNavidromeClient(options: CreateNavidromeClientOptions): Na
 
   async function callParsed<T>(
     name: string,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    schema: z.ZodType<T, unknown>,
     params: Record<string, string> = {},
   ): Promise<T> {
     const inner = await call(name, params);

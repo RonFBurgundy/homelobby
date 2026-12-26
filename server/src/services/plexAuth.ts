@@ -81,7 +81,7 @@ export function createPlexAuthClient(
   async function fetchJson<T>(
     url: string,
     init: RequestInit,
-    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    schema: z.ZodType<T, unknown>,
   ): Promise<T> {
     const response = await fetchImpl(url, {
       ...init,

@@ -102,6 +102,28 @@ export const UpgradeGoalSchema = z.object({
 });
 export type UpgradeGoal = z.infer<typeof UpgradeGoalSchema>;
 
+type WithoutDefault<T> = T extends z.ZodDefault<infer Inner> ? Inner : T;
+type PartialWithoutDefaults<S extends z.ZodRawShape> = z.ZodObject<{
+  [K in keyof S]: z.ZodOptional<Extract<WithoutDefault<S[K]>, z.ZodType>>;
+}>;
+
+/**
+ * Update-request variant of an object schema: every key optional, and a key the client omits stays
+ * absent. Zod 4 applies `.default()` even inside `.partial()`, which would turn a PATCH into a reset.
+ */
+function partialWithoutDefaults<S extends z.ZodRawShape>(
+  schema: z.ZodObject<S>,
+): PartialWithoutDefaults<S> {
+  const shape: Record<string, z.ZodType> = {};
+  for (const [key, field] of Object.entries(schema.shape)) {
+    if (!(field instanceof z.ZodType)) {
+      throw new TypeError(`Schema field ${key} is not a Zod type`);
+    }
+    shape[key] = z.optional(field instanceof z.ZodDefault ? field.unwrap() : field);
+  }
+  return z.object(shape) as PartialWithoutDefaults<S>;
+}
+
 export const CreateUpgradeGoalRequestSchema = z.object({
   title: z.string().trim().min(1).max(100),
   description: z.string().trim().max(500).default(''),
@@ -112,7 +134,7 @@ export const CreateUpgradeGoalRequestSchema = z.object({
 });
 export type CreateUpgradeGoalRequest = z.infer<typeof CreateUpgradeGoalRequestSchema>;
 
-export const UpdateUpgradeGoalRequestSchema = CreateUpgradeGoalRequestSchema.partial().refine(
+export const UpdateUpgradeGoalRequestSchema = partialWithoutDefaults(CreateUpgradeGoalRequestSchema).refine(
   (obj) => Object.keys(obj).length > 0,
   { message: 'At least one field must be provided' },
 );
@@ -141,7 +163,7 @@ export const CreateDonationLinkRequestSchema = z.object({
 });
 export type CreateDonationLinkRequest = z.infer<typeof CreateDonationLinkRequestSchema>;
 
-export const UpdateDonationLinkRequestSchema = CreateDonationLinkRequestSchema.partial().refine(
+export const UpdateDonationLinkRequestSchema = partialWithoutDefaults(CreateDonationLinkRequestSchema).refine(
   (obj) => Object.keys(obj).length > 0,
   { message: 'At least one field must be provided' },
 );
@@ -1529,7 +1551,7 @@ export const CreateServiceRequestSchema = ServiceBaseRequestSchema.refine(
 );
 export type CreateServiceRequest = z.infer<typeof CreateServiceRequestSchema>;
 
-export const UpdateServiceRequestSchema = ServiceBaseRequestSchema.partial().refine(
+export const UpdateServiceRequestSchema = partialWithoutDefaults(ServiceBaseRequestSchema).refine(
   (obj) => Object.keys(obj).length > 0,
   { message: 'At least one field must be provided' },
 );
@@ -2425,8 +2447,17 @@ export const UserPreferencesSchema = z.object({
   appriseTags: z.array(AppriseTagSchema).max(50).default([]),
 });
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>;
+// Zod 4 applies `.default()` inside `.partial()`, so unset keys must be re-declared without defaults.
+const NotificationOptInMapSchema = z
+  .record(NotificationSourceSlugSchema, z.boolean())
+  .refine((v) => Object.keys(v).length <= 50, { message: 'Too many notification sources' });
 export const UpdateUserPreferencesRequestSchema = UserPreferencesSchema.omit({ appriseTags: true })
   .partial()
+  .extend({
+    notificationEmail: NotificationOptInMapSchema.optional(),
+    notificationWebhook: NotificationOptInMapSchema.optional(),
+    notificationApprise: NotificationOptInMapSchema.optional(),
+  })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
 export type UpdateUserPreferencesRequest = z.infer<typeof UpdateUserPreferencesRequestSchema>;

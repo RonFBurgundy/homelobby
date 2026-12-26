@@ -151,7 +151,7 @@ export const EnvSchema = z.object({
     z
       .enum(['true', 'false'])
       .transform((v) => v === 'true')
-      .default('false'),
+      .default(false),
   ),
   AUDIOBOOKSHELF_URL: z.string().optional().default(''),
   AUDIOBOOKSHELF_API_KEY: z.string().optional().default(''),
@@ -276,11 +276,8 @@ function parseTrustProxy(raw: string): boolean | string {
 
 function issueMessage(issue: z.ZodIssue): string {
   // Zod's enum message ends with `received '<value>'`; list the allowed values instead.
-  if (issue.code === 'invalid_enum_value') {
-    return `must be one of: ${issue.options.map(String).join(', ')}`;
-  }
-  if (issue.code === 'invalid_literal') {
-    return 'has an unsupported value';
+  if (issue.code === 'invalid_value') {
+    return `must be one of: ${issue.values.map(String).join(', ')}`;
   }
   return issue.message;
 }
