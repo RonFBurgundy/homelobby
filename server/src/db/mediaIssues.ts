@@ -24,6 +24,7 @@ interface MediaIssueRow {
   readonly message: string;
   readonly status: string;
   readonly admin_note: string | null;
+  readonly poster_url: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -44,6 +45,7 @@ function mapMediaIssueRow(row: MediaIssueRow): LocalMediaIssueRecord {
     message: row.message,
     status: statusParsed.success ? statusParsed.data : 'open',
     adminNote: row.admin_note,
+    posterUrl: row.poster_url,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -62,6 +64,7 @@ const MEDIA_ISSUE_SELECT = `
     m.message,
     m.status,
     m.admin_note,
+    m.poster_url,
     m.created_at,
     m.updated_at
   FROM media_issues m
@@ -122,6 +125,7 @@ export function createMediaIssue(
   const now = new Date().toISOString();
   const mediaId = input.mediaId && input.mediaId.length > 0 ? input.mediaId : null;
   const author = input.author && input.author.length > 0 ? input.author : null;
+  const posterUrl = input.posterUrl && input.posterUrl.length > 0 ? input.posterUrl : null;
 
   const result = db
     .prepare<
@@ -134,6 +138,7 @@ export function createMediaIssue(
         LocalMediaIssueType,
         string,
         LocalMediaIssueStatus,
+        string | null,
         string | null,
         string,
         string,
@@ -150,10 +155,11 @@ export function createMediaIssue(
         message,
         status,
         admin_note,
+        poster_url,
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
     )
     .run(
@@ -166,6 +172,7 @@ export function createMediaIssue(
       input.message,
       'open',
       null,
+      posterUrl,
       now,
       now,
     );

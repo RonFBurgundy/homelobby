@@ -29,12 +29,28 @@ export function musicLibraryAlbumRef(album: MusicLibraryAlbum): DetailRef {
   };
 }
 
+export function musicLibraryAlbumIdRef(sourceId: string, albumId: string): DetailRef {
+  return {
+    provider: 'music-library',
+    kind: 'album',
+    id: `${sourceId}:${albumId}`,
+  };
+}
+
 export function musicLibraryArtistRef(artist: MusicLibraryArtist): DetailRef {
   return {
     provider: 'music-library',
     kind: 'artist',
     id: `${artist.sourceId}:${artist.id}`,
     seed: artist,
+  };
+}
+
+export function musicLibraryArtistIdRef(sourceId: string, artistId: string): DetailRef {
+  return {
+    provider: 'music-library',
+    kind: 'artist',
+    id: `${sourceId}:${artistId}`,
   };
 }
 
@@ -59,8 +75,16 @@ export function bookRef(book: BookItem): DetailRef {
   return { provider: 'calibre-web', kind: 'book', id: String(book.id), seed: book };
 }
 
+export function bookIdRef(id: string): DetailRef {
+  return { provider: 'calibre-web', kind: 'book', id };
+}
+
 export function audiobookRef(item: AudiobookItem): DetailRef {
   return { provider: 'audiobookshelf', kind: 'audiobook', id: item.id, seed: item };
+}
+
+export function audiobookIdRef(id: string): DetailRef {
+  return { provider: 'audiobookshelf', kind: 'audiobook', id };
 }
 
 export function discoverBookRef(book: BookDiscoverItem, kind: string = 'book'): DetailRef {
@@ -71,8 +95,16 @@ export function comicRef(series: ComicSeries): DetailRef {
   return { provider: 'comics', kind: 'series', id: `${series.sourceId}:${series.id}`, seed: series };
 }
 
+export function comicIdRef(sourceId: string, seriesId: string): DetailRef {
+  return { provider: 'comics', kind: 'series', id: `${sourceId}:${seriesId}` };
+}
+
 export function podcastRef(podcast: PodcastSummary): DetailRef {
   return { provider: 'podcasts', kind: 'podcast', id: `${podcast.sourceId}:${podcast.id}`, seed: podcast };
+}
+
+export function podcastIdRef(sourceId: string, podcastId: string): DetailRef {
+  return { provider: 'podcasts', kind: 'podcast', id: `${sourceId}:${podcastId}` };
 }
 
 export function podcastEpisodeRef(episode: RecentPodcastEpisode): DetailRef {

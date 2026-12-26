@@ -281,7 +281,7 @@ describe('musicAdapter', () => {
       const target = musicLibraryAlbumActionTarget(album);
 
       const windowActions = registry.resolve(target, 'window', ctx);
-      expect(windowActions.map((a) => a.id)).toEqual(['open-artist', 'report-issue']);
+      expect(windowActions.map((a) => a.id)).toEqual(['open-artist', 'report-issue', 'copy-link']);
       windowActions[0]?.onRun?.();
       expect(ctx.openDetail).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -296,14 +296,30 @@ describe('musicAdapter', () => {
         provider: 'books',
         target: {
           kind: 'music_library_item',
-          id: `${album.sourceId}:${album.id}`,
+          id: `album:${album.sourceId}:${album.id}`,
           title: album.title,
           subtitle: album.artist,
+          posterUrl: album.coverUrl,
         },
       });
     }
 
-    // Track row report-issue also targets music_library_item
+    // Artist window report-issue targets music_library_item with artist:<sourceId>:<artistId>
+    const artistTarget = musicLibraryArtistActionTarget(LIBRARY_ARTIST);
+    const artistActions = registry.resolve(artistTarget, 'window', ctx);
+    artistActions.find((a) => a.id === 'report-issue')?.onRun?.();
+    expect(ctx.openReportIssue).toHaveBeenCalledWith({
+      provider: 'books',
+      target: {
+        kind: 'music_library_item',
+        id: `artist:${LIBRARY_ARTIST.sourceId}:${LIBRARY_ARTIST.id}`,
+        title: LIBRARY_ARTIST.name,
+        subtitle: LIBRARY_ARTIST.name,
+        posterUrl: LIBRARY_ARTIST.coverUrl,
+      },
+    });
+
+    // Track row report-issue with album produces track:<sourceId>:<albumId>:<trackId> and album coverUrl
     const trackTarget = musicLibraryTrackActionTarget(LIBRARY_TRACK, LIBRARY_ALBUM);
     const rowTools = registry.resolve(trackTarget, 'row-tools', ctx);
     expect(rowTools.map((a) => a.id)).toEqual(['report-issue']);
@@ -312,7 +328,22 @@ describe('musicAdapter', () => {
       provider: 'books',
       target: {
         kind: 'music_library_item',
-        id: 'navidrome:nd-trk-1',
+        id: `track:${LIBRARY_ALBUM.sourceId}:${LIBRARY_ALBUM.id}:${LIBRARY_TRACK.id}`,
+        title: 'Around the World',
+        subtitle: 'Daft Punk · Homework',
+        posterUrl: LIBRARY_ALBUM.coverUrl,
+      },
+    });
+
+    // Track row report-issue without album keeps legacy id
+    const orphanTrackTarget = musicLibraryTrackActionTarget(LIBRARY_TRACK);
+    const orphanTools = registry.resolve(orphanTrackTarget, 'row-tools', ctx);
+    orphanTools[0]?.onRun?.();
+    expect(ctx.openReportIssue).toHaveBeenCalledWith({
+      provider: 'books',
+      target: {
+        kind: 'music_library_item',
+        id: LIBRARY_TRACK.id,
         title: 'Around the World',
         subtitle: 'Daft Punk',
       },

@@ -130,7 +130,7 @@ describe('libraryAdapter', () => {
     const registry = createDefaultTitleActionRegistry();
     const ctx = makeContext();
     const actions = registry.resolve(comicSeriesActionTarget(KOMGA_SERIES), 'window', ctx);
-    expect(actions.map((a) => a.id)).toEqual(['save', 'report-issue']);
+    expect(actions.map((a) => a.id)).toEqual(['save', 'report-issue', 'copy-link']);
   });
 
   it('resolves save and report-issue for any registered comic source without open-in-app', async () => {
@@ -177,6 +177,7 @@ describe('libraryAdapter', () => {
           id: `${series.sourceId}:${series.id}`,
           title: series.title,
           subtitle: series.authors[0],
+          posterUrl: series.coverUrl,
         },
       });
     }
@@ -256,6 +257,7 @@ describe('libraryAdapter', () => {
         id: 'audiobookshelf:pod-1',
         title: 'Hardcore History',
         subtitle: 'Dan Carlin',
+        posterUrl: PODCAST_SHOW.coverUrl,
       },
     });
   });

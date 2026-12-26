@@ -56,7 +56,10 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
   const watchlist = createSeerrWatchlist(ctx, {
     resolveSeerrUserIdStrict: users.resolveSeerrUserIdStrict,
   });
-  const issues = createSeerrIssues(ctx, { resolveSeerrUserId: users.resolveSeerrUserId });
+  const issues = createSeerrIssues(ctx, {
+    resolveSeerrUserId: users.resolveSeerrUserId,
+    getMediaSummary: media.getMediaSummary,
+  });
   const account = createSeerrAccount(ctx, { resolveSeerrUserId: users.resolveSeerrUserId });
 
   return {

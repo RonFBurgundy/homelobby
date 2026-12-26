@@ -18,6 +18,16 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
 
 function toSummary(item: TrackseerrIssueItem, viewer: AuthUser): IssueSummary {
   const status = item.status.toLowerCase();
+  const target =
+    item.itemType && item.discoveryId
+      ? { kind: item.itemType, id: item.discoveryId }
+      : item.requestId
+        ? { kind: 'request', id: item.requestId }
+        : null;
+  const subtitle =
+    item.itemType === 'track' && item.artistName && item.albumTitle
+      ? `${item.artistName} · ${item.albumTitle}`
+      : item.artistName;
   return {
     provider: 'trackseerr',
     id: item.id,
@@ -25,13 +35,13 @@ function toSummary(item: TrackseerrIssueItem, viewer: AuthUser): IssueSummary {
     issueType: item.issueType,
     status: status === 'resolved' || status === 'closed' ? 'resolved' : 'open',
     message: item.message,
-    reportedBy: viewer.username,
+    reportedBy: item.reporterName ?? viewer.username,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
     commentCount: item.commentCount,
     unread: item.unread,
-    target: null,
-    subtitle: item.artistName,
+    target,
+    subtitle,
     adminNote: null,
   };
 }

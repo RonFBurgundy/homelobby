@@ -15,7 +15,13 @@ import {
   type IssueTargetHit,
   type IssueTargetSearcher,
 } from '../views/issues/targetSearch';
-import { buildBookReport } from '../views/issues/issuesRegistry';
+import {
+  buildBookReport,
+  descriptor,
+  sameOriginPoster,
+  toCreateRequest,
+} from '../views/issues/issuesRegistry';
+import { createIssue } from '../../services/issuesApi';
 import type { UnifiedRequestItem } from '../../requests/types';
 
 const CAPS = { create: true, threads: false, comment: false, setStatus: true, unread: false };
@@ -137,8 +143,100 @@ describe('Issue rows open their title window', () => {
     expect(issueTargetRefs.resolve({ provider: 'ombi', target: { kind: 'tv', id: '1396' } })).toEqual({
       provider: 'seerr', kind: 'tv', id: '1396',
     });
-    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'book', id: '3' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'seerr', target: { kind: 'tv', id: '196322' } })).toEqual({
+      provider: 'seerr', kind: 'tv', id: '196322',
+    });
+    expect(issueTargetRefs.resolve({ provider: 'seerr', target: { kind: 'tv', id: 'abc' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'seerr', target: null })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'book', id: '3' } })).toEqual({
+      provider: 'calibre-web', kind: 'book', id: '3',
+    });
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'book', id: 'OL1W' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'book', id: '42' } })).not.toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'book', id: 'request:OL1W' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'audiobook', id: 'request:OL1W' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'audiobook', id: 'ab-7' } })).toEqual({
+      provider: 'audiobookshelf', kind: 'audiobook', id: 'ab-7',
+    });
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'comic', id: 'komga:ser-1' } })).toEqual({
+      provider: 'comics', kind: 'series', id: 'komga:ser-1',
+    });
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'podcast', id: 'abs:pod-9' } })).toEqual({
+      provider: 'podcasts', kind: 'podcast', id: 'abs:pod-9',
+    });
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'comic', id: 'malformed' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'comic', id: ':missing-source' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'comic', id: 'missing-id:' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'music_library_item', id: 'navidrome:99' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'music_library_item', id: 'album:navidrome:al1' } })).toEqual({
+      provider: 'music-library', kind: 'album', id: 'navidrome:al1',
+    });
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'music_library_item', id: 'artist:navidrome:ar1' } })).toEqual({
+      provider: 'music-library', kind: 'artist', id: 'navidrome:ar1',
+    });
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'music_library_item', id: 'track:navidrome:al1:tr1' } })).toEqual({
+      provider: 'music-library', kind: 'album', id: 'navidrome:al1',
+    });
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'music_library_item', id: 'album:navidrome' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'books', target: { kind: 'music_library_item', id: 'track:navidrome:al1' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'trackseerr', target: { kind: 'track', id: 'trk-1' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'trackseerr', target: { kind: 'request', id: 'req-1' } })).toBeNull();
+    expect(issueTargetRefs.resolve({ provider: 'unknown', target: { kind: 'book', id: '3' } })).toBeNull();
     expect(issueTargetRefs.resolve({ provider: 'trackseerr', target: null })).toBeNull();
+  });
+
+  it('sameOriginPoster accepts /api/... paths and drops external or traversal URLs', () => {
+    expect(sameOriginPoster('/api/music-library/navidrome/cover/x')).toBe('/api/music-library/navidrome/cover/x');
+    expect(sameOriginPoster('https://example.com/cover.jpg')).toBeUndefined();
+    expect(sameOriginPoster('//host/x')).toBeUndefined();
+    expect(sameOriginPoster('/api/../x')).toBeUndefined();
+    expect(sameOriginPoster('/api/%2e%2e/x')).toBeUndefined();
+    expect(sameOriginPoster('/api/books/%2e%2e/cover')).toBeUndefined();
+    expect(sameOriginPoster('/api/audiobooks/1/download')).toBeUndefined();
+    expect(sameOriginPoster('/api/books/1/cover')).toBe('/api/books/1/cover');
+    expect(sameOriginPoster('/api/requests/books/cover?path=covers%2Fa.jpg')).toBe(
+      '/api/requests/books/cover?path=covers%2Fa.jpg',
+    );
+    expect(sameOriginPoster(null)).toBeUndefined();
+  });
+
+  it('carries posterUrl from a generic provider descriptor into the createIssue request body', async () => {
+    const desc = descriptor('fakeprov', 'thing', 'x', 'T', null, undefined, '/api/books/1/cover');
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          provider: 'fakeprov',
+          id: 'iss-1',
+          title: 'T',
+          issueType: 'other',
+          status: 'open',
+          message: 'Broken cover',
+          reportedBy: 'alice',
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+          commentCount: 0,
+          unread: false,
+          target: { kind: 'thing', id: 'x' },
+        }),
+        {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
+    );
+    await createIssue(desc.provider, toCreateRequest(desc, 'other', 'Broken cover'), 'csrf-1', fetchMock);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({
+      target: {
+        kind: 'thing',
+        id: 'x',
+        title: 'T',
+        posterUrl: '/api/books/1/cover',
+      },
+      issueType: 'other',
+      message: 'Broken cover',
+    });
   });
 });
 

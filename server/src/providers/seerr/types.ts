@@ -306,6 +306,8 @@ export interface RawSeerrIssueItem {
   readonly issueType?: number;
   readonly status?: number;
   readonly message?: string;
+  readonly problemSeason?: number | null;
+  readonly problemEpisode?: number | null;
   readonly createdAt?: string;
   readonly createdBy?: RawSeerrUser | null;
   readonly media?: RawSeerrIssueMedia | null;

@@ -14,16 +14,22 @@ export {
 } from './host';
 export { createDefaultDetailRegistry, type DefaultDetailDeps } from './providers';
 export {
+  audiobookIdRef,
   audiobookRef,
+  bookIdRef,
   bookRef,
+  comicIdRef,
   comicRef,
   discoverBookRef,
+  musicLibraryAlbumIdRef,
   musicLibraryAlbumRef,
   musicLibraryArtistFromAlbum,
+  musicLibraryArtistIdRef,
   musicLibraryArtistRef,
   musicLibraryArtistRefFromAlbum,
   musicRef,
   podcastEpisodeRef,
+  podcastIdRef,
   podcastRef,
   REQUEST_DETAIL_PROVIDER,
   requestGroupRef,

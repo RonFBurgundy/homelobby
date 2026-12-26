@@ -214,7 +214,7 @@ export const libraryAdapter: TitleActionAdapter = {
         const creator = series.authors[0] ?? series.publisher ?? null;
         items.push(
           buildReportAction(['window', 'row-tools'], () =>
-            ctx.openReportIssue(buildComicReport(itemId, series.title, creator)),
+            ctx.openReportIssue(buildComicReport(itemId, series.title, creator, series.coverUrl)),
           ),
         );
       }
@@ -231,7 +231,9 @@ export const libraryAdapter: TitleActionAdapter = {
         const creator = series?.authors[0] ?? series?.publisher ?? null;
         items.push(
           buildReportAction(['row-tools'], () =>
-            ctx.openReportIssue(buildComicReport(target.id, book.title, creator)),
+            ctx.openReportIssue(
+              buildComicReport(target.id, book.title, creator, book.coverUrl ?? series?.coverUrl),
+            ),
           ),
         );
       }
@@ -250,7 +252,9 @@ export const libraryAdapter: TitleActionAdapter = {
       if (canReport) {
         items.push(
           buildReportAction(['window', 'row-tools'], () =>
-            ctx.openReportIssue(buildPodcastReport(itemId, podcast.title, podcast.author)),
+            ctx.openReportIssue(
+              buildPodcastReport(itemId, podcast.title, podcast.author, podcast.coverUrl),
+            ),
           ),
         );
       }
@@ -268,7 +272,9 @@ export const libraryAdapter: TitleActionAdapter = {
       if (canReport) {
         items.push(
           buildReportAction(['row-tools'], () =>
-            ctx.openReportIssue(buildPodcastReport(target.id, episode.title, podcast?.author)),
+            ctx.openReportIssue(
+              buildPodcastReport(target.id, episode.title, podcast?.author, podcast?.coverUrl),
+            ),
           ),
         );
       }

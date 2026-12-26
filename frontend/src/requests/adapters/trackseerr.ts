@@ -56,7 +56,7 @@ function useTrackseerrRequestItems(ctx: RequestUiContext): RequestUiSource {
         groupId: r.group?.id ?? null,
         groupKind: r.group?.kind ?? null,
         groupLabel: r.group?.label ?? null,
-        issueTarget: buildMusicReport('request', r.id, r.title, r.artist),
+        issueTarget: buildMusicReport('request', r.id, r.title, r.artist, r.coverUrl),
       };
     });
   }, [records, csrfToken, runCancel]);

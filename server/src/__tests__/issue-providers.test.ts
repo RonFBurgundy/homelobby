@@ -2,13 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import type { AuthUser, IssueSummary } from '@homelobby/shared';
-import { IssueListResponseSchema, IssueSummarySchema } from '@homelobby/shared';
+import { IssueListResponseSchema, IssueSummarySchema, isRenderableIssuePoster } from '@homelobby/shared';
 import { buildApp } from '../app.js';
+import { coverUrlFor } from '../services/issues/sources/books.js';
 import { loadConfig } from '../config.js';
 import { openDatabase, upsertUser } from '../db/index.js';
 import { createSeerrClient, createTrackseerrClient } from '../providers/index.js';
 import {
   createIssueProviderRegistry,
+  IssueProviderError,
   listIssues,
   type IssueProvider,
 } from '../services/issues/index.js';
@@ -223,7 +225,7 @@ describe('issue providers', () => {
         headers: { cookie: h.alice.cookie },
       });
       expect(list.statusCode).toBe(200);
-      expect(list.body).toMatchInlineSnapshot(`"{"configured":true,"issues":[{"id":101,"issueType":"audio","status":"open","message":"Audio out of sync","mediaType":"movie","mediaId":603,"mediaTitle":"The Matrix","createdAt":"2026-01-01T00:00:00.000Z"}]}"`);
+      expect(list.body).toMatchInlineSnapshot(`"{"configured":true,"issues":[{"id":101,"issueType":"audio","status":"open","message":"Audio out of sync","mediaType":"movie","mediaId":603,"mediaTitle":"The Matrix","posterUrl":null,"subtitle":null,"createdAt":"2026-01-01T00:00:00.000Z"}]}"`);
 
       const create = await h.app.inject({
         method: 'POST',
@@ -277,7 +279,7 @@ describe('issue providers', () => {
         headers: { cookie: h.alice.cookie },
       });
       expect(list.statusCode).toBe(200);
-      expect(list.body).toMatchInlineSnapshot(`"{"configured":true,"items":[{"id":"iss-1","issueType":"audio_quality","status":"open","title":"OK Computer","message":"Skips on track 3","artistName":"Radiohead","albumTitle":null,"createdAt":"2026-02-01T00:00:00Z","updatedAt":"2026-02-02T00:00:00Z","commentCount":2,"unread":true,"lastActivityAt":null}]}"`);
+      expect(list.body).toMatchInlineSnapshot(`"{"configured":true,"items":[{"id":"iss-1","issueType":"audio_quality","status":"open","title":"OK Computer","message":"Skips on track 3","artistName":"Radiohead","albumTitle":null,"createdAt":"2026-02-01T00:00:00Z","updatedAt":"2026-02-02T00:00:00Z","commentCount":2,"unread":true,"lastActivityAt":null,"reporterName":null,"itemType":null,"discoveryId":null,"requestId":null}]}"`);
 
       const create = await h.app.inject({
         method: 'POST',
@@ -291,7 +293,7 @@ describe('issue providers', () => {
         },
       });
       expect(create.statusCode).toBe(201);
-      expect(create.body).toMatchInlineSnapshot(`"{"id":"iss-2","issueType":"audio_quality","status":"open","title":"OK Computer","message":"Skips on track 3","artistName":"Radiohead","albumTitle":null,"createdAt":"2026-02-01T00:00:00Z","updatedAt":"2026-02-02T00:00:00Z","commentCount":2,"unread":true,"lastActivityAt":null}"`);
+      expect(create.body).toMatchInlineSnapshot(`"{"id":"iss-2","issueType":"audio_quality","status":"open","title":"OK Computer","message":"Skips on track 3","artistName":"Radiohead","albumTitle":null,"createdAt":"2026-02-01T00:00:00Z","updatedAt":"2026-02-02T00:00:00Z","commentCount":2,"unread":true,"lastActivityAt":null,"reporterName":null,"itemType":null,"discoveryId":null,"requestId":null}"`);
 
       const thread = await h.app.inject({
         method: 'GET',
@@ -334,7 +336,7 @@ describe('issue providers', () => {
         },
       });
       expect(create.statusCode).toBe(201);
-      expect(stable(create.body)).toMatchInlineSnapshot(`"{"issue":{"id":1,"userId":1,"username":"alice","domain":"book","mediaId":"calibre-42","title":"Dune","author":"Frank Herbert","issueType":"corrupt_file","message":"EPUB fails to open","status":"open","adminNote":null,"createdAt":"<ts>","updatedAt":"<ts>"}}"`);
+      expect(stable(create.body)).toMatchInlineSnapshot(`"{"issue":{"id":1,"userId":1,"username":"alice","domain":"book","mediaId":"calibre-42","title":"Dune","author":"Frank Herbert","issueType":"corrupt_file","message":"EPUB fails to open","status":"open","adminNote":null,"posterUrl":null,"createdAt":"<ts>","updatedAt":"<ts>"}}"`);
 
       const list = await h.app.inject({
         method: 'GET',
@@ -342,7 +344,7 @@ describe('issue providers', () => {
         headers: { cookie: h.alice.cookie },
       });
       expect(list.statusCode).toBe(200);
-      expect(stable(list.body)).toMatchInlineSnapshot(`"{"issues":[{"id":1,"userId":1,"username":"alice","domain":"book","mediaId":"calibre-42","title":"Dune","author":"Frank Herbert","issueType":"corrupt_file","message":"EPUB fails to open","status":"open","adminNote":null,"createdAt":"<ts>","updatedAt":"<ts>"}]}"`);
+      expect(stable(list.body)).toMatchInlineSnapshot(`"{"issues":[{"id":1,"userId":1,"username":"alice","domain":"book","mediaId":"calibre-42","title":"Dune","author":"Frank Herbert","issueType":"corrupt_file","message":"EPUB fails to open","status":"open","adminNote":null,"posterUrl":null,"createdAt":"<ts>","updatedAt":"<ts>"}]}"`);
 
       const bobList = await h.app.inject({
         method: 'GET',
@@ -358,7 +360,7 @@ describe('issue providers', () => {
         payload: { status: 'resolved', adminNote: 'Re-uploaded' },
       });
       expect(patch.statusCode).toBe(200);
-      expect(stable(patch.body)).toMatchInlineSnapshot(`"{"issue":{"id":1,"userId":1,"username":"alice","domain":"book","mediaId":"calibre-42","title":"Dune","author":"Frank Herbert","issueType":"corrupt_file","message":"EPUB fails to open","status":"resolved","adminNote":"Re-uploaded","createdAt":"<ts>","updatedAt":"<ts>"}}"`);
+      expect(stable(patch.body)).toMatchInlineSnapshot(`"{"issue":{"id":1,"userId":1,"username":"alice","domain":"book","mediaId":"calibre-42","title":"Dune","author":"Frank Herbert","issueType":"corrupt_file","message":"EPUB fails to open","status":"resolved","adminNote":"Re-uploaded","posterUrl":null,"createdAt":"<ts>","updatedAt":"<ts>"}}"`);
     });
   });
 
@@ -524,7 +526,12 @@ describe('issue providers', () => {
         payload: { target: { kind: 'media', id: '5', title: 'Heat' }, issueType: 'video', message: 'Black screen' },
       });
       expect(seerr.statusCode).toBe(201);
-      expect(IssueSummarySchema.parse(seerr.json())).toMatchObject({ provider: 'seerr', id: '202', title: 'Heat' });
+      expect(IssueSummarySchema.parse(seerr.json())).toMatchObject({
+        provider: 'seerr',
+        id: '202',
+        title: 'Heat',
+        target: null,
+      });
 
       const music = await h.app.inject({
         method: 'POST',
@@ -557,8 +564,47 @@ describe('issue providers', () => {
       expect(IssueSummarySchema.parse(books.json())).toMatchObject({
         provider: 'books',
         reportedBy: 'alice',
+        posterUrl: '/api/audiobooks/abs-1/cover',
         target: { kind: 'audiobook', id: 'abs-1' },
       });
+    });
+
+    it('sets same-origin cover posterUrl for book, audiobook, comic, and podcast issues and null for music-library or malformed ids', async () => {
+      const h = await setup();
+      const cases = [
+        { kind: 'book', id: '12', title: 'Dune', expectedPosterUrl: '/api/books/12/cover' },
+        { kind: 'book', id: 'request:OL1W', title: 'Requested Dune', expectedPosterUrl: null },
+        { kind: 'book', id: 'OL1W', title: 'Open Library Dune', expectedPosterUrl: null },
+        { kind: 'audiobook', id: 'abs-2', title: 'Project Hail Mary', expectedPosterUrl: '/api/audiobooks/abs-2/cover' },
+        { kind: 'comic', id: '3:42', title: 'Saga', expectedPosterUrl: '/api/comics/3/42/cover' },
+        { kind: 'podcast', id: '7:99', title: 'Syntax', expectedPosterUrl: '/api/podcasts/7/99/cover' },
+        { kind: 'music_library_item', id: 'track-5', title: 'Track 5', expectedPosterUrl: null },
+        { kind: 'comic', id: '42', title: 'Malformed Comic', expectedPosterUrl: null },
+      ] as const;
+
+      for (const c of cases) {
+        const res = await h.app.inject({
+          method: 'POST',
+          url: '/api/issues/books',
+          headers: mut(h.alice),
+          payload: {
+            target: { kind: c.kind, id: c.id, title: c.title },
+            issueType: 'other',
+            message: 'Cover check',
+          },
+        });
+        expect(res.statusCode).toBe(201);
+      }
+
+      const listRes = await h.app.inject({ method: 'GET', url: '/api/issues', headers: { cookie: h.alice.cookie } });
+      expect(listRes.statusCode).toBe(200);
+      const body = IssueListResponseSchema.parse(listRes.json());
+      const booksItems = body.items.filter((i) => i.provider === 'books');
+
+      for (const c of cases) {
+        const found = booksItems.find((i) => i.title === c.title);
+        expect(found?.posterUrl).toBe(c.expectedPosterUrl);
+      }
     });
 
     it('forwards TV season/episode details to Seerr and rejects unknown detail keys', async () => {
@@ -1192,5 +1238,285 @@ describe('issue providers', () => {
       });
       expect(badId.statusCode).toBe(400);
     });
+
+    it('passes posterUrl and subtitle through GET /api/issues from any registered provider', async () => {
+      const customProvider: IssueProvider = {
+        id: 'customsrc',
+        label: 'Custom Source',
+        domain: 'media',
+        featureIds: [],
+        capabilities: { create: false, threads: false, comment: false, setStatus: false, unread: false },
+        issueTypes: [{ id: 'other', label: 'Other' }],
+        detailFields: [],
+        maxMessageLength: 500,
+        isConfigured: () => true,
+        isValidId: () => true,
+        async list(): Promise<IssueSummary[]> {
+          return [
+            {
+              provider: 'customsrc',
+              id: 'cs-1',
+              title: 'Severance',
+              issueType: 'other',
+              status: 'open',
+              message: 'Missing audio',
+              reportedBy: 'alice',
+              createdAt: '2026-02-10T00:00:00.000Z',
+              updatedAt: null,
+              commentCount: null,
+              unread: null,
+              subtitle: '2022 · Season 2, Episode 4',
+              adminNote: null,
+              posterUrl: 'https://image.tmdb.org/t/p/w500/severance.jpg',
+              target: { kind: 'tv', id: '95396' },
+            },
+          ];
+        },
+        async create() {
+          throw new IssueProviderError(400, 'unsupported');
+        },
+        async thread() {
+          throw new IssueProviderError(400, 'unsupported');
+        },
+        async comment() {
+          throw new IssueProviderError(400, 'unsupported');
+        },
+        async setStatus() {
+          throw new IssueProviderError(400, 'unsupported');
+        },
+      };
+
+      const registry = createIssueProviderRegistry();
+      registry.register(customProvider);
+      const h = await setup({ issueProviders: registry });
+
+      const res = await h.app.inject({
+        method: 'GET',
+        url: '/api/issues',
+        headers: { cookie: h.admin.cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = IssueListResponseSchema.parse(res.json());
+      expect(body.items).toEqual([
+        expect.objectContaining({
+          provider: 'customsrc',
+          id: 'cs-1',
+          title: 'Severance',
+          subtitle: '2022 · Season 2, Episode 4',
+          posterUrl: 'https://image.tmdb.org/t/p/w500/severance.jpg',
+        }),
+      ]);
+    });
+
+    it('maps TrackSeerr reporterName, itemType/discoveryId, requestId, and track subtitle', async () => {
+      const rows = [
+        {
+          id: 'ts-track',
+          issue_type: 'audio_quality',
+          status: 'open',
+          media_title: 'Track One',
+          problem_details: 'Clips',
+          artist: 'Artist A',
+          album_title: 'Album A',
+          username: 'kenhanson853',
+          item_type: 'track',
+          discovery_id: 'd1',
+          created_at: '2026-02-01T00:00:00Z',
+          updated_at: '2026-02-02T00:00:00Z',
+          comment_count: 0,
+          unread: false,
+        },
+        {
+          id: 'ts-req',
+          issue_type: 'request_stuck',
+          status: 'open',
+          media_title: 'Album B',
+          problem_details: 'Stuck',
+          artist: 'Artist B',
+          request_id: 77,
+          username: 'bob',
+          created_at: '2026-02-01T00:00:00Z',
+          updated_at: '2026-02-02T00:00:00Z',
+          comment_count: 0,
+          unread: false,
+        },
+        {
+          id: 'ts-plain',
+          issue_type: 'other',
+          status: 'open',
+          media_title: 'Plain',
+          problem_details: 'Something',
+          artist: 'Artist C',
+          created_at: '2026-02-01T00:00:00Z',
+          updated_at: '2026-02-02T00:00:00Z',
+          comment_count: 0,
+          unread: false,
+        },
+      ];
+      const customTrackseerrFetch = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+        const url = urlOf(input);
+        if (url.pathname === '/api/issues') {
+          return json({ items: rows });
+        }
+        return new Response('Not found', { status: 404 });
+      });
+      const h = await setup({
+        trackseerr: createTrackseerrClient({
+          config: loadConfig({
+            NODE_ENV: 'test',
+            COOKIE_SECURE: 'false',
+            TRACKSEERR_URL: 'http://192.168.1.10:5251',
+            TRACKSEERR_API_KEY: 'trackseerr-secret-key',
+          }),
+          fetchImpl: customTrackseerrFetch,
+        }),
+      });
+      const res = await h.app.inject({
+        method: 'GET',
+        url: '/api/issues',
+        headers: { cookie: h.alice.cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = IssueListResponseSchema.parse(res.json());
+      const tsItems = body.items.filter((i) => i.provider === 'trackseerr');
+      expect(tsItems.find((i) => i.id === 'ts-track')).toMatchObject({
+        reportedBy: 'kenhanson853',
+        target: { kind: 'track', id: 'd1' },
+        subtitle: 'Artist A · Album A',
+      });
+      expect(tsItems.find((i) => i.id === 'ts-req')).toMatchObject({
+        reportedBy: 'bob',
+        target: { kind: 'request', id: '77' },
+        subtitle: 'Artist B',
+      });
+      expect(tsItems.find((i) => i.id === 'ts-plain')).toMatchObject({
+        reportedBy: 'alice',
+        target: null,
+        subtitle: 'Artist C',
+      });
+    });
+
+    it('validates posterUrl on POST /api/issues/:provider before calling the source', async () => {
+      const createSpy = vi.fn<NonNullable<IssueProvider['create']>>(async (viewer, input) => ({
+        provider: 'customposter',
+        id: 'cp-1',
+        title: input.target.title ?? 'Untitled',
+        issueType: input.issueType,
+        status: 'open',
+        message: input.message,
+        reportedBy: viewer.username,
+        createdAt: '2026-02-10T00:00:00.000Z',
+        updatedAt: null,
+        commentCount: null,
+        unread: null,
+        subtitle: input.target.subtitle ?? null,
+        adminNote: null,
+        posterUrl: input.target.posterUrl ?? null,
+        target: { kind: input.target.kind, id: input.target.id },
+      }));
+      const customProvider: IssueProvider = {
+        id: 'customposter',
+        label: 'Custom Poster',
+        domain: 'media',
+        featureIds: [],
+        capabilities: { create: true, threads: false, comment: false, setStatus: false, unread: false },
+        issueTypes: [{ id: 'other', label: 'Other' }],
+        detailFields: [],
+        maxMessageLength: 500,
+        isConfigured: () => true,
+        isValidId: () => true,
+        async list() {
+          return [];
+        },
+        create: createSpy,
+        async thread() {
+          throw new IssueProviderError(400, 'unsupported');
+        },
+        async comment() {
+          throw new IssueProviderError(400, 'unsupported');
+        },
+        async setStatus() {
+          throw new IssueProviderError(400, 'unsupported');
+        },
+      };
+      const registry = createIssueProviderRegistry();
+      registry.register(customProvider);
+      const h = await setup({ issueProviders: registry });
+
+      const okRes = await h.app.inject({
+        method: 'POST',
+        url: '/api/issues/customposter',
+        headers: mut(h.alice),
+        payload: {
+          target: {
+            kind: 'album',
+            id: 'a1',
+            title: 'Discovery',
+            posterUrl: '/api/music-library/navidrome/cover/a1',
+          },
+          issueType: 'other',
+          message: 'Cover check',
+        },
+      });
+      expect(okRes.statusCode).toBe(201);
+      expect(IssueSummarySchema.parse(okRes.json())).toMatchObject({
+        posterUrl: '/api/music-library/navidrome/cover/a1',
+      });
+      expect(createSpy).toHaveBeenCalledTimes(1);
+
+      for (const badPoster of [
+        '/api/%2e%2e/admin',
+        '/api/%2E%2E/x',
+        '/api/audiobooks/1/download',
+        '/api/./x',
+      ]) {
+        const res = await h.app.inject({
+          method: 'POST',
+          url: '/api/issues/customposter',
+          headers: mut(h.alice),
+          payload: {
+            target: { kind: 'album', id: 'a1', title: 'Discovery', posterUrl: badPoster },
+            issueType: 'other',
+            message: 'Cover check',
+          },
+        });
+        expect(res.statusCode).toBe(400);
+      }
+      expect(createSpy).toHaveBeenCalledTimes(1);
+
+      const badRes = await h.app.inject({
+        method: 'POST',
+        url: '/api/issues/customposter',
+        headers: mut(h.alice),
+        payload: {
+          target: {
+            kind: 'album',
+            id: 'a1',
+            title: 'Discovery',
+            posterUrl: 'https://evil.example/x.png',
+          },
+          issueType: 'other',
+          message: 'Cover check',
+        },
+      });
+      expect(badRes.statusCode).toBe(400);
+      expect(createSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
+describe('issue poster and cover helpers', () => {
+  it('isRenderableIssuePoster accepts TMDB images and cover routes but not look-alike hosts or other routes', () => {
+    expect(isRenderableIssuePoster('https://image.tmdb.org/t/p/w342/abc.jpg')).toBe(true);
+    expect(isRenderableIssuePoster('/api/books/12/cover')).toBe(true);
+    expect(isRenderableIssuePoster('https://image.tmdb.org.evil.com/x.jpg')).toBe(false);
+    expect(isRenderableIssuePoster('/api/audiobooks/1/download')).toBe(false);
+  });
+
+  it('coverUrlFor derives a library cover only for numeric book ids and never for request-sourced ids', () => {
+    expect(coverUrlFor('book', 'request:OL1W')).toBeNull();
+    expect(coverUrlFor('book', 'OL1W')).toBeNull();
+    expect(coverUrlFor('book', '42')).toBe('/api/books/42/cover');
+    expect(coverUrlFor('audiobook', 'request:abs-1')).toBeNull();
   });
 });

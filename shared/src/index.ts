@@ -540,6 +540,8 @@ export const SeerrIssueRecordSchema = z.object({
   mediaType: MediaRequestTypeSchema.nullable(),
   mediaId: z.number().int().positive().nullable(),
   mediaTitle: z.string(),
+  posterUrl: z.string().nullable().optional(),
+  subtitle: z.string().nullable().optional(),
   createdAt: z.string(),
   /** Reporter name; only set on the admin all-users listing. */
   reportedBy: z.string().nullable().optional(),
@@ -2069,6 +2071,10 @@ export const TrackseerrIssueItemSchema = z.object({
   commentCount: z.number().int().nonnegative().default(0),
   unread: z.boolean().default(false),
   lastActivityAt: z.string().nullable().default(null),
+  reporterName: z.string().nullable().default(null),
+  itemType: z.enum(['album', 'track']).nullable().default(null),
+  discoveryId: z.string().nullable().default(null),
+  requestId: z.string().nullable().default(null),
 });
 export type TrackseerrIssueItem = z.infer<typeof TrackseerrIssueItemSchema>;
 
@@ -2153,6 +2159,8 @@ export const IssueSummarySchema = z.object({
   subtitle: z.string().nullable().optional(),
   /** Staff note attached to the issue, where the source has one. */
   adminNote: z.string().nullable().optional(),
+  /** Poster/cover thumbnail URL for the item, where the source has one. */
+  posterUrl: z.string().nullable().optional(),
 });
 export type IssueSummary = z.infer<typeof IssueSummarySchema>;
 
@@ -2198,6 +2206,31 @@ export const IssueListResponseSchema = z.object({
 });
 export type IssueListResponse = z.infer<typeof IssueListResponseSchema>;
 
+/** One path segment of a cover route: letters, digits, `_-:~` or a %XX escape that is not a dot or slash. */
+const COVER_SEGMENT = String.raw`(?:[A-Za-z0-9_\-:~]|%(?![2][EeFf])[0-9A-Fa-f]{2})+`;
+/** A query-string value (percent-encoded); query values are not path-normalised, so %2F/%2E are fine here. */
+const COVER_QUERY_VALUE = String.raw`(?:[A-Za-z0-9_\-~.]|%[0-9A-Fa-f]{2})+`;
+/** The only same-origin cover routes an issue may point at. */
+export const ISSUE_POSTER_PATH_RE = new RegExp(
+  [
+    String.raw`^/api/books/${COVER_SEGMENT}/cover(?:\?size=[a-z]+)?$`,
+    String.raw`^/api/audiobooks/${COVER_SEGMENT}/cover$`,
+    String.raw`^/api/comics/${COVER_SEGMENT}/${COVER_SEGMENT}/cover$`,
+    String.raw`^/api/podcasts/${COVER_SEGMENT}/${COVER_SEGMENT}/cover$`,
+    String.raw`^/api/music-library/${COVER_SEGMENT}/cover/${COVER_SEGMENT}$`,
+    String.raw`^/api/requests/books/cover\?path=${COVER_QUERY_VALUE}$`,
+  ].join('|'),
+);
+/** True for a same-origin cover route issues may store (see ISSUE_POSTER_PATH_RE). */
+export function isIssuePosterPath(value: string): boolean {
+  return value.length <= 500 && !value.includes('..') && ISSUE_POSTER_PATH_RE.test(value);
+}
+/** True for a poster an issue row may render: an allowed cover route or a TMDB image. */
+export function isRenderableIssuePoster(value: string): boolean {
+  return isIssuePosterPath(value) || /^https:\/\/image\.tmdb\.org\/t\/p\/[A-Za-z0-9_(),]+\/[A-Za-z0-9_\-]+\.(?:jpg|jpeg|png|webp)$/.test(value);
+}
+export const IssuePosterPathSchema = z.string().max(500).refine(isIssuePosterPath, { message: 'Invalid posterUrl' });
+
 export const CreateIssueRequestSchema = z.object({
   target: z.object({
     kind: IssueSlugSchema,
@@ -2205,6 +2238,8 @@ export const CreateIssueRequestSchema = z.object({
     title: z.string().trim().min(1).max(300).optional(),
     /** Secondary label for the target (artist, author); providers that need one read it. */
     subtitle: z.string().trim().min(1).max(300).optional(),
+    /** Same-origin cover route the reporter saw (see ISSUE_POSTER_PATH_RE); sources that store issues keep it. */
+    posterUrl: IssuePosterPathSchema.optional(),
   }),
   issueType: z.string().trim().min(1).max(60),
   message: z.string().trim().min(1).max(2000),
@@ -2253,6 +2288,7 @@ export const LocalMediaIssueRecordSchema = z.object({
   message: z.string().min(1),
   status: LocalMediaIssueStatusSchema,
   adminNote: z.string().nullable(),
+  posterUrl: z.string().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -2263,6 +2299,7 @@ export const CreateLocalMediaIssueRequestSchema = z.object({
   mediaId: z.string().trim().max(200).nullable().optional().default(null),
   title: z.string().trim().min(1).max(300),
   author: z.string().trim().max(200).nullable().optional().default(null),
+  posterUrl: IssuePosterPathSchema.nullable().optional(),
   issueType: LocalMediaIssueTypeSchema,
   message: z.string().trim().min(3).max(2000),
 });

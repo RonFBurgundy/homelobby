@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { IssueProviderCapabilities, IssueProviderInfo, IssueSummary } from '@homelobby/shared';
+import {
+  isRenderableIssuePoster,
+  type IssueProviderCapabilities,
+  type IssueProviderInfo,
+  type IssueSummary,
+} from '@homelobby/shared';
 import {
   AlertTriangle,
   BookOpen,
@@ -10,8 +15,13 @@ import {
   RotateCcw,
   type LucideIcon,
 } from 'lucide-react';
-import { RowActions } from '../../actions';
+import { RowActions, useOpenTitleDetail } from '../../actions';
 import type { TitleActionTarget } from '../../actions';
+import {
+  DetailHost,
+  createDefaultDetailRegistry,
+  useDetailHost,
+} from '../../detail';
 import { fetchIssues, setIssueStatus } from '../../services';
 import { useFeatureAvailable } from '../../features/FeaturesContext';
 import { PageFrame } from '../layout';
@@ -104,6 +114,7 @@ export interface IssueListRowProps {
   readonly onToggleThread: () => void;
   readonly csrfToken: string | null;
   readonly onThreadStatusChange: (status: string) => void;
+  readonly onOpenTitle?: (issue: IssueSummary) => void;
   readonly rowRef?: (el: HTMLLIElement | null) => void;
 }
 
@@ -126,16 +137,61 @@ export function IssueListRow({
   onToggleThread,
   csrfToken,
   onThreadStatusChange,
+  onOpenTitle,
   rowRef,
 }: IssueListRowProps): JSX.Element {
   const capabilities = provider?.capabilities ?? EMPTY_CAPABILITIES;
   const isResolved = issue.status === 'resolved';
   const statusLabel = isResolved ? 'Resolved' : 'Open';
   const DomainIcon = iconForIssue(issue, provider?.domain ?? null);
-  const media = (
-    <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-ctl border border-line bg-elevated text-amber">
-      <DomainIcon className="h-4 w-4" aria-hidden="true" />
-    </div>
+  const canOpenTitle = issueTargetRefs.resolve(issue) !== null && onOpenTitle !== undefined;
+  const [posterFailed, setPosterFailed] = useState<boolean>(false);
+  useEffect(() => {
+    setPosterFailed(false);
+  }, [issue.posterUrl]);
+  const posterUrl =
+    typeof issue.posterUrl === 'string' && isRenderableIssuePoster(issue.posterUrl)
+      ? issue.posterUrl
+      : null;
+  const mediaTile =
+    posterUrl !== null && !posterFailed ? (
+      <img
+        src={posterUrl}
+        alt={issue.title}
+        width={40}
+        height={56}
+        loading="lazy"
+        decoding="async"
+        onError={() => setPosterFailed(true)}
+        className="h-14 w-10 shrink-0 rounded-ctl border border-line object-cover"
+      />
+    ) : (
+      <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded-ctl border border-line bg-elevated text-amber">
+        <DomainIcon className="h-4 w-4" aria-hidden="true" />
+      </div>
+    );
+  const media = canOpenTitle ? (
+    <button
+      type="button"
+      aria-label={`Open ${issue.title}`}
+      onClick={() => onOpenTitle(issue)}
+      className="block shrink-0 rounded-ctl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+    >
+      {mediaTile}
+    </button>
+  ) : (
+    mediaTile
+  );
+  const titleNode = canOpenTitle ? (
+    <button
+      type="button"
+      onClick={() => onOpenTitle(issue)}
+      className="max-w-full truncate rounded-ctl text-left transition-colors hover:text-amber focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+    >
+      {issue.title}
+    </button>
+  ) : (
+    issue.title
   );
   const hasThread = canOpenThread(issue, capabilities);
   const commentCount = issue.commentCount ?? 0;
@@ -184,7 +240,7 @@ export function IssueListRow({
             {unread ? <StatusChip tone="attention" label="New reply" /> : null}
           </span>
         }
-        title={issue.title}
+        title={titleNode}
         meta={
           <>
             {isAdmin && issue.reportedBy ? <span className="font-mono">{issue.reportedBy} · </span> : null}
@@ -234,6 +290,9 @@ export function IssuesView({
   const [reportTarget, setReportTarget] = useState<ReportIssueDescriptor | null>(null);
   const issuesAvailable = useFeatureAvailable('issues');
   const canReport = issuesAvailable && csrfToken !== null && csrfToken !== '';
+  const appOpenDetail = useOpenTitleDetail();
+  const localDetailHost = useDetailHost();
+  const openDetail = appOpenDetail ?? localDetailHost.openDetail;
 
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
@@ -326,6 +385,17 @@ export function IssuesView({
 
   const chips = useMemo(() => buildFilterChips(providers), [providers]);
   const visible = useMemo(() => filterIssues(issues, providers, filter), [issues, providers, filter]);
+  const detailRegistry = useMemo(
+    () =>
+      appOpenDetail === null
+        ? createDefaultDetailRegistry({
+            onChanged: () => {
+              void loadIssues();
+            },
+          })
+        : null,
+    [appOpenDetail, loadIssues],
+  );
 
   const nav = (
     <ViewToolbar
@@ -408,6 +478,10 @@ export function IssuesView({
                   onToggleThread={() => handleToggleThread(issue)}
                   csrfToken={csrfToken}
                   onThreadStatusChange={(status) => handleThreadStatusChange(issue, status)}
+                  onOpenTitle={(targetIssue) => {
+                    const ref = issueTargetRefs.resolve(targetIssue);
+                    if (ref) openDetail(ref);
+                  }}
                   rowRef={(el) => setRowRef(key, el)}
                 />
               );
@@ -432,6 +506,15 @@ export function IssuesView({
         onClose={() => setReportTarget(null)}
         onSubmitted={() => void loadIssues()}
       />
+      {detailRegistry !== null ? (
+        <DetailHost
+          registry={detailRegistry}
+          state={localDetailHost}
+          csrfToken={csrfToken}
+          isAdmin={isAdmin}
+          onNavigate={() => undefined}
+        />
+      ) : null}
     </PageFrame>
   );
 }

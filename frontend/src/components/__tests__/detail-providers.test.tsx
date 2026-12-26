@@ -94,7 +94,16 @@ describe('detail registry', () => {
     expect(registry.resolve(seerrRef('tv', 5))?.id).toBe('seerr');
     expect(registry.resolve({ provider: 'seerr', kind: 'tv', id: 'abc' })).toBeUndefined();
     expect(registry.resolve({ provider: 'trackseerr', kind: 'album', id: 'x' })?.id).toBe('trackseerr');
-    expect(registry.resolve({ provider: 'music-library', kind: 'album', id: 'navidrome:a1' })).toBeUndefined();
+    expect(registry.resolve({ provider: 'music-library', kind: 'album', id: 'navidrome:a1' })?.id).toBe(
+      'music-library',
+    );
+    expect(registry.resolve({ provider: 'music-library', kind: 'artist', id: 'navidrome:ar1' })?.id).toBe(
+      'music-library',
+    );
+    expect(registry.resolve({ provider: 'music-library', kind: 'album', id: '' })).toBeUndefined();
+    expect(
+      registry.resolve({ provider: 'music-library', kind: 'album', id: 'navidrome:a1', seed: { bad: true } }),
+    ).toBeUndefined();
     const libAlbum = {
       sourceId: 'navidrome',
       id: 'a1',
@@ -112,7 +121,10 @@ describe('detail registry', () => {
     expect(
       registry.resolve({ provider: 'music-library', kind: 'artist', id: 'x', seed: libAlbum })?.id,
     ).toBeUndefined();
-    expect(registry.resolve({ provider: 'calibre-web', kind: 'book', id: '1' })).toBeUndefined();
+    expect(registry.resolve({ provider: 'calibre-web', kind: 'book', id: '1' })?.id).toBe('calibre-web');
+    expect(registry.resolve({ provider: 'calibre-web', kind: 'book', id: '' })).toBeUndefined();
+    expect(registry.resolve({ provider: 'calibre-web', kind: 'book', id: '1', seed: { bad: true } })).toBeUndefined();
+    expect(registry.resolve({ provider: 'book-discovery', kind: 'book', id: 'ol-1' })).toBeUndefined();
     const book = { id: 1, title: 'T', formats: [] } as unknown as BookItem;
     expect(registry.resolve(bookRef(book))?.id).toBe('calibre-web');
     const audio = { id: 'a', libraryId: 'l', title: 'T' } as unknown as AudiobookItem;

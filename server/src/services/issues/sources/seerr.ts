@@ -73,8 +73,9 @@ export function createSeerrIssueProvider(deps: {
         updatedAt: null,
         commentCount: null,
         unread: null,
-        subtitle: null,
+        subtitle: issue.subtitle ?? null,
         adminNote: null,
+        posterUrl: issue.posterUrl ?? null,
         target:
           issue.mediaType !== null && issue.mediaId !== null
             ? { kind: issue.mediaType, id: String(issue.mediaId) }
@@ -110,7 +111,9 @@ export function createSeerrIssueProvider(deps: {
         unread: null,
         subtitle: null,
         adminNote: null,
-        target: { kind: input.target.kind, id: input.target.id },
+        posterUrl: null,
+        // Create targets carry Seerr's internal media db id; list refreshes supply the TMDB id.
+        target: null,
       };
     },
     thread: (viewer, id) => seerr.getIssueThread(viewer, requireNumericId(id)),

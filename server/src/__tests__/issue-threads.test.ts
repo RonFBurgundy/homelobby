@@ -40,6 +40,9 @@ describe('Issue comment threads (Seerr + TrackSeerr)', () => {
   async function setupApp(opts: {
     readonly seerrFetch?: typeof fetch;
     readonly trackseerrFetch?: typeof fetch;
+    readonly role?: 'user' | 'admin';
+    readonly plexUserId?: string;
+    readonly username?: string;
   }): Promise<{ app: FastifyInstance; cookie: string; csrf: string }> {
     const config = loadConfig({
       NODE_ENV: 'test',
@@ -51,11 +54,11 @@ describe('Issue comment threads (Seerr + TrackSeerr)', () => {
     });
     db = openDatabase(':memory:');
     const user = upsertUser(db, {
-      plexUserId: '55501',
-      username: 'alice',
-      email: 'alice@example.com',
+      plexUserId: opts.plexUserId ?? '55501',
+      username: opts.username ?? 'alice',
+      email: `${opts.username ?? 'alice'}@example.com`,
       thumb: null,
-      role: 'user',
+      role: opts.role ?? 'user',
     });
     const session = createSession(db, { userId: user.id, ttlDays: 7 }, config.sessionSecret);
     app = await buildApp({
@@ -174,6 +177,57 @@ describe('Issue comment threads (Seerr + TrackSeerr)', () => {
       ([input]) => urlOf(input).pathname === '/api/v1/issue/101',
     );
     expect(headerOf(issueCall?.[1], 'X-API-User')).toBe('7');
+  });
+
+  it('Seerr: admin viewing another user issue marks reporter comment as non-staff and own comment as staff + mine', async () => {
+    const issue = seerrIssue({ id: 7, plexId: '55501' });
+    const seerrFetch = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = urlOf(input);
+      if (url.pathname === '/api/v1/user') {
+        return json({
+          results: [
+            { id: 1, plexId: '11111', plexUsername: 'admin' },
+            { id: 7, plexId: '55501', plexUsername: 'alice' },
+          ],
+        });
+      }
+      if (url.pathname === '/api/v1/issue/101') {
+        return json(issue);
+      }
+      return new Response('Not found', { status: 404 });
+    });
+    const ctx = await setupApp({
+      seerrFetch,
+      role: 'admin',
+      plexUserId: '11111',
+      username: 'admin',
+    });
+
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/requests/media/issues/101/comments',
+      headers: { cookie: ctx.cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const thread = IssueThreadResponseSchema.parse(res.json());
+    expect(thread.comments).toEqual([
+      {
+        id: '11',
+        body: 'Still broken',
+        authorName: 'alice',
+        isStaff: false,
+        mine: false,
+        createdAt: '2026-01-01T12:00:00.000Z',
+      },
+      {
+        id: '12',
+        body: 'We are looking into it',
+        authorName: 'Admin Ann',
+        isStaff: true,
+        mine: true,
+        createdAt: '2026-01-02T00:00:00.000Z',
+      },
+    ]);
   });
 
   it('Seerr: another user\'s issue is a 404 and nothing is ever posted upstream', async () => {

@@ -49,6 +49,7 @@ import { migration as m059 } from './059_watchlist_items.js';
 import { migration as m060 } from './060_plex_user_tokens.js';
 import { migration as m061 } from './061_watchlist_imports.js';
 import { migration as m062 } from './062_plex_resign_in.js';
+import { migration as m063 } from './063_media_issues_poster.js';
 import type { Migration } from './types.js';
 
 export type { Migration } from './types.js';
@@ -105,4 +106,5 @@ export const MIGRATIONS: readonly Migration[] = [
   m060,
   m061,
   m062,
+  m063,
 ];

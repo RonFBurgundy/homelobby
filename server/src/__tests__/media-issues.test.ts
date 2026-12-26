@@ -431,4 +431,151 @@ describe('Local Book & Audiobook media issues routes', () => {
     });
     expect(badDomain.statusCode).toBe(400);
   });
+
+  it('persists same-origin posterUrl on music_library_item issues, rejects external or traversal paths, and derives book covers', async () => {
+    const { app: server, alice } = await setupApp();
+
+    const musicRes = await server.inject({
+      method: 'POST',
+      url: '/api/issues/books',
+      headers: {
+        cookie: alice.cookieHeader,
+        [CSRF_HEADER_NAME]: alice.csrfToken,
+      },
+      payload: {
+        target: {
+          kind: 'music_library_item',
+          id: 'track:navidrome:al1:tr9',
+          title: 'Track Nine',
+          subtitle: 'Artist · Album',
+          posterUrl: '/api/music-library/navidrome/cover/al-1',
+        },
+        issueType: 'audio_quality',
+        message: 'Clicks at 1:20',
+      },
+    });
+    expect(musicRes.statusCode).toBe(201);
+
+    const bookRes = await server.inject({
+      method: 'POST',
+      url: '/api/issues/books',
+      headers: {
+        cookie: alice.cookieHeader,
+        [CSRF_HEADER_NAME]: alice.csrfToken,
+      },
+      payload: {
+        target: {
+          kind: 'book',
+          id: '99',
+          title: 'Snow Crash',
+          subtitle: 'Neal Stephenson',
+        },
+        issueType: 'metadata',
+        message: 'Missing cover',
+      },
+    });
+    expect(bookRes.statusCode).toBe(201);
+
+    const listRes = await server.inject({
+      method: 'GET',
+      url: '/api/issues',
+      headers: { cookie: alice.cookieHeader },
+    });
+    expect(listRes.statusCode).toBe(200);
+    const body = listRes.json<{
+      items: Array<{
+        title: string;
+        subtitle: string | null;
+        posterUrl: string | null;
+        target: { kind: string; id: string } | null;
+      }>;
+    }>();
+    const musicItem = body.items.find((i) => i.title === 'Track Nine');
+    expect(musicItem).toMatchObject({
+      subtitle: 'Artist · Album',
+      posterUrl: '/api/music-library/navidrome/cover/al-1',
+      target: { kind: 'music_library_item', id: 'track:navidrome:al1:tr9' },
+    });
+    const bookItem = body.items.find((i) => i.title === 'Snow Crash');
+    expect(bookItem).toMatchObject({
+      posterUrl: '/api/books/99/cover',
+      target: { kind: 'book', id: '99' },
+    });
+
+    for (const badPoster of [
+      'https://evil.example/x.png',
+      '/api/../x',
+      '/api/%2e%2e/admin',
+      '/api/%2E%2E/x',
+      '/api/audiobooks/1/download',
+      '/api/./x',
+    ]) {
+      const badRes = await server.inject({
+        method: 'POST',
+        url: '/api/issues/books',
+        headers: {
+          cookie: alice.cookieHeader,
+          [CSRF_HEADER_NAME]: alice.csrfToken,
+        },
+        payload: {
+          target: {
+            kind: 'music_library_item',
+            id: 'track:navidrome:al1:tr10',
+            title: 'Bad Poster',
+            posterUrl: badPoster,
+          },
+          issueType: 'other',
+          message: 'Should be rejected',
+        },
+      });
+      expect(badRes.statusCode).toBe(400);
+    }
+
+    const storedBad = db!
+      .prepare("SELECT COUNT(*) as cnt FROM media_issues WHERE title = 'Bad Poster'")
+      .get() as { cnt: number };
+    expect(storedBad.cnt).toBe(0);
+  });
+
+  it('accepts every allowed cover route as posterUrl and never derives a cover for request-sourced book ids', async () => {
+    const { app: server, alice } = await setupApp();
+    const validPosters = [
+      '/api/music-library/navidrome/cover/al-1',
+      '/api/books/12/cover?size=thumb',
+      '/api/comics/3/abc/cover',
+      '/api/requests/books/cover?path=%2Fcovers%2Fx.jpg',
+    ];
+    for (const [i, posterUrl] of validPosters.entries()) {
+      const res = await server.inject({
+        method: 'POST',
+        url: '/api/issues/books',
+        headers: { cookie: alice.cookieHeader, [CSRF_HEADER_NAME]: alice.csrfToken },
+        payload: {
+          target: { kind: 'music_library_item', id: `track:navidrome:al1:ok${i}`, title: `Ok Poster ${i}`, posterUrl },
+          issueType: 'other',
+          message: 'Should be accepted',
+        },
+      });
+      expect(res.statusCode).toBe(201);
+    }
+
+    const requestBook = await server.inject({
+      method: 'POST',
+      url: '/api/issues/books',
+      headers: { cookie: alice.cookieHeader, [CSRF_HEADER_NAME]: alice.csrfToken },
+      payload: {
+        target: { kind: 'book', id: 'request:OL1W', title: 'Requested Book' },
+        issueType: 'other',
+        message: 'Request-sourced',
+      },
+    });
+    expect(requestBook.statusCode).toBe(201);
+    const listRes = await server.inject({
+      method: 'GET',
+      url: '/api/issues',
+      headers: { cookie: alice.cookieHeader },
+    });
+    const items = listRes.json<{ items: Array<{ title: string; posterUrl: string | null }> }>().items;
+    expect(items.find((i) => i.title === 'Requested Book')?.posterUrl).toBeNull();
+  });
 });

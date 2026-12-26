@@ -364,7 +364,13 @@ describe('reportIssueAdapter', () => {
 
     expect(resolveReportIssueTarget(audiobookActionTarget(sampleAudiobook)).descriptor).toEqual({
       provider: 'books',
-      target: { kind: 'audiobook', id: 'ab-1', title: 'Project Hail Mary', subtitle: 'Andy Weir' },
+      target: {
+        kind: 'audiobook',
+        id: 'ab-1',
+        title: 'Project Hail Mary',
+        subtitle: 'Andy Weir',
+        posterUrl: '/api/audiobooks/ab-1/cover',
+      },
     });
 
     expect(resolveReportIssueTarget(seerrMediaActionTarget(sampleSeerrMovie)).descriptor).toEqual({

@@ -35,6 +35,23 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
   other: 'Other',
 };
 
+export function coverUrlFor(domain: string, mediaId: string | null): string | null {
+  if (!mediaId || mediaId.startsWith('request:')) return null;
+  if (domain === 'book') {
+    return /^\d+$/.test(mediaId) ? `/api/books/${mediaId}/cover` : null;
+  }
+  if (domain === 'audiobook') return `/api/audiobooks/${encodeURIComponent(mediaId)}/cover`;
+  if (domain === 'comic' || domain === 'podcast') {
+    const sep = mediaId.indexOf(':');
+    if (sep <= 0 || sep === mediaId.length - 1) return null;
+    const sourceId = mediaId.slice(0, sep);
+    const itemId = mediaId.slice(sep + 1);
+    const segment = domain === 'comic' ? 'comics' : 'podcasts';
+    return `/api/${segment}/${encodeURIComponent(sourceId)}/${encodeURIComponent(itemId)}/cover`;
+  }
+  return null;
+}
+
 function toSummary(record: LocalMediaIssueRecord): IssueSummary {
   return {
     provider: 'books',
@@ -50,6 +67,7 @@ function toSummary(record: LocalMediaIssueRecord): IssueSummary {
     unread: null,
     subtitle: record.author,
     adminNote: record.adminNote,
+    posterUrl: record.posterUrl ?? coverUrlFor(record.domain, record.mediaId),
     target: record.mediaId === null ? null : { kind: record.domain, id: record.mediaId },
   };
 }
@@ -99,6 +117,7 @@ export function createBooksIssueProvider(deps: { readonly db: Database.Database 
         mediaId: input.target.id,
         title: input.target.title,
         author: input.target.subtitle ?? null,
+        posterUrl: input.target.posterUrl ?? null,
         issueType: input.issueType,
         message: input.message,
       });

@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import type { RecentRequestItem, SeerrRequestRecord } from '@homelobby/shared';
+import { getBookCoverUrl } from '../../services';
 import {
   SEERR_ISSUE_UNAVAILABLE_REASON,
   buildBookReport,
@@ -143,6 +144,26 @@ function unwrapRecentRequestItem(payload: unknown): RecentRequestItem | null {
   return null;
 }
 
+function bookCoverFrom(payload: unknown): string | null {
+  const candidate = isRecord(payload) && isRecord(payload.book) ? payload.book : payload;
+  if (!isRecord(candidate)) return null;
+  if (typeof candidate.coverUrl === 'string' && candidate.coverUrl.length > 0) {
+    return candidate.coverUrl;
+  }
+  if (candidate.hasCover === true && typeof candidate.id === 'number') {
+    return getBookCoverUrl(candidate.id, 'thumb');
+  }
+  return null;
+}
+
+function audiobookCoverFrom(payload: unknown): string | null {
+  const candidate = isRecord(payload) && isRecord(payload.item) ? payload.item : payload;
+  if (!isRecord(candidate)) return null;
+  return typeof candidate.coverUrl === 'string' && candidate.coverUrl.length > 0
+    ? candidate.coverUrl
+    : null;
+}
+
 function firstAuthorFrom(target: TitleActionTarget): string | null {
   if (isRecord(target.payload) && isStringArray(target.payload.authors)) {
     const first = target.payload.authors[0];
@@ -264,13 +285,25 @@ export function resolveReportIssueTarget(
 
   if (target.integration === 'calibre-web' && target.kind === 'book') {
     return {
-      descriptor: buildBookReport('book', target.id, target.title, firstAuthorFrom(target)),
+      descriptor: buildBookReport(
+        'book',
+        target.id,
+        target.title,
+        firstAuthorFrom(target),
+        bookCoverFrom(target.payload),
+      ),
     };
   }
 
   if (target.integration === 'audiobookshelf' && target.kind === 'audiobook') {
     return {
-      descriptor: buildBookReport('audiobook', target.id, target.title, firstAuthorFrom(target)),
+      descriptor: buildBookReport(
+        'audiobook',
+        target.id,
+        target.title,
+        firstAuthorFrom(target),
+        audiobookCoverFrom(target.payload),
+      ),
     };
   }
 

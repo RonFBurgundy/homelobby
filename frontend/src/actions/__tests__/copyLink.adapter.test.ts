@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   bookRef,
   canDeepLink,
+  discoverBookRef,
   formatTitleLink,
   musicRef,
   parseTitleLink,
@@ -11,6 +12,20 @@ import { copyLinkAdapter, seerrMediaItemActionTarget, type TitleActionTarget } f
 import { makeTestContext } from './__fixtures__/context';
 
 const BASE = { origin: 'https://lobby.example', pathname: '/', search: '' };
+
+const SAMPLE_DISCOVER_BOOK = {
+  id: 'ol-1',
+  provider: 'openlibrary' as const,
+  title: 'Dune',
+  authors: [],
+  year: null,
+  isbn: null,
+  coverUrl: null,
+  description: null,
+  rating: null,
+  seriesName: null,
+  seriesPosition: null,
+};
 
 function stubBrowser(writeText: (text: string) => Promise<void>): void {
   vi.stubGlobal('window', { location: { ...BASE } });
@@ -43,7 +58,8 @@ describe('title deep links', () => {
       canDeepLink(
         bookRef({ id: 1, title: 'Dune', authors: [], summary: '', published: null, categories: [], hasCover: false, formats: [] }),
       ),
-    ).toBe(false);
+    ).toBe(true);
+    expect(canDeepLink(discoverBookRef(SAMPLE_DISCOVER_BOOK))).toBe(false);
   });
 });
 
@@ -77,7 +93,7 @@ describe('copyLinkAdapter', () => {
 
     const seeded: TitleActionTarget = {
       ...target,
-      detailRef: bookRef({ id: 1, title: 'Dune', authors: [], summary: '', published: null, categories: [], hasCover: false, formats: [] }),
+      detailRef: discoverBookRef(SAMPLE_DISCOVER_BOOK),
     };
     expect(copyLinkAdapter.matches(seeded)).toBe(false);
     expect(copyLinkAdapter.resolve(seeded, ctx)).toEqual([]);

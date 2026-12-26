@@ -521,5 +521,331 @@ describe('Seerr user suite: enriched detail, genres, and user-scoped issues', ()
         'Failed to load Seerr users',
       );
     });
+
+    it('listMyIssues enriches missing titles, posterUrl, and subtitle with per-item deduplication', async () => {
+      let tvDetailCalls = 0;
+      const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString());
+        if (url.pathname === '/api/v1/user') {
+          return json({ results: [{ id: 7, plexId: '55501', plexUsername: 'alice' }] });
+        }
+        if (url.pathname === '/api/v1/issue') {
+          return json({
+            pageInfo: { pages: 1 },
+            results: [
+              {
+                id: 1,
+                issueType: 2,
+                status: 1,
+                message: 'Audio issue',
+                problemSeason: 2,
+                problemEpisode: 4,
+                createdAt: '2026-01-01T00:00:00.000Z',
+                createdBy: { id: 7, plexId: '55501' },
+                media: { tmdbId: 196322, mediaType: 'tv' },
+              },
+              {
+                id: 2,
+                issueType: 3,
+                status: 1,
+                message: 'Subtitle issue',
+                problemSeason: 2,
+                problemEpisode: 4,
+                createdAt: '2026-01-02T00:00:00.000Z',
+                createdBy: { id: 7, plexId: '55501' },
+                media: { tmdbId: 196322, mediaType: 'tv' },
+              },
+              {
+                id: 3,
+                issueType: 1,
+                status: 1,
+                message: 'Video stutter',
+                createdAt: '2026-01-03T00:00:00.000Z',
+                createdBy: { id: 7, plexId: '55501' },
+                media: { tmdbId: 603, mediaType: 'movie' },
+              },
+            ],
+          });
+        }
+        if (url.pathname === '/api/v1/tv/196322') {
+          tvDetailCalls += 1;
+          return json({
+            id: 196322,
+            name: 'Severance',
+            posterPath: '/sev.jpg',
+            firstAirDate: '2022-02-18',
+          });
+        }
+        if (url.pathname === '/api/v1/movie/603') {
+          return json({
+            id: 603,
+            title: 'The Matrix',
+            posterPath: '/matrix.jpg',
+            releaseDate: '1999-03-31',
+          });
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      const client = createSeerrClient({ config, fetchImpl });
+      const res = await client.listMyIssues(alice);
+
+      expect(tvDetailCalls).toBe(1);
+      expect(res.issues).toHaveLength(3);
+      expect(res.issues[0]).toMatchObject({
+        id: 1,
+        mediaTitle: 'Severance',
+        posterUrl: 'https://image.tmdb.org/t/p/w342/sev.jpg',
+        subtitle: '2022 · Season 2, Episode 4',
+      });
+      expect(res.issues[1]).toMatchObject({
+        id: 2,
+        mediaTitle: 'Severance',
+        posterUrl: 'https://image.tmdb.org/t/p/w342/sev.jpg',
+        subtitle: '2022 · Season 2, Episode 4',
+      });
+      expect(res.issues[2]).toMatchObject({
+        id: 3,
+        mediaTitle: 'The Matrix',
+        posterUrl: 'https://image.tmdb.org/t/p/w342/matrix.jpg',
+        subtitle: '1999',
+      });
+    });
+
+    it('listMyIssues falls back gracefully and logs once per key when detail lookup fails with 500', async () => {
+      const warn = vi.fn();
+      const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString());
+        if (url.pathname === '/api/v1/user') {
+          return json({ results: [{ id: 7, plexId: '55501', plexUsername: 'alice' }] });
+        }
+        if (url.pathname === '/api/v1/issue') {
+          return json({
+            pageInfo: { pages: 1 },
+            results: [
+              {
+                id: 1,
+                issueType: 2,
+                status: 1,
+                message: 'Audio issue',
+                problemSeason: 2,
+                problemEpisode: 4,
+                createdAt: '2026-01-01T00:00:00.000Z',
+                createdBy: { id: 7, plexId: '55501' },
+                media: { tmdbId: 196322, mediaType: 'tv' },
+              },
+              {
+                id: 2,
+                issueType: 3,
+                status: 1,
+                message: 'Subtitle issue',
+                problemSeason: 2,
+                problemEpisode: 4,
+                createdAt: '2026-01-02T00:00:00.000Z',
+                createdBy: { id: 7, plexId: '55501' },
+                media: { tmdbId: 196322, mediaType: 'tv' },
+              },
+            ],
+          });
+        }
+        if (url.pathname === '/api/v1/tv/196322') {
+          return json({ message: 'upstream error' }, 500);
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      const client = createSeerrClient({ config, fetchImpl, logger: { warn } });
+      const res = await client.listMyIssues(alice);
+
+      expect(res.issues).toHaveLength(2);
+      expect(res.issues[0]).toMatchObject({
+        id: 1,
+        mediaTitle: 'TV show (TMDB 196322)',
+        posterUrl: null,
+        subtitle: 'Season 2, Episode 4',
+      });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ mediaType: 'tv', mediaId: 196322, err: expect.any(String) }),
+        'Seerr issue title lookup failed',
+      );
+    });
+
+    function issueRow(id: number, tmdbId: number, mediaType: 'movie' | 'tv', title?: string) {
+      return {
+        id,
+        issueType: 1,
+        status: 1,
+        message: `Issue ${id}`,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        createdBy: { id: 7, plexId: '55501' },
+        media: { tmdbId, mediaType, ...(title !== undefined ? { title } : {}) },
+      };
+    }
+
+    it('listMyIssues never runs more than 8 detail lookups concurrently across 20 distinct titles', async () => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+      let detailCalls = 0;
+      const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString());
+        if (url.pathname === '/api/v1/user') {
+          return json({ results: [{ id: 7, plexId: '55501', plexUsername: 'alice' }] });
+        }
+        if (url.pathname === '/api/v1/issue') {
+          return json({
+            pageInfo: { pages: 1 },
+            results: Array.from({ length: 20 }, (_, i) => issueRow(i + 1, 1000 + i, 'movie')),
+          });
+        }
+        const match = /^\/api\/v1\/movie\/(\d+)$/.exec(url.pathname);
+        if (match) {
+          detailCalls += 1;
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          inFlight -= 1;
+          return json({ id: Number(match[1]), title: `Movie Title ${match[1]}` });
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      const client = createSeerrClient({ config, fetchImpl });
+      const res = await client.listMyIssues(alice);
+
+      expect(res.issues).toHaveLength(20);
+      expect(detailCalls).toBe(20);
+      expect(maxInFlight).toBeLessThanOrEqual(8);
+      expect(maxInFlight).toBeGreaterThan(1);
+      expect(res.issues[0]?.mediaTitle).toBe('Movie Title 1000');
+    });
+
+    it('listMyIssues makes no new detail requests after the issue-list cache is cleared within the summary TTL', async () => {
+      let detailCalls = 0;
+      const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString());
+        if (url.pathname === '/api/v1/user') {
+          return json({ results: [{ id: 7, plexId: '55501', plexUsername: 'alice' }] });
+        }
+        if (url.pathname === '/api/v1/issue' && init?.method === 'POST') {
+          return json({ id: 99 });
+        }
+        if (url.pathname === '/api/v1/issue') {
+          return json({ pageInfo: { pages: 1 }, results: [issueRow(1, 603, 'movie')] });
+        }
+        if (url.pathname === '/api/v1/movie/603') {
+          detailCalls += 1;
+          return json({ id: 603, title: 'The Matrix' });
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      const client = createSeerrClient({ config, fetchImpl });
+      await client.listMyIssues(alice);
+      expect(detailCalls).toBe(1);
+
+      await client.createIssue(alice, { mediaDbId: 5, issueType: 'audio', message: 'Clears the list cache' });
+      const res = await client.listMyIssues(alice);
+
+      expect(res.issues[0]?.mediaTitle).toBe('The Matrix');
+      expect(detailCalls).toBe(1);
+    });
+
+    it('listMyIssues replaces a placeholder detail title with the friendly fallback', async () => {
+      const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString());
+        if (url.pathname === '/api/v1/user') {
+          return json({ results: [{ id: 7, plexId: '55501', plexUsername: 'alice' }] });
+        }
+        if (url.pathname === '/api/v1/issue') {
+          return json({ pageInfo: { pages: 1 }, results: [issueRow(1, 5, 'tv')] });
+        }
+        if (url.pathname === '/api/v1/tv/5') {
+          return json({ id: 5 });
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      const client = createSeerrClient({ config, fetchImpl });
+      const res = await client.listMyIssues(alice);
+
+      expect(res.issues[0]?.mediaTitle).toBe('TV show (TMDB 5)');
+    });
+
+    it('listMyIssues still fills poster and year when Seerr already carries an inline title', async () => {
+      const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString());
+        if (url.pathname === '/api/v1/user') {
+          return json({ results: [{ id: 7, plexId: '55501', plexUsername: 'alice' }] });
+        }
+        if (url.pathname === '/api/v1/issue') {
+          return json({ pageInfo: { pages: 1 }, results: [issueRow(1, 603, 'movie', 'Inline Matrix')] });
+        }
+        if (url.pathname === '/api/v1/movie/603') {
+          return json({
+            id: 603,
+            title: 'Detail Matrix',
+            posterPath: '/matrix.jpg',
+            releaseDate: '1999-03-31',
+          });
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      const client = createSeerrClient({ config, fetchImpl });
+      const res = await client.listMyIssues(alice);
+
+      expect(res.issues[0]).toMatchObject({
+        mediaTitle: 'Inline Matrix',
+        posterUrl: 'https://image.tmdb.org/t/p/w342/matrix.jpg',
+        subtitle: '1999',
+      });
+    });
+
+    it('listMyIssues does not cache a list that was in flight when the issue-list cache was cleared', async () => {
+      let issueGets = 0;
+      let reachedFirstFetch: () => void = () => undefined;
+      const firstFetchReached = new Promise<void>((resolve) => {
+        reachedFirstFetch = resolve;
+      });
+      let releaseFirstFetch: () => void = () => undefined;
+      const firstFetchGate = new Promise<void>((resolve) => {
+        releaseFirstFetch = resolve;
+      });
+      const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+        const url = new URL(typeof input === 'string' ? input : input.toString());
+        if (url.pathname === '/api/v1/user') {
+          return json({ results: [{ id: 7, plexId: '55501', plexUsername: 'alice' }] });
+        }
+        if (url.pathname === '/api/v1/issue' && init?.method === 'POST') {
+          return json({ id: 99 });
+        }
+        if (url.pathname === '/api/v1/issue') {
+          issueGets += 1;
+          if (issueGets === 1) {
+            reachedFirstFetch();
+            await firstFetchGate;
+            return json({ pageInfo: { pages: 1 }, results: [issueRow(1, 603, 'movie', 'Stale')] });
+          }
+          return json({ pageInfo: { pages: 1 }, results: [issueRow(1, 603, 'movie', 'Fresh')] });
+        }
+        if (url.pathname === '/api/v1/movie/603') {
+          return json({ id: 603, title: 'The Matrix' });
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      const client = createSeerrClient({ config, fetchImpl });
+      const inFlight = client.listMyIssues(alice);
+      await firstFetchReached;
+      await client.createIssue(alice, { mediaDbId: 5, issueType: 'audio', message: 'Clears the list cache' });
+      releaseFirstFetch();
+      const stale = await inFlight;
+      expect(stale.issues[0]?.mediaTitle).toBe('Stale');
+
+      const next = await client.listMyIssues(alice);
+      expect(next.issues[0]?.mediaTitle).toBe('Fresh');
+      expect(issueGets).toBe(2);
+    });
   });
 });

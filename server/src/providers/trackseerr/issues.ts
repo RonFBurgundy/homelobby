@@ -23,6 +23,11 @@ function normalizeIssueItem(raw: Record<string, unknown>): TrackseerrIssueItem {
     commentCount: asNum(raw['comment_count']) ?? 0,
     unread: raw['unread'] === true,
     lastActivityAt: asStr(raw['last_activity_at']),
+    reporterName: asStr(raw['username']),
+    itemType:
+      raw['item_type'] === 'album' || raw['item_type'] === 'track' ? raw['item_type'] : null,
+    discoveryId: asStr(raw['discovery_id']),
+    requestId: raw['request_id'] == null ? null : String(raw['request_id']),
   };
 }
 

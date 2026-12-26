@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
 import type {
   AudiobookItem,
   BookDiscoverItem,
@@ -19,6 +20,7 @@ import type {
   SeerrMediaDetail,
 } from '@homelobby/shared';
 import { AudiobookDetailModal, BookDetailModal, BookRequestModal } from '../components/media';
+import { Modal } from '../components/ui';
 import { ComicSeriesDetailModal } from '../components/views/comics/ComicParts';
 import {
   MusicLibraryAlbumModal,
@@ -28,7 +30,9 @@ import { PodcastDetailModal } from '../components/views/podcasts/PodcastParts';
 import { MusicDetailModal } from '../components/views/requests/MusicDetailModal';
 import { RequestDetailModal } from '../components/views/requests/RequestDetailModal';
 import { SeerrMediaDetailModal } from '../components/views/requests/SeerrMediaDetailModal';
+import { ApiError } from '../services/api';
 import { fetchComicSeries } from '../services/comicsApi';
+import { fetchLibraryItem } from '../services/libraryItemsApi';
 import {
   fetchMusicLibraryAlbum,
   fetchMusicLibraryArtist,
@@ -136,6 +140,125 @@ function useLoaded<T>(load: () => Promise<T>, fallback: string, key: string): Fe
     // `load` closes over `key`; reload only when the target changes.
   }, [key]);
   return state;
+}
+
+type SeedLoaderState<T> =
+  | { readonly status: 'loading' }
+  | { readonly status: 'loaded'; readonly seed: T }
+  | { readonly status: 'not_found' }
+  | { readonly status: 'error' };
+
+interface SeedLoaderProps<T> {
+  readonly load: () => Promise<T | null>;
+  readonly render: (seed: T) => JSX.Element;
+  readonly ctx: DetailContext;
+  readonly label: string;
+}
+
+function SeedLoader<T>({ load, render, ctx, label }: SeedLoaderProps<T>): JSX.Element {
+  const [state, setState] = useState<SeedLoaderState<T>>({ status: 'loading' });
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const labelRef = useRef(label);
+  labelRef.current = label;
+
+  useEffect(() => {
+    let cancelled = false;
+    setState({ status: 'loading' });
+    void loadRef
+      .current()
+      .then((seed) => {
+        if (cancelled) return;
+        if (seed === null) {
+          setState({ status: 'not_found' });
+        } else {
+          setState({ status: 'loaded', seed });
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        console.warn(`[detail] Failed to load ${labelRef.current}:`, err);
+        setState({ status: 'error' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (state.status === 'loaded') {
+    return render(state.seed);
+  }
+
+  const closeFooter = (
+    <button
+      type="button"
+      onClick={ctx.onClose}
+      className="tape-deck-btn px-3 py-1.5 text-xs"
+    >
+      Close
+    </button>
+  );
+
+  if (state.status === 'loading') {
+    return (
+      <Modal
+        open
+        onClose={ctx.onClose}
+        size="lg"
+        title={`Loading ${label}…`}
+        closeLabel={`Close ${label} details`}
+      >
+        <div
+          aria-busy="true"
+          className="flex items-center justify-center gap-2 py-16 text-xs text-ink-secondary"
+        >
+          <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
+          <span>Loading details…</span>
+        </div>
+      </Modal>
+    );
+  }
+
+  if (state.status === 'not_found') {
+    return (
+      <Modal
+        open
+        onClose={ctx.onClose}
+        size="md"
+        title="Title unavailable"
+        closeLabel={`Close ${label} details`}
+        footer={closeFooter}
+      >
+        <p className="text-xs text-ink-secondary">This title is no longer in the library.</p>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      open
+      onClose={ctx.onClose}
+      size="md"
+      title="Unable to load title"
+      closeLabel={`Close ${label} details`}
+      footer={closeFooter}
+    >
+      <div
+        role="alert"
+        className="rounded-ctl border border-status-error/40 bg-status-error/10 px-3 py-2.5 text-xs text-status-error"
+      >
+        Couldn&apos;t load this title right now.
+      </div>
+    </Modal>
+  );
+}
+
+function splitSourceAndId(composite: string): readonly [string, string] | null {
+  const colon = composite.indexOf(':');
+  if (colon <= 0 || colon === composite.length - 1) return null;
+  const sourceId = composite.slice(0, colon);
+  const itemId = composite.slice(colon + 1);
+  return sourceId !== '' && itemId !== '' ? [sourceId, itemId] : null;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -295,49 +418,98 @@ function createTrackseerrProvider(deps: DefaultDetailDeps): DetailProvider {
   };
 }
 
+function renderBookDetail(
+  book: BookItem,
+  ctx: DetailContext,
+  deps: DefaultDetailDeps,
+): JSX.Element {
+  return (
+    <EnsureFormatLookup title={book.title} ensure={deps.ensureFormatLookup}>
+      <BookDetailModal
+        book={book}
+        onClose={ctx.onClose}
+        csrfToken={ctx.csrfToken}
+        hasAudiobook={deps.hasAudiobookTitle(book.title)}
+        audiobookLookupPending={deps.isAudiobookLookupPending(book.title)}
+        onAudiobookRequested={deps.onChanged}
+      />
+    </EnsureFormatLookup>
+  );
+}
+
 function createCalibreProvider(deps: DefaultDetailDeps): DetailProvider {
   return {
     id: 'calibre-web',
-    canOpen: (ref) => ref.provider === 'calibre-web' && ref.kind === 'book' && isBookItemSeed(ref.seed),
+    canOpen: (ref) =>
+      ref.provider === 'calibre-web' &&
+      ref.kind === 'book' &&
+      (isBookItemSeed(ref.seed) || (ref.seed === undefined && ref.id !== '')),
     render: (ref, ctx) => {
-      if (!isBookItemSeed(ref.seed)) return null;
-      const book = ref.seed;
-      return (
-        <EnsureFormatLookup title={book.title} ensure={deps.ensureFormatLookup}>
-          <BookDetailModal
-            book={book}
-            onClose={ctx.onClose}
-            csrfToken={ctx.csrfToken}
-            hasAudiobook={deps.hasAudiobookTitle(book.title)}
-            audiobookLookupPending={deps.isAudiobookLookupPending(book.title)}
-            onAudiobookRequested={deps.onChanged}
+      if (isBookItemSeed(ref.seed)) {
+        return renderBookDetail(ref.seed, ctx, deps);
+      }
+      if (ref.seed === undefined && ref.id !== '') {
+        return (
+          <SeedLoader<BookItem>
+            label="book"
+            ctx={ctx}
+            load={async () => {
+              const entry = await fetchLibraryItem('calibre-web', ref.id);
+              return entry?.format === 'ebook' ? entry.item : null;
+            }}
+            render={(book) => renderBookDetail(book, ctx, deps)}
           />
-        </EnsureFormatLookup>
-      );
+        );
+      }
+      return null;
     },
   };
+}
+
+function renderAudiobookDetail(
+  item: AudiobookItem,
+  ctx: DetailContext,
+  deps: DefaultDetailDeps,
+): JSX.Element {
+  return (
+    <EnsureFormatLookup title={item.title} ensure={deps.ensureFormatLookup}>
+      <AudiobookDetailModal
+        item={item}
+        onClose={ctx.onClose}
+        csrfToken={ctx.csrfToken}
+        hasEbook={deps.hasEbookTitle(item.title)}
+        ebookLookupPending={deps.isEbookLookupPending(item.title)}
+        onEbookRequested={deps.onChanged}
+      />
+    </EnsureFormatLookup>
+  );
 }
 
 function createAudiobookshelfProvider(deps: DefaultDetailDeps): DetailProvider {
   return {
     id: 'audiobookshelf',
     canOpen: (ref) =>
-      ref.provider === 'audiobookshelf' && ref.kind === 'audiobook' && isAudiobookSeed(ref.seed),
+      ref.provider === 'audiobookshelf' &&
+      ref.kind === 'audiobook' &&
+      (isAudiobookSeed(ref.seed) || (ref.seed === undefined && ref.id !== '')),
     render: (ref, ctx) => {
-      if (!isAudiobookSeed(ref.seed)) return null;
-      const item = ref.seed;
-      return (
-        <EnsureFormatLookup title={item.title} ensure={deps.ensureFormatLookup}>
-          <AudiobookDetailModal
-            item={item}
-            onClose={ctx.onClose}
-            csrfToken={ctx.csrfToken}
-            hasEbook={deps.hasEbookTitle(item.title)}
-            ebookLookupPending={deps.isEbookLookupPending(item.title)}
-            onEbookRequested={deps.onChanged}
+      if (isAudiobookSeed(ref.seed)) {
+        return renderAudiobookDetail(ref.seed, ctx, deps);
+      }
+      if (ref.seed === undefined && ref.id !== '') {
+        return (
+          <SeedLoader<AudiobookItem>
+            label="audiobook"
+            ctx={ctx}
+            load={async () => {
+              const entry = await fetchLibraryItem('audiobookshelf', ref.id);
+              return entry?.format === 'audiobook' ? entry.item : null;
+            }}
+            render={(item) => renderAudiobookDetail(item, ctx, deps)}
           />
-        </EnsureFormatLookup>
-      );
+        );
+      }
+      return null;
     },
   };
 }
@@ -539,13 +711,44 @@ function PodcastDetail({
   );
 }
 
+function renderComicDetail(series: ComicSeries, ctx: DetailContext): JSX.Element {
+  return <ComicDetail seed={series} ctx={ctx} />;
+}
+
 function createComicsProvider(): DetailProvider {
   return {
     id: 'comics',
-    canOpen: (ref) => ref.provider === 'comics' && ref.kind === 'series' && isComicSeriesSeed(ref.seed),
+    canOpen: (ref) =>
+      ref.provider === 'comics' &&
+      ref.kind === 'series' &&
+      (isComicSeriesSeed(ref.seed) || (ref.seed === undefined && ref.id !== '')),
     render: (ref, ctx) => {
-      if (!isComicSeriesSeed(ref.seed)) return null;
-      return <ComicDetail seed={ref.seed} ctx={ctx} />;
+      if (isComicSeriesSeed(ref.seed)) {
+        return renderComicDetail(ref.seed, ctx);
+      }
+      if (ref.seed === undefined && ref.id !== '') {
+        return (
+          <SeedLoader<ComicSeries>
+            label="comic"
+            ctx={ctx}
+            load={async () => {
+              const parts = splitSourceAndId(ref.id);
+              if (parts === null) return null;
+              try {
+                const detail = await fetchComicSeries(parts[0], parts[1], { limit: 1 });
+                return detail.series;
+              } catch (err: unknown) {
+                if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+                  return null;
+                }
+                throw err;
+              }
+            }}
+            render={(series) => renderComicDetail(series, ctx)}
+          />
+        );
+      }
+      return null;
     },
   };
 }
@@ -652,33 +855,121 @@ function MusicLibraryArtistDetail({
   );
 }
 
+function renderMusicLibraryAlbumDetail(album: MusicLibraryAlbum, ctx: DetailContext): JSX.Element {
+  return <MusicLibraryAlbumDetail seed={album} ctx={ctx} />;
+}
+
+function renderMusicLibraryArtistDetail(artist: MusicLibraryArtist, ctx: DetailContext): JSX.Element {
+  return <MusicLibraryArtistDetail seed={artist} ctx={ctx} />;
+}
+
 function createMusicLibraryProvider(): DetailProvider {
   return {
     id: 'music-library',
     canOpen: (ref) =>
       ref.provider === 'music-library' &&
-      ((ref.kind === 'album' && isMusicLibraryAlbumSeed(ref.seed)) ||
-        (ref.kind === 'artist' && isMusicLibraryArtistSeed(ref.seed))),
+      ((ref.kind === 'album' &&
+        (isMusicLibraryAlbumSeed(ref.seed) || (ref.seed === undefined && ref.id !== ''))) ||
+        (ref.kind === 'artist' &&
+          (isMusicLibraryArtistSeed(ref.seed) || (ref.seed === undefined && ref.id !== '')))),
     render: (ref, ctx) => {
-      if (ref.kind === 'album' && isMusicLibraryAlbumSeed(ref.seed)) {
-        return <MusicLibraryAlbumDetail seed={ref.seed} ctx={ctx} />;
+      if (ref.kind === 'album') {
+        if (isMusicLibraryAlbumSeed(ref.seed)) {
+          return renderMusicLibraryAlbumDetail(ref.seed, ctx);
+        }
+        if (ref.seed === undefined && ref.id !== '') {
+          return (
+            <SeedLoader<MusicLibraryAlbum>
+              label="album"
+              ctx={ctx}
+              load={async () => {
+                const parts = splitSourceAndId(ref.id);
+                if (parts === null) return null;
+                try {
+                  const detail = await fetchMusicLibraryAlbum(parts[0], parts[1]);
+                  return detail.album;
+                } catch (err: unknown) {
+                  if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+                    return null;
+                  }
+                  throw err;
+                }
+              }}
+              render={(album) => renderMusicLibraryAlbumDetail(album, ctx)}
+            />
+          );
+        }
       }
-      if (ref.kind === 'artist' && isMusicLibraryArtistSeed(ref.seed)) {
-        return <MusicLibraryArtistDetail seed={ref.seed} ctx={ctx} />;
+      if (ref.kind === 'artist') {
+        if (isMusicLibraryArtistSeed(ref.seed)) {
+          return renderMusicLibraryArtistDetail(ref.seed, ctx);
+        }
+        if (ref.seed === undefined && ref.id !== '') {
+          return (
+            <SeedLoader<MusicLibraryArtist>
+              label="artist"
+              ctx={ctx}
+              load={async () => {
+                const parts = splitSourceAndId(ref.id);
+                if (parts === null) return null;
+                try {
+                  const detail = await fetchMusicLibraryArtist(parts[0], parts[1]);
+                  return detail.artist;
+                } catch (err: unknown) {
+                  if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+                    return null;
+                  }
+                  throw err;
+                }
+              }}
+              render={(artist) => renderMusicLibraryArtistDetail(artist, ctx)}
+            />
+          );
+        }
       }
       return null;
     },
   };
 }
 
+function renderPodcastDetail(podcast: PodcastSummary, ctx: DetailContext): JSX.Element {
+  return <PodcastDetail seed={podcast} ctx={ctx} />;
+}
+
 function createPodcastsProvider(): DetailProvider {
   return {
     id: 'podcasts',
     canOpen: (ref) =>
-      ref.provider === 'podcasts' && ref.kind === 'podcast' && isPodcastSummarySeed(ref.seed),
+      ref.provider === 'podcasts' &&
+      ref.kind === 'podcast' &&
+      (isPodcastSummarySeed(ref.seed) || (ref.seed === undefined && ref.id !== '')),
     render: (ref, ctx) => {
-      if (!isPodcastSummarySeed(ref.seed)) return null;
-      return <PodcastDetail seed={ref.seed} ctx={ctx} />;
+      if (isPodcastSummarySeed(ref.seed)) {
+        return renderPodcastDetail(ref.seed, ctx);
+      }
+      if (ref.seed === undefined && ref.id !== '') {
+        return (
+          <SeedLoader<PodcastSummary>
+            label="podcast"
+            ctx={ctx}
+            load={async () => {
+              const parts = splitSourceAndId(ref.id);
+              if (parts === null) return null;
+              try {
+                const detail = await fetchPodcastDetail(parts[0], parts[1], { limit: 1 });
+                return detail.podcast;
+              } catch (err: unknown) {
+                if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
+                  return null;
+                }
+                throw err;
+              }
+            }}
+            render={(podcast) => renderPodcastDetail(podcast, ctx)}
+          />
+        );
+      }
+      return null;
     },
   };
 }

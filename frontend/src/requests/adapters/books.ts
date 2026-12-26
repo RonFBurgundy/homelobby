@@ -71,9 +71,10 @@ function useBooksRequestItems(ctx: RequestUiContext): RequestUiSource {
         onCancel: () => runCancel(key, () => deleteBookRequestById(r.id, csrfToken ?? '')),
         issueTarget: buildBookReport(
           r.kind === 'audiobook' ? 'audiobook' : 'book',
-          r.externalId ?? String(r.id),
+          `request:${r.externalId ?? r.id}`,
           r.title,
           r.authors[0],
+          r.coverUrl,
         ),
         groupId: null,
         groupKind: null,

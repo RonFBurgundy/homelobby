@@ -22,7 +22,9 @@ import {
 import { favoriteArtistsStore } from '../../components/music/favoriteArtistsStore';
 import {
   buildMusicDetailReport,
-  buildMusicLibraryReport,
+  buildMusicLibraryAlbumReport,
+  buildMusicLibraryArtistReport,
+  buildMusicLibraryTrackReport,
 } from '../../components/views/issues/issuesRegistry';
 import type { OverflowMenuItem } from '../../components/ui';
 import { musicLibraryArtistFromAlbum, musicLibraryArtistRef, musicRef } from '../../detail';
@@ -621,10 +623,9 @@ function resolveLibraryAlbumActions(
   }
 
   if (ctx.csrfToken && ctx.featureAvailable(FEATURE_IDS.issues)) {
-    const itemId = `${album.sourceId}:${album.id}`;
     items.push(
       buildReportAction(['window', 'row-tools'], () =>
-        ctx.openReportIssue(buildMusicLibraryReport(itemId, album.title, album.artist)),
+        ctx.openReportIssue(buildMusicLibraryAlbumReport(album)),
       ),
     );
   }
@@ -648,10 +649,9 @@ function resolveLibraryArtistActions(
   }
 
   if (ctx.csrfToken && ctx.featureAvailable(FEATURE_IDS.issues)) {
-    const itemId = `${artist.sourceId}:${artist.id}`;
     items.push(
       buildReportAction(['window', 'row-tools'], () =>
-        ctx.openReportIssue(buildMusicLibraryReport(itemId, artist.name, artist.name)),
+        ctx.openReportIssue(buildMusicLibraryArtistReport(artist)),
       ),
     );
   }
@@ -673,9 +673,7 @@ function resolveLibraryTrackActions(
   if (ctx.csrfToken && ctx.featureAvailable(FEATURE_IDS.issues)) {
     items.push(
       buildReportAction(['row-tools'], () =>
-        ctx.openReportIssue(
-          buildMusicLibraryReport(target.id, track.title, track.artist ?? album?.artist),
-        ),
+        ctx.openReportIssue(buildMusicLibraryTrackReport(track, album, target.id)),
       ),
     );
   }

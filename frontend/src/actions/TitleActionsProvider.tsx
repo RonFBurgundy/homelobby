@@ -820,6 +820,18 @@ export function useTitleActions(
   return useResolvedTitleActions(target, surface, overrides).items;
 }
 
+/**
+ * App-level title-window opener from `TitleActionsProvider`, or `null` outside the provider
+ * or when no `openDetail` handler was passed.
+ */
+export function useOpenTitleDetail(): ((ref: DetailRef, extras?: DetailOpenExtras) => void) | null {
+  const store = useContext(TitleActionsReactContext);
+  if (store === null || store.context.openDetail === noop) {
+    return null;
+  }
+  return store.context.openDetail;
+}
+
 /** The viewer's request quotas, or an empty lookup outside `TitleActionsProvider`. */
 export function useQuotaLookup(): QuotaLookup {
   const store = useContext(TitleActionsReactContext);

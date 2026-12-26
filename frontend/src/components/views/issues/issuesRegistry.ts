@@ -1,9 +1,13 @@
-import type {
-  CreateIssueRequest,
+import {
+  isIssuePosterPath,
+  type CreateIssueRequest,
   IssueDetailField,
   IssueProviderCapabilities,
   IssueProviderInfo,
   IssueSummary,
+  MusicLibraryAlbum,
+  MusicLibraryArtist,
+  MusicLibraryTrack,
   RecentRequestItem,
 } from '@homelobby/shared';
 
@@ -112,18 +116,31 @@ export interface ReportIssueDescriptor {
   readonly structure?: IssueTargetStructure;
 }
 
-function descriptor(
+/** Accepts only allowed same-origin cover routes; external or arbitrary `/api/` URLs are dropped. */
+export function sameOriginPoster(url: string | null | undefined): string | undefined {
+  return typeof url === 'string' && isIssuePosterPath(url) ? url : undefined;
+}
+
+export function descriptor(
   provider: string,
   kind: string,
   id: string,
   title: string,
   subtitle?: string | null,
   structure?: IssueTargetStructure,
+  posterUrl?: string | null,
 ): ReportIssueDescriptor {
   const cleanSubtitle = subtitle?.trim() ?? '';
+  const cleanPoster = sameOriginPoster(posterUrl);
   return {
     provider,
-    target: { kind, id, title, ...(cleanSubtitle.length > 0 ? { subtitle: cleanSubtitle } : {}) },
+    target: {
+      kind,
+      id,
+      title,
+      ...(cleanSubtitle.length > 0 ? { subtitle: cleanSubtitle } : {}),
+      ...(cleanPoster !== undefined ? { posterUrl: cleanPoster } : {}),
+    },
     ...(structure !== undefined ? { structure } : {}),
   };
 }
@@ -133,32 +150,76 @@ export function buildBookReport(
   id: string,
   title: string,
   author?: string | null,
+  posterUrl?: string | null,
 ): ReportIssueDescriptor {
-  return descriptor('books', kind, id, title, author);
+  return descriptor('books', kind, id, title, author, undefined, posterUrl);
 }
 
 export function buildComicReport(
   id: string,
   title: string,
   creator?: string | null,
+  posterUrl?: string | null,
 ): ReportIssueDescriptor {
-  return descriptor('books', 'comic', id, title, creator);
+  return descriptor('books', 'comic', id, title, creator, undefined, posterUrl);
 }
 
 export function buildPodcastReport(
   id: string,
   title: string,
   author?: string | null,
+  posterUrl?: string | null,
 ): ReportIssueDescriptor {
-  return descriptor('books', 'podcast', id, title, author);
+  return descriptor('books', 'podcast', id, title, author, undefined, posterUrl);
 }
 
 export function buildMusicLibraryReport(
   id: string,
   title: string,
   artist?: string | null,
+  posterUrl?: string | null,
 ): ReportIssueDescriptor {
-  return descriptor('books', 'music_library_item', id, title, artist);
+  return descriptor('books', 'music_library_item', id, title, artist, undefined, posterUrl);
+}
+
+export function buildMusicLibraryAlbumReport(
+  album: Pick<MusicLibraryAlbum, 'sourceId' | 'id' | 'title' | 'artist' | 'coverUrl'>,
+): ReportIssueDescriptor {
+  return buildMusicLibraryReport(
+    `album:${album.sourceId}:${album.id}`,
+    album.title,
+    album.artist,
+    album.coverUrl,
+  );
+}
+
+export function buildMusicLibraryArtistReport(
+  artist: Pick<MusicLibraryArtist, 'sourceId' | 'id' | 'name' | 'coverUrl'>,
+): ReportIssueDescriptor {
+  return buildMusicLibraryReport(
+    `artist:${artist.sourceId}:${artist.id}`,
+    artist.name,
+    artist.name,
+    artist.coverUrl,
+  );
+}
+
+export function buildMusicLibraryTrackReport(
+  track: Pick<MusicLibraryTrack, 'id' | 'title' | 'artist'>,
+  album?: Pick<MusicLibraryAlbum, 'sourceId' | 'id' | 'title' | 'artist' | 'coverUrl'>,
+  fallbackId?: string,
+): ReportIssueDescriptor {
+  if (album !== undefined) {
+    const artistLabel = track.artist?.trim() || album.artist?.trim() || '';
+    const subtitle = artistLabel.length > 0 ? `${artistLabel} · ${album.title}` : album.title;
+    return buildMusicLibraryReport(
+      `track:${album.sourceId}:${album.id}:${track.id}`,
+      track.title,
+      subtitle,
+      album.coverUrl,
+    );
+  }
+  return buildMusicLibraryReport(fallbackId ?? track.id, track.title, track.artist);
 }
 
 /** TrackSeerr requires an artist; fall back to the title as the previous music form did. */
@@ -167,9 +228,18 @@ export function buildMusicReport(
   id: string,
   title: string,
   artist?: string | null,
+  posterUrl?: string | null,
 ): ReportIssueDescriptor {
   const resolvedArtist = artist?.trim() ?? '';
-  return descriptor('trackseerr', kind, id, title, resolvedArtist.length > 0 ? resolvedArtist : title);
+  return descriptor(
+    'trackseerr',
+    kind,
+    id,
+    title,
+    resolvedArtist.length > 0 ? resolvedArtist : title,
+    undefined,
+    posterUrl,
+  );
 }
 
 export type SeerrSeasonInput =

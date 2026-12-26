@@ -34,6 +34,7 @@ export {
 export {
   TitleActionsProvider,
   useMediaBackend,
+  useOpenTitleDetail,
   useQuotaLookup,
   useSharedEreaders,
   useSharedWatchlist,
