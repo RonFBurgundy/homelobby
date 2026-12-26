@@ -11,10 +11,6 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
-### Added
-- Getting started guide: signing in, finding and requesting titles, the watchlist, reporting problems and notifications.
-- Report a problem guide, including a note for people who watch in Plex.
-
 ## [0.1.0] - 2026-12-26
 
 The first release.
@@ -33,9 +29,13 @@ The first release.
 - Issues page for every integration: each issue shows the real title, cover and season/episode, and opens that title's window. Reported music tracks open their album with the track highlighted; request issues open the request.
 - Plex "Report an issue" reports sync into the Issues page every 5 minutes. Admins get a notification for each new one and resolve it in Home Lobby; reporters see their own.
 - Notifications when a request is approved, ready or declined, plus personal Discord, Slack or ntfy webhooks and delivery through Apprise and email.
-- Guides for Kindle, Kobo, audiobook players, comic readers, music apps, authenticator apps and Jellyfin Quick Connect, plus launchpad cards for the Plex, Jellyfin, Emby and Navidrome apps.
+- Guides for getting started, reporting a problem, Kindle, Kobo, audiobook players, comic readers, music apps, authenticator apps and Jellyfin Quick Connect, plus launchpad cards for the Plex, Jellyfin, Emby and Navidrome apps.
 - Launchpad with live status lights, announcements, Uptime Kuma incident banners, watch stats from Tautulli or Jellystat, and server upgrade goals.
 - Feature switches for everyone or per person, and launchpad links limited to chosen people.
 - App name, logo and colour theme editable from the admin panel.
 - Forward-auth gate so Home Lobby's sign-in can protect other web apps.
 - Hardened single container: non-root, read-only, no Docker socket, no shell commands, signed cookies, CSRF protection, rate limiting and a strict content security policy.
+- Production refuses to start with a missing, short or placeholder `SESSION_SECRET`.
+- Turning off or resetting an authenticator app signs out that user's other sessions.
+- Admins see a warning when OpenID Connect lets anyone register with no allowed groups set.
+- Dependabot keeps dependencies, CI actions and the base image up to date.
