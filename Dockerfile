@@ -1,5 +1,5 @@
 # Multi-stage hardened build for Home Lobby
-FROM node:20-slim@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0 AS builder
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS builder
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 make g++ \
@@ -23,7 +23,7 @@ COPY frontend ./frontend
 RUN pnpm build \
     && pnpm --filter @homelobby/server deploy --prod --legacy /prod/server
 
-FROM node:20-slim@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0 AS runtime
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runtime
 
 ENV NODE_ENV=production \
     PORT=3001 \
