@@ -1162,21 +1162,21 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       prefix: '/',
       etag: true,
       cacheControl: false,
-      setHeaders: (res, filePath) => {
+      setHeaders: (reply, filePath) => {
         const rel = path.relative(distDir, filePath).split(path.sep).join('/');
         if (rel === 'index.html') {
-          res.setHeader('Cache-Control', 'no-cache');
+          reply.header('Cache-Control', 'no-cache');
         } else if (rel.startsWith('assets/')) {
-          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          reply.header('Cache-Control', 'public, max-age=31536000, immutable');
         } else if (
           rel === 'sw.js' ||
           rel === 'service-worker.js' ||
           rel.endsWith('/sw.js') ||
           rel.endsWith('/service-worker.js')
         ) {
-          res.setHeader('Cache-Control', 'no-cache');
+          reply.header('Cache-Control', 'no-cache');
         } else {
-          res.setHeader('Cache-Control', 'public, max-age=86400');
+          reply.header('Cache-Control', 'public, max-age=86400');
         }
       },
     });
