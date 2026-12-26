@@ -121,6 +121,30 @@ describe('loadConfig errors', () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/SESSION_SECRET/);
   });
 
+  it('rejects weak or placeholder SESSION_SECRET values in production, without echoing them', () => {
+    const bad = [
+      'change-me-to-a-64-char-random-hex-secret',
+      'x'.repeat(20),
+      `${'a1'.repeat(20)}-replace-me`,
+      `${'a1'.repeat(20)}-example`,
+      `${'a1'.repeat(20)}dev-only-insecure`,
+      'Changeme'.padEnd(40, '0'),
+    ];
+    for (const secret of bad) {
+      let caught: unknown;
+      try {
+        loadConfig({ NODE_ENV: 'production', SESSION_SECRET: secret });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(ConfigError);
+      expect((caught as ConfigError).message).toContain('SESSION_SECRET');
+      expect((caught as ConfigError).message).not.toContain(secret);
+    }
+    expect(loadConfig({ NODE_ENV: 'production', SESSION_SECRET: 'a1b2c3d4'.repeat(8) }).sessionSecret).toHaveLength(64);
+    expect(loadConfig({ NODE_ENV: 'test' }).sessionSecret).toBe('dev-only-insecure-session-secret');
+  });
+
   it('defaults the level by environment and the format to pretty', () => {
     expect(loadConfig({ NODE_ENV: 'production', SESSION_SECRET: SECRET }).logLevel).toBe('info');
     expect(loadConfig({ NODE_ENV: 'test' }).logLevel).toBe('debug');

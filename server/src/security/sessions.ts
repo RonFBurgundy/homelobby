@@ -231,6 +231,19 @@ export function revokeAllUserSessions(db: Database.Database, userId: number): nu
   return result.changes;
 }
 
+/** Revokes every session of a user except the one whose raw token is given. */
+export function revokeOtherUserSessions(
+  db: Database.Database,
+  userId: number,
+  currentRawToken: string,
+  sessionSecret = '',
+): number {
+  const result = db
+    .prepare<[number, string]>('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?')
+    .run(userId, hashSessionToken(currentRawToken, sessionSecret));
+  return result.changes;
+}
+
 export function pruneExpiredSessions(db: Database.Database, now: Date = new Date()): number {
   const result = db
     .prepare<[string]>('DELETE FROM sessions WHERE expires_at <= ?')

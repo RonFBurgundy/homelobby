@@ -1,11 +1,16 @@
 import { buildApp } from './app.js';
 import { ConfigError, loadConfig } from './config.js';
+import { createProcessErrorHandlers } from './processHandlers.js';
 import { startupSummaryLines } from './services/startupReport.js';
 import { APP_VERSION } from './version.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const app = await buildApp({ config });
+
+  const processHandlers = createProcessErrorHandlers(app.log, (code) => process.exit(code));
+  process.on('unhandledRejection', processHandlers.onUnhandledRejection);
+  process.on('uncaughtException', processHandlers.onUncaughtException);
 
   let shuttingDown = false;
 

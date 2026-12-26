@@ -74,6 +74,13 @@ describe('OidcForm', () => {
     expect(html).toContain('A secret is set. Type to replace it.');
   });
 
+  it('warns inline when auto-register is on with no allowed groups', () => {
+    const open = render({ ...CONFIG, allowedGroups: [] });
+    expect(open).toContain('OIDC auto-register is on with no allowed groups: anyone who can sign in to the identity provider gets an account');
+    expect(render()).not.toContain('signin-oidc-open-registration');
+    expect(render({ ...CONFIG, allowedGroups: [], autoRegister: false })).not.toContain('signin-oidc-open-registration');
+  });
+
   it('shows "not set" when there is no secret and locks env-pinned fields read-only', () => {
     const html = render({ ...CONFIG, secretSet: false, envLocked: ['issuer', 'clientSecret'] });
     expect(html).toContain('Paste the client secret');

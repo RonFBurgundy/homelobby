@@ -403,6 +403,26 @@ describe('authenticator app sign-in', () => {
     return { cookie: `${SESSION_COOKIE_NAME}=${session.rawToken}`, csrf: session.csrfToken, userId: user.id };
   }
 
+  it('revokes the other sessions, but keeps the current one, when the user disables their authenticator', async () => {
+    const who = await signedIn();
+    const { secret } = await enrol(who);
+    extraSession(who.userId);
+    extraSession(who.userId);
+    const before = sessionCount(who.userId);
+    expect(before).toBeGreaterThanOrEqual(3);
+    const off = await post(who, '/api/account/totp/disable', { code: totpAt(secret, Date.now()) });
+    expect(off.statusCode).toBe(200);
+    expect(sessionCount(who.userId)).toBe(1);
+    const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: who.cookie } });
+    expect(me.statusCode).toBe(200);
+  });
+
+  const sessionCount = (userId: number): number =>
+    (db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?').get(userId) as { n: number }).n;
+  const extraSession = (userId: number): void => {
+    createSession(db, { userId, ttlDays: 7, sessionSecret: 'test-session-secret-0123456789abcdef' });
+  };
+
   describe('admin policy', () => {
     it('refuses to require codes until the acting admin has one, then holds other admins at setup', async () => {
       const admin = adminSession('root');
@@ -478,6 +498,17 @@ describe('authenticator app sign-in', () => {
       expect(reset.json()).toEqual({ ok: true, removed: true });
       expect(AuthCompleteResponseSchema.parse((await credentialSignIn()).json()).status).toBe('authenticated');
       expect((await post(admin, '/api/admin/users/abc/totp/reset')).statusCode).toBe(400);
+    });
+
+    it('revokes every session of the user whose authenticator was reset', async () => {
+      const user = await signedIn();
+      await enrol(user);
+      extraSession(user.userId);
+      expect(sessionCount(user.userId)).toBeGreaterThanOrEqual(2);
+      const admin = adminSession('root');
+      expect((await post(admin, `/api/admin/users/${user.userId}/totp/reset`)).statusCode).toBe(200);
+      expect(sessionCount(user.userId)).toBe(0);
+      expect(sessionCount(admin.userId)).toBe(1);
     });
   });
 });

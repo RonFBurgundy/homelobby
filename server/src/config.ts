@@ -282,6 +282,22 @@ function issueMessage(issue: z.ZodIssue): string {
   return issue.message;
 }
 
+const SESSION_SECRET_MIN_LENGTH = 32;
+const SESSION_SECRET_PLACEHOLDERS = ['change-me', 'changeme', 'replace', 'example', 'dev-only-insecure'];
+
+/** Returns why a production SESSION_SECRET is unacceptable, or null. Never includes the value. */
+function sessionSecretProblem(secret: string | undefined): string | null {
+  if (!secret) return `required in production (at least ${SESSION_SECRET_MIN_LENGTH} characters, e.g. openssl rand -hex 32)`;
+  if (secret.length < SESSION_SECRET_MIN_LENGTH) {
+    return `must be at least ${SESSION_SECRET_MIN_LENGTH} characters in production (e.g. openssl rand -hex 32)`;
+  }
+  const lowered = secret.toLowerCase();
+  if (SESSION_SECRET_PLACEHOLDERS.some((marker) => lowered.includes(marker))) {
+    return 'looks like a placeholder value; generate a real one with openssl rand -hex 32';
+  }
+  return null;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const result = EnvSchema.safeParse(env);
   if (!result.success) {
@@ -294,12 +310,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   const parsed = result.data;
 
-  if (parsed.NODE_ENV === 'production' && !parsed.SESSION_SECRET) {
-    throw new ConfigError(
-      [CONFIG_ERROR_HEADER, '  - SESSION_SECRET: required in production (at least 16 characters)'].join(
-        '\n',
-      ),
-    );
+  if (parsed.NODE_ENV === 'production') {
+    const problem = sessionSecretProblem(parsed.SESSION_SECRET);
+    if (problem) {
+      throw new ConfigError([CONFIG_ERROR_HEADER, `  - SESSION_SECRET: ${problem}`].join('\n'));
+    }
   }
 
   const readEnv = (name: string): string => {

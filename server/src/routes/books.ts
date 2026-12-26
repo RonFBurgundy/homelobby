@@ -286,10 +286,10 @@ export async function registerBooksRoutes(
         return reply.code(404).send({ error: 'Book file not found' });
       }
 
-      const bookTitle = parsed.data.title.length > 0 ? parsed.data.title : payload.filename;
-      const authorLine = parsed.data.authors.length > 0 ? ` by ${parsed.data.authors.join(', ')}` : '';
+      // Mail content comes only from server-side data; the client-supplied title/authors are ignored.
+      const bookTitle = payload.filename.replace(/\.[^./\\]{1,8}$/, '') || payload.filename;
       const subject = `Send to e-Reader: ${bookTitle}`;
-      const text = `Attached is "${bookTitle}"${authorLine} (${parsed.data.format.toUpperCase()}) sent from Home Lobby.`;
+      const text = `Attached is "${bookTitle}" (${parsed.data.format.toUpperCase()}) sent from Home Lobby.`;
 
       try {
         await opts.smtpMailer.sendBookAttachment({
@@ -311,7 +311,7 @@ export async function registerBooksRoutes(
       recordBookDownload(opts.db, {
         userId: authSession.user.id,
         bookId,
-        title: bookTitle,
+        title: parsed.data.title.length > 0 ? parsed.data.title : bookTitle,
         authors: parsed.data.authors,
         format: parsed.data.format,
       });
