@@ -67,3 +67,60 @@ export function keepInView(el: ScrollAnchorNode | null, mutate: () => void): voi
     adjust();
   }
 }
+
+export interface RevealElementNode extends ScrollAnchorNode {
+  getBoundingClientRect(): { readonly top: number; readonly bottom: number };
+  scrollBy?(options: ScrollToOptions): void;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+/**
+ * Scrolls `targetEl`'s nearest scrollable ancestor down just enough to reveal `targetEl`'s
+ * bottom edge, without scrolling `anchorEl` above the top of the scroll container.
+ */
+export function revealElementInView(
+  targetEl: RevealElementNode | null,
+  anchorEl: RevealElementNode | null = null,
+  paddingPx = 12,
+): void {
+  if (!targetEl) {
+    return;
+  }
+  const scroller = findScrollableAncestor(targetEl) as
+    | (RevealElementNode & { scrollTop: number })
+    | null;
+  if (!scroller) {
+    return;
+  }
+
+  const scrollerRect = scroller.getBoundingClientRect();
+  const targetRect = targetEl.getBoundingClientRect();
+  const neededDelta = targetRect.bottom - scrollerRect.bottom + paddingPx;
+  if (neededDelta <= 0) {
+    return;
+  }
+
+  let scrollDelta = neededDelta;
+  if (anchorEl) {
+    const anchorRect = anchorEl.getBoundingClientRect();
+    const maxSafeDelta = Math.max(0, anchorRect.top - scrollerRect.top - 8);
+    scrollDelta = Math.min(neededDelta, maxSafeDelta);
+  }
+  if (scrollDelta <= 0) {
+    return;
+  }
+
+  const instant = prefersReducedMotion();
+  if (!instant && typeof scroller.scrollBy === 'function') {
+    scroller.scrollBy({ top: scrollDelta, behavior: 'smooth' });
+  } else {
+    scroller.scrollTop += scrollDelta;
+  }
+}

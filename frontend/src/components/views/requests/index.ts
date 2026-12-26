@@ -17,6 +17,9 @@ export {
 } from './SeerrMovieRequestPanel';
 export {
   SeerrMediaDetailModal,
+  closeInlineRequestPanel,
+  handleInlineRequestPanelEscape,
+  type FocusableElement,
   type SeerrMediaDetailModalProps,
 } from './SeerrMediaDetailModal';
 export {

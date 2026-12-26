@@ -1,3 +1,4 @@
+import type { RefObject } from 'react';
 import type {
   AudiobookItem,
   BookBookmark,
@@ -152,6 +153,8 @@ export interface MediaDetailActionOptions {
   readonly onViewRequest?: () => void;
   readonly onCancelRequest?: () => void | Promise<void>;
   readonly onEditSeasons?: () => void;
+  readonly requestPanelId?: string;
+  readonly requestButtonRef?: RefObject<HTMLButtonElement>;
 }
 
 export interface MediaDetailActionPayload extends MediaDetailActionOptions {

@@ -320,6 +320,15 @@ function resolveDetailActions(
         group: 'request',
         priority: 10,
         quota: { integration: quotaIntegration, kind: detail.mediaType },
+        ...(payload.requestPanelId !== undefined
+          ? {
+              ariaControls: payload.requestPanelId,
+              ariaExpanded: Boolean(payload.seasonPickerOpen),
+            }
+          : {}),
+        ...(payload.requestButtonRef !== undefined
+          ? { buttonRef: payload.requestButtonRef }
+          : {}),
         ...(payload.onChooseSeasons ? { onRun: payload.onChooseSeasons } : {}),
       });
     }
@@ -359,6 +368,9 @@ function resolveDetailActions(
         group: 'request',
         priority: 10,
         quota: { integration: quotaIntegration, kind: detail.mediaType },
+        ...(payload.requestButtonRef !== undefined
+          ? { buttonRef: payload.requestButtonRef }
+          : {}),
         onRun: () => submitRequest(false),
       });
     }
@@ -377,6 +389,9 @@ function resolveDetailActions(
         group: 'request',
         priority: 20,
         ...(stdRequestable ? {} : { quota: { integration: quotaIntegration, kind: detail.mediaType } }),
+        ...(!stdRequestable && payload.requestButtonRef !== undefined
+          ? { buttonRef: payload.requestButtonRef }
+          : {}),
         onRun: () => submitRequest(true),
       });
     }

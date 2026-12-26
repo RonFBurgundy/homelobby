@@ -105,6 +105,8 @@ export interface SeerrSeasonPickerProps {
   readonly submitting: boolean;
   readonly quotaLeft: number | null;
   readonly headingRef?: RefObject<HTMLHeadingElement>;
+  readonly headingId?: string;
+  readonly confirmButtonRef?: RefObject<HTMLButtonElement>;
   readonly onToggleSeason: (seasonNumber: number) => void;
   readonly onSelectAllMissing: () => void;
   readonly onClear: () => void;
@@ -150,6 +152,8 @@ export function SeerrSeasonPicker({
   submitting,
   quotaLeft,
   headingRef,
+  headingId,
+  confirmButtonRef,
   onToggleSeason,
   onSelectAllMissing,
   onClear,
@@ -190,11 +194,12 @@ export function SeerrSeasonPicker({
     <div className="rounded-card border border-line-subtle bg-card p-3.5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-2.5">
         <h5
+          id={headingId}
           ref={headingRef}
           tabIndex={-1}
           className="font-mono text-xs font-semibold uppercase tracking-wider text-ink focus:outline-none"
         >
-          Seasons
+          Choose seasons
         </h5>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -302,6 +307,7 @@ export function SeerrSeasonPicker({
 
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-2.5">
         <button
+          ref={confirmButtonRef}
           type="button"
           disabled={submitDisabled}
           title={summary.seasonCount === 0 ? 'Pick at least one season' : undefined}

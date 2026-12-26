@@ -12,7 +12,13 @@ export {
   formatTrackDurationMinutes,
   formatTrackDurationPlaceholder,
 } from './format';
-export { keepInView, findScrollableAncestor, type ScrollAnchorNode } from './scrollAnchor';
+export {
+  keepInView,
+  findScrollableAncestor,
+  revealElementInView,
+  type ScrollAnchorNode,
+  type RevealElementNode,
+} from './scrollAnchor';
 export {
   compareByOrderAndId,
   orderWithFrozenIds,

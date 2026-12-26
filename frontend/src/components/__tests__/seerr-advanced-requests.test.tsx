@@ -594,4 +594,35 @@ describe('Seerr advanced request options UI', () => {
       }),
     ).toEqual({ onBehalfOfSeerrUserId: 42, ignoreQuota: true });
   });
+
+  it('renders movie options inline directly after tool rows with role=region and tabIndex=-1 heading', () => {
+    const html = renderWithBackend(
+      <SeerrMediaDetailModal
+        open
+        detail={MOVIE_DETAIL}
+        loading={false}
+        error={null}
+        submitting={false}
+        csrfToken="csrf-1"
+        initialRequestOptions={MOVIE_ADVANCED_OPTIONS}
+        initialMovieOptionsOpen
+        onClose={vi.fn()}
+        onSubmitRequest={vi.fn(async () => null)}
+      />,
+      SEERR_BACKEND,
+    );
+
+    const toolRowIdx = html.indexOf('data-action-surface="window"');
+    const regionIdx = html.indexOf('role="region"');
+    const overviewIdx = html.indexOf(MOVIE_DETAIL.overview);
+
+    expect(toolRowIdx).toBeGreaterThan(-1);
+    expect(regionIdx).toBeGreaterThan(toolRowIdx);
+    expect(overviewIdx).toBeGreaterThan(regionIdx);
+
+    const regionMatch = /<section id="[^"]+" role="region" aria-labelledby="([^"]+)"/.exec(html);
+    expect(regionMatch?.[1]).toBeTruthy();
+    expect(html).toContain(`id="${regionMatch?.[1]}" tabindex="-1"`);
+    expect(html).toContain('Request options');
+  });
 });

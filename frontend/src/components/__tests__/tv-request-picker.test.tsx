@@ -7,10 +7,12 @@ import { TitleActionsProvider } from '../../actions';
 import {
   SeerrMediaDetailModal,
   SeerrSeasonPicker,
+  closeInlineRequestPanel,
   computePickerSummary,
   filterValidSelection,
   formatPickerSubmitLabel,
   getSelectableSeasonNumbers,
+  handleInlineRequestPanelEscape,
   toggleSeasonInSelection,
 } from '../views/requests';
 
@@ -274,5 +276,80 @@ describe('TV request picker', () => {
       tvOnlyBackend,
     );
     expect(tvOnlyHtml).toContain('Request…');
+  });
+
+  it('places inline season picker directly after tool rows, hides season chips, wires ARIA, and returns focus on Escape/Cancel', () => {
+    const closedHtml = renderWithBackend(
+      <SeerrMediaDetailModal
+        open
+        detail={TV_DETAIL}
+        loading={false}
+        error={null}
+        submitting={false}
+        csrfToken="csrf-1"
+        onClose={vi.fn()}
+        onSubmitRequest={vi.fn(async () => null)}
+      />,
+      SEERR_BACKEND,
+    );
+
+    expect(closedHtml).toContain('aria-expanded="false"');
+    expect(closedHtml).toContain('aria-label="Seasons"');
+    expect(closedHtml).not.toContain('role="region"');
+
+    const openHtml = renderWithBackend(
+      <SeerrMediaDetailModal
+        open
+        detail={TV_DETAIL}
+        loading={false}
+        error={null}
+        submitting={false}
+        csrfToken="csrf-1"
+        initialSeasonPickerOpen
+        onClose={vi.fn()}
+        onSubmitRequest={vi.fn(async () => null)}
+      />,
+      SEERR_BACKEND,
+    );
+
+    const toolRowIdx = openHtml.indexOf('data-action-surface="window"');
+    const regionIdx = openHtml.indexOf('role="region"');
+    const overviewIdx = openHtml.indexOf(TV_DETAIL.overview);
+
+    expect(toolRowIdx).toBeGreaterThan(-1);
+    expect(regionIdx).toBeGreaterThan(toolRowIdx);
+    expect(overviewIdx).toBeGreaterThan(regionIdx);
+
+    // Compact seasons summary chips are hidden while the picker is open
+    expect(openHtml).not.toContain('aria-label="Seasons"');
+
+    // Panel ARIA and focus target wiring
+    const controlsMatch = /aria-controls="([^"]+)"/.exec(openHtml);
+    const regionIdMatch = /<section id="([^"]+)" role="region" aria-labelledby="([^"]+)"/.exec(openHtml);
+    expect(controlsMatch?.[1]).toBeTruthy();
+    expect(regionIdMatch?.[1]).toBe(controlsMatch?.[1]);
+    expect(openHtml).toContain('aria-expanded="true"');
+    expect(openHtml).toContain(`id="${regionIdMatch?.[2]}" tabindex="-1"`);
+    expect(openHtml).toContain('Choose seasons');
+
+    // Pure Cancel and Escape handlers close panel and restore focus without scrolling
+    const focus = vi.fn();
+    const closeState = vi.fn();
+    closeInlineRequestPanel(closeState, { focus });
+    expect(closeState).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+
+    const preventDefault = vi.fn();
+    const stopPropagation = vi.fn();
+    const handled = handleInlineRequestPanelEscape(
+      { key: 'Escape', preventDefault, stopPropagation },
+      closeState,
+      { focus },
+    );
+    expect(handled).toBe(true);
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+    expect(closeState).toHaveBeenCalledTimes(2);
+    expect(focus).toHaveBeenCalledTimes(2);
   });
 });

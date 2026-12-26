@@ -15,6 +15,8 @@ export interface SeerrMovieRequestPanelProps {
   readonly submitting: boolean;
   readonly quotaLeft: number | null;
   readonly headingRef?: RefObject<HTMLHeadingElement>;
+  readonly headingId?: string;
+  readonly confirmButtonRef?: RefObject<HTMLButtonElement>;
   readonly onSelectServer: (serverId: number) => void;
   readonly onSelectProfile: (profileId: number) => void;
   readonly onSelectRootFolder: (rootFolder: string) => void;
@@ -42,6 +44,8 @@ export function SeerrMovieRequestPanel({
   submitting,
   quotaLeft,
   headingRef,
+  headingId,
+  confirmButtonRef,
   onSelectServer,
   onSelectProfile,
   onSelectRootFolder,
@@ -69,6 +73,7 @@ export function SeerrMovieRequestPanel({
     >
       <div className="flex items-center justify-between gap-2">
         <h5
+          id={headingId}
           ref={headingRef}
           tabIndex={-1}
           className="font-mono text-xs font-semibold uppercase tracking-wider text-ink focus:outline-none"
@@ -97,6 +102,7 @@ export function SeerrMovieRequestPanel({
 
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line-subtle pt-2.5">
         <button
+          ref={confirmButtonRef}
           type="button"
           disabled={submitting || loading || (Boolean(options?.canAdvanced) && selected.serverId === null)}
           aria-busy={submitting ? 'true' : undefined}

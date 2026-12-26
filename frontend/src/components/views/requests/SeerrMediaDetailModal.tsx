@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Film, Loader2, Star, Tv, User } from 'lucide-react';
 import type {
   CreateMediaRequest,
@@ -34,7 +34,7 @@ import {
   useQuotaLookup,
 } from '../../../actions';
 import { useMediaRequestOptions } from '../../../hooks';
-import { keepInView } from '../../../lib';
+import { keepInView, revealElementInView } from '../../../lib';
 import { cancelSeerrRequest } from '../../../services';
 
 export interface SeerrMediaDetailModalProps {
@@ -57,8 +57,38 @@ export interface SeerrMediaDetailModalProps {
   readonly onViewRequest?: () => void;
   /** Optional pre-resolved request options (primarily for isolated tests). */
   readonly initialRequestOptions?: MediaRequestOptions | null;
+  /** Optional initial open state for the inline TV season picker (primarily for tests). */
+  readonly initialSeasonPickerOpen?: boolean;
   /** Optional initial open state for the inline movie options panel (primarily for tests). */
   readonly initialMovieOptionsOpen?: boolean;
+}
+
+export interface FocusableElement {
+  focus(options?: FocusOptions): void;
+}
+
+/** Closes the inline request panel and restores focus to the Request button without scrolling. */
+export function closeInlineRequestPanel(
+  closeState: () => void,
+  returnFocusTo: FocusableElement | null | undefined,
+): void {
+  closeState();
+  returnFocusTo?.focus({ preventScroll: true });
+}
+
+/** Handles Escape inside the inline request panel so it closes the panel instead of the modal. */
+export function handleInlineRequestPanelEscape(
+  event: { readonly key: string; preventDefault(): void; stopPropagation(): void },
+  closeState: () => void,
+  returnFocusTo: FocusableElement | null | undefined,
+): boolean {
+  if (event.key !== 'Escape') {
+    return false;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  closeInlineRequestPanel(closeState, returnFocusTo);
+  return true;
 }
 
 function getAvailabilityBadge(status: MediaAvailabilityStatus): {
@@ -175,25 +205,27 @@ export function SeerrMediaDetailModal({
   onIssueReported,
   onViewRequest,
   initialRequestOptions,
+  initialSeasonPickerOpen = false,
   initialMovieOptionsOpen = false,
 }: SeerrMediaDetailModalProps): JSX.Element | null {
   const toast = useToast();
   const quotas = useQuotaLookup();
   const mediaBackend = useMediaBackend();
+  const requestPanelId = useId();
+  const requestPanelHeadingId = useId();
   const [personId, setPersonId] = useState<number | null>(null);
   const [selectedSeasons, setSelectedSeasons] = useState<number[]>([]);
   const [request4k, setRequest4k] = useState<boolean>(false);
-  const [seasonPickerOpen, setSeasonPickerOpen] = useState<boolean>(false);
+  const [seasonPickerOpen, setSeasonPickerOpen] = useState<boolean>(initialSeasonPickerOpen);
   const [movieOptionsOpen, setMovieOptionsOpen] = useState<boolean>(initialMovieOptionsOpen);
   const [requestedSeasonOverrides, setRequestedSeasonOverrides] = useState<ReadonlySet<number>>(
     () => new Set(),
   );
   const [cancelling, setCancelling] = useState<boolean>(false);
   const [editingSeasons, setEditingSeasons] = useState<boolean>(false);
-  const seasonsSectionRef = useRef<HTMLElement | null>(null);
-  const pickerHeadingRef = useRef<HTMLHeadingElement | null>(null);
-  const movieOptionsSectionRef = useRef<HTMLElement | null>(null);
-  const movieOptionsHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const requestButtonRef = useRef<HTMLButtonElement | null>(null);
+  const panelHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const effectiveDetail = useMemo<SeerrMediaDetail | null>(() => {
     if (!detail) {
@@ -265,31 +297,76 @@ export function SeerrMediaDetailModal({
     [existingRequest],
   );
 
+  const isTvMedia = effectiveDetail?.mediaType === 'tv' && effectiveDetail.seasons.length > 0;
+  const inlinePanelMode: 'tv' | 'movie' | null =
+    seasonPickerOpen && isTvMedia
+      ? 'tv'
+      : effectiveDetail?.mediaType === 'movie' && movieOptionsOpen && canUseAdvancedOptions
+        ? 'movie'
+        : null;
+
   useEffect(() => {
     if (!open) {
       return;
     }
     setSelectedSeasons([]);
     setRequest4k(false);
-    setSeasonPickerOpen(false);
+    setSeasonPickerOpen(initialSeasonPickerOpen);
     setMovieOptionsOpen(initialMovieOptionsOpen);
     setRequestedSeasonOverrides(new Set());
     setPersonId(null);
     setCancelling(false);
     setEditingSeasons(false);
-  }, [open, detail?.id, detail?.mediaType, initialMovieOptionsOpen]);
+  }, [open, detail?.id, detail?.mediaType, initialSeasonPickerOpen, initialMovieOptionsOpen]);
+
+  const resetInlinePanelState = useCallback((): void => {
+    setSeasonPickerOpen(false);
+    setSelectedSeasons([]);
+    setRequest4k(false);
+    setMovieOptionsOpen(false);
+  }, []);
+
+  const handleCloseInlinePanel = useCallback((): void => {
+    closeInlineRequestPanel(resetInlinePanelState, requestButtonRef.current);
+  }, [resetInlinePanelState]);
 
   useEffect(() => {
-    if (seasonPickerOpen) {
-      pickerHeadingRef.current?.focus();
+    if (inlinePanelMode === null) {
+      return;
     }
-  }, [seasonPickerOpen]);
+    panelHeadingRef.current?.focus({ preventScroll: true });
+    const frame =
+      typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame(() => {
+            revealElementInView(confirmButtonRef.current, requestButtonRef.current);
+          })
+        : null;
+    if (frame === null) {
+      revealElementInView(confirmButtonRef.current, requestButtonRef.current);
+    }
+    return () => {
+      if (frame !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(frame);
+      }
+    };
+  }, [inlinePanelMode]);
 
   useEffect(() => {
-    if (movieOptionsOpen) {
-      movieOptionsHeadingRef.current?.focus();
+    if (inlinePanelMode === null) {
+      return;
     }
-  }, [movieOptionsOpen]);
+    const onKeyDown = (event: KeyboardEvent): void => {
+      handleInlineRequestPanelEscape(
+        event,
+        resetInlinePanelState,
+        requestButtonRef.current,
+      );
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [inlinePanelMode, resetInlinePanelState]);
 
   const handleCancelRequest = useCallback(async (): Promise<void> => {
     if (existingRequestId === null) {
@@ -326,7 +403,7 @@ export function SeerrMediaDetailModal({
     if (initial4k && requestOpts.options?.canAdvanced) {
       requestOpts.loadFor4k(true);
     }
-    keepInView(seasonsSectionRef.current, () => {
+    keepInView(requestButtonRef.current, () => {
       setSeasonPickerOpen(true);
       setSelectedSeasons([]);
       setRequest4k(initial4k);
@@ -343,7 +420,7 @@ export function SeerrMediaDetailModal({
     if (!stdAvailable && fourKPossible && requestOpts.options?.canAdvanced) {
       requestOpts.loadFor4k(true);
     }
-    keepInView(movieOptionsSectionRef.current, () => {
+    keepInView(requestButtonRef.current, () => {
       setMovieOptionsOpen(true);
     });
   }, [effectiveDetail, supports4kMovie, requestOpts]);
@@ -358,6 +435,8 @@ export function SeerrMediaDetailModal({
       submitting,
       cancelling,
       editingSeasons,
+      requestPanelId,
+      requestButtonRef,
       ...(existingRequest ? { existingRequest } : {}),
       onSubmitRequest,
       onChooseSeasons: handleOpenSeasonPicker,
@@ -651,8 +730,16 @@ export function SeerrMediaDetailModal({
             </div>
           </div>
 
-          {/* Overview + Season Picker + Cast + Recommendations */}
+          {/* Inline Request Panel + Overview + Season Chips + Cast + Recommendations */}
           <div className="space-y-4 p-4 sm:p-5">
+            <div className="sr-only" aria-live="polite">
+              {inlinePanelMode === 'tv'
+                ? 'Choose seasons panel opened'
+                : inlinePanelMode === 'movie'
+                  ? 'Request options panel opened'
+                  : ''}
+            </div>
+
             {editingSeasons && existingRequestId !== null && detail.mediaType === 'tv' && (
               <SeerrSeasonEditor
                 requestId={existingRequestId}
@@ -667,58 +754,14 @@ export function SeerrMediaDetailModal({
               />
             )}
 
-            {detail.mediaType === 'movie' && movieOptionsOpen && canUseAdvancedOptions && (
-              <section ref={movieOptionsSectionRef} aria-label="Movie request options">
-                <SeerrMovieRequestPanel
-                  options={requestOpts.options}
-                  selected={requestOpts.selected}
-                  selectedServer={requestOpts.selectedServer}
-                  loading={requestOpts.loading}
-                  error={requestOpts.error}
-                  submitting={submitting}
-                  quotaLeft={movieQuotaLeft}
-                  headingRef={movieOptionsHeadingRef}
-                  onSelectServer={handleSelectServer}
-                  onSelectProfile={requestOpts.selectProfile}
-                  onSelectRootFolder={requestOpts.selectRootFolder}
-                  onToggleTag={requestOpts.toggleTag}
-                  onBehalfOfSeerrUserId={requestOpts.onBehalfOfSeerrUserId}
-                  onBehalfOfName={requestOpts.selectedOnBehalfOfUser?.displayName ?? null}
-                  ignoreQuota={requestOpts.ignoreQuota}
-                  onSelectOnBehalfOfUser={requestOpts.selectOnBehalfOfUser}
-                  onToggleIgnoreQuota={requestOpts.setIgnoreQuota}
-                  onSubmit={() => void handleSubmitMovieOptions()}
-                  onCancel={() => setMovieOptionsOpen(false)}
-                />
-              </section>
-            )}
-
-            {detail.overview.trim().length > 0 && (
-              <p className="text-xs leading-relaxed text-ink-secondary">{detail.overview}</p>
-            )}
-
-            {isTv && (seasonPickerOpen || summarySeasons.length > 0) && (
-              <section ref={seasonsSectionRef} aria-label="Seasons" className="space-y-1.5">
-                {!seasonPickerOpen ? (
-                  <>
-                    <h5 className="font-mono text-micro font-semibold uppercase tracking-wider text-ink-secondary">
-                      Seasons
-                    </h5>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {summarySeasons.map((season) => {
-                        const chip = seasonSummaryChip(season);
-                        return (
-                          <StatusChip
-                            key={season.seasonNumber}
-                            tone={chip.tone}
-                            label={chip.label}
-                            title={chip.title}
-                          />
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : (
+            {inlinePanelMode !== null && (
+              <section
+                id={requestPanelId}
+                role="region"
+                aria-labelledby={requestPanelHeadingId}
+                className="request-panel-enter"
+              >
+                {inlinePanelMode === 'tv' && effectiveDetail !== null ? (
                   <SeerrSeasonPicker
                     seasons={effectiveDetail.seasons}
                     selectedSeasons={selectedSeasons}
@@ -730,17 +773,15 @@ export function SeerrMediaDetailModal({
                     supports4k={supports4kTv}
                     submitting={submitting}
                     quotaLeft={quotaLeft}
-                    headingRef={pickerHeadingRef}
+                    headingRef={panelHeadingRef}
+                    headingId={requestPanelHeadingId}
+                    confirmButtonRef={confirmButtonRef}
                     onToggleSeason={handleToggleSeason}
                     onSelectAllMissing={handleSelectAllMissing}
                     onClear={() => setSelectedSeasons([])}
                     onToggle4k={handleToggle4k}
                     onSubmit={() => void handleSubmitSeasons()}
-                    onCancel={() => {
-                      setSeasonPickerOpen(false);
-                      setSelectedSeasons([]);
-                      setRequest4k(false);
-                    }}
+                    onCancel={handleCloseInlinePanel}
                     advancedOptions={requestOpts.options}
                     advancedSelected={requestOpts.selected}
                     advancedLoading={requestOpts.loading}
@@ -756,7 +797,56 @@ export function SeerrMediaDetailModal({
                     onSelectOnBehalfOfUser={requestOpts.selectOnBehalfOfUser}
                     onToggleIgnoreQuota={requestOpts.setIgnoreQuota}
                   />
+                ) : (
+                  <SeerrMovieRequestPanel
+                    options={requestOpts.options}
+                    selected={requestOpts.selected}
+                    selectedServer={requestOpts.selectedServer}
+                    loading={requestOpts.loading}
+                    error={requestOpts.error}
+                    submitting={submitting}
+                    quotaLeft={movieQuotaLeft}
+                    headingRef={panelHeadingRef}
+                    headingId={requestPanelHeadingId}
+                    confirmButtonRef={confirmButtonRef}
+                    onSelectServer={handleSelectServer}
+                    onSelectProfile={requestOpts.selectProfile}
+                    onSelectRootFolder={requestOpts.selectRootFolder}
+                    onToggleTag={requestOpts.toggleTag}
+                    onBehalfOfSeerrUserId={requestOpts.onBehalfOfSeerrUserId}
+                    onBehalfOfName={requestOpts.selectedOnBehalfOfUser?.displayName ?? null}
+                    ignoreQuota={requestOpts.ignoreQuota}
+                    onSelectOnBehalfOfUser={requestOpts.selectOnBehalfOfUser}
+                    onToggleIgnoreQuota={requestOpts.setIgnoreQuota}
+                    onSubmit={() => void handleSubmitMovieOptions()}
+                    onCancel={handleCloseInlinePanel}
+                  />
                 )}
+              </section>
+            )}
+
+            {detail.overview.trim().length > 0 && (
+              <p className="text-xs leading-relaxed text-ink-secondary">{detail.overview}</p>
+            )}
+
+            {isTv && !seasonPickerOpen && summarySeasons.length > 0 && (
+              <section aria-label="Seasons" className="space-y-1.5">
+                <h5 className="font-mono text-micro font-semibold uppercase tracking-wider text-ink-secondary">
+                  Seasons
+                </h5>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {summarySeasons.map((season) => {
+                    const chip = seasonSummaryChip(season);
+                    return (
+                      <StatusChip
+                        key={season.seasonNumber}
+                        tone={chip.tone}
+                        label={chip.label}
+                        title={chip.title}
+                      />
+                    );
+                  })}
+                </div>
               </section>
             )}
 

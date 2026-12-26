@@ -394,12 +394,15 @@ export function SplitActionButton({ model, ctx, quotas }: SplitActionButtonProps
   } else {
     mainControl = (
       <button
+        ref={primary.buttonRef}
         type="button"
         disabled={isDisabled || isBusy}
         title={effectiveReason}
         aria-label={ariaLabel}
         aria-busy={isBusy ? 'true' : undefined}
         aria-pressed={primary.active}
+        aria-expanded={primary.ariaExpanded}
+        aria-controls={primary.ariaControls}
         aria-describedby={effectiveReason ? reasonId : undefined}
         onClick={() => {
           if (mainTogglesMenu) {

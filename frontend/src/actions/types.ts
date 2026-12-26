@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, RefObject } from 'react';
 import type {
   EreaderDevice,
   IssueProviderInfo,
@@ -91,6 +91,12 @@ export interface TitleActionItem {
   readonly menuItems?: readonly OverflowMenuItem[];
   /** Optional quota badge attached to request actions. */
   readonly quota?: { readonly integration: string; readonly kind: string };
+  /** Optional ARIA expanded state when this action controls an inline disclosure panel. */
+  readonly ariaExpanded?: boolean;
+  /** Optional ARIA controls target id for an inline disclosure panel. */
+  readonly ariaControls?: string;
+  /** Optional ref attached to the primary rendered button element. */
+  readonly buttonRef?: RefObject<HTMLButtonElement>;
 }
 
 export interface SavedItemsApi {

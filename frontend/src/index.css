@@ -194,9 +194,25 @@ select option {
   animation: toast-in 0.16s ease-out;
 }
 
+@keyframes request-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.request-panel-enter {
+  animation: request-panel-in 0.14s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .led-pulse,
-  .toast-enter {
+  .toast-enter,
+  .request-panel-enter {
     animation: none;
   }
 }

@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { keepInView, type ScrollAnchorNode } from '../index';
+import {
+  keepInView,
+  revealElementInView,
+  type RevealElementNode,
+  type ScrollAnchorNode,
+} from '../index';
 
 describe('keepInView', () => {
   afterEach(() => {
@@ -85,5 +90,86 @@ describe('keepInView', () => {
 
     keepInView(el, () => undefined);
     expect(scroller.scrollTop).toBe(80);
+  });
+});
+
+describe('revealElementInView', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('smooth-scrolls just enough to reveal the confirm button without scrolling the anchor out of view', () => {
+    const scrollBy = vi.fn();
+    const scroller: RevealElementNode & { scrollTop: number } = {
+      scrollTop: 0,
+      style: { overflowY: 'auto' },
+      parentElement: null,
+      getBoundingClientRect: () => ({ top: 0, bottom: 500 }),
+      scrollBy,
+    };
+    const anchorEl: RevealElementNode = {
+      parentElement: scroller,
+      getBoundingClientRect: () => ({ top: 200, bottom: 236 }),
+    };
+    const targetEl: RevealElementNode = {
+      parentElement: scroller,
+      getBoundingClientRect: () => ({ top: 480, bottom: 540 }),
+    };
+
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: false }),
+    });
+
+    revealElementInView(targetEl, anchorEl, 12);
+    expect(scrollBy).toHaveBeenCalledWith({ top: 52, behavior: 'smooth' });
+  });
+
+  it('caps scroll delta so the Request button anchor never scrolls above the viewport', () => {
+    const scrollBy = vi.fn();
+    const scroller: RevealElementNode & { scrollTop: number } = {
+      scrollTop: 0,
+      style: { overflowY: 'auto' },
+      parentElement: null,
+      getBoundingClientRect: () => ({ top: 0, bottom: 400 }),
+      scrollBy,
+    };
+    const anchorEl: RevealElementNode = {
+      parentElement: scroller,
+      getBoundingClientRect: () => ({ top: 28, bottom: 64 }),
+    };
+    const targetEl: RevealElementNode = {
+      parentElement: scroller,
+      getBoundingClientRect: () => ({ top: 450, bottom: 500 }),
+    };
+
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: false }),
+    });
+
+    revealElementInView(targetEl, anchorEl, 12);
+    expect(scrollBy).toHaveBeenCalledWith({ top: 20, behavior: 'smooth' });
+  });
+
+  it('scrolls instantly when prefers-reduced-motion is enabled', () => {
+    const scrollBy = vi.fn();
+    const scroller: RevealElementNode & { scrollTop: number } = {
+      scrollTop: 10,
+      style: { overflowY: 'auto' },
+      parentElement: null,
+      getBoundingClientRect: () => ({ top: 0, bottom: 500 }),
+      scrollBy,
+    };
+    const targetEl: RevealElementNode = {
+      parentElement: scroller,
+      getBoundingClientRect: () => ({ top: 480, bottom: 540 }),
+    };
+
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: true }),
+    });
+
+    revealElementInView(targetEl, null, 12);
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(scroller.scrollTop).toBe(62);
   });
 });
