@@ -11,6 +11,7 @@ import {
   type BookFormat,
   type CreateEreaderDeviceRequest,
   type EreaderDevice,
+  type UpdateEreaderDeviceRequest,
   type UpsertBookBookmarkRequest,
 } from '@homelobby/shared';
 
@@ -332,6 +333,55 @@ export function createEreaderDevice(
   });
 
   return createTx();
+}
+
+export function updateEreaderDevice(
+  db: Database.Database,
+  userId: number,
+  deviceId: number,
+  input: UpdateEreaderDeviceRequest,
+): EreaderDevice | null {
+  const updateTx = db.transaction((): EreaderDevice | null => {
+    const existing = db
+      .prepare<[number, number], EreaderDeviceRow>(
+        `
+        SELECT id, label, email, is_default, created_at
+        FROM user_ereader_devices
+        WHERE id = ? AND user_id = ?
+        `,
+      )
+      .get(deviceId, userId);
+
+    if (!existing) {
+      return null;
+    }
+
+    if (input.isDefault === true) {
+      db.prepare<[number]>(
+        'UPDATE user_ereader_devices SET is_default = 0 WHERE user_id = ?',
+      ).run(userId);
+    }
+
+    const nextLabel = input.label !== undefined ? input.label : existing.label;
+    const nextEmail = input.email !== undefined ? input.email : existing.email;
+    const nextDefault =
+      input.isDefault !== undefined ? (input.isDefault ? 1 : 0) : existing.is_default;
+
+    const updated = db
+      .prepare<[string, string, number, number, number], EreaderDeviceRow>(
+        `
+        UPDATE user_ereader_devices
+        SET label = ?, email = ?, is_default = ?
+        WHERE id = ? AND user_id = ?
+        RETURNING id, label, email, is_default, created_at
+        `,
+      )
+      .get(nextLabel, nextEmail, nextDefault, deviceId, userId);
+
+    return updated ? mapEreaderDevice(updated) : null;
+  });
+
+  return updateTx();
 }
 
 export function deleteEreaderDevice(

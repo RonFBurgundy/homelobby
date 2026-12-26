@@ -1,3 +1,4 @@
+import { Mail, Send } from 'lucide-react';
 import { EMPTY_TITLE_LINKS, EMPTY_WATCHLIST } from '../emptyApis';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -18,6 +19,7 @@ import {
 } from '../../detail';
 import { DiscoverBookPosterCard } from '../../discover/DiscoverBookPosterCard';
 import { BookRequestModal } from '../../components/media';
+import { EreaderSendPanel, submitAddAndSendEreader } from '../renderers/EreaderSendPanel';
 import {
   TitleActionsProvider,
   TitleToolRow,
@@ -280,7 +282,7 @@ describe('booksAdapter', () => {
     expect(items.find((i) => i.id === 'send-to-ereader')).toBeUndefined();
   });
 
-  it('shows Manage e-Readers CTA navigating to account:ereaders when zero devices exist', () => {
+  it('renders Send to e-Reader with Send icon (never Mail) and never navigates when zero devices exist', () => {
     const navigate = vi.fn();
     const ctx = makeContext({
       navigate,
@@ -291,13 +293,37 @@ describe('booksAdapter', () => {
       },
     });
     const items = booksAdapter.resolve(bookActionTarget(SAMPLE_SINGLE_FORMAT_BOOK), ctx);
-    const manageAction = items.find((i) => i.id === 'send-to-ereader');
-    expect(manageAction?.label).toBe('Manage e-Readers');
-    manageAction?.onRun?.();
-    expect(navigate).toHaveBeenCalledWith('account:ereaders');
+    const sendAction = items.find((i) => i.id === 'send-to-ereader');
+    expect(sendAction?.label).toBe('Send to e-Reader');
+    expect(sendAction?.icon).toBe(Send);
+    expect(sendAction?.icon).not.toBe(Mail);
+    expect(sendAction?.menuItems).toBeUndefined();
+    sendAction?.onRun?.();
+    expect(navigate).not.toHaveBeenCalled();
+
+    // Zero-device inline panel renders Add your e-reader form with guide link
+    const zeroPanelHtml = renderToStaticMarkup(
+      <EreaderSendPanel
+        book={{
+          bookId: SAMPLE_SINGLE_FORMAT_BOOK.id,
+          title: SAMPLE_SINGLE_FORMAT_BOOK.title,
+          authors: SAMPLE_SINGLE_FORMAT_BOOK.authors,
+          format: 'epub',
+        }}
+        ctx={ctx}
+        panelId="ereader-panel-0"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(zeroPanelHtml).toContain('Add your e-reader');
+    expect(zeroPanelHtml).toContain('How do I set up my Kindle or Kobo?');
+    expect(zeroPanelHtml).toContain('ereaderLabel');
+    expect(zeroPanelHtml).toContain('ereaderEmail');
+    expect(zeroPanelHtml).toContain('Save &amp; Send');
+    expect(zeroPanelHtml).toContain('Cancel');
   });
 
-  it('renders a device picker menu when multiple e-reader devices exist', () => {
+  it('uses inline device picker instead of menu when multiple e-reader devices exist', () => {
     const ctx = makeContext({
       ereaders: {
         smtpConfigured: true,
@@ -312,10 +338,103 @@ describe('booksAdapter', () => {
     });
     const items = booksAdapter.resolve(bookActionTarget(SAMPLE_SINGLE_FORMAT_BOOK), ctx);
     const sendAction = items.find((i) => i.id === 'send-to-ereader');
-    expect(sendAction?.menuItems?.map((m) => m.label)).toEqual([
-      'Kindle Paperwhite (Default)',
-      'Kobo Clara',
-    ]);
+    expect(sendAction?.label).toBe('Send to e-Reader');
+    expect(sendAction?.icon).toBe(Send);
+    expect(sendAction?.menuItems).toBeUndefined();
+
+    // Multi-device inline panel lists devices with default preselected
+    const multiPanelHtml = renderToStaticMarkup(
+      <EreaderSendPanel
+        book={{
+          bookId: SAMPLE_SINGLE_FORMAT_BOOK.id,
+          title: SAMPLE_SINGLE_FORMAT_BOOK.title,
+          authors: SAMPLE_SINGLE_FORMAT_BOOK.authors,
+          format: 'epub',
+        }}
+        ctx={ctx}
+        panelId="ereader-panel-multi"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(multiPanelHtml).toContain('Kindle Paperwhite');
+    expect(multiPanelHtml).toContain('Kobo Clara');
+    expect(multiPanelHtml).toContain('Default');
+    expect(multiPanelHtml).toContain('checked=""');
+  });
+
+  it('zero-device panel saves device, reloads provider state, and sends the book with a toast', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ device: KINDLE_DEVICE }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const reload = vi.fn(async () => undefined);
+    const send = vi.fn(async () => ({
+      ok: true as const,
+      sentTo: KINDLE_DEVICE.email,
+      deviceLabel: KINDLE_DEVICE.label,
+      format: 'epub' as const,
+    }));
+    const toastSuccess = vi.fn();
+    const onSentToEreader = vi.fn();
+
+    try {
+      const outcome = await submitAddAndSendEreader({
+        label: 'Kindle Paperwhite',
+        email: 'reader@kindle.com',
+        isDefault: true,
+        book: {
+          bookId: SAMPLE_SINGLE_FORMAT_BOOK.id,
+          title: SAMPLE_SINGLE_FORMAT_BOOK.title,
+          authors: SAMPLE_SINGLE_FORMAT_BOOK.authors,
+          format: 'epub',
+          onSentToEreader,
+        },
+        ctx: {
+          csrfToken: 'csrf-1',
+          ereaders: {
+            smtpConfigured: true,
+            devices: [],
+            reload,
+            send,
+          },
+          toast: {
+            success: toastSuccess,
+            error: vi.fn(),
+            info: vi.fn(),
+          },
+        },
+      });
+
+      expect(outcome).toEqual({ ok: true });
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith(SAMPLE_SINGLE_FORMAT_BOOK.id, {
+        format: 'epub',
+        deviceId: KINDLE_DEVICE.id,
+        title: SAMPLE_SINGLE_FORMAT_BOOK.title,
+        authors: SAMPLE_SINGLE_FORMAT_BOOK.authors,
+      });
+      expect(toastSuccess).toHaveBeenCalledWith(
+        `Sent "${SAMPLE_SINGLE_FORMAT_BOOK.title}" to ${KINDLE_DEVICE.email} (EPUB).`,
+      );
+      expect(onSentToEreader).toHaveBeenCalledTimes(1);
+
+      // Once reloaded with the new device, booksAdapter switches from panel to direct send
+      const reloadedCtx = makeContext({
+        ereaders: { smtpConfigured: true, devices: [KINDLE_DEVICE], send },
+      });
+      const reloadedItems = booksAdapter.resolve(
+        bookActionTarget(SAMPLE_SINGLE_FORMAT_BOOK),
+        reloadedCtx,
+      );
+      const directAction = reloadedItems.find((i) => i.id === 'send-to-ereader');
+      expect(directAction?.onRun).toBeTypeOf('function');
+      await directAction?.onRun?.();
+      expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it('collapses discovery book request formats into one split button and renders default quota badge', () => {

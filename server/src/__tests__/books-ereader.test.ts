@@ -236,6 +236,73 @@ describe('e-reader devices and /api/books/:id/send', () => {
     expect(aliceDelete.json()).toEqual({ ok: true });
   });
 
+  it('supports PUT /api/books/ereaders/:id with owner check, validation, CSRF, and default switching', async () => {
+    const { app: server, alice, bob } = await setupApp({ smtpConfigured: true });
+
+    const create1 = await server.inject({
+      method: 'POST',
+      url: '/api/books/ereaders',
+      headers: { cookie: alice.cookie, [CSRF_HEADER_NAME]: alice.csrf },
+      payload: { label: 'Kindle 1', email: 'k1@kindle.com', isDefault: true },
+    });
+    const d1 = (create1.json() as { device: { id: number } }).device;
+
+    const create2 = await server.inject({
+      method: 'POST',
+      url: '/api/books/ereaders',
+      headers: { cookie: alice.cookie, [CSRF_HEADER_NAME]: alice.csrf },
+      payload: { label: 'Kobo 2', email: 'k2@kobo.com', isDefault: false },
+    });
+    const d2 = (create2.json() as { device: { id: number } }).device;
+
+    // CSRF 403
+    const noCsrf = await server.inject({
+      method: 'PUT',
+      url: `/api/books/ereaders/${d2.id}`,
+      headers: { cookie: alice.cookie },
+      payload: { label: 'Kobo Updated' },
+    });
+    expect(noCsrf.statusCode).toBe(403);
+
+    // Other user 404
+    const bobEdit = await server.inject({
+      method: 'PUT',
+      url: `/api/books/ereaders/${d1.id}`,
+      headers: { cookie: bob.cookie, [CSRF_HEADER_NAME]: bob.csrf },
+      payload: { label: 'Hijacked' },
+    });
+    expect(bobEdit.statusCode).toBe(404);
+
+    // Invalid email 400
+    const badEmail = await server.inject({
+      method: 'PUT',
+      url: `/api/books/ereaders/${d1.id}`,
+      headers: { cookie: alice.cookie, [CSRF_HEADER_NAME]: alice.csrf },
+      payload: { email: 'not-an-email' },
+    });
+    expect(badEmail.statusCode).toBe(400);
+
+    // Owner edit + default switching in one transaction
+    const updateRes = await server.inject({
+      method: 'PUT',
+      url: `/api/books/ereaders/${d2.id}`,
+      headers: { cookie: alice.cookie, [CSRF_HEADER_NAME]: alice.csrf },
+      payload: { label: 'Kobo Libra', email: 'libra@kobo.com', isDefault: true },
+    });
+    expect(updateRes.statusCode).toBe(200);
+    const updatedPayload = EreaderSettingsResponseSchema.parse(updateRes.json());
+    expect(updatedPayload.smtpConfigured).toBe(true);
+    expect(updatedPayload.devices).toHaveLength(2);
+    const updatedD2 = updatedPayload.devices.find((d) => d.id === d2.id);
+    const updatedD1 = updatedPayload.devices.find((d) => d.id === d1.id);
+    expect(updatedD2).toMatchObject({
+      label: 'Kobo Libra',
+      email: 'libra@kobo.com',
+      isDefault: true,
+    });
+    expect(updatedD1?.isDefault).toBe(false);
+  });
+
   it('enforces CSRF, 503 when SMTP unconfigured, 400 when no device, and sends book via SMTP on 200', async () => {
     const bookBuffer = Buffer.from('FAKE-EPUB-BYTES', 'utf8');
     const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(

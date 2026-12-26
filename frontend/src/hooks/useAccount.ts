@@ -3,7 +3,9 @@ import type {
   AccountSummaryResponse,
   CreateEreaderDeviceRequest,
   EreaderDevice,
+  UpdateEreaderDeviceRequest,
 } from '@homelobby/shared';
+import { useSharedEreaders } from '../actions';
 import type { PanelNotice } from '../account/panels';
 import { reapplySaved, withIntegrationData, type SavedIntegrationData } from '../account/summaryState';
 import {
@@ -11,11 +13,12 @@ import {
   deleteEreaderDevice,
   fetchAccountSummary,
   fetchEreaderSettings,
+  updateEreaderDevice as updateEreaderDeviceApi,
 } from '../services';
 
 export interface UseAccountResult {
   readonly summary: AccountSummaryResponse | null;
-  readonly ereaderDevices: EreaderDevice[];
+  readonly ereaderDevices: readonly EreaderDevice[];
   readonly smtpConfigured: boolean;
   readonly loading: boolean;
   readonly saving: boolean;
@@ -29,6 +32,7 @@ export interface UseAccountResult {
   readonly updateIntegrationData: (integration: string, next: unknown) => void;
   readonly reload: () => Promise<void>;
   readonly addEreaderDevice: (input: CreateEreaderDeviceRequest) => Promise<boolean>;
+  readonly updateEreaderDevice: (id: number, input: UpdateEreaderDeviceRequest) => Promise<boolean>;
   readonly removeEreaderDevice: (id: number) => Promise<boolean>;
 }
 
@@ -69,9 +73,10 @@ export function useAccount(
   options: UseAccountOptions = {},
 ): UseAccountResult {
   const loadEreaders = options.loadEreaders ?? true;
+  const sharedEreaders = useSharedEreaders();
   const [summary, setSummary] = useState<AccountSummaryResponse | null>(null);
-  const [ereaderDevices, setEreaderDevices] = useState<EreaderDevice[]>([]);
-  const [smtpConfigured, setSmtpConfigured] = useState<boolean>(false);
+  const [localEreaderDevices, setLocalEreaderDevices] = useState<EreaderDevice[]>([]);
+  const [localSmtpConfigured, setLocalSmtpConfigured] = useState<boolean>(false);
 
   const [loading, setLoading] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
@@ -95,8 +100,8 @@ export function useAccount(
     loadSeqRef.current += 1;
     savedRef.current = {};
     setSummary(null);
-    setEreaderDevices([]);
-    setSmtpConfigured(false);
+    setLocalEreaderDevices([]);
+    setLocalSmtpConfigured(false);
     setError(null);
     setActionError(null);
     setSuccessMessage(null);
@@ -152,12 +157,16 @@ export function useAccount(
     }
 
     if (ereaderRes.status === 'fulfilled' && ereaderRes.value !== null) {
-      setEreaderDevices(ereaderRes.value.devices);
-      setSmtpConfigured(ereaderRes.value.smtpConfigured);
+      if (sharedEreaders !== null) {
+        sharedEreaders.applySettings(ereaderRes.value);
+      } else {
+        setLocalEreaderDevices(ereaderRes.value.devices);
+        setLocalSmtpConfigured(ereaderRes.value.smtpConfigured);
+      }
     }
 
     setLoading(false);
-  }, [userId, loadEreaders]);
+  }, [userId, loadEreaders, sharedEreaders]);
 
   useEffect(() => {
     if (!active || userId === null) {
@@ -184,7 +193,11 @@ export function useAccount(
       try {
         const created = await createEreaderDevice(input, token);
         if (!mountedRef.current) return false;
-        setEreaderDevices((prev) => [...prev, created]);
+        if (sharedEreaders !== null) {
+          await sharedEreaders.reload();
+        } else {
+          setLocalEreaderDevices((prev) => [...prev, created]);
+        }
         setSuccessMessage('e-Reader device added.');
         return true;
       } catch (err: unknown) {
@@ -196,7 +209,37 @@ export function useAccount(
         if (mountedRef.current) setSaving(false);
       }
     },
-    [requireToken],
+    [requireToken, sharedEreaders],
+  );
+
+  const updateEreaderDevice = useCallback(
+    async (id: number, input: UpdateEreaderDeviceRequest): Promise<boolean> => {
+      const token = requireToken();
+      if (!token) return false;
+      setSaving(true);
+      setActionError(null);
+      setSuccessMessage(null);
+      try {
+        const updated = await updateEreaderDeviceApi(id, input, token);
+        if (!mountedRef.current) return false;
+        if (sharedEreaders !== null) {
+          sharedEreaders.applySettings(updated);
+        } else {
+          setLocalEreaderDevices(updated.devices);
+          setLocalSmtpConfigured(updated.smtpConfigured);
+        }
+        setSuccessMessage('e-Reader device updated.');
+        return true;
+      } catch (err: unknown) {
+        if (mountedRef.current) {
+          setActionError(err instanceof Error ? err.message : 'Failed to update e-Reader device.');
+        }
+        return false;
+      } finally {
+        if (mountedRef.current) setSaving(false);
+      }
+    },
+    [requireToken, sharedEreaders],
   );
 
   const removeEreaderDevice = useCallback(
@@ -209,7 +252,11 @@ export function useAccount(
       try {
         await deleteEreaderDevice(id, token);
         if (!mountedRef.current) return false;
-        setEreaderDevices((prev) => prev.filter((d) => d.id !== id));
+        if (sharedEreaders !== null) {
+          await sharedEreaders.reload();
+        } else {
+          setLocalEreaderDevices((prev) => prev.filter((d) => d.id !== id));
+        }
         setSuccessMessage('e-Reader device removed.');
         return true;
       } catch (err: unknown) {
@@ -221,8 +268,12 @@ export function useAccount(
         if (mountedRef.current) setSaving(false);
       }
     },
-    [requireToken],
+    [requireToken, sharedEreaders],
   );
+
+  const ereaderDevices = sharedEreaders !== null ? sharedEreaders.devices : localEreaderDevices;
+  const smtpConfigured =
+    sharedEreaders !== null ? sharedEreaders.smtpConfigured : localSmtpConfigured;
 
   return {
     summary,
@@ -238,6 +289,7 @@ export function useAccount(
     updateIntegrationData,
     reload: loadAll,
     addEreaderDevice,
+    updateEreaderDevice,
     removeEreaderDevice,
   };
 }

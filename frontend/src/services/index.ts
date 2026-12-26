@@ -53,6 +53,7 @@ export {
   updateAdminDonationLink,
   updateAdminService,
   updateAdminUpgradeGoal,
+  updateEreaderDevice,
   updateLocalMediaIssue,
   type FetchAudiobooksParams,
   type FetchBooksParams,

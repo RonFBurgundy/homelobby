@@ -11,6 +11,7 @@ import {
 import {
   FEATURE_IDS,
   type EreaderDevice,
+  type EreaderSettingsResponse,
   type IssueProviderInfo,
   type QuotaGroup,
   type SaveItemRequest,
@@ -64,6 +65,9 @@ interface TitleActionsStore {
     onSubmitted?: () => void,
     csrfOverride?: string | null,
   ) => void;
+  readonly reloadEreaders: () => Promise<void>;
+  readonly reloadEreadersIfStale: () => void;
+  readonly applyEreaderSettings: (settings: EreaderSettingsResponse) => void;
 }
 
 const TitleActionsReactContext = createContext<TitleActionsStore | null>(null);
@@ -87,10 +91,13 @@ const EMPTY_SAVED_API: SavedItemsApi = {
 const EMPTY_EREADERS_API: EreadersApi = {
   smtpConfigured: false,
   devices: [],
+  reload: async () => undefined,
   send: async () => {
     throw new Error('e-Reader sending is not available outside TitleActionsProvider.');
   },
 };
+
+const EREADER_STALE_MS = 60_000;
 
 const EMPTY_QUOTAS: QuotaLookup = {
   groups: [],
@@ -234,31 +241,71 @@ export function TitleActionsProvider({
     };
   }, [userId, skipFetch, initialSavedItems]);
 
-  // Load e-reader settings once when books or e-reader delivery is available.
+  // Load e-reader settings when books or e-reader delivery is available, and expose reload().
   const canUseEreaders =
     featureAvailable(FEATURE_IDS.ereaderDelivery) || featureAvailable(FEATURE_IDS.books);
+  const mountedRef = useRef<boolean>(true);
+  const lastEreaderLoadedAtRef = useRef<number>(0);
+  const ereaderInFlightRef = useRef<Promise<void> | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const applyEreaderSettings = useCallback((settings: EreaderSettingsResponse): void => {
+    if (!mountedRef.current) return;
+    setEreaderState({ smtpConfigured: settings.smtpConfigured, devices: settings.devices });
+    lastEreaderLoadedAtRef.current = Date.now();
+  }, []);
+
+  const reloadEreaders = useCallback(async (): Promise<void> => {
+    if (skipFetch || initialEreaders !== undefined || userId === null || !canUseEreaders) {
+      return;
+    }
+    if (ereaderInFlightRef.current !== null) {
+      return ereaderInFlightRef.current;
+    }
+    const pending = fetchEreaderSettings()
+      .then((res) => {
+        if (!mountedRef.current) return;
+        setEreaderState({ smtpConfigured: res.smtpConfigured, devices: res.devices });
+        lastEreaderLoadedAtRef.current = Date.now();
+      })
+      .catch((err: unknown) => {
+        if (mountedRef.current) {
+          console.warn('[TitleActionsProvider] Failed to load e-reader settings:', err);
+        }
+      })
+      .finally(() => {
+        ereaderInFlightRef.current = null;
+      });
+    ereaderInFlightRef.current = pending;
+    return pending;
+  }, [skipFetch, initialEreaders, userId, canUseEreaders]);
+
+  const reloadEreadersIfStale = useCallback((): void => {
+    if (skipFetch || initialEreaders !== undefined || userId === null || !canUseEreaders) {
+      return;
+    }
+    if (Date.now() - lastEreaderLoadedAtRef.current > EREADER_STALE_MS) {
+      void reloadEreaders();
+    }
+  }, [skipFetch, initialEreaders, userId, canUseEreaders, reloadEreaders]);
+
   useEffect(() => {
     if (skipFetch || initialEreaders !== undefined) {
       return;
     }
     if (userId === null || !canUseEreaders) {
+      lastEreaderLoadedAtRef.current = 0;
       setEreaderState({ smtpConfigured: false, devices: [] });
       return;
     }
-    let cancelled = false;
-    void fetchEreaderSettings()
-      .then((res) => {
-        if (!cancelled) {
-          setEreaderState({ smtpConfigured: res.smtpConfigured, devices: res.devices });
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) console.warn('[TitleActionsProvider] Failed to load e-reader settings:', err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, canUseEreaders, skipFetch, initialEreaders]);
+    void reloadEreaders();
+  }, [userId, canUseEreaders, skipFetch, initialEreaders, reloadEreaders]);
 
   // Load quotas from account summary once per signed-in user.
   const refreshQuotas = useCallback(async (): Promise<void> => {
@@ -463,6 +510,7 @@ export function TitleActionsProvider({
     () => ({
       smtpConfigured: ereaderState.smtpConfigured,
       devices: ereaderState.devices,
+      reload: reloadEreaders,
       send: async (
         bookId: number,
         input: SendBookToEreaderRequest,
@@ -473,7 +521,7 @@ export function TitleActionsProvider({
         return sendBookToEreader(bookId, input, csrfToken);
       },
     }),
-    [ereaderState, csrfToken],
+    [ereaderState, reloadEreaders, csrfToken],
   );
 
   const quotasApi = useMemo<QuotaLookup>(
@@ -545,8 +593,22 @@ export function TitleActionsProvider({
   );
 
   const store = useMemo<TitleActionsStore>(
-    () => ({ registry, context, openReportIssueWithCsrf }),
-    [registry, context, openReportIssueWithCsrf],
+    () => ({
+      registry,
+      context,
+      openReportIssueWithCsrf,
+      reloadEreaders,
+      reloadEreadersIfStale,
+      applyEreaderSettings,
+    }),
+    [
+      registry,
+      context,
+      openReportIssueWithCsrf,
+      reloadEreaders,
+      reloadEreadersIfStale,
+      applyEreaderSettings,
+    ],
   );
 
   const modalCsrf = reportModal?.csrfOverride ?? csrfToken;
@@ -662,6 +724,12 @@ export function useResolvedTitleActions(
     [registry, target, surface, effectiveContext],
   );
 
+  useEffect(() => {
+    if (surface === 'window' && store !== null) {
+      store.reloadEreadersIfStale();
+    }
+  }, [surface, store, target.kind, target.id]);
+
   const closeFallback = useCallback(() => setLocalReport(null), []);
 
   return {
@@ -695,4 +763,30 @@ export function useQuotaLookup(): QuotaLookup {
 export function useMediaBackend(): MediaBackendInfo | null {
   const store = useContext(TitleActionsReactContext);
   return store?.context.mediaBackend ?? null;
+}
+
+export interface SharedEreadersState {
+  readonly smtpConfigured: boolean;
+  readonly devices: readonly EreaderDevice[];
+  readonly reload: () => Promise<void>;
+  readonly applySettings: (settings: EreaderSettingsResponse) => void;
+}
+
+/**
+ * Shared e-reader state owned by `TitleActionsProvider`, or `null` outside the provider.
+ * Used by `useAccount` so Account › e-Readers and title windows read/write ONE state.
+ */
+export function useSharedEreaders(): SharedEreadersState | null {
+  const store = useContext(TitleActionsReactContext);
+  return useMemo(() => {
+    if (store === null) {
+      return null;
+    }
+    return {
+      smtpConfigured: store.context.ereaders.smtpConfigured,
+      devices: store.context.ereaders.devices,
+      reload: store.reloadEreaders,
+      applySettings: store.applyEreaderSettings,
+    };
+  }, [store]);
 }

@@ -1,6 +1,9 @@
+import { useEffect, useId, useState } from 'react';
 import { ReportIssueModal } from '../../components/media/ReportIssueModal';
 import { useResolvedTitleActions } from '../TitleActionsProvider';
+import { extractEreaderBookInfo } from '../adapters/books.adapter';
 import type { TitleActionTarget } from '../types';
+import { EreaderSendPanel } from './EreaderSendPanel';
 import {
   ActionControl,
   SplitActionButton,
@@ -28,6 +31,13 @@ export function TitleToolRow({
   onIssueReported,
   className = '',
 }: TitleToolRowProps): JSX.Element | null {
+  const ereaderPanelId = useId();
+  const [ereaderPanelOpen, setEreaderPanelOpen] = useState(false);
+
+  useEffect(() => {
+    setEreaderPanelOpen(false);
+  }, [target.kind, target.id]);
+
   const overrides =
     csrfToken !== undefined || onIssueReported !== undefined
       ? {
@@ -42,13 +52,37 @@ export function TitleToolRow({
     overrides,
   );
 
+  useEffect(() => {
+    if (context.ereaders.devices.length === 1) {
+      setEreaderPanelOpen(false);
+    }
+  }, [context.ereaders.devices.length]);
+
   if (items.length === 0 && fallbackReportModal.descriptor === null) {
     return null;
   }
 
+  const ereaderBookInfo = extractEreaderBookInfo(target);
+  const usesInlineEreaderPanel =
+    ereaderBookInfo !== null && context.ereaders.devices.length !== 1;
+
   const rows = buildWindowToolRows(items, context);
+  const tools = usesInlineEreaderPanel
+    ? rows.tools.map((item) =>
+        item.id === 'send-to-ereader' && !item.onRun
+          ? {
+              ...item,
+              active: ereaderPanelOpen,
+              ariaExpanded: ereaderPanelOpen,
+              ariaControls: ereaderPanelId,
+              onRun: () => setEreaderPanelOpen((prev) => !prev),
+            }
+          : item,
+      )
+    : rows.tools;
+
   const hasPrimaryRow = rows.request !== null || rows.consume !== null;
-  const hasToolRow = rows.tools.length > 0;
+  const hasToolRow = tools.length > 0;
 
   return (
     <>
@@ -68,7 +102,7 @@ export function TitleToolRow({
           ) : null}
           {hasToolRow ? (
             <div data-tool-row="tools" className="flex flex-wrap items-center gap-1.5">
-              {rows.tools.map((item) => (
+              {tools.map((item) => (
                 <ActionControl
                   key={item.id}
                   item={item}
@@ -78,6 +112,14 @@ export function TitleToolRow({
                 />
               ))}
             </div>
+          ) : null}
+          {usesInlineEreaderPanel && ereaderPanelOpen && ereaderBookInfo !== null ? (
+            <EreaderSendPanel
+              book={ereaderBookInfo}
+              ctx={context}
+              panelId={ereaderPanelId}
+              onClose={() => setEreaderPanelOpen(false)}
+            />
           ) : null}
         </div>
       ) : null}

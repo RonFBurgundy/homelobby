@@ -81,16 +81,32 @@ describe('calm-account skeletons and reserved slots', () => {
 
     const ereadersHtml = renderToStaticMarkup(
       <EreadersTab
-        devices={[]}
-        smtpConfigured={false}
+        devices={[
+          {
+            id: 1,
+            label: 'Kindle Paperwhite',
+            email: 'reader@kindle.com',
+            isDefault: true,
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+        ]}
+        smtpConfigured={true}
         saving={false}
         onAddDevice={async () => true}
+        onUpdateDevice={async () => true}
         onRemoveDevice={async () => true}
+        initialEditingId={1}
       />,
     );
     expect(ereadersHtml).toContain('uppercase tracking-wider');
     expect(ereadersHtml).toContain('Device label');
     expect(ereadersHtml).toContain('Send-to-Kindle / Device Email');
+    expect(ereadersHtml).toContain('aria-label="Edit Kindle Paperwhite"');
+    expect(ereadersHtml).toContain('name="editEreaderLabel"');
+    expect(ereadersHtml).toContain('name="editEreaderEmail"');
+    expect(ereadersHtml).toContain('name="editEreaderDefault"');
+    expect(ereadersHtml).toContain('Save');
+    expect(ereadersHtml).toContain('Cancel');
 
     const musicHtml = renderToStaticMarkup(
       <MusicConcertsTab

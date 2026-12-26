@@ -66,6 +66,7 @@ import {
   type EnvServiceSyncResponse,
   type EreaderDevice,
   type EreaderSettingsResponse,
+  type UpdateEreaderDeviceRequest,
   type FeaturesResponse,
   type HealthResponse,
   type LocalMediaIssueRecord,
@@ -672,6 +673,24 @@ export async function createEreaderDevice(
     throw new ApiError('Invalid e-reader device response payload', 502);
   }
   return EreaderDeviceSchema.parse(data.device);
+}
+
+export async function updateEreaderDevice(
+  id: number,
+  input: UpdateEreaderDeviceRequest,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<EreaderSettingsResponse> {
+  const data = await requestJson(
+    `/api/books/ereaders/${id}`,
+    {
+      method: 'PUT',
+      headers: mutationHeaders(csrfToken),
+      body: JSON.stringify(input),
+    },
+    fetchImpl,
+  );
+  return EreaderSettingsResponseSchema.parse(data);
 }
 
 export async function deleteEreaderDevice(

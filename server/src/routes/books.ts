@@ -14,6 +14,7 @@ import {
   EreaderSettingsResponseSchema,
   SendBookToEreaderRequestSchema,
   SendBookToEreaderResponseSchema,
+  UpdateEreaderDeviceRequestSchema,
   UpsertBookBookmarkRequestSchema,
 } from '@homelobby/shared';
 import {
@@ -24,6 +25,7 @@ import {
   listEreaderDevicesForUser,
   recordBookDownload,
   removeBookBookmark,
+  updateEreaderDevice,
   upsertBookBookmark,
 } from '../db/books.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
@@ -168,6 +170,40 @@ export async function registerBooksRoutes(
         }
         throw err;
       }
+    },
+  );
+
+  app.put<{ Params: { id: string } }>(
+    '/api/books/ereaders/:id',
+    {
+      preHandler: [requireAuth, requireCsrf],
+    },
+    async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+      const deviceId = parsePositiveIntParam(request.params.id);
+      if (deviceId === null) {
+        return reply.code(400).send({ error: 'Invalid device ID' });
+      }
+      const parsed = UpdateEreaderDeviceRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'Invalid e-reader device payload' });
+      }
+      const updated = updateEreaderDevice(opts.db, authSession.user.id, deviceId, parsed.data);
+      if (!updated) {
+        return reply.code(404).send({ error: 'E-reader device not found' });
+      }
+      request.log.info(
+        { userId: authSession.user.id, deviceId, isDefault: updated.isDefault },
+        'Updated e-reader device',
+      );
+      const devices = listEreaderDevicesForUser(opts.db, authSession.user.id);
+      return reply.code(200).send(
+        EreaderSettingsResponseSchema.parse({
+          smtpConfigured: Boolean(opts.smtpMailer?.isConfigured),
+          devices,
+        }),
+      );
     },
   );
 

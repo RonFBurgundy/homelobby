@@ -271,6 +271,13 @@ export const CreateEreaderDeviceRequestSchema = z.object({
 });
 export type CreateEreaderDeviceRequest = z.infer<typeof CreateEreaderDeviceRequestSchema>;
 
+export const UpdateEreaderDeviceRequestSchema = z.object({
+  label: z.string().trim().min(1).max(60).optional(),
+  email: z.string().trim().email().max(254).optional(),
+  isDefault: z.boolean().optional(),
+});
+export type UpdateEreaderDeviceRequest = z.infer<typeof UpdateEreaderDeviceRequestSchema>;
+
 export const EreaderSettingsResponseSchema = z.object({
   smtpConfigured: z.boolean(),
   devices: z.array(EreaderDeviceSchema),

@@ -253,6 +253,7 @@ PUT /api/admin/notifications/defaults/:source
 PUT /api/admin/onboarding/:templateId
 PUT /api/admin/quotas/:integration
 PUT /api/admin/theme
+PUT /api/books/ereaders/:id
 PUT /api/requests/media/requests/:id/seasons
 PUT /api/requests/music/concerts/saved/:eventId
 PUT /api/requests/music/for-me/layout

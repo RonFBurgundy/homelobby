@@ -172,6 +172,7 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
         smtpConfigured={account.smtpConfigured}
         saving={account.saving}
         onAddDevice={account.addEreaderDevice}
+        onUpdateDevice={account.updateEreaderDevice}
         onRemoveDevice={account.removeEreaderDevice}
         onOpenGuides={onOpenGuides}
       />

@@ -152,7 +152,7 @@ describe('Shared media primitives', () => {
     expect(html).toContain('In library');
   });
 
-  it('renders BookCoverCard and BookDetailModal with Manage e-Readers shortcut when no devices configured', () => {
+  it('renders BookCoverCard and BookDetailModal with Send to e-Reader action when no devices configured', () => {
     const book: BookItem = {
       id: 7,
       title: 'Dune',
@@ -229,7 +229,8 @@ describe('Shared media primitives', () => {
     );
     expect(modalHtml).toContain('Dune');
     expect(modalHtml).toContain('Save');
-    expect(modalHtml).toContain('Manage e-Readers');
+    expect(modalHtml).toContain('Send to e-Reader');
+    expect(modalHtml).not.toContain('Manage e-Readers');
     expect(modalHtml).toContain('EPUB');
   });
 
@@ -927,8 +928,8 @@ describe('Unified hybrid issues UI', () => {
       );
     const withDelivery = render(['books', 'ereader_delivery']);
     expect(withDelivery).toContain('Save book');
-    expect(withDelivery).toContain('Kindle (Default)');
-    expect(withDelivery).toContain('Kobo');
+    expect(withDelivery).toContain('Send to e-Reader');
+    expect(withDelivery).not.toContain('Kindle (Default)');
     expect(withDelivery).not.toContain('aria-haspopup="menu"');
     const without = render(['books']);
     expect(without).toContain('Sendable');

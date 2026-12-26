@@ -7,7 +7,6 @@ import {
   Download,
   ExternalLink,
   Layers,
-  Mail,
   Plus,
   Send,
   User,
@@ -307,7 +306,7 @@ function buildSendToEreaderAction(
   authors: readonly string[],
   formats: ReadonlyArray<{ readonly format: BookFormat }>,
   sending: boolean,
-  onBeforeNavigate: (() => void) | undefined,
+  _onBeforeNavigate: (() => void) | undefined,
   onSentToEreader: ((message: string) => void) | undefined,
   ctx: TitleActionContext,
 ): TitleActionItem | null {
@@ -321,24 +320,6 @@ function buildSendToEreaderAction(
   }
 
   const devices = ctx.ereaders.devices;
-  if (devices.length === 0) {
-    return {
-      id: 'send-to-ereader',
-      label: 'Manage e-Readers',
-      ariaLabel: 'Manage e-Readers',
-      icon: Mail,
-      variant: 'accent',
-      availability: { state: 'enabled' },
-      surfaces: ['window'],
-      group: 'tool',
-      priority: 85,
-      onRun: () => {
-        onBeforeNavigate?.();
-        ctx.navigate('account:ereaders');
-      },
-    };
-  }
-
   const sendToDevice = async (deviceId: number): Promise<void> => {
     const result = await ctx.ereaders.send(bookId, {
       format: preferredFormat,
@@ -370,21 +351,6 @@ function buildSendToEreaderAction(
     };
   }
 
-  const menuItems: OverflowMenuItem[] = devices.map((device) => ({
-    key: `send-ereader-${device.id}`,
-    label: device.isDefault ? `${device.label} (Default)` : device.label,
-    title: `Send to ${device.label}${device.isDefault ? ' (Default)' : ''}`,
-    icon: createElement(Send, { className: 'h-3.5 w-3.5', 'aria-hidden': 'true' }),
-    disabled: sending || !ctx.csrfToken,
-    onSelect: () => {
-      void sendToDevice(device.id).catch((err: unknown) => {
-        ctx.toast.error(
-          err instanceof Error ? err.message : 'Unable to send book to e-Reader.',
-        );
-      });
-    },
-  }));
-
   return {
     id: 'send-to-ereader',
     label: sending ? 'Sending…' : 'Send to e-Reader',
@@ -398,8 +364,58 @@ function buildSendToEreaderAction(
     surfaces: ['window', 'modal-formats'],
     group: 'tool',
     priority: 85,
-    menuItems,
   };
+}
+
+export interface EreaderBookInfo {
+  readonly bookId: number;
+  readonly title: string;
+  readonly authors: readonly string[];
+  readonly format: BookFormat;
+  readonly onBeforeNavigate?: () => void;
+  readonly onSentToEreader?: (message: string) => void;
+}
+
+/** Extracts book metadata needed by the inline Send to e-Reader panel from a `TitleActionTarget`. */
+export function extractEreaderBookInfo(target: TitleActionTarget): EreaderBookInfo | null {
+  if (target.kind !== 'book') {
+    return null;
+  }
+  if (isBookActionPayload(target.payload)) {
+    const format = pickPreferredFormat(target.payload.book.formats);
+    if (format === null) return null;
+    return {
+      bookId: target.payload.book.id,
+      title: target.payload.book.title,
+      authors: target.payload.book.authors,
+      format,
+      ...(target.payload.onBeforeNavigate ? { onBeforeNavigate: target.payload.onBeforeNavigate } : {}),
+      ...(target.payload.onSentToEreader ? { onSentToEreader: target.payload.onSentToEreader } : {}),
+    };
+  }
+  if (isBookItem(target.payload)) {
+    const format = pickPreferredFormat(target.payload.formats);
+    if (format === null) return null;
+    return {
+      bookId: target.payload.id,
+      title: target.payload.title,
+      authors: target.payload.authors,
+      format,
+    };
+  }
+  if (isSavedBookActionPayload(target.payload) && target.payload.bookmark !== undefined) {
+    const bm = target.payload.bookmark;
+    const format = pickPreferredFormat(bm.formats);
+    if (format === null) return null;
+    return {
+      bookId: bm.bookId,
+      title: bm.title,
+      authors: bm.authors,
+      format,
+      ...(target.payload.onBeforeNavigate ? { onBeforeNavigate: target.payload.onBeforeNavigate } : {}),
+    };
+  }
+  return null;
 }
 
 function buildNavigationActions(

@@ -110,6 +110,7 @@ export interface SavedItemsApi {
 export interface EreadersApi {
   readonly smtpConfigured: boolean;
   readonly devices: readonly EreaderDevice[];
+  readonly reload?: () => Promise<void>;
   readonly send: (
     bookId: number,
     input: SendBookToEreaderRequest,
