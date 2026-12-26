@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { AudiobookCollection, AudiobookItem, SavedItem } from '@homelobby/shared';
 import { FeaturesProvider } from '../../features';
+import { TitleActionsProvider } from '../../actions';
 import {
   deleteSavedItem,
   fetchSavedItems,
@@ -55,92 +56,108 @@ const SAMPLE_SAVED_ITEMS: readonly SavedItem[] = [
 describe('SavedAudiobooksGrid', () => {
   it('renders empty state when no saved items exist', () => {
     const html = renderToStaticMarkup(
-      <SavedAudiobooksGrid items={[]} onUnsave={vi.fn()} />,
+      <SavedAudiobooksGrid items={[]} />,
     );
     expect(html).toContain('Nothing saved yet.');
   });
 
-  it('renders one card per SavedItem with title, authors, and unsave button', () => {
+  it('renders one clean card per SavedItem with title and authors and no card tool buttons', () => {
     const html = renderToStaticMarkup(
-      <SavedAudiobooksGrid items={SAMPLE_SAVED_ITEMS} onUnsave={vi.fn()} />,
+      <FeaturesProvider available={ALL_FEATURES}>
+        <TitleActionsProvider
+          csrfToken="csrf-123"
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          skipFetch
+          initialSavedItems={SAMPLE_SAVED_ITEMS}
+        >
+          <SavedAudiobooksGrid items={SAMPLE_SAVED_ITEMS} />
+        </TitleActionsProvider>
+      </FeaturesProvider>,
     );
     expect(html).toContain('Project Hail Mary');
     expect(html).toContain('Andy Weir');
     expect(html).toContain('Dune');
     expect(html).toContain('Frank Herbert, Brian Herbert');
-    expect(html).toContain('aria-label="Remove Project Hail Mary from saved"');
-    expect(html).toContain('aria-label="Remove Dune from saved"');
-    expect(html).toContain('aria-pressed="true"');
+    expect(html).not.toContain('data-art-zone="tools"');
+    expect(html).not.toContain('data-art-zone="menu"');
   });
 });
 
-describe('AudiobookCoverCard save tool button', () => {
-  it('omits the save tool button when onToggleSaved is not supplied', () => {
-    const html = renderToStaticMarkup(
-      <AudiobookCoverCard item={SAMPLE_AUDIOBOOK} onOpen={vi.fn()} />,
-    );
-    expect(html).not.toContain('Save audiobook');
-    expect(html).not.toContain('Remove from saved');
-  });
-
-  it('renders save tool button with aria-pressed="false" when not saved', () => {
-    const html = renderToStaticMarkup(
-      <AudiobookCoverCard
-        item={SAMPLE_AUDIOBOOK}
-        onOpen={vi.fn()}
-        saved={false}
-        onToggleSaved={vi.fn()}
-      />,
-    );
-    expect(html).toContain('aria-label="Save audiobook"');
-    expect(html).toContain('aria-pressed="false"');
-  });
-
-  it('renders save tool button with aria-pressed="true" when saved', () => {
-    const html = renderToStaticMarkup(
-      <AudiobookCoverCard
-        item={SAMPLE_AUDIOBOOK}
-        onOpen={vi.fn()}
-        saved={true}
-        onToggleSaved={vi.fn()}
-      />,
-    );
-    expect(html).toContain('aria-label="Remove from saved"');
-    expect(html).toContain('aria-pressed="true"');
+describe('AudiobookCoverCard stays clean', () => {
+  it('renders no tool buttons or overflow menus whether unsaved or saved', () => {
+    for (const saved of [[], SAMPLE_SAVED_ITEMS] as const) {
+      const html = renderToStaticMarkup(
+        <FeaturesProvider available={ALL_FEATURES}>
+          <TitleActionsProvider
+            csrfToken="csrf-123"
+            userId={1}
+            isAdmin={false}
+            navigate={vi.fn()}
+            skipFetch
+            initialSavedItems={saved}
+          >
+            <AudiobookCoverCard item={SAMPLE_AUDIOBOOK} onOpen={vi.fn()} />
+          </TitleActionsProvider>
+        </FeaturesProvider>,
+      );
+      expect(html).not.toContain('data-art-zone="tools"');
+      expect(html).not.toContain('data-art-zone="menu"');
+      expect(html.match(/<button[\s\S]*?<\/button>/g) ?? []).toHaveLength(1);
+    }
   });
 });
 
 describe('AudiobookDetailModal save button', () => {
-  it('renders Save button with aria-pressed="false" when not saved', () => {
+  it('renders icon-only Bookmark save key with aria-pressed="false" when not saved', () => {
     const html = renderToStaticMarkup(
       <FeaturesProvider available={ALL_FEATURES}>
-        <AudiobookDetailModal
-          item={SAMPLE_AUDIOBOOK}
-          onClose={vi.fn()}
+        <TitleActionsProvider
           csrfToken="csrf-123"
-          saved={false}
-          onToggleSaved={vi.fn()}
-        />
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          skipFetch
+          initialSavedItems={[]}
+        >
+          <AudiobookDetailModal
+            item={SAMPLE_AUDIOBOOK}
+            onClose={vi.fn()}
+            csrfToken="csrf-123"
+          />
+        </TitleActionsProvider>
       </FeaturesProvider>,
     );
     expect(html).toContain('aria-pressed="false"');
-    expect(html).toContain('>Save<');
+    expect(html).toContain('aria-label="Save audiobook"');
+    expect(html).toContain('title="Save audiobook"');
+    expect(html).toContain('lucide-bookmark');
   });
 
-  it('renders Saved button with aria-pressed="true" when saved', () => {
+  it('renders icon-only BookmarkCheck save key with aria-pressed="true" when saved', () => {
     const html = renderToStaticMarkup(
       <FeaturesProvider available={ALL_FEATURES}>
-        <AudiobookDetailModal
-          item={SAMPLE_AUDIOBOOK}
-          onClose={vi.fn()}
+        <TitleActionsProvider
           csrfToken="csrf-123"
-          saved={true}
-          onToggleSaved={vi.fn()}
-        />
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          skipFetch
+          initialSavedItems={SAMPLE_SAVED_ITEMS}
+        >
+          <AudiobookDetailModal
+            item={SAMPLE_AUDIOBOOK}
+            onClose={vi.fn()}
+            csrfToken="csrf-123"
+          />
+        </TitleActionsProvider>
       </FeaturesProvider>,
     );
     expect(html).toContain('aria-pressed="true"');
-    expect(html).toContain('>Saved<');
+    expect(html).toContain('aria-label="Remove from saved"');
+    expect(html).toContain('title="Remove from saved"');
+    expect(html).toContain('lucide-bookmark-check');
   });
 });
 

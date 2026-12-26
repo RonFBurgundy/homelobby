@@ -48,10 +48,12 @@ import {
 import {
   mapIssueError,
 } from '../../services/issues/index.js';
+import { listPlexUsernamesMap } from '../../db/index.js';
 import {
   errorMessage,
   parseDigits,
   requireSession,
+  resolveRequestScope,
   threadedIssueProvider,
 } from '../../routes/shared.js';
 import type { MusicRequestProvider } from '../../providers/index.js';
@@ -391,7 +393,7 @@ async function registerTrackseerrRoutesGated(
     },
   );
 
-  app.get<{ Querystring: { page?: string; pageSize?: string } }>(
+  app.get<{ Querystring: { page?: string; pageSize?: string; scope?: string } }>(
     '/api/requests/music/requests',
     {
       preHandler: [requireAuth],
@@ -399,17 +401,28 @@ async function registerTrackseerrRoutesGated(
     async (request, reply) => {
       const authSession = requireSession(request, reply);
       if (!authSession) return;
+      const scope = resolveRequestScope(request.query.scope, authSession.user.role);
       const rawPage = request.query.page;
       const rawPageSize = request.query.pageSize;
       const paged = rawPage !== undefined || rawPageSize !== undefined;
       const page = parseDigits(rawPage) ?? 1;
       const pageSize = parseDigits(rawPageSize) ?? 20;
       try {
-        const result = await trackseerr.listRequests(
-          authSession.user,
-          paged ? { page: Math.max(page, 1), pageSize: Math.min(Math.max(pageSize, 1), 100) } : {},
-        );
-        return MusicRequestsListResponseSchema.parse(result);
+        const result = await trackseerr.listRequests(authSession.user, {
+          ...(paged ? { page: Math.max(page, 1), pageSize: Math.min(Math.max(pageSize, 1), 100) } : {}),
+          allUsers: scope === 'all',
+        });
+        const plexUsernames = scope === 'all' ? listPlexUsernamesMap(core.db) : null;
+        const requests = result.requests.map((r) => ({
+          ...r,
+          requestedBy:
+            scope === 'all'
+              ? r.userId && plexUsernames
+                ? (plexUsernames.get(r.userId) ?? null)
+                : null
+              : r.requestedBy ?? authSession.user.username,
+        }));
+        return MusicRequestsListResponseSchema.parse({ ...result, scope, requests });
       } catch (err) {
         request.log.warn(
           { err: errorMessage(err) },

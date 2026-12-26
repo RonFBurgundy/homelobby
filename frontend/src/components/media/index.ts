@@ -32,6 +32,10 @@ export {
   type AudiobookDetailModalProps,
 } from './AudiobookDetailModal';
 export {
+  ReportIssueButton,
+  type ReportIssueButtonProps,
+} from './ReportIssueButton';
+export {
   ReportIssueModal,
   episodeOptions,
   type ReportIssueModalProps,

@@ -2,6 +2,10 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Bookmark, BookOpenText, Search } from 'lucide-react';
 import type { ComicBook, ComicLibrary, ComicSeries, ComicsResponse, SavedItem } from '@homelobby/shared';
 import {
+  comicSeriesFromGenreItem,
+  comicSeriesFromSavedItem,
+} from '../../actions';
+import {
   type CatalogPageRequest,
   fetchWithSignal,
   messageOf,
@@ -10,7 +14,7 @@ import {
   useSavedItems,
 } from '../../hooks';
 import { fetchComicSeries, fetchComics } from '../../services';
-import { ArtCard, OnboardingBanner, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
+import { ArtCard, OnboardingBanner, StatusChip, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { ComicSeriesDetailModal, ComicSeriesGrid, comicSavedId } from './comics/ComicParts';
 
@@ -60,20 +64,7 @@ export function ComicsView({
     noun: 'comic',
     logTag: 'ComicsView',
   });
-  const { saved: savedItems, savedIds, error: savedError } = savedState;
-
-  const toggleSaved = useCallback(
-    (entry: ComicSeries): Promise<void> =>
-      savedState.toggle({
-        kind: 'comic',
-        itemId: comicSavedId(entry),
-        title: entry.title,
-        authors: entry.authors,
-        coverUrl: entry.coverUrl,
-      }),
-    [savedState.toggle],
-  );
-  const handleUnsave = savedState.remove;
+  const { saved: savedItems, error: savedError } = savedState;
 
   const fetchComicsPage = useCallback(
     ({ query: q, page, signal }: CatalogPageRequest) =>
@@ -266,10 +257,7 @@ export function ComicsView({
         {activeTab === 'saved' ? (
           <SavedComicsGrid
             items={savedItems}
-            onUnsave={(itemId) => {
-              void handleUnsave(itemId);
-            }}
-            saveDisabled={!csrfToken}
+            onOpen={(item) => openSeries(comicSeriesFromSavedItem(item))}
           />
         ) : activeTab === 'genres' && configured !== false ? (
           <LibraryGenresPanel
@@ -283,6 +271,7 @@ export function ComicsView({
             itemsError={libraryGenres.itemsError}
             onSelectGenre={libraryGenres.selectGenre}
             onBack={libraryGenres.clearGenre}
+            onOpenItem={(item) => openSeries(comicSeriesFromGenreItem(item))}
           />
         ) : (
           <>
@@ -299,11 +288,6 @@ export function ComicsView({
                 series={series}
                 gridClass={cardGridClass(density, 'poster')}
                 onOpen={openSeries}
-                savedIds={savedIds}
-                onToggleSaved={(entry) => {
-                  void toggleSaved(entry);
-                }}
-                saveDisabled={!csrfToken}
               />
             ) : !loading && !error ? (
               <div className="flex flex-col items-center gap-2 py-12 text-center text-xs text-ink-muted">
@@ -347,11 +331,7 @@ export function ComicsView({
           hasMore={booksMore}
           onLoadMore={() => loadBooks(selected, books.length)}
           onClose={closeSeries}
-          saved={savedIds.has(comicSavedId(selected))}
-          onToggleSaved={() => {
-            void toggleSaved(selected);
-          }}
-          saveDisabled={!csrfToken}
+          csrfToken={csrfToken}
         />
       ) : null}
     </div>
@@ -360,14 +340,12 @@ export function ComicsView({
 
 export interface SavedComicsGridProps {
   readonly items: readonly SavedItem[];
-  readonly onUnsave: (itemId: string) => void;
-  readonly saveDisabled?: boolean;
+  readonly onOpen?: (item: SavedItem) => void;
 }
 
 export function SavedComicsGrid({
   items,
-  onUnsave,
-  saveDisabled = false,
+  onOpen,
 }: SavedComicsGridProps): JSX.Element {
   const density = useDensity();
   if (items.length === 0) {
@@ -395,17 +373,7 @@ export function SavedComicsGrid({
           subtitle={item.authors.join(', ') || 'Unknown creator'}
           priority={index < 6}
           tag={<StatusChip tone="neutral" label="COMIC" />}
-          tools={
-            <ToolButton
-              icon={<Bookmark className="fill-current text-amber" />}
-              label="Unsave"
-              ariaLabel={`Remove ${item.title} from saved`}
-              ariaPressed={true}
-              variant="accent"
-              disabled={saveDisabled}
-              onClick={() => onUnsave(item.itemId)}
-            />
-          }
+          onOpen={onOpen ? () => onOpen(item) : undefined}
         />
       ))}
     </div>

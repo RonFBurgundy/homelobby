@@ -14,7 +14,10 @@ import {
   IssueCommentSchema,
   IssueThreadResponseSchema,
   UpdateIssueStatusRequestSchema,
+  MediaBackendInfoSchema,
   MediaFeedSchema,
+  MediaRequestOptionsQuerySchema,
+  MediaRequestOptionsSchema,
   MediaRequestTypeSchema,
   SeerrDiscoverResponseSchema,
   SeerrGenresResponseSchema,
@@ -24,6 +27,7 @@ import {
   SeerrStudiosResponseSchema,
   SeerrHomeResponseSchema,
   SeerrIssuesListResponseSchema,
+  SeerrWatchlistAddSchema,
   SeerrWatchlistResponseSchema,
   SeerrCollectionSchema,
   SeerrMediaDetailSchema,
@@ -32,6 +36,7 @@ import {
   SeerrRequestsListResponseSchema,
   UpdateSeerrRequestSeasonsSchema,
 } from '@homelobby/shared';
+import { listUsers } from '../../db/index.js';
 import {
   mapIssueError,
 } from '../../services/issues/index.js';
@@ -39,6 +44,7 @@ import {
   errorMessage,
   parseRequestIdParam,
   requireSession,
+  resolveRequestScope,
   threadedIssueProvider,
 } from '../../routes/shared.js';
 import type { MediaRequestProvider } from '../../providers/index.js';
@@ -79,6 +85,90 @@ export async function registerSeerrRoutes(
   await registerSeerrAccountRoutes(app, deps);
 
   // --- Seerr (Movies & TV) ---
+
+  app.get(
+    '/api/requests/media/request-options',
+    {
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+
+      const parsedQuery = MediaRequestOptionsQuerySchema.safeParse(request.query);
+      if (!parsedQuery.success) {
+        return reply.code(400).send({ error: 'Invalid request options parameters' });
+      }
+
+      const backend = media();
+      if (!backend.requestOptions) {
+        return MediaRequestOptionsSchema.parse({
+          servers: [],
+          selected: {
+            serverId: null,
+            profileId: null,
+            rootFolder: null,
+            languageProfileId: null,
+            tags: [],
+          },
+          profiles: [],
+          rootFolders: [],
+          languageProfiles: [],
+          tags: [],
+          isAnime: false,
+          canAdvanced: false,
+          can4k: false,
+          canRequestAsOtherUser: false,
+          canBypassQuota: false,
+          users: [],
+        });
+      }
+
+      try {
+        const options = await backend.requestOptions(authSession.user, {
+          mediaType: parsedQuery.data.mediaType,
+          tmdbId: parsedQuery.data.tmdbId,
+          ...(parsedQuery.data.serverId !== undefined
+            ? { serverId: parsedQuery.data.serverId }
+            : {}),
+          ...(parsedQuery.data.is4k !== undefined ? { is4k: parsedQuery.data.is4k } : {}),
+          homeLobbyUsers: listUsers(core.db),
+        });
+        return MediaRequestOptionsSchema.parse(options);
+      } catch (err) {
+        if (err instanceof MediaBackendRefusal) {
+          return reply.code(err.status).send({ error: err.message, code: err.code });
+        }
+        request.log.warn(
+          { err: errorMessage(err), backend: backend.id },
+          'Failed to fetch media request options',
+        );
+        return reply.code(502).send({ error: `Unable to reach ${backend.label}` });
+      }
+    },
+  );
+
+  app.get(
+    '/api/requests/media/backend',
+    {
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+
+      const backend = media();
+      const viewer = backend.viewerCapabilities
+        ? await backend.viewerCapabilities(authSession.user)
+        : { request4kMovie: false, request4kTv: false };
+      return MediaBackendInfoSchema.parse({
+        id: backend.id,
+        label: backend.label,
+        capabilities: backend.capabilities,
+        viewer,
+      });
+    },
+  );
 
   app.get<{ Querystring: { feed?: string; q?: string; page?: string } }>(
     '/api/requests/media',
@@ -122,16 +212,52 @@ export async function registerSeerrRoutes(
         return reply.code(400).send({ error: 'Invalid media request payload' });
       }
 
+      const backend = media();
+      if (parsed.data.is4k === true) {
+        if (!backend.capabilities.request4k) {
+          return reply.code(400).send({
+            error: `4K requests are not supported by ${backend.label}`,
+          });
+        }
+        const viewer = backend.viewerCapabilities
+          ? await backend.viewerCapabilities(authSession.user)
+          : { request4kMovie: false, request4kTv: false };
+        const allowed =
+          parsed.data.mediaType === 'movie' ? viewer.request4kMovie : viewer.request4kTv;
+        if (!allowed) {
+          return reply.code(403).send({ error: 'You cannot request 4K' });
+        }
+      }
+
       try {
-        const created = await media().createRequest(authSession.user, parsed.data);
+        const created = await backend.createRequest(authSession.user, parsed.data);
         invalidateMediaCaches();
+        if (
+          parsed.data.onBehalfOfSeerrUserId !== undefined ||
+          parsed.data.ignoreQuota === true
+        ) {
+          request.log.info(
+            {
+              actorUserId: authSession.user.id,
+              actorUsername: authSession.user.username,
+              ...(parsed.data.onBehalfOfSeerrUserId !== undefined
+                ? { onBehalfOfSeerrUserId: parsed.data.onBehalfOfSeerrUserId }
+                : {}),
+              ...(parsed.data.ignoreQuota === true ? { ignoreQuota: true } : {}),
+              mediaType: parsed.data.mediaType,
+              mediaId: parsed.data.mediaId,
+              requestId: created.requestId,
+            },
+            'Media request submitted on behalf of user or bypassing quota',
+          );
+        }
         return reply.code(201).send(CreateMediaRequestResponseSchema.parse(created));
       } catch (err) {
         if (err instanceof MediaBackendRefusal) {
           return reply.code(err.status).send({ error: err.message, code: err.code });
         }
         request.log.warn(
-          { err: errorMessage(err), backend: media().id },
+          { err: errorMessage(err), backend: backend.id },
           'Failed to submit media request',
         );
         return reply.code(502).send({ error: 'Unable to submit media request' });
@@ -246,7 +372,7 @@ export async function registerSeerrRoutes(
     },
   );
 
-  app.get<{ Querystring: { filter?: string; take?: string; skip?: string } }>(
+  app.get<{ Querystring: { filter?: string; take?: string; skip?: string; scope?: string } }>(
     '/api/requests/media/requests',
     {
       preHandler: [requireAuth],
@@ -255,6 +381,7 @@ export async function registerSeerrRoutes(
       const authSession = requireSession(request, reply);
       if (!authSession) return;
 
+      const scope = resolveRequestScope(request.query.scope, authSession.user.role);
       const filter =
         typeof request.query.filter === 'string' && request.query.filter.trim().length > 0
           ? request.query.filter.trim().slice(0, 40)
@@ -273,6 +400,7 @@ export async function registerSeerrRoutes(
           filter,
           take,
           skip,
+          allUsers: scope === 'all',
         });
         return SeerrRequestsListResponseSchema.parse(result);
       } catch (err) {
@@ -332,8 +460,15 @@ export async function registerSeerrRoutes(
         return reply.code(400).send({ error: 'Invalid seasons' });
       }
 
+      const backend = media();
+      if (!backend.capabilities.editSeasons || !backend.updateRequestSeasons) {
+        return reply.code(409).send({
+          error: `Editing seasons is not supported by ${backend.label}`,
+        });
+      }
+
       try {
-        const updated = await seerr.updateRequestSeasons(
+        const updated = await backend.updateRequestSeasons(
           authSession.user,
           requestId,
           parsed.data.seasons,
@@ -341,6 +476,9 @@ export async function registerSeerrRoutes(
         invalidateMediaCaches();
         return SeerrRequestRecordSchema.parse(updated);
       } catch (err) {
+        if (err instanceof MediaBackendRefusal) {
+          return reply.code(err.status).send({ error: err.message, code: err.code });
+        }
         if (err instanceof SeerrHttpError && [400, 404, 409].includes(err.status)) {
           const messages: Record<number, string> = {
             400: 'Invalid request for this media',
@@ -350,8 +488,8 @@ export async function registerSeerrRoutes(
           return reply.code(err.status).send({ error: messages[err.status] });
         }
         request.log.warn(
-          { err: errorMessage(err) },
-          'Failed to update Seerr request seasons',
+          { err: errorMessage(err), backend: backend.id },
+          'Failed to update media request seasons',
         );
         return reply.code(502).send({ error: 'Unable to update media request' });
       }
@@ -546,6 +684,82 @@ export async function registerSeerrRoutes(
           'Failed to fetch Seerr watchlist',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
+      }
+    },
+  );
+
+  app.post(
+    '/api/requests/media/watchlist',
+    {
+      preHandler: [requireAuth, requireCsrf],
+    },
+    async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+
+      const parsed = SeerrWatchlistAddSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'Invalid watchlist payload' });
+      }
+
+      const backend = media();
+      if (!backend.capabilities.watchlist || !backend.addToWatchlist) {
+        return reply.code(409).send({
+          error: `Watchlist is not supported by ${backend.label}`,
+        });
+      }
+
+      try {
+        const result = await backend.addToWatchlist(authSession.user, parsed.data);
+        invalidateMediaCaches();
+        return result;
+      } catch (err) {
+        if (err instanceof MediaBackendRefusal) {
+          return reply.code(err.status).send({ error: err.message, code: err.code });
+        }
+        request.log.warn(
+          { err: errorMessage(err), backend: backend.id },
+          'Failed to add item to watchlist',
+        );
+        return reply.code(502).send({ error: `Unable to update watchlist on ${backend.label}` });
+      }
+    },
+  );
+
+  app.delete<{ Params: { tmdbId: string } }>(
+    '/api/requests/media/watchlist/:tmdbId',
+    {
+      preHandler: [requireAuth, requireCsrf],
+    },
+    async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+
+      const tmdbId = parseRequestIdParam(request.params.tmdbId);
+      if (tmdbId === null) {
+        return reply.code(400).send({ error: 'Invalid TMDB id' });
+      }
+
+      const backend = media();
+      if (!backend.capabilities.watchlist || !backend.removeFromWatchlist) {
+        return reply.code(409).send({
+          error: `Watchlist is not supported by ${backend.label}`,
+        });
+      }
+
+      try {
+        const result = await backend.removeFromWatchlist(authSession.user, tmdbId);
+        invalidateMediaCaches();
+        return result;
+      } catch (err) {
+        if (err instanceof MediaBackendRefusal) {
+          return reply.code(err.status).send({ error: err.message, code: err.code });
+        }
+        request.log.warn(
+          { err: errorMessage(err), backend: backend.id },
+          'Failed to remove item from watchlist',
+        );
+        return reply.code(502).send({ error: `Unable to update watchlist on ${backend.label}` });
       }
     },
   );

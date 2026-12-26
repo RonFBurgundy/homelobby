@@ -16,6 +16,7 @@ function DiscoverPage({ ctx }: { readonly ctx: PageContext }): JSX.Element {
       isAdmin={ctx.isAdmin}
       csrfToken={ctx.csrfToken}
       userId={ctx.user.id}
+      username={ctx.user.username}
       initialFilter={ctx.filter}
       browse={ctx.browse}
       onFilterChange={(filter) => navigate({ tab: 'discover', filter })}

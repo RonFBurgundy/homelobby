@@ -22,6 +22,7 @@ export const requestsPage: PageDef = {
       active
       csrfToken={ctx.csrfToken}
       userId={ctx.user.id}
+      isAdmin={ctx.isAdmin}
       onNavigate={ctx.navigate}
     />
   ),

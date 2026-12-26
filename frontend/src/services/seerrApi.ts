@@ -1,5 +1,7 @@
 import {
   CreateMediaRequestResponseSchema,
+  MediaBackendInfoSchema,
+  MediaRequestOptionsSchema,
   SeerrDiscoverResponseSchema,
   SeerrGenresResponseSchema,
   SeerrHomeResponseSchema,
@@ -17,7 +19,10 @@ import {
   SeerrRequestsListResponseSchema,
   type CreateMediaRequest,
   type CreateMediaRequestResponse,
+  type MediaBackendInfo,
+  type MediaRequestOptions,
   type MediaRequestType,
+  type RequestListScope,
   type SeerrDiscoverResponse,
   type SeerrGenresResponse,
   type SeerrHomeResponse,
@@ -27,6 +32,7 @@ import {
   type SeerrStudioMediaResponse,
   type SeerrStudiosResponse,
   type RecommendationsResponse,
+  type SeerrWatchlistAdd,
   type SeerrWatchlistResponse,
   type SeerrCollection,
   type SeerrMediaDetail,
@@ -38,6 +44,42 @@ import { mutationHeaders, requestJson, requestVoid } from './http';
 
 export interface FetchSeerrHomeOptions {
   readonly fresh?: boolean;
+}
+
+export async function fetchMediaBackendInfo(
+  fetchImpl: typeof fetch = fetch,
+): Promise<MediaBackendInfo> {
+  const data = await requestJson('/api/requests/media/backend', { method: 'GET' }, fetchImpl);
+  return MediaBackendInfoSchema.parse(data);
+}
+
+export interface FetchMediaRequestOptionsParams {
+  readonly mediaType: MediaRequestType;
+  readonly tmdbId: number;
+  readonly serverId?: number;
+  readonly is4k?: boolean;
+}
+
+export async function fetchMediaRequestOptions(
+  params: FetchMediaRequestOptionsParams,
+  fetchImpl: typeof fetch = fetch,
+): Promise<MediaRequestOptions> {
+  const searchParams = new URLSearchParams({
+    mediaType: params.mediaType,
+    tmdbId: String(params.tmdbId),
+  });
+  if (params.serverId !== undefined) {
+    searchParams.set('serverId', String(params.serverId));
+  }
+  if (params.is4k !== undefined) {
+    searchParams.set('is4k', params.is4k ? 'true' : 'false');
+  }
+  const data = await requestJson(
+    `/api/requests/media/request-options?${searchParams.toString()}`,
+    { method: 'GET' },
+    fetchImpl,
+  );
+  return MediaRequestOptionsSchema.parse(data);
 }
 
 export async function fetchSeerrHome(
@@ -70,6 +112,7 @@ export interface FetchSeerrRequestsParams {
   readonly filter?: string;
   readonly take?: number;
   readonly skip?: number;
+  readonly scope?: RequestListScope;
 }
 
 export async function fetchSeerrRequests(
@@ -85,6 +128,9 @@ export async function fetchSeerrRequests(
   }
   if (params.skip !== undefined && params.skip > 0) {
     searchParams.set('skip', String(params.skip));
+  }
+  if (params.scope) {
+    searchParams.set('scope', params.scope);
   }
   const qs = searchParams.toString();
   const url = qs.length > 0 ? `/api/requests/media/requests?${qs}` : '/api/requests/media/requests';
@@ -254,4 +300,37 @@ export async function fetchSeerrCollection(
     fetchImpl,
   );
   return SeerrCollectionSchema.parse(data);
+}
+
+/** Adds a title to the viewer's watchlist on the active media backend (needs `capabilities.watchlist`). */
+export async function addToSeerrWatchlist(
+  input: SeerrWatchlistAdd,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  await requestVoid(
+    '/api/requests/media/watchlist',
+    {
+      method: 'POST',
+      headers: mutationHeaders(csrfToken),
+      body: JSON.stringify(input),
+    },
+    fetchImpl,
+  );
+}
+
+/** Removes a title (by TMDB id) from the viewer's watchlist on the active media backend. */
+export async function removeFromSeerrWatchlist(
+  tmdbId: number,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  await requestVoid(
+    `/api/requests/media/watchlist/${tmdbId}`,
+    {
+      method: 'DELETE',
+      headers: mutationHeaders(csrfToken, false),
+    },
+    fetchImpl,
+  );
 }

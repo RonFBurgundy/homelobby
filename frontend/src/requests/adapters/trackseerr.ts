@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   FEATURE_IDS,
   createDefaultRequestStatusRegistry,
@@ -18,12 +18,18 @@ export function mapMusicStatus(req: MusicRequestRecord): RequestStatus {
   return requestStatusRegistry.map('trackseerr', req.status);
 }
 
-const fetchMusicSlice: SliceFetcher<MusicRequestRecord> = (skipPages, pageCount) =>
-  fetchMusicRequests({ page: skipPages + 1, pageSize: pageCount * REQUEST_PAGE_SIZE });
-
 function useTrackseerrRequestItems(ctx: RequestUiContext): RequestUiSource {
-  const { userId, csrfToken, runCancel } = ctx;
-  const paged = usePagedSource<MusicRequestRecord>(userId, fetchMusicSlice);
+  const { userId, csrfToken, runCancel, scope = 'mine' } = ctx;
+  const fetchSlice = useCallback<SliceFetcher<MusicRequestRecord>>(
+    (skipPages, pageCount) =>
+      fetchMusicRequests({
+        page: skipPages + 1,
+        pageSize: pageCount * REQUEST_PAGE_SIZE,
+        scope,
+      }),
+    [scope],
+  );
+  const paged = usePagedSource<MusicRequestRecord>(userId, fetchSlice);
 
   const records = paged.items;
   const items = useMemo((): readonly UnifiedRequestItem[] => {
@@ -42,6 +48,8 @@ function useTrackseerrRequestItems(ctx: RequestUiContext): RequestUiSource {
         status,
         createdAt: r.createdAt,
         sortTime: Date.parse(r.createdAt) || 0,
+        requestedBy: r.requestedBy ?? null,
+        ...(r.requestedByViewer !== undefined ? { requestedByViewer: r.requestedByViewer } : {}),
         canCancel: status === 'pending',
         onCancel: () => runCancel(key, () => deleteMusicRequest(r.id, csrfToken ?? '')),
         cancelRequest: () => deleteMusicRequest(r.id, csrfToken ?? '').then(() => undefined),

@@ -83,6 +83,7 @@ export interface DiscoverViewProps {
   readonly isAdmin: boolean;
   readonly csrfToken: string | null;
   readonly userId: number | null;
+  readonly username?: string | null;
   readonly initialFilter?: DiscoverFilter;
   readonly onFilterChange?: (filter: DiscoverFilter) => void;
   /** When set, the browse-collection page for this entity replaces the Discover feed. */
@@ -202,6 +203,7 @@ export function DiscoverView({
   isAdmin,
   csrfToken,
   userId,
+  username,
   initialFilter = 'all',
   onFilterChange,
   browse,
@@ -307,6 +309,7 @@ export function DiscoverView({
     isAdmin,
     csrfToken,
     userId,
+    ...(username !== undefined ? { username } : {}),
     reloadTick,
     filter,
     savedLayout,
@@ -451,7 +454,16 @@ export function DiscoverView({
     };
   }, [active, userId, reloadTick]);
 
-  const { openSeerrDetail, openMusicDetail, openBook, openAudiobook, openComic, openPodcast } = useMemo(
+  const {
+    openSeerrDetail,
+    openMusicDetail,
+    openMusicLibraryAlbum,
+    openMusicLibraryArtist,
+    openBook,
+    openAudiobook,
+    openComic,
+    openPodcast,
+  } = useMemo(
     () => createDetailOpeners(openDetail),
     [openDetail],
   );
@@ -907,6 +919,8 @@ export function DiscoverView({
             scrollContainerRef={scrollContainerRef}
             onOpenSeerrDetail={openSeerrDetail}
             onOpenMusicDetail={openMusicDetail}
+            onOpenMusicLibraryAlbum={openMusicLibraryAlbum}
+            onOpenMusicLibraryArtist={openMusicLibraryArtist}
             onRequestMusicItem={handleRequestMusicItem}
             musicRequestingId={musicRequestingId}
             onOpenLibraryBook={openBook}

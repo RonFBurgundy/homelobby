@@ -813,12 +813,22 @@ describe('shared lists leave switched-off features out', () => {
 
       await setEnabled(h, 'audiobooks', false);
       expect(titles((await call(h, 'user', 'GET', '/api/requests/recent')).body, 'items')).toEqual([]);
+      // Other fallback kinds (comics, podcasts, music_library) are still on, so the provider stays visible.
+      const partial = await call(h, 'user', 'GET', '/api/issues');
+      expect(ids(partial.body, 'providers')).toContain('books');
+      expect((await call(h, 'user', 'POST', '/api/issues/books', issueBody('audiobook'))).status).toBe(403);
+
+      await setEnabled(h, 'comics', false);
+      await setEnabled(h, 'podcasts', false);
+      await setEnabled(h, 'music_library', false);
       const none = await call(h, 'user', 'GET', '/api/issues');
       expect(ids(none.body, 'providers')).not.toContain('books');
-      expect((await call(h, 'user', 'POST', '/api/issues/books', issueBody('audiobook'))).status).toBe(403);
 
       await setEnabled(h, 'books', true);
       await setEnabled(h, 'audiobooks', true);
+      await setEnabled(h, 'comics', true);
+      await setEnabled(h, 'podcasts', true);
+      await setEnabled(h, 'music_library', true);
       expect(titles((await call(h, 'user', 'GET', '/api/requests/recent')).body, 'items').sort()).toEqual(both);
     });
   });

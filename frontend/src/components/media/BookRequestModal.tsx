@@ -1,14 +1,23 @@
 import { useEffect, useId, useState } from 'react';
-import { BookOpen, Check, Loader2, Star } from 'lucide-react';
-import { REQUEST_STATUS_LABELS, type BookDiscoverItem, type BookRequestKind, type RequestStatus } from '@homelobby/shared';
-import { postBookRequest } from '../../services';
+import { BookOpen, Star } from 'lucide-react';
+import {
+  REQUEST_STATUS_LABELS,
+  normalizeCrossFormatTitle,
+  type BookDiscoverItem,
+  type BookRequestKind,
+  type LibraryItemResponse,
+  type RequestStatus,
+} from '@homelobby/shared';
+import { fetchAudiobooks, fetchBooks, postBookRequest } from '../../services';
+import { TitleToolRow, bookDiscoverActionTarget } from '../../actions';
 import { Modal, StatusChip, toneForRequestStatus, useToast } from '../ui';
-import { AudiobookIcon } from './AudiobookIcon';
+import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
 
 export interface BookExistingRequest {
   readonly kind: BookRequestKind;
   readonly status: RequestStatus;
-  readonly onViewRequest: () => void;
+  readonly requestedBy?: string | null;
+  readonly onViewRequest?: () => void;
   readonly onOpenLibrary?: () => void;
 }
 
@@ -36,7 +45,9 @@ function formatSeriesBadge(name: string, position: number | null): string {
 }
 
 /**
- * Shared Obsidian modal for requesting a discovered book as an eBook or Audiobook.
+ * Shared Obsidian modal for requesting a discovered book as an eBook or Audiobook,
+ * backed by `TitleToolRow` and `LibraryFormatsPanel` when the title is already
+ * present in a library format.
  */
 export function BookRequestModal({
   book,
@@ -57,13 +68,67 @@ export function BookRequestModal({
   const [coverFailed, setCoverFailed] = useState<boolean>(false);
   const [submittingKind, setSubmittingKind] = useState<BookRequestKind | null>(null);
   const [requestedKinds, setRequestedKinds] = useState<Set<BookRequestKind>>(() => new Set());
+  const [libraryPrimary, setLibraryPrimary] = useState<LibraryItemResponse | null>(null);
 
   useEffect(() => {
     setNote('');
     setCoverFailed(false);
     setSubmittingKind(null);
     setRequestedKinds(new Set());
+    setLibraryPrimary(null);
   }, [book?.id]);
+
+  useEffect(() => {
+    if (!book || (!hasEbook && !hasAudiobook)) {
+      setLibraryPrimary(null);
+      return;
+    }
+    let cancelled = false;
+    const normalizedTarget = normalizeCrossFormatTitle(book.title);
+
+    const resolveLibraryEntry = async (): Promise<void> => {
+      if (hasEbook) {
+        try {
+          const res = await fetchBooks({ feed: 'all', query: book.title });
+          if (cancelled) return;
+          if (res.configured) {
+            const matched =
+              res.books.find(
+                (candidate) => normalizeCrossFormatTitle(candidate.title) === normalizedTarget,
+              ) ?? res.books[0];
+            if (matched) {
+              setLibraryPrimary({ format: 'ebook', sourceId: 'calibre-web', item: matched });
+              return;
+            }
+          }
+        } catch (err: unknown) {
+          console.warn('[BookRequestModal] Failed to resolve matching ebook:', err);
+        }
+      }
+      if (hasAudiobook) {
+        try {
+          const res = await fetchAudiobooks({ q: book.title, limit: 8 });
+          if (cancelled) return;
+          if (res.configured) {
+            const matched =
+              res.items.find(
+                (candidate) => normalizeCrossFormatTitle(candidate.title) === normalizedTarget,
+              ) ?? res.items[0];
+            if (matched) {
+              setLibraryPrimary({ format: 'audiobook', sourceId: 'audiobookshelf', item: matched });
+            }
+          }
+        } catch (err: unknown) {
+          console.warn('[BookRequestModal] Failed to resolve matching audiobook:', err);
+        }
+      }
+    };
+
+    void resolveLibraryEntry();
+    return () => {
+      cancelled = true;
+    };
+  }, [book, hasEbook, hasAudiobook]);
 
   if (!book) {
     return null;
@@ -117,190 +182,137 @@ export function BookRequestModal({
 
   const ebookRequested = requestedKinds.has('ebook');
   const audiobookRequested = requestedKinds.has('audiobook');
-  const isBusy = submittingKind !== null;
 
-  const footer = (
-    <>
-        {existingRequest ? (
-          <div className="flex w-full flex-wrap items-center justify-end gap-2">
-            {existingRequest.status === 'available' && existingRequest.onOpenLibrary && (
-              <button
-                type="button"
-                onClick={existingRequest.onOpenLibrary}
-                className="tape-deck-btn h-9 px-3.5 text-xs text-amber"
-              >
-                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Open in library</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={existingRequest.onViewRequest}
-              className="tape-deck-btn h-9 px-3.5 text-xs text-amber"
-            >
-              <span>View request</span>
-            </button>
-          </div>
-        ) : (
-          <div className="flex w-full flex-wrap items-center justify-end gap-2">
-            {!ebookLookupPending && (
-              <button
-                type="button"
-                disabled={isBusy || ebookRequested || hasEbook || !canRequest}
-                onClick={() => void handleRequest('ebook')}
-                className="tape-deck-btn h-9 px-3.5 text-xs text-amber disabled:opacity-50"
-              >
-                {submittingKind === 'ebook' ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : ebookRequested || hasEbook ? (
-                  <Check className="h-3.5 w-3.5 text-status-success" aria-hidden="true" />
-                ) : (
-                  <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>
-                  {hasEbook ? 'In ebook library' : ebookRequested ? 'eBook Requested' : 'Request eBook'}
-                </span>
-              </button>
-            )}
+  const actionTarget = bookDiscoverActionTarget(book, {
+    canRequest,
+    hasEbook,
+    hasAudiobook,
+    ebookLookupPending,
+    audiobookLookupPending,
+    submittingKind,
+    ebookRequested,
+    audiobookRequested,
+    note,
+    onRequest: handleRequest,
+    onRequested,
+    existingRequest,
+    onBeforeNavigate: onClose,
+  });
 
-            {!audiobookLookupPending && (
-              <button
-                type="button"
-                disabled={isBusy || audiobookRequested || hasAudiobook || !canRequest}
-                onClick={() => void handleRequest('audiobook')}
-                className="tape-deck-btn h-9 px-3.5 text-xs text-amber disabled:opacity-50"
-              >
-                {submittingKind === 'audiobook' ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : audiobookRequested || hasAudiobook ? (
-                  <Check className="h-3.5 w-3.5 text-status-success" aria-hidden="true" />
-                ) : (
-                  <AudiobookIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>
-                  {hasAudiobook
-                    ? 'In audiobook library'
-                    : audiobookRequested
-                      ? 'Audiobook requested'
-                      : 'Request audiobook'}
-                </span>
-              </button>
-            )}
-          </div>
-        )}
-    </>
-  );
+  const formatsCtx: LibraryFormatContext = {
+    csrfToken,
+    onOpenAccount: onClose,
+  };
 
   return (
-    <>
-      <Modal
-        open
-        onClose={onClose}
-        title={book.title}
-        size="lg"
-        closeLabel="Close book request modal"
-        footer={footer}
-      >
-          <div className="flex flex-col gap-5 sm:flex-row">
-            <div className="mx-auto aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-card border border-line bg-card sm:mx-0">
-              {book.coverUrl && !coverFailed ? (
-                <img
-                  src={book.coverUrl}
-                  alt={`Cover for ${book.title}`}
-                  loading="lazy"
-                  decoding="async"
-                  onError={() => setCoverFailed(true)}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center bg-elevated text-ink-muted">
-                  <BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />
-                </div>
-              )}
+    <Modal
+      open
+      onClose={onClose}
+      title={book.title}
+      size="lg"
+      closeLabel="Close book request modal"
+    >
+      <div className="flex flex-col gap-5 sm:flex-row">
+        <div className="mx-auto aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-card border border-line bg-card sm:mx-0">
+          {book.coverUrl && !coverFailed ? (
+            <img
+              src={book.coverUrl}
+              alt={`Cover for ${book.title}`}
+              loading="lazy"
+              decoding="async"
+              onError={() => setCoverFailed(true)}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center bg-elevated text-ink-muted">
+              <BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />
             </div>
+          )}
+        </div>
 
-            <div className="min-w-0 flex-1 space-y-3">
-              <div>
-                <h4 className="text-base font-semibold text-ink">
-                  {book.title}
-                </h4>
-                <p className="mt-0.5 text-xs text-amber">
-                  {book.authors.length > 0 ? book.authors.join(', ') : 'Unknown author'}
-                </p>
-                {book.year !== null && (
-                  <p className="mt-0.5 text-micro text-ink-muted">
-                    Published {book.year}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {hasEbook && (
-                  <span className="inline-flex items-center gap-1 rounded-ctl border border-status-success/40 bg-status-success/10 px-2 py-0.5 font-mono text-micro uppercase tracking-wider text-status-success">
-                    <BookOpen className="h-3 w-3" aria-hidden="true" />
-                    <span>In ebook library</span>
-                  </span>
-                )}
-                {hasAudiobook && (
-                  <span className="inline-flex items-center gap-1 rounded-ctl border border-status-success/40 bg-status-success/10 px-2 py-0.5 font-mono text-micro uppercase tracking-wider text-status-success">
-                    <AudiobookIcon className="h-3 w-3" aria-hidden="true" />
-                    <span>In audiobook library</span>
-                  </span>
-                )}
-                {book.rating !== null && (
-                  <span className="inline-flex items-center gap-1 rounded-ctl border border-amber/50 bg-obsidian px-2 py-0.5 font-mono text-micro text-amber">
-                    <Star className="h-3 w-3 fill-amber text-amber" aria-hidden="true" />
-                    <span>{book.rating.toFixed(1)}</span>
-                  </span>
-                )}
-                {book.seriesName && (
-                  <span className="rounded-ctl border border-line bg-card px-2 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
-                    {formatSeriesBadge(book.seriesName, book.seriesPosition)}
-                  </span>
-                )}
-                {existingRequest ? (
-                  <StatusChip
-                    tone={toneForRequestStatus(existingRequest.status)}
-                    label={REQUEST_STATUS_LABELS[existingRequest.status]}
-                  />
-                ) : (
-                  <span className="rounded-ctl border border-line bg-elevated px-2 py-0.5 font-mono text-micro uppercase tracking-wider text-ink-secondary">
-                    {providerLabel(book.provider)}
-                  </span>
-                )}
-              </div>
-
-              {book.description ? (
-                <p className="whitespace-pre-line text-xs leading-relaxed text-ink-secondary">
-                  {book.description}
-                </p>
-              ) : (
-                <p className="text-xs text-ink-muted">No description available.</p>
-              )}
-
-              {!existingRequest && (
-              <div className="pt-1">
-                  <label
-                    htmlFor={noteInputId}
-                    className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary"
-                  >
-                    Request Note (Optional)
-                  </label>
-                  <input
-                    id={noteInputId}
-                    name="book-request-note"
-                    type="text"
-                    maxLength={300}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Edition, narrator, or format preference…"
-                    className="h-9 w-full rounded-ctl border border-line bg-obsidian px-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
-                  />
-                </div>
-              )}
-            </div>
+        <div className="min-w-0 flex-1 space-y-3">
+          <div>
+            <h4 className="text-base font-semibold text-ink">
+              {book.title}
+            </h4>
+            <p className="mt-0.5 text-xs text-amber">
+              {book.authors.length > 0 ? book.authors.join(', ') : 'Unknown author'}
+            </p>
+            {book.year !== null && (
+              <p className="mt-0.5 text-micro text-ink-muted">
+                Published {book.year}
+              </p>
+            )}
           </div>
-      </Modal>
-    </>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {book.rating !== null && (
+              <span className="inline-flex items-center gap-1 rounded-ctl border border-amber/50 bg-obsidian px-2 py-0.5 font-mono text-micro text-amber">
+                <Star className="h-3 w-3 fill-amber text-amber" aria-hidden="true" />
+                <span>{book.rating.toFixed(1)}</span>
+              </span>
+            )}
+            {book.seriesName && (
+              <span className="rounded-ctl border border-line bg-card px-2 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
+                {formatSeriesBadge(book.seriesName, book.seriesPosition)}
+              </span>
+            )}
+            {existingRequest ? (
+              <StatusChip
+                tone={toneForRequestStatus(existingRequest.status)}
+                label={REQUEST_STATUS_LABELS[existingRequest.status]}
+              />
+            ) : (
+              <>
+                <span className="rounded-ctl border border-line bg-elevated px-2 py-0.5 font-mono text-micro uppercase tracking-wider text-ink-secondary">
+                  {providerLabel(book.provider)}
+                </span>
+                {hasEbook && !ebookLookupPending && (
+                  <StatusChip tone="success" label="In ebook library" />
+                )}
+                {hasAudiobook && !audiobookLookupPending && (
+                  <StatusChip tone="success" label="In audiobook library" />
+                )}
+              </>
+            )}
+          </div>
+
+          <TitleToolRow target={actionTarget} csrfToken={csrfToken} />
+
+          {book.description ? (
+            <p className="whitespace-pre-line text-xs leading-relaxed text-ink-secondary">
+              {book.description}
+            </p>
+          ) : (
+            <p className="text-xs text-ink-muted">No description available.</p>
+          )}
+
+          {!existingRequest && (
+            <div className="pt-1">
+              <label
+                htmlFor={noteInputId}
+                className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary"
+              >
+                Request Note (Optional)
+              </label>
+              <input
+                id={noteInputId}
+                name="book-request-note"
+                type="text"
+                maxLength={300}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Edition, narrator, or format preference…"
+                className="h-9 w-full rounded-ctl border border-line bg-obsidian px-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {libraryPrimary !== null && (
+        <LibraryFormatsPanel primary={libraryPrimary} ctx={formatsCtx} />
+      )}
+    </Modal>
   );
 }

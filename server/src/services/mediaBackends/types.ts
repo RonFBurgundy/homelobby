@@ -2,10 +2,14 @@ import type {
   AuthUser,
   CreateMediaRequest,
   CreateMediaRequestResponse,
+  MediaBackendCapabilities,
+  MediaBackendViewerCapabilities,
+  MediaRequestOptions,
   MediaRequestType,
   SeerrDiscoverResponse,
   SeerrHomeResponse,
   SeerrMediaDetail,
+  SeerrRequestRecord,
   SeerrRequestsListResponse,
   MediaFeed,
 } from '@homelobby/shared';
@@ -45,6 +49,20 @@ export interface MediaRequestBackend {
   readonly label: string;
   /** Lower wins when several configured backends exist. Ties keep registration order. */
   readonly priority: number;
+  readonly capabilities: Readonly<MediaBackendCapabilities>;
+  /** Optional: per-viewer capabilities (e.g. 4K movie/TV eligibility). */
+  viewerCapabilities?(user: AuthUser): Promise<MediaBackendViewerCapabilities>;
+  /** Optional: Seerr-style advanced request options (servers, profiles, root folders, tags, anime defaults). */
+  requestOptions?(
+    user: AuthUser,
+    input: {
+      readonly mediaType: MediaRequestType;
+      readonly tmdbId: number;
+      readonly serverId?: number;
+      readonly is4k?: boolean;
+      readonly homeLobbyUsers?: ReadonlyArray<AuthUser>;
+    },
+  ): Promise<MediaRequestOptions>;
   isConfigured(): boolean;
   discover(params: MediaBackendDiscoverParams): Promise<SeerrDiscoverResponse>;
   discoverHome(): Promise<SeerrHomeResponse>;
@@ -62,6 +80,18 @@ export interface MediaRequestBackend {
   ): Promise<SeerrRequestsListResponse>;
   /** Throws `MediaBackendRefusal` when the user may not cancel it. */
   deleteRequest(user: AuthUser, requestId: number): Promise<{ readonly ok: true }>;
+  /** Optional: only backends with `capabilities.editSeasons` implement this. */
+  updateRequestSeasons?(
+    user: AuthUser,
+    requestId: number,
+    seasons: ReadonlyArray<number>,
+  ): Promise<SeerrRequestRecord>;
+  /** Optional: only backends with `capabilities.watchlist` implement these. */
+  addToWatchlist?(
+    user: AuthUser,
+    input: { readonly tmdbId: number; readonly mediaType: MediaRequestType },
+  ): Promise<{ readonly ok: true }>;
+  removeFromWatchlist?(user: AuthUser, tmdbId: number): Promise<{ readonly ok: true }>;
 }
 
 export interface MediaBackendRegistry {

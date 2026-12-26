@@ -122,6 +122,15 @@ export function markNotificationRead(
   return true;
 }
 
+/** User-scoped: returns false when the id does not exist or belongs to someone else. */
+export function deleteNotification(db: Database.Database, userId: number, id: number): boolean {
+  return (
+    db
+      .prepare<[number, number]>('DELETE FROM user_notifications WHERE id = ? AND user_id = ?')
+      .run(id, userId).changes > 0
+  );
+}
+
 export function markAllNotificationsRead(db: Database.Database, userId: number): number {
   return db
     .prepare<[string, number]>(

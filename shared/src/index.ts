@@ -28,6 +28,7 @@ export * from './connections.js';
 export * from './collectionGaps.js';
 export * from './savedItems.js';
 export * from './banners.js';
+export * from './titleLinks.js';
 
 export const HttpUrlSchema = z
   .string()
@@ -373,6 +374,14 @@ export const SeerrWatchlistResponseSchema = z.object({
 });
 export type SeerrWatchlistResponse = z.infer<typeof SeerrWatchlistResponseSchema>;
 
+export const SeerrWatchlistAddSchema = z
+  .object({
+    tmdbId: z.number().int().positive(),
+    mediaType: MediaRequestTypeSchema,
+  })
+  .strict();
+export type SeerrWatchlistAdd = z.infer<typeof SeerrWatchlistAddSchema>;
+
 export const SeerrSeasonInfoSchema = z.object({
   seasonNumber: z.number().int().nonnegative(),
   name: z.string().min(1),
@@ -542,8 +551,106 @@ export const CreateMediaRequestSchema = z.object({
   mediaId: z.number().int().positive(),
   seasons: z.union([z.literal('all'), z.array(z.number().int().positive()).min(1)]).optional(),
   is4k: z.boolean().optional(),
+  serverId: z.number().int().nonnegative().optional(),
+  profileId: z.number().int().nonnegative().optional(),
+  rootFolder: z.string().min(1).max(512).optional(),
+  languageProfileId: z.number().int().nonnegative().optional(),
+  tags: z.array(z.number().int().nonnegative()).max(50).optional(),
+  onBehalfOfSeerrUserId: z.number().int().positive().optional(),
+  ignoreQuota: z.boolean().optional(),
 });
 export type CreateMediaRequest = z.infer<typeof CreateMediaRequestSchema>;
+
+export const MediaRequestServerOptionSchema = z.object({
+  id: z.number().int().nonnegative(),
+  name: z.string(),
+  is4k: z.boolean(),
+  isDefault: z.boolean(),
+});
+export type MediaRequestServerOption = z.infer<typeof MediaRequestServerOptionSchema>;
+
+export const MediaRequestProfileOptionSchema = z.object({
+  id: z.number().int().nonnegative(),
+  name: z.string(),
+});
+export type MediaRequestProfileOption = z.infer<typeof MediaRequestProfileOptionSchema>;
+
+export const MediaRequestRootFolderOptionSchema = z.object({
+  id: z.number().int().nonnegative(),
+  path: z.string(),
+  freeSpace: z.number().nonnegative().nullable(),
+});
+export type MediaRequestRootFolderOption = z.infer<typeof MediaRequestRootFolderOptionSchema>;
+
+export const MediaRequestLanguageProfileOptionSchema = z.object({
+  id: z.number().int().nonnegative(),
+  name: z.string(),
+});
+export type MediaRequestLanguageProfileOption = z.infer<
+  typeof MediaRequestLanguageProfileOptionSchema
+>;
+
+export const MediaRequestTagOptionSchema = z.object({
+  id: z.number().int().nonnegative(),
+  label: z.string(),
+});
+export type MediaRequestTagOption = z.infer<typeof MediaRequestTagOptionSchema>;
+
+export const MediaRequestSelectedOptionsSchema = z.object({
+  serverId: z.number().int().nonnegative().nullable(),
+  profileId: z.number().int().nonnegative().nullable(),
+  rootFolder: z.string().nullable(),
+  languageProfileId: z.number().int().nonnegative().nullable(),
+  tags: z.array(z.number().int().nonnegative()),
+});
+export type MediaRequestSelectedOptions = z.infer<typeof MediaRequestSelectedOptionsSchema>;
+
+export const MediaRequestUserOptionSchema = z.object({
+  id: z.number().int().positive(),
+  displayName: z.string(),
+  homeLobbyUserId: z.number().int().positive().nullable(),
+  homeLobbyUsername: z.string().nullable(),
+});
+export type MediaRequestUserOption = z.infer<typeof MediaRequestUserOptionSchema>;
+
+export const MediaRequestOptionsSchema = z.object({
+  servers: z.array(MediaRequestServerOptionSchema),
+  selected: MediaRequestSelectedOptionsSchema,
+  profiles: z.array(MediaRequestProfileOptionSchema),
+  rootFolders: z.array(MediaRequestRootFolderOptionSchema),
+  languageProfiles: z.array(MediaRequestLanguageProfileOptionSchema),
+  tags: z.array(MediaRequestTagOptionSchema),
+  isAnime: z.boolean(),
+  canAdvanced: z.boolean(),
+  can4k: z.boolean(),
+  canRequestAsOtherUser: z.boolean(),
+  canBypassQuota: z.boolean(),
+  users: z.array(MediaRequestUserOptionSchema),
+});
+export type MediaRequestOptions = z.infer<typeof MediaRequestOptionsSchema>;
+
+const PositiveIntStringSchema = z
+  .string()
+  .regex(/^\d+$/)
+  .transform((v) => Number.parseInt(v, 10))
+  .pipe(z.number().int().positive());
+
+const NonNegativeIntStringSchema = z
+  .string()
+  .regex(/^\d+$/)
+  .transform((v) => Number.parseInt(v, 10))
+  .pipe(z.number().int().nonnegative());
+
+export const MediaRequestOptionsQuerySchema = z.object({
+  mediaType: MediaRequestTypeSchema,
+  tmdbId: PositiveIntStringSchema,
+  serverId: NonNegativeIntStringSchema.optional(),
+  is4k: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+});
+export type MediaRequestOptionsQuery = z.infer<typeof MediaRequestOptionsQuerySchema>;
 
 export const CreateMediaRequestResponseSchema = z.object({
   ok: z.literal(true),
@@ -561,6 +668,9 @@ export const SeerrRequestStatusSchema = z.enum([
 ]);
 export type SeerrRequestStatus = z.infer<typeof SeerrRequestStatusSchema>;
 
+export const RequestListScopeSchema = z.enum(['mine', 'all']);
+export type RequestListScope = z.infer<typeof RequestListScopeSchema>;
+
 export const SeerrRequestRecordSchema = z.object({
   id: z.number().int().positive(),
   mediaType: MediaRequestTypeSchema,
@@ -573,6 +683,7 @@ export const SeerrRequestRecordSchema = z.object({
   is4k: z.boolean(),
   seasons: z.array(z.number().int().positive()),
   requestedBy: z.string().nullable(),
+  requestedByViewer: z.boolean().optional(),
   createdAt: z.string(),
 });
 export type SeerrRequestRecord = z.infer<typeof SeerrRequestRecordSchema>;
@@ -584,13 +695,35 @@ export type UpdateSeerrRequestSeasons = z.infer<typeof UpdateSeerrRequestSeasons
 
 export const SeerrRequestsListResponseSchema = z.object({
   configured: z.boolean(),
-  scope: z.literal('mine'),
+  scope: RequestListScopeSchema,
   totalResults: z.number().int().nonnegative(),
   requests: z.array(SeerrRequestRecordSchema),
   hasMore: z.boolean().default(false),
   seerrUrl: z.string().nullable().optional().default(null),
 });
 export type SeerrRequestsListResponse = z.infer<typeof SeerrRequestsListResponseSchema>;
+
+export const MediaBackendCapabilitiesSchema = z.object({
+  editSeasons: z.boolean(),
+  request4k: z.boolean(),
+  cancelOwn: z.boolean(),
+  watchlist: z.boolean(),
+});
+export type MediaBackendCapabilities = z.infer<typeof MediaBackendCapabilitiesSchema>;
+
+export const MediaBackendViewerCapabilitiesSchema = z.object({
+  request4kMovie: z.boolean(),
+  request4kTv: z.boolean(),
+});
+export type MediaBackendViewerCapabilities = z.infer<typeof MediaBackendViewerCapabilitiesSchema>;
+
+export const MediaBackendInfoSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  capabilities: MediaBackendCapabilitiesSchema,
+  viewer: MediaBackendViewerCapabilitiesSchema,
+});
+export type MediaBackendInfo = z.infer<typeof MediaBackendInfoSchema>;
 
 // --- TrackSeerr (Music Requests) ---
 
@@ -717,6 +850,8 @@ export type RequestGroup = z.infer<typeof RequestGroupSchema>;
 export const MusicRequestRecordSchema = z.object({
   id: z.string().min(1),
   userId: z.string().nullable(),
+  requestedBy: z.string().nullable().optional(),
+  requestedByViewer: z.boolean().optional(),
   itemType: MusicItemTypeSchema,
   title: z.string().min(1),
   artist: z.string(),
@@ -732,7 +867,7 @@ export type MusicRequestRecord = z.infer<typeof MusicRequestRecordSchema>;
 
 export const MusicRequestsListResponseSchema = z.object({
   configured: z.boolean(),
-  scope: z.literal('mine'),
+  scope: RequestListScopeSchema,
   requests: z.array(MusicRequestRecordSchema),
   total: z.number().int().nonnegative().nullable().default(null),
   hasMore: z.boolean().default(false),
@@ -1102,6 +1237,8 @@ export const BookRequestRecordSchema = z.object({
   id: z.number().int().positive(),
   userId: z.number().int().positive(),
   username: z.string().min(1),
+  requestedBy: z.string().nullable().optional(),
+  requestedByViewer: z.boolean().optional(),
   kind: BookRequestKindSchema,
   externalId: z.string().nullable(),
   title: z.string().min(1),
@@ -1125,6 +1262,7 @@ export const BookRequestRecordSchema = z.object({
 export type BookRequestRecord = z.infer<typeof BookRequestRecordSchema>;
 
 export const BookRequestsListResponseSchema = z.object({
+  scope: RequestListScopeSchema.default('mine'),
   requests: z.array(BookRequestRecordSchema),
   hasMore: z.boolean().default(false),
   shelfmarkUrl: z.string().nullable(),
@@ -2029,6 +2167,8 @@ export const IssueProviderInfoSchema = z.object({
   id: IssueSlugSchema,
   label: z.string().min(1),
   domain: IssueSlugSchema,
+  /** Optional per-target-kind domain mapping for multi-kind providers; omitted by single-domain providers. */
+  kindDomains: z.record(IssueSlugSchema, IssueSlugSchema).optional(),
   capabilities: IssueProviderCapabilitiesSchema,
   issueTypes: z.array(z.object({ id: z.string().min(1), label: z.string().min(1) })),
   detailFields: z.array(IssueDetailFieldSchema).default([]),
@@ -2064,7 +2204,13 @@ export const CreateIssueRequestSchema = z.object({
 });
 export type CreateIssueRequest = z.infer<typeof CreateIssueRequestSchema>;
 
-export const LocalMediaIssueDomainSchema = z.enum(['book', 'audiobook']);
+export const LocalMediaIssueDomainSchema = z.enum([
+  'book',
+  'audiobook',
+  'comic',
+  'podcast',
+  'music_library_item',
+]);
 export type LocalMediaIssueDomain = z.infer<typeof LocalMediaIssueDomainSchema>;
 
 export const LocalMediaIssueTypeSchema = z.enum([

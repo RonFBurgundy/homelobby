@@ -5,7 +5,9 @@ import { shouldShowMusicViewToggle } from '../components/music/tasteMap/musicVie
 import { TasteTuningButton, TasteTuningModal } from '../components/music/TasteTuningModal';
 import { browseRowKey, listBrowseSources, loadBrowseEntities } from '../components/browse';
 import { SeerrRequestsPanel } from '../components/views/requests/SeerrRequestsPanel';
+import { isRecordOwnedByViewer } from '../actions/ownership';
 import { refFromRecentRequest, type DetailRef } from '../detail';
+import { requestsFocusForRecentRequest, setRequestsFocus } from '../navigation/requestsFocus';
 import {
   FEATURE_IDS,
   type RecentRequestItem,
@@ -191,22 +193,30 @@ const recentProvider: DiscoverRowProvider = {
   order: 10,
   declaredSlots: [{ key: 'recently_requested', title: 'Recently requested', density: 'poster', likelyPresent: true }],
   useProvider(ctx) {
-    const { openDetail, closeDetail, onNavigate } = ctx;
+    const { openDetail, closeDetail, onNavigate, username, isAdmin } = ctx;
     const openRecentRequest = useCallback(
       (req: RecentRequestItem): void => {
         const ref = refFromRecentRequest(req);
         if (ref === null) {
           return;
         }
+        const canView = isAdmin || isRecordOwnedByViewer(req, username);
         openDetail(ref, {
           existingRequest: req,
-          onViewRequest: () => {
-            closeDetail();
-            onNavigate('requests');
-          },
+          ...(canView
+            ? {
+                onViewRequest: () => {
+                  setRequestsFocus(
+                    requestsFocusForRecentRequest(req, isAdmin ? 'all' : undefined),
+                  );
+                  closeDetail();
+                  onNavigate('requests');
+                },
+              }
+            : {}),
         });
       },
-      [openDetail, closeDetail, onNavigate],
+      [openDetail, closeDetail, onNavigate, username, isAdmin],
     );
     const recent = useRecentRequestsRow({
       active: ctx.active,

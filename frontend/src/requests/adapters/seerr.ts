@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   FEATURE_IDS,
   createDefaultRequestStatusRegistry,
@@ -7,7 +7,11 @@ import {
 } from '@homelobby/shared';
 import { Film, Tv } from 'lucide-react';
 import { cancelSeerrRequest, fetchSeerrRequests } from '../../services';
-import { buildSeerrReport, type ReportIssueDescriptor } from '../../components/views/issues/issuesRegistry';
+import {
+  buildMediaReport,
+  type ReportIssueDescriptor,
+} from '../../components/views/issues/issuesRegistry';
+import { mediaRequestRowActionTarget } from '../../actions';
 import { REQUEST_PAGE_SIZE } from '../../components/views/requests/requestPaging';
 import { usePagedSource, type SliceFetcher } from '../usePagedSource';
 import type { RequestUiAdapter, RequestUiContext, RequestUiSource, UnifiedRequestItem } from '../types';
@@ -18,11 +22,17 @@ export function mapSeerrStatus(req: SeerrRequestRecord): RequestStatus {
   return requestStatusRegistry.map('seerr', { status: req.status, mediaStatus: req.mediaStatus });
 }
 
-/** Builds an issue report descriptor for a Seerr request when Seerr tracks the media and it is available. */
-export function seerrRequestIssueTarget(r: SeerrRequestRecord): ReportIssueDescriptor | null {
+/**
+ * Builds an issue report descriptor for a media request (including pending and processing
+ * requests per audit #12) using the active media issue provider.
+ */
+export function seerrRequestIssueTarget(
+  r: SeerrRequestRecord,
+  provider: string = 'seerr',
+): ReportIssueDescriptor | null {
   if (r.mediaId <= 0) return null;
-  if (r.mediaStatus !== 'available' && r.mediaStatus !== 'partially_available') return null;
-  return buildSeerrReport(
+  return buildMediaReport(
+    provider,
     r.mediaId,
     r.title,
     r.mediaType,
@@ -30,12 +40,18 @@ export function seerrRequestIssueTarget(r: SeerrRequestRecord): ReportIssueDescr
   );
 }
 
-const fetchSeerrSlice: SliceFetcher<SeerrRequestRecord> = (skipPages, pageCount) =>
-  fetchSeerrRequests({ take: pageCount * REQUEST_PAGE_SIZE, skip: skipPages * REQUEST_PAGE_SIZE });
-
 function useSeerrRequestItems(ctx: RequestUiContext): RequestUiSource {
-  const { userId, csrfToken, runCancel } = ctx;
-  const paged = usePagedSource<SeerrRequestRecord>(userId, fetchSeerrSlice);
+  const { userId, csrfToken, runCancel, scope = 'mine' } = ctx;
+  const fetchSlice = useCallback<SliceFetcher<SeerrRequestRecord>>(
+    (skipPages, pageCount) =>
+      fetchSeerrRequests({
+        take: pageCount * REQUEST_PAGE_SIZE,
+        skip: skipPages * REQUEST_PAGE_SIZE,
+        scope,
+      }),
+    [scope],
+  );
+  const paged = usePagedSource<SeerrRequestRecord>(userId, fetchSlice);
   const [seasonOverrides, setSeasonOverrides] = useState<ReadonlyMap<number, readonly number[]>>(
     () => new Map<number, readonly number[]>(),
   );
@@ -44,6 +60,7 @@ function useSeerrRequestItems(ctx: RequestUiContext): RequestUiSource {
   const items = useMemo((): readonly UnifiedRequestItem[] => {
     return records.map((r): UnifiedRequestItem => {
       const key = `media-${r.id}`;
+      const onCancel = () => runCancel(key, () => cancelSeerrRequest(r.id, csrfToken ?? ''));
       return {
         key,
         adapterId: 'seerr',
@@ -56,6 +73,8 @@ function useSeerrRequestItems(ctx: RequestUiContext): RequestUiSource {
         status: mapSeerrStatus(r),
         createdAt: r.createdAt,
         sortTime: Date.parse(r.createdAt) || 0,
+        requestedBy: r.requestedBy,
+        ...(r.requestedByViewer !== undefined ? { requestedByViewer: r.requestedByViewer } : {}),
         canCancel: r.status === 'pending',
         seasonEdit:
           r.status === 'pending' && r.mediaType === 'tv'
@@ -68,11 +87,24 @@ function useSeerrRequestItems(ctx: RequestUiContext): RequestUiSource {
         onSeasonsSaved: (record) => {
           setSeasonOverrides((prev) => new Map(prev).set(record.id, record.seasons));
         },
-        onCancel: () => runCancel(key, () => cancelSeerrRequest(r.id, csrfToken ?? '')),
+        onCancel,
         issueTarget: seerrRequestIssueTarget(r),
         groupId: null,
         groupKind: null,
         groupLabel: null,
+        buildRowActionTarget: (controls) =>
+          mediaRequestRowActionTarget({
+            record: {
+              ...r,
+              seasons: [...(seasonOverrides.get(r.id) ?? r.seasons)],
+            },
+            canCancel: r.status === 'pending',
+            cancelling: controls.cancelling,
+            editing: controls.editing,
+            onCancel,
+            ...(controls.onToggleEdit ? { onToggleEdit: controls.onToggleEdit } : {}),
+            ...(controls.onOpenDetail ? { onOpenDetail: controls.onOpenDetail } : {}),
+          }),
       };
     });
   }, [records, csrfToken, runCancel, seasonOverrides]);

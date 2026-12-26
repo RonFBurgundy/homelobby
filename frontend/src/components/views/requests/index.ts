@@ -3,9 +3,33 @@ export {
   type SeerrRequestsPanelProps,
 } from './SeerrRequestsPanel';
 export {
+  SeerrAdvancedOptionsSection,
+  buildAdvancedRequestPayload,
+  formatFreeSpace,
+  hasAdvancedOptions,
+  sortProfilesByName,
+  type AdvancedRequestFields,
+  type SeerrAdvancedOptionsSectionProps,
+} from './SeerrAdvancedOptionsSection';
+export {
+  SeerrMovieRequestPanel,
+  type SeerrMovieRequestPanelProps,
+} from './SeerrMovieRequestPanel';
+export {
   SeerrMediaDetailModal,
   type SeerrMediaDetailModalProps,
 } from './SeerrMediaDetailModal';
+export {
+  SeerrSeasonPicker,
+  computePickerSummary,
+  filterValidSelection,
+  formatPickerSubmitLabel,
+  getSelectableSeasonNumbers,
+  isSeasonSelectable,
+  isSeasonStandardRequestable,
+  toggleSeasonInSelection,
+  type SeerrSeasonPickerProps,
+} from './SeerrSeasonPicker';
 export {
   TrackseerrRequestsPanel,
   type TrackseerrRequestsPanelProps,

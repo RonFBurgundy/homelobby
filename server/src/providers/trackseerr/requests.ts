@@ -82,11 +82,13 @@ export function createTrackseerrRequests(ctx: TrackseerrContext) {
   ): Promise<MusicRequestsListResponse> {
     const adminTrackseerrUrl =
       user.role === 'admin' && ctx.trimmedUrl.length > 0 ? ctx.trimmedUrl : null;
+    const allUsers = params.allUsers === true && user.role === 'admin';
+    const scope = allUsers ? 'all' : 'mine';
 
     if (!ctx.isConfigured) {
       return {
         configured: false,
-        scope: 'mine',
+        scope,
         requests: [],
         total: null,
         hasMore: false,
@@ -94,10 +96,11 @@ export function createTrackseerrRequests(ctx: TrackseerrContext) {
       };
     }
 
-    if (ctx.linkedPlexId(user) === null) {
+    const viewerPlexId = ctx.linkedPlexId(user);
+    if (viewerPlexId === null) {
       return {
         configured: true,
-        scope: 'mine',
+        scope,
         requests: [],
         total: null,
         hasMore: false,
@@ -138,13 +141,15 @@ export function createTrackseerrRequests(ctx: TrackseerrContext) {
         raw.user_id !== undefined && raw.user_id !== null ? String(raw.user_id).trim() : null;
       const userId = rawUserId && rawUserId.length > 0 ? rawUserId : null;
 
-      if (params.allUsers !== true && userId !== user.plexUserId) {
+      if (!allUsers && userId !== user.plexUserId) {
         continue;
       }
 
       requests.push({
         id,
         userId,
+        requestedBy: null,
+        requestedByViewer: userId !== null && userId === viewerPlexId,
         itemType: normalizeItemType(raw.item_type),
         title,
         artist: typeof raw.artist === 'string' ? raw.artist.trim() : '',
@@ -172,7 +177,7 @@ export function createTrackseerrRequests(ctx: TrackseerrContext) {
 
     return {
       configured: true,
-      scope: 'mine',
+      scope,
       requests,
       total,
       hasMore,

@@ -4,8 +4,11 @@ import type {
   MusicForMeSetup,
   TasteFeedbackEffect,
 } from '@homelobby/shared';
-import { musicFeedbackName } from '../../components/media/MusicCoverCard';
+import { capitalizeGenre, musicFeedbackName } from '../../components/media/MusicCoverCard';
+import { tasteHiddenStore } from '../../components/music/tasteHiddenStore';
 import { tasteSetupNeeds } from '../../components/music/TasteSetupLine';
+import type { ToastApi } from '../../components/ui';
+import { sendTasteFeedback, undoTasteFeedback } from '../../services/musicTasteApi';
 
 export type CardFeedbackKind = 'more_artist' | 'hide_artist' | 'hide_genre';
 
@@ -87,6 +90,92 @@ export function feedbackToastMessage(kind: Exclude<CardFeedbackKind, 'hide_genre
 export function feedbackEvent(item: MusicDiscoveryItem, kind: CardFeedbackKind): 'more' | 'hidden' | null {
   if (!isArtistCard(item) || kind === 'hide_genre') return null;
   return kind === 'more_artist' ? 'more' : 'hidden';
+}
+
+export interface RunMusicTasteFeedbackArgs {
+  readonly kind: CardFeedbackKind;
+  readonly artistName: string;
+  readonly genre?: string;
+  readonly userId: number | null;
+  readonly csrfToken: string | null;
+  readonly toast: Pick<ToastApi, 'success' | 'error'>;
+  readonly onBeforeSend?: () => void;
+}
+
+/**
+ * Shared taste-feedback handler (More like / Not for me / Hide genre) with optimistic
+ * hide + undo toast. Reused by both Discover rows and the shared `music` title-action adapter.
+ */
+export async function runMusicTasteFeedback({
+  kind,
+  artistName,
+  genre,
+  userId,
+  csrfToken,
+  toast,
+  onBeforeSend,
+}: RunMusicTasteFeedbackArgs): Promise<void> {
+  if (!csrfToken) return;
+
+  if (kind === 'hide_genre') {
+    const genreName = (genre ?? '').trim();
+    if (!genreName) return;
+    tasteHiddenStore.hide(userId, 'genre', genreName);
+    try {
+      await sendTasteFeedback({ kind, name: genreName }, csrfToken);
+      toast.success(`Hidden ${capitalizeGenre(genreName)}`, {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            undoTasteFeedback('hide_genre', genreName, csrfToken)
+              .then(() => {
+                tasteHiddenStore.unhide(userId, 'genre', genreName);
+                toast.success(`Restored ${capitalizeGenre(genreName)}`);
+              })
+              .catch((err: unknown) => {
+                toast.error(err instanceof Error ? err.message : 'Could not undo that');
+              });
+          },
+        },
+      });
+    } catch (err: unknown) {
+      tasteHiddenStore.unhide(userId, 'genre', genreName);
+      toast.error(err instanceof Error ? err.message : 'Could not save that');
+    }
+    return;
+  }
+
+  const name = artistName.trim();
+  if (!name) return;
+  onBeforeSend?.();
+  if (kind === 'hide_artist') tasteHiddenStore.hide(userId, 'artist', name);
+  try {
+    const res = await sendTasteFeedback({ kind, name }, csrfToken);
+    const lower = name.toLowerCase();
+    const stored = res.hiddenArtists.find((a) => a.name.trim().toLowerCase() === lower);
+    const options =
+      kind === 'hide_artist' && stored
+        ? {
+            action: {
+              label: 'Undo',
+              onClick: () => {
+                undoTasteFeedback('hide_artist', stored.key, csrfToken)
+                  .then(() => {
+                    tasteHiddenStore.unhide(userId, 'artist', name);
+                    toast.success(`Restored ${name}`);
+                  })
+                  .catch((err: unknown) => {
+                    toast.error(err instanceof Error ? err.message : 'Could not undo that');
+                  });
+              },
+            },
+          }
+        : undefined;
+    toast.success(feedbackToastMessage(kind, name, res.effect), options);
+  } catch (err: unknown) {
+    if (kind === 'hide_artist') tasteHiddenStore.unhide(userId, 'artist', name);
+    toast.error(err instanceof Error ? err.message : 'Could not save that');
+  }
 }
 
 export type SetupBanner =

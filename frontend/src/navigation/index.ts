@@ -26,8 +26,11 @@ export {
   type HistoryLayer,
 } from './layers';
 export {
+  consumeMyRequestsFocus,
   consumeRequestsFocus,
   peekRequestsFocus,
+  requestsFocusForRecentRequest,
+  rowKeyForRecentRequest,
   setRequestsFocus,
   type RequestsFocus,
 } from './requestsFocus';

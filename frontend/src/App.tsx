@@ -26,6 +26,7 @@ import {
   clearBannerCache,
   prefetchBanners,
 } from './components/ui';
+import { TitleActionsRoot } from './actions';
 import { clearOnboardingCardsCache, prefetchOnboardingCards } from './onboarding';
 import { clearMusicOnboardingCache, prefetchMusicOnboarding } from './discover/providers/music';
 import { fetchHealth } from './services';
@@ -463,6 +464,13 @@ export function App(): JSX.Element {
     <FeaturesProvider available={featuresState.available}>
     <DensityProvider density={preferencesState.preferences.density}>
     <ToastProvider>
+    <TitleActionsRoot
+      csrfToken={auth.csrfToken}
+      userId={auth.user.id}
+      username={auth.user.username}
+      isAdmin={auth.user.role === 'admin'}
+      navigate={navigateFromView}
+    >
     <div className="flex h-dvh flex-col bg-obsidian text-ink">
       <ReadOnlyBar readOnly={health?.readOnly === true} />
       <Header
@@ -520,6 +528,7 @@ export function App(): JSX.Element {
         </PageFrame>
       </main>
     </div>
+    </TitleActionsRoot>
     </ToastProvider>
     </DensityProvider>
     </FeaturesProvider>

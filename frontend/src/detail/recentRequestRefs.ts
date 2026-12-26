@@ -39,18 +39,25 @@ export function createRecentRequestRefRegistry(): RecentRequestRefRegistry {
   };
 }
 
+function mediaRecentRequestToDetailRef(req: RecentRequestItem): DetailRef | null {
+  if (!req.externalId) {
+    return null;
+  }
+  const numericId = Number(req.externalId);
+  if (Number.isFinite(numericId) && numericId > 0) {
+    return seerrRef(req.mediaType === 'tv' ? 'tv' : 'movie', numericId);
+  }
+  return null;
+}
+
 export const seerrRecentRequestRefs: RecentRequestRefResolver = {
   sourceId: 'seerr',
-  toDetailRef(req) {
-    if (!req.externalId) {
-      return null;
-    }
-    const numericId = Number(req.externalId);
-    if (Number.isFinite(numericId) && numericId > 0) {
-      return seerrRef(req.mediaType === 'tv' ? 'tv' : 'movie', numericId);
-    }
-    return null;
-  },
+  toDetailRef: mediaRecentRequestToDetailRef,
+};
+
+export const ombiRecentRequestRefs: RecentRequestRefResolver = {
+  sourceId: 'ombi',
+  toDetailRef: mediaRecentRequestToDetailRef,
 };
 
 export const trackseerrRecentRequestRefs: RecentRequestRefResolver = {
@@ -92,6 +99,7 @@ export const booksRecentRequestRefs: RecentRequestRefResolver = {
 export function createDefaultRecentRequestRefRegistry(): RecentRequestRefRegistry {
   const registry = createRecentRequestRefRegistry();
   registry.register(seerrRecentRequestRefs);
+  registry.register(ombiRecentRequestRefs);
   registry.register(trackseerrRecentRequestRefs);
   registry.register(booksRecentRequestRefs);
   return registry;

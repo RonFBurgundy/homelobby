@@ -831,6 +831,202 @@ describe('issue providers', () => {
       });
       expect(missing.statusCode).toBe(404);
     });
+
+    it('supports comic, podcast, and music_library_item on the local fallback provider, rejects unknown kinds with 400, and gates per-kind feature access', async () => {
+      const h = await setup();
+
+      const samples = [
+        { kind: 'comic', id: 'komga-10', title: 'Saga #1', subtitle: 'Brian K. Vaughan', issueType: 'corrupt_file' },
+        { kind: 'podcast', id: 'abs-pod-5', title: 'Darknet Diaries', subtitle: 'Jack Rhysider', issueType: 'missing_chapters' },
+        { kind: 'music_library_item', id: 'nd-alb-9', title: 'Discovery', subtitle: 'Daft Punk', issueType: 'audio_quality' },
+      ] as const;
+
+      const createdIds: string[] = [];
+      for (const sample of samples) {
+        const res = await h.app.inject({
+          method: 'POST',
+          url: '/api/issues/books',
+          headers: mut(h.alice),
+          payload: {
+            target: { kind: sample.kind, id: sample.id, title: sample.title, subtitle: sample.subtitle },
+            issueType: sample.issueType,
+            message: `Broken ${sample.kind}`,
+          },
+        });
+        expect(res.statusCode, sample.kind).toBe(201);
+        const parsed = IssueSummarySchema.parse(res.json());
+        expect(parsed).toMatchObject({
+          provider: 'books',
+          title: sample.title,
+          subtitle: sample.subtitle,
+          reportedBy: 'alice',
+          target: { kind: sample.kind, id: sample.id },
+        });
+        createdIds.push(parsed.id);
+
+        // Fallback provider has no threads (400), and status is admin-only (403 for user, 200 for admin).
+        const threadRes = await h.app.inject({
+          method: 'GET',
+          url: `/api/issues/books/${parsed.id}/thread`,
+          headers: { cookie: h.alice.cookie },
+        });
+        expect(threadRes.statusCode).toBe(400);
+
+        const userStatus = await h.app.inject({
+          method: 'POST',
+          url: `/api/issues/books/${parsed.id}/status`,
+          headers: mut(h.alice),
+          payload: { status: 'resolved' },
+        });
+        expect(userStatus.statusCode).toBe(403);
+
+        const adminStatus = await h.app.inject({
+          method: 'POST',
+          url: `/api/issues/books/${parsed.id}/status`,
+          headers: mut(h.admin),
+          payload: { status: 'resolved' },
+        });
+        expect(adminStatus.statusCode).toBe(200);
+        expect(adminStatus.json()).toMatchObject({ issueId: parsed.id, status: 'resolved' });
+      }
+
+      // Provider info keeps domain='books' for backward compatibility and advertises kindDomains.
+      const aliceList = await h.app.inject({ method: 'GET', url: '/api/issues', headers: { cookie: h.alice.cookie } });
+      expect(aliceList.statusCode).toBe(200);
+      const aliceBody = IssueListResponseSchema.parse(aliceList.json());
+      expect(aliceBody.providers.find((p) => p.id === 'books')).toMatchObject({
+        id: 'books',
+        domain: 'books',
+        kindDomains: {
+          book: 'books',
+          audiobook: 'audiobooks',
+          comic: 'comics',
+          podcast: 'podcasts',
+          music_library_item: 'music_library',
+        },
+        detailFields: [],
+      });
+      expect(
+        aliceBody.items
+          .filter((i) => i.provider === 'books')
+          .map((i) => i.target?.kind)
+          .sort(),
+      ).toEqual(['comic', 'music_library_item', 'podcast']);
+
+      // Bob cannot see Alice's issues; admin sees all.
+      const bobList = IssueListResponseSchema.parse(
+        (await h.app.inject({ method: 'GET', url: '/api/issues', headers: { cookie: h.bob.cookie } })).json(),
+      );
+      expect(bobList.items.filter((i) => i.provider === 'books')).toEqual([]);
+
+      const adminList = IssueListResponseSchema.parse(
+        (await h.app.inject({ method: 'GET', url: '/api/issues', headers: { cookie: h.admin.cookie } })).json(),
+      );
+      expect(adminList.items.filter((i) => i.provider === 'books')).toHaveLength(3);
+
+      // Unknown kind returns 400.
+      const unknownKind = await h.app.inject({
+        method: 'POST',
+        url: '/api/issues/books',
+        headers: mut(h.alice),
+        payload: {
+          target: { kind: 'movie', id: 'm1', title: 'Matrix' },
+          issueType: 'other',
+          message: 'Wrong kind',
+        },
+      });
+      expect(unknownKind.statusCode).toBe(400);
+
+      // Feature-denied user: deny 'comics' and 'music_library' for alice.
+      const denyRes = await h.app.inject({
+        method: 'PUT',
+        url: '/api/admin/feature-access/plex:55501',
+        headers: mut(h.admin),
+        payload: { deniedFeatureIds: ['comics', 'music_library'] },
+      });
+      expect(denyRes.statusCode).toBe(200);
+
+      for (const deniedKind of ['comic', 'music_library_item'] as const) {
+        const res = await h.app.inject({
+          method: 'POST',
+          url: '/api/issues/books',
+          headers: mut(h.alice),
+          payload: {
+            target: { kind: deniedKind, id: 'x1', title: 'Denied' },
+            issueType: 'other',
+            message: 'Should be forbidden',
+          },
+        });
+        expect(res.statusCode, deniedKind).toBe(403);
+      }
+
+      // Allowed kind (podcast) still works, and unknown kind still returns 400.
+      const allowedPodcast = await h.app.inject({
+        method: 'POST',
+        url: '/api/issues/books',
+        headers: mut(h.alice),
+        payload: {
+          target: { kind: 'podcast', id: 'abs-pod-6', title: 'Allowed Pod' },
+          issueType: 'other',
+          message: 'Still allowed',
+        },
+      });
+      expect(allowedPodcast.statusCode).toBe(201);
+
+      const unknownWhileDenied = await h.app.inject({
+        method: 'POST',
+        url: '/api/issues/books',
+        headers: mut(h.alice),
+        payload: {
+          target: { kind: 'bogus', id: 'x1', title: 'Unknown' },
+          issueType: 'other',
+          message: 'Still 400',
+        },
+      });
+      expect(unknownWhileDenied.statusCode).toBe(400);
+
+      // Denied kinds are filtered out of Alice's /api/issues list and kindDomains.
+      const filteredList = IssueListResponseSchema.parse(
+        (await h.app.inject({ method: 'GET', url: '/api/issues', headers: { cookie: h.alice.cookie } })).json(),
+      );
+      expect(filteredList.providers.find((p) => p.id === 'books')?.kindDomains).toEqual({
+        book: 'books',
+        audiobook: 'audiobooks',
+        podcast: 'podcasts',
+      });
+      expect(
+        filteredList.items
+          .filter((i) => i.provider === 'books')
+          .map((i) => i.target?.kind),
+      ).toEqual(['podcast', 'podcast']);
+
+      // When ALL fallback features are denied, the provider is hidden and create returns 403.
+      const denyAll = await h.app.inject({
+        method: 'PUT',
+        url: '/api/admin/feature-access/plex:55501',
+        headers: mut(h.admin),
+        payload: { deniedFeatureIds: ['books', 'audiobooks', 'comics', 'podcasts', 'music_library'] },
+      });
+      expect(denyAll.statusCode).toBe(200);
+
+      const hiddenList = IssueListResponseSchema.parse(
+        (await h.app.inject({ method: 'GET', url: '/api/issues', headers: { cookie: h.alice.cookie } })).json(),
+      );
+      expect(hiddenList.providers.map((p) => p.id)).not.toContain('books');
+      expect(hiddenList.items.filter((i) => i.provider === 'books')).toEqual([]);
+
+      const deniedCreate = await h.app.inject({
+        method: 'POST',
+        url: '/api/issues/books',
+        headers: mut(h.alice),
+        payload: {
+          target: { kind: 'podcast', id: 'abs-pod-7', title: 'Denied Now' },
+          issueType: 'other',
+          message: 'All denied',
+        },
+      });
+      expect(deniedCreate.statusCode).toBe(403);
+    });
   });
 
   describe('a fake provider registered with no core edits', () => {

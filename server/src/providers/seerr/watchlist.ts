@@ -3,8 +3,10 @@ import type {
   MediaRequestType,
   SeerrMediaDetail,
   SeerrMediaItem,
+  SeerrWatchlistAdd,
   SeerrWatchlistResponse,
 } from '@homelobby/shared';
+import { MediaBackendRefusal } from '../../services/mediaBackends/types.js';
 import type { SeerrTransport } from './transport.js';
 import type { RawSeerrWatchlistItem, RawSeerrWatchlistPage } from './types.js';
 
@@ -142,7 +144,52 @@ export function createSeerrWatchlist(ctx: SeerrTransport, deps: SeerrWatchlistDe
     };
   }
 
+  async function requireLinkedUserId(user: AuthUser): Promise<number> {
+    if (!ctx.isConfigured) {
+      throw new Error('Seerr is not configured');
+    }
+    const seerrUserId = await deps.resolveSeerrUserId(user);
+    if (seerrUserId === undefined) {
+      throw new MediaBackendRefusal(
+        403,
+        'not_linked',
+        'No Seerr account is linked to this user',
+      );
+    }
+    return seerrUserId;
+  }
+
+  // Seerr watchlist mutations (server/routes/watchlist.ts & seerr-api.yml):
+  // POST /api/v1/watchlist with { tmdbId, mediaType, title? }
+  // DELETE /api/v1/watchlist/:tmdbId
+  async function addToWatchlist(
+    user: AuthUser,
+    input: SeerrWatchlistAdd,
+  ): Promise<{ readonly ok: true }> {
+    const seerrUserId = await requireLinkedUserId(user);
+    await ctx.requestJson<unknown>('/api/v1/watchlist', {
+      method: 'POST',
+      body: { tmdbId: input.tmdbId, mediaType: input.mediaType },
+      asUserId: seerrUserId,
+    });
+    return { ok: true };
+  }
+
+  async function removeFromWatchlist(
+    user: AuthUser,
+    tmdbId: number,
+  ): Promise<{ readonly ok: true }> {
+    const seerrUserId = await requireLinkedUserId(user);
+    await ctx.requestJson<unknown>(`/api/v1/watchlist/${tmdbId}`, {
+      method: 'DELETE',
+      asUserId: seerrUserId,
+    });
+    return { ok: true };
+  }
+
   return {
     listWatchlist,
+    addToWatchlist,
+    removeFromWatchlist,
   };
 }

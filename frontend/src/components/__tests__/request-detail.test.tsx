@@ -1,3 +1,4 @@
+import { clickRecentRequestCard } from './recentCardClick';
 import { isValidElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -18,8 +19,16 @@ import {
   type RequestMemberList,
 } from '../../detail/requestSources';
 import { trackseerrPlaylistId, trackseerrPlaylistSource } from '../../detail/trackseerrPlaylistSource';
-import { consumeRequestsFocus, peekRequestsFocus, setRequestsFocus } from '../../navigation/requestsFocus';
+import {
+  consumeMyRequestsFocus,
+  consumeRequestsFocus,
+  peekRequestsFocus,
+  requestsFocusForRecentRequest,
+  rowKeyForRecentRequest,
+  setRequestsFocus,
+} from '../../navigation/requestsFocus';
 import { createDefaultDiscoverRegistry } from '../../discover/registry';
+import { RequestListRow } from '../views/MyRequestsView';
 import { RecentRequestCard } from '../views/RecentRequestCard';
 import { RequestDetailView } from '../views/requests/RequestDetailModal';
 import { SeerrRequestsPanel } from '../views/requests/SeerrRequestsPanel';
@@ -119,6 +128,7 @@ function renderRef(
 }
 
 afterEach(() => {
+  consumeMyRequestsFocus();
   consumeRequestsFocus('music');
   consumeRequestsFocus('fakeflix');
   vi.unstubAllGlobals();
@@ -151,7 +161,7 @@ describe('request detail modal', () => {
     expect(html).toContain('Playlist');
     expect(html).toContain('Processing');
     expect(html).toContain('1 of 3 available');
-    expect(html).toContain('View in Requests');
+    expect(html).toContain('View request');
     expect(html).toContain('Open playlist');
   });
 
@@ -159,7 +169,7 @@ describe('request detail modal', () => {
     const html = renderRef(requestTrackRef(trackItem));
     expect(html).toContain('Lone Song');
     expect(html).toContain('Pending');
-    expect(html).toContain('View in Requests');
+    expect(html).toContain('View request');
     expect(html).not.toContain('Open playlist');
     expect(html).not.toContain('Loading items');
   });
@@ -170,7 +180,7 @@ describe('request detail modal', () => {
       group: { id: 'batch:7', kind: 'batch', label: null, count: 2, availableCount: 0 },
     };
     const html = renderRef(requestGroupRef(batch));
-    expect(html).toContain('View in Requests');
+    expect(html).toContain('View request');
     expect(html).not.toContain('Open playlist');
   });
 
@@ -181,7 +191,7 @@ describe('request detail modal', () => {
     expect(html).toContain('>Batch<');
     expect(html).toContain('4 of 4 available');
     expect(html).toContain('Open pack');
-    expect(html).toContain('View in Requests');
+    expect(html).toContain('View request');
     expect(findRequestSource([trackseerrPlaylistSource, fakeSource], fakeGroup)?.id).toBe('fakeflix-pack');
     expect(findRequestSource([trackseerrPlaylistSource, fakeSource], playlistGroup)?.id).toBe('trackseerr-playlist');
   });
@@ -248,7 +258,7 @@ describe('request detail modal', () => {
     expect(failed).toContain('Unable to reach TrackSeerr');
   });
 
-  it('View in Requests closes and navigates; Open playlist sets the focus then navigates', () => {
+  it('View request carries requestId focus and navigates; Open playlist sets section focus then navigates', () => {
     const registry = createDefaultDetailRegistry();
     const provider = registry.resolve(requestGroupRef(playlistGroup));
     expect(provider).toBeDefined();
@@ -269,12 +279,23 @@ describe('request detail modal', () => {
     props.onViewRequest();
     expect(ctx.onClose).toHaveBeenCalledTimes(1);
     expect(ctx.onNavigate).toHaveBeenLastCalledWith('requests');
-    expect(peekRequestsFocus()).toBeNull();
+    expect(peekRequestsFocus()).toEqual({
+      domain: 'music',
+      itemId: 'group-playlist:p1',
+      requestId: playlistGroup.id,
+    });
+    expect(consumeMyRequestsFocus()).toEqual({
+      domain: 'music',
+      itemId: 'group-playlist:p1',
+      requestId: playlistGroup.id,
+    });
 
     props.onOpenFocus(trackseerrPlaylistSource);
     expect(ctx.onClose).toHaveBeenCalledTimes(2);
     expect(ctx.onNavigate).toHaveBeenLastCalledWith('requests');
     expect(peekRequestsFocus()).toEqual({ domain: 'music', section: 'playlists', itemId: 'p1' });
+    // Section focuses are never stolen by My Requests row focus consumer
+    expect(consumeMyRequestsFocus()).toBeNull();
   });
 });
 
@@ -285,6 +306,70 @@ describe('requests focus', () => {
     expect(peekRequestsFocus()).toEqual({ domain: 'fakeflix', section: 'packs', itemId: '9' });
     expect(consumeRequestsFocus('fakeflix')).toEqual({ domain: 'fakeflix', section: 'packs', itemId: '9' });
     expect(consumeRequestsFocus('fakeflix')).toBeNull();
+  });
+
+  it('maps recent requests to My Requests row keys and highlights RequestListRow with amber outline', () => {
+    expect(
+      rowKeyForRecentRequest({
+        ...trackItem,
+        id: 'seerr:42',
+        sourceId: 'seerr',
+        domain: 'media',
+        mediaType: 'movie',
+        group: null,
+      }),
+    ).toBe('media-42');
+    expect(
+      rowKeyForRecentRequest({
+        ...trackItem,
+        id: 'book:7',
+        sourceId: 'books',
+        domain: 'books',
+        mediaType: 'audiobook',
+        group: null,
+        book: { requestId: 7, kind: 'audiobook', authors: ['Author'], publishYear: 2020, isbn: null },
+      }),
+    ).toBe('books-7');
+    expect(requestsFocusForRecentRequest(trackItem)).toEqual({
+      domain: 'music',
+      itemId: 'music-t1',
+      requestId: 'music:t1',
+    });
+    expect(requestsFocusForRecentRequest(trackItem, 'all')).toEqual({
+      domain: 'music',
+      itemId: 'music-t1',
+      requestId: 'music:t1',
+      scope: 'all',
+    });
+
+    const rowHtml = renderToStaticMarkup(
+      <RequestListRow
+        item={{
+          key: 'media-42',
+          adapterId: 'seerr',
+          domain: 'media',
+          domainLabel: 'Movie',
+          title: 'The Matrix',
+          subtitle: '1999',
+          coverUrl: null,
+          status: 'pending',
+          createdAt: '2026-01-01T00:00:00Z',
+          sortTime: 1,
+          canCancel: false,
+          onCancel: async () => undefined,
+          issueTarget: null,
+          groupId: null,
+          groupKind: null,
+          groupLabel: null,
+        }}
+        canReport={false}
+        cancelling={false}
+        highlighted
+      />,
+    );
+    expect(rowHtml).toContain('data-request-key="media-42"');
+    expect(rowHtml).toContain('data-highlighted="true"');
+    expect(rowHtml).toContain('ring-2 ring-amber border-amber');
   });
 });
 
@@ -380,7 +465,7 @@ describe('RecentRequestCard badge', () => {
     const onOpen = vi.fn();
     const onNavigate = vi.fn();
     const element: unknown = RecentRequestCard({ req: trackItem, onNavigate, onOpen });
-    (element as ReactElement<{ onOpen: () => void }>).props.onOpen();
+    clickRecentRequestCard(element);
     expect(onOpen).toHaveBeenCalledWith(trackItem);
     expect(onNavigate).not.toHaveBeenCalled();
   });

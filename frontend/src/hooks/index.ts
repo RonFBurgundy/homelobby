@@ -102,3 +102,8 @@ export {
   useInViewOnce,
   type UseInViewOnceOptions,
 } from './useInViewOnce';
+export {
+  useMediaRequestOptions,
+  type UseMediaRequestOptionsParams,
+  type UseMediaRequestOptionsResult,
+} from './useMediaRequestOptions';

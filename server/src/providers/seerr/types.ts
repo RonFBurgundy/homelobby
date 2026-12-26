@@ -1,6 +1,9 @@
 import type {
   AuthUser,
+  MediaBackendViewerCapabilities,
   MediaFeed,
+  MediaRequestOptions,
+  MediaRequestType,
   SeerrDiscoverResponse,
   SeerrNetwork,
 } from '@homelobby/shared';
@@ -13,9 +16,19 @@ export interface SeerrDiscoverParams {
   readonly page?: number;
 }
 
+export interface SeerrRequestOptionsInput {
+  readonly mediaType: MediaRequestType;
+  readonly tmdbId: number;
+  readonly serverId?: number;
+  readonly is4k?: boolean;
+  readonly homeLobbyUsers?: ReadonlyArray<AuthUser>;
+}
+
 export interface SeerrClient extends MediaRequestProvider {
   ensureAccount(user: AuthUser): Promise<AccountLinkResult>;
   discover(params: SeerrDiscoverParams): Promise<SeerrDiscoverResponse>;
+  getViewer4kCapabilities(user: AuthUser): Promise<MediaBackendViewerCapabilities>;
+  getRequestOptions(user: AuthUser, input: SeerrRequestOptionsInput): Promise<MediaRequestOptions>;
 }
 
 export interface CreateSeerrClientOptions {
@@ -103,6 +116,11 @@ export interface RawSeerrRelatedVideo {
   readonly key?: string;
 }
 
+export interface RawSeerrKeyword {
+  readonly id?: number;
+  readonly name?: string;
+}
+
 export interface RawSeerrDetailPayload {
   readonly id?: number;
   readonly title?: string;
@@ -116,6 +134,10 @@ export interface RawSeerrDetailPayload {
   readonly posterPath?: string | null;
   readonly backdropPath?: string | null;
   readonly genres?: RawSeerrGenre[];
+  readonly keywords?:
+    | RawSeerrKeyword[]
+    | { readonly results?: RawSeerrKeyword[]; readonly keywords?: RawSeerrKeyword[] }
+    | null;
   readonly status?: string;
   readonly seasons?: RawSeerrSeason[];
   readonly mediaInfo?: RawSeerrMediaInfo | null;
@@ -179,6 +201,60 @@ export interface RawSeerrUser {
   readonly username?: string | null;
   readonly displayName?: string | null;
   readonly email?: string | null;
+  readonly permissions?: number;
+}
+
+export interface RawSeerrArrServer {
+  readonly id?: number;
+  readonly is4k?: boolean;
+}
+
+/**
+ * Shape returned by Seerr `GET /api/v1/service/radarr` and `GET /api/v1/service/sonarr`.
+ * Source: `seerr-team/seerr` (`server/routes/service.ts`).
+ */
+export interface RawSeerrServiceServer {
+  readonly id?: number;
+  readonly name?: string;
+  readonly is4k?: boolean;
+  readonly isDefault?: boolean;
+  readonly activeDirectory?: string | null;
+  readonly activeProfileId?: number | null;
+  readonly activeAnimeProfileId?: number | null;
+  readonly activeAnimeDirectory?: string | null;
+  readonly activeLanguageProfileId?: number | null;
+  readonly activeAnimeLanguageProfileId?: number | null;
+  readonly activeTags?: number[] | null;
+  readonly activeAnimeTags?: number[] | null;
+}
+
+export interface RawSeerrServiceProfile {
+  readonly id?: number;
+  readonly name?: string;
+}
+
+export interface RawSeerrServiceRootFolder {
+  readonly id?: number;
+  readonly path?: string;
+  readonly freeSpace?: number | null;
+  readonly totalSpace?: number | null;
+}
+
+export interface RawSeerrServiceTag {
+  readonly id?: number;
+  readonly label?: string;
+}
+
+/**
+ * Shape returned by Seerr `GET /api/v1/service/radarr/:id` and `GET /api/v1/service/sonarr/:id`.
+ * Source: `seerr-team/seerr` (`server/routes/service.ts`).
+ */
+export interface RawSeerrServiceDetails {
+  readonly server?: RawSeerrServiceServer | null;
+  readonly profiles?: RawSeerrServiceProfile[] | null;
+  readonly rootFolders?: RawSeerrServiceRootFolder[] | null;
+  readonly languageProfiles?: RawSeerrServiceProfile[] | null;
+  readonly tags?: RawSeerrServiceTag[] | null;
 }
 
 export interface RawSeerrRequestMedia {

@@ -1,5 +1,6 @@
 import type { LocalNotificationItem } from '@homelobby/shared';
 import {
+  deleteLocalNotification,
   fetchLocalNotificationInbox,
   fetchLocalNotificationUnreadCount,
   markAllLocalNotificationsRead,
@@ -46,6 +47,9 @@ export function createHomelobbyAdapter(getCsrfToken: () => string | null): Inbox
     },
     async markAllRead() {
       await markAllLocalNotificationsRead(csrf());
+    },
+    async remove(itemId) {
+      await deleteLocalNotification(Number(itemId), csrf());
     },
   };
 }

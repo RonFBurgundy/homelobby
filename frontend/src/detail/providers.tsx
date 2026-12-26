@@ -11,22 +11,40 @@ import type {
   CreateMusicRequest,
   MusicDetailResponse,
   MusicDiscoveryItem,
+  MusicLibraryAlbum,
+  MusicLibraryArtist,
+  MusicLibraryTrack,
   PodcastEpisode,
   PodcastSummary,
   SeerrMediaDetail,
 } from '@homelobby/shared';
 import { AudiobookDetailModal, BookDetailModal, BookRequestModal } from '../components/media';
 import { ComicSeriesDetailModal } from '../components/views/comics/ComicParts';
+import {
+  MusicLibraryAlbumModal,
+  MusicLibraryArtistModal,
+} from '../components/views/musicLibrary/MusicLibraryParts';
 import { PodcastDetailModal } from '../components/views/podcasts/PodcastParts';
 import { MusicDetailModal } from '../components/views/requests/MusicDetailModal';
 import { RequestDetailModal } from '../components/views/requests/RequestDetailModal';
 import { SeerrMediaDetailModal } from '../components/views/requests/SeerrMediaDetailModal';
 import { fetchComicSeries } from '../services/comicsApi';
+import {
+  fetchMusicLibraryAlbum,
+  fetchMusicLibraryArtist,
+} from '../services/musicLibraryApi';
 import { fetchPodcastDetail } from '../services/podcastsApi';
 import { fetchSeerrMediaDetail, submitSeerrMediaRequest } from '../services/seerrApi';
 import { fetchMusicDetail } from '../services/trackseerrApi';
-import { setRequestsFocus } from '../navigation/requestsFocus';
-import { REQUEST_DETAIL_PROVIDER, musicRef, requestItemFromSeed, seerrRef } from './refs';
+import { requestsFocusForRecentRequest, setRequestsFocus } from '../navigation/requestsFocus';
+import {
+  REQUEST_DETAIL_PROVIDER,
+  musicLibraryAlbumRef,
+  musicLibraryArtistRef,
+  musicRef,
+  requestItemFromSeed,
+  seerrRef,
+} from './refs';
 import { findRequestSource, type RequestDetailSource } from './requestSources';
 import { trackseerrPlaylistSource } from './trackseerrPlaylistSource';
 import { createDetailRegistry, type DetailRegistry } from './registry';
@@ -156,6 +174,27 @@ export function isPodcastSummarySeed(value: unknown): value is PodcastSummary {
   );
 }
 
+export function isMusicLibraryAlbumSeed(value: unknown): value is MusicLibraryAlbum {
+  return (
+    isObject(value) &&
+    typeof value['sourceId'] === 'string' &&
+    typeof value['id'] === 'string' &&
+    typeof value['title'] === 'string' &&
+    Array.isArray(value['genres']) &&
+    typeof value['trackCount'] === 'number'
+  );
+}
+
+export function isMusicLibraryArtistSeed(value: unknown): value is MusicLibraryArtist {
+  return (
+    isObject(value) &&
+    typeof value['sourceId'] === 'string' &&
+    typeof value['id'] === 'string' &&
+    typeof value['name'] === 'string' &&
+    typeof value['albumCount'] === 'number'
+  );
+}
+
 function SeerrDetail({
   target,
   ctx,
@@ -191,8 +230,11 @@ function SeerrDetail({
       loading={state.loading}
       error={state.error}
       submitting={submitting}
+      csrfToken={csrfToken}
+      {...(ctx.existingRequest ? { existingRequest: ctx.existingRequest } : {})}
       onClose={ctx.onClose}
       onSubmitRequest={submit}
+      onRequestCancelled={deps.onChanged}
       onSelectRecommendation={(item) => ctx.openDetail(seerrRef(item.mediaType, item.id))}
       onViewRequest={ctx.onViewRequest}
     />
@@ -222,6 +264,7 @@ function MusicDetail({
       error={state.error}
       requestingId={deps.musicRequestingId}
       csrfToken={ctx.csrfToken}
+      {...(ctx.existingRequest ? { existingRequest: ctx.existingRequest } : {})}
       onClose={ctx.onClose}
       onOpenAlbum={(albumId) => ctx.openDetail(musicRef('album', albumId))}
       onOpenArtist={(artistId) => ctx.openDetail(musicRef('artist', artistId))}
@@ -236,7 +279,7 @@ function createSeerrProvider(deps: DefaultDetailDeps): DetailProvider {
   return {
     id: 'seerr',
     canOpen: (ref) =>
-      ref.provider === 'seerr' &&
+      (ref.provider === 'seerr' || ref.provider === 'ombi') &&
       (ref.kind === 'movie' || ref.kind === 'tv') &&
       Number(ref.id) > 0,
     render: (ref, ctx) => <SeerrDetail target={ref} ctx={ctx} deps={deps} />,
@@ -264,7 +307,6 @@ function createCalibreProvider(deps: DefaultDetailDeps): DetailProvider {
           <BookDetailModal
             book={book}
             onClose={ctx.onClose}
-            onOpenAccount={() => ctx.onNavigate('account')}
             csrfToken={ctx.csrfToken}
             hasAudiobook={deps.hasAudiobookTitle(book.title)}
             audiobookLookupPending={deps.isAudiobookLookupPending(book.title)}
@@ -325,7 +367,8 @@ function createBookDiscoveryProvider(deps: DefaultDetailDeps): DetailProvider {
                 ? {
                     kind: existing.book.kind,
                     status: existing.status,
-                    onViewRequest: ctx.onViewRequest ?? ctx.onClose,
+                    requestedBy: existing.requestedBy,
+                    ...(ctx.onViewRequest ? { onViewRequest: ctx.onViewRequest } : {}),
                     onOpenLibrary: () => {
                       const kind = existing.book?.kind;
                       ctx.onClose();
@@ -352,16 +395,24 @@ function createRequestsProvider(deps: DefaultDetailDeps): DetailProvider {
     render: (ref, ctx) => {
       const item = requestItemFromSeed(ref.seed);
       if (item === null) return null;
+      const onViewRequest =
+        ctx.onViewRequest ??
+        (ctx.existingRequest === undefined
+          ? () => {
+              setRequestsFocus(
+                requestsFocusForRecentRequest(item, ctx.isAdmin ? 'all' : undefined),
+              );
+              ctx.onClose();
+              ctx.onNavigate('requests');
+            }
+          : undefined);
       return (
         <RequestDetailModal
           item={item}
           source={findRequestSource(sources, item)}
           csrfToken={ctx.csrfToken}
           onClose={ctx.onClose}
-          onViewRequest={ctx.onViewRequest ?? (() => {
-            ctx.onClose();
-            ctx.onNavigate('requests');
-          })}
+          {...(onViewRequest ? { onViewRequest } : {})}
           onOpenFocus={(source) => {
             const focus = source.focusFor?.(item) ?? null;
             ctx.onClose();
@@ -427,6 +478,7 @@ function ComicDetail({
       hasMore={hasMore}
       onLoadMore={() => loadBooks(books.length)}
       onClose={ctx.onClose}
+      csrfToken={ctx.csrfToken}
     />
   );
 }
@@ -482,6 +534,7 @@ function PodcastDetail({
       hasMore={hasMore}
       onLoadMore={() => loadEpisodes(episodes.length)}
       onClose={ctx.onClose}
+      csrfToken={ctx.csrfToken}
     />
   );
 }
@@ -493,6 +546,127 @@ function createComicsProvider(): DetailProvider {
     render: (ref, ctx) => {
       if (!isComicSeriesSeed(ref.seed)) return null;
       return <ComicDetail seed={ref.seed} ctx={ctx} />;
+    },
+  };
+}
+
+function MusicLibraryAlbumDetail({
+  seed,
+  ctx,
+}: {
+  readonly seed: MusicLibraryAlbum;
+  readonly ctx: DetailContext;
+}): JSX.Element {
+  const [album, setAlbum] = useState<MusicLibraryAlbum>(seed);
+  const [tracks, setTracks] = useState<MusicLibraryTrack[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setAlbum(seed);
+    setTracks([]);
+    setLoading(true);
+    setError(null);
+    void fetchMusicLibraryAlbum(seed.sourceId, seed.id)
+      .then((detail) => {
+        if (!cancelled) {
+          setAlbum(detail.album);
+          setTracks(detail.tracks);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Unable to load tracks.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [seed]);
+
+  return (
+    <MusicLibraryAlbumModal
+      album={album}
+      tracks={tracks}
+      loading={loading}
+      error={error}
+      csrfToken={ctx.csrfToken}
+      onOpenArtist={(artist) => ctx.openDetail(musicLibraryArtistRef(artist))}
+      onClose={ctx.onClose}
+    />
+  );
+}
+
+function MusicLibraryArtistDetail({
+  seed,
+  ctx,
+}: {
+  readonly seed: MusicLibraryArtist;
+  readonly ctx: DetailContext;
+}): JSX.Element {
+  const [artist, setArtist] = useState<MusicLibraryArtist>(seed);
+  const [albums, setAlbums] = useState<MusicLibraryAlbum[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setArtist(seed);
+    setAlbums([]);
+    setLoading(true);
+    setError(null);
+    void fetchMusicLibraryArtist(seed.sourceId, seed.id)
+      .then((detail) => {
+        if (!cancelled) {
+          setArtist(detail.artist);
+          setAlbums(detail.albums);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Unable to load albums.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [seed]);
+
+  return (
+    <MusicLibraryArtistModal
+      artist={artist}
+      albums={albums}
+      loading={loading}
+      error={error}
+      csrfToken={ctx.csrfToken}
+      onOpenAlbum={(nextAlbum) => ctx.openDetail(musicLibraryAlbumRef(nextAlbum))}
+      onClose={ctx.onClose}
+    />
+  );
+}
+
+function createMusicLibraryProvider(): DetailProvider {
+  return {
+    id: 'music-library',
+    canOpen: (ref) =>
+      ref.provider === 'music-library' &&
+      ((ref.kind === 'album' && isMusicLibraryAlbumSeed(ref.seed)) ||
+        (ref.kind === 'artist' && isMusicLibraryArtistSeed(ref.seed))),
+    render: (ref, ctx) => {
+      if (ref.kind === 'album' && isMusicLibraryAlbumSeed(ref.seed)) {
+        return <MusicLibraryAlbumDetail seed={ref.seed} ctx={ctx} />;
+      }
+      if (ref.kind === 'artist' && isMusicLibraryArtistSeed(ref.seed)) {
+        return <MusicLibraryArtistDetail seed={ref.seed} ctx={ctx} />;
+      }
+      return null;
     },
   };
 }
@@ -509,15 +683,19 @@ function createPodcastsProvider(): DetailProvider {
   };
 }
 
-/** Registry with the built-in providers (Seerr, TrackSeerr, Calibre-Web, Audiobookshelf, book discovery, request groups, comics, podcasts). */
-export function createDefaultDetailRegistry(deps: DefaultDetailDeps = NOOP_DEPS): DetailRegistry {
+/** Registry with the built-in providers (Seerr/Ombi, TrackSeerr, Music Library, Calibre-Web, Audiobookshelf, book discovery, request groups, comics, podcasts). */
+export function createDefaultDetailRegistry(
+  deps: Partial<DefaultDetailDeps> = {},
+): DetailRegistry {
+  const resolved: DefaultDetailDeps = { ...NOOP_DEPS, ...deps };
   const registry = createDetailRegistry();
-  registry.register(createSeerrProvider(deps));
-  registry.register(createTrackseerrProvider(deps));
-  registry.register(createCalibreProvider(deps));
-  registry.register(createAudiobookshelfProvider(deps));
-  registry.register(createBookDiscoveryProvider(deps));
-  registry.register(createRequestsProvider(deps));
+  registry.register(createSeerrProvider(resolved));
+  registry.register(createTrackseerrProvider(resolved));
+  registry.register(createMusicLibraryProvider());
+  registry.register(createCalibreProvider(resolved));
+  registry.register(createAudiobookshelfProvider(resolved));
+  registry.register(createBookDiscoveryProvider(resolved));
+  registry.register(createRequestsProvider(resolved));
   registry.register(createComicsProvider());
   registry.register(createPodcastsProvider());
   return registry;

@@ -1,6 +1,6 @@
-import { Film, Plus, Star, Tv } from 'lucide-react';
+import { Film, Star, Tv } from 'lucide-react';
 import type { MediaAvailabilityStatus, SeerrMediaItem } from '@homelobby/shared';
-import { ArtCard, StatusChip, StatusLed, ToolButton, ledForMediaAvailability } from '../ui';
+import { ArtCard, StatusChip, StatusLed, ledForMediaAvailability } from '../ui';
 
 export interface MediaPosterCardProps {
   readonly item: SeerrMediaItem;
@@ -26,10 +26,6 @@ function availabilityLabel(status: MediaAvailabilityStatus): string {
   }
 }
 
-function isRequestable(status: MediaAvailabilityStatus): boolean {
-  return status === 'partially_available' || status === 'unknown';
-}
-
 function releaseYear(dateStr: string | null): string | null {
   if (!dateStr) {
     return null;
@@ -44,15 +40,11 @@ function releaseYear(dateStr: string | null): string | null {
 export function MediaPosterCard({
   item,
   onOpen,
-  onQuickRequest,
-  quickRequestDisabled = false,
   priority = false,
   className = '',
 }: MediaPosterCardProps): JSX.Element {
   const year = releaseYear(item.releaseDate);
   const led = ledForMediaAvailability(item.status);
-  const showQuickRequest =
-    onQuickRequest !== undefined && item.mediaType === 'movie' && isRequestable(item.status);
 
   return (
     <ArtCard
@@ -82,17 +74,6 @@ export function MediaPosterCard({
             </span>
           )}
         </div>
-      }
-      tools={
-        showQuickRequest ? (
-          <ToolButton
-            icon={<Plus />}
-            label="Request"
-            variant="accent"
-            disabled={quickRequestDisabled}
-            onClick={() => onQuickRequest(item)}
-          />
-        ) : undefined
       }
       onOpen={() => onOpen(item)}
       className={className}

@@ -55,6 +55,7 @@ export {
   listNotifications,
   countUnreadNotifications,
   markNotificationRead,
+  deleteNotification,
   markAllNotificationsRead,
   pruneNotifications,
 } from './store.js';

@@ -4,11 +4,27 @@ import type {
   CreateIssueRequest,
   IssueSummary,
   IssueThreadResponse,
+  LocalMediaIssueDomain,
   LocalMediaIssueRecord,
 } from '@homelobby/shared';
-import { CreateLocalMediaIssueRequestSchema, LocalMediaIssueTypeSchema } from '@homelobby/shared';
+import {
+  CreateLocalMediaIssueRequestSchema,
+  FEATURE_IDS,
+  LocalMediaIssueTypeSchema,
+} from '@homelobby/shared';
 import { createMediaIssue, listMediaIssuesForUser, updateMediaIssueStatus } from '../../../db/mediaIssues.js';
 import { assertKnownDetails, IssueProviderError, type IssueProvider } from '../types.js';
+
+const KIND_FEATURE_MAP: Readonly<Record<LocalMediaIssueDomain, string>> = {
+  book: FEATURE_IDS.books,
+  audiobook: FEATURE_IDS.audiobooks,
+  comic: FEATURE_IDS.comics,
+  podcast: FEATURE_IDS.podcasts,
+  music_library_item: FEATURE_IDS.musicLibrary,
+};
+
+const KIND_FEATURES: Readonly<Record<string, string>> = KIND_FEATURE_MAP;
+const ALL_FEATURE_IDS: readonly string[] = Object.values(KIND_FEATURE_MAP);
 
 const ISSUE_TYPE_LABELS: Record<string, string> = {
   corrupt_file: 'Corrupt file',
@@ -45,9 +61,11 @@ function parseNumericId(id: string): number | null {
 }
 
 /**
- * Home Lobby's own book/audiobook issues (SQLite). Listing is own-issues for users and everything for
- * admins (the existing `listMediaIssuesForUser` rule). There are no threads; an admin can resolve/reopen.
- * Create targets: `book` or `audiobook`, with `title` (required) and `subtitle` as the author.
+ * Home Lobby's own fallback issue tracker (SQLite) for integrations without a native issue system:
+ * books, audiobooks, comics, podcasts, and music-library items. Listing is own-issues for users and
+ * everything for admins (the existing `listMediaIssuesForUser` rule). There are no threads; an admin
+ * can resolve/reopen. Create targets: `book`, `audiobook`, `comic`, `podcast`, or
+ * `music_library_item`, with `title` (required) and `subtitle` as the secondary label (author/artist).
  */
 export function createBooksIssueProvider(deps: { readonly db: Database.Database }): IssueProvider {
   const { db } = deps;
@@ -55,15 +73,17 @@ export function createBooksIssueProvider(deps: { readonly db: Database.Database 
     id: 'books',
     label: 'Books',
     domain: 'books',
-    featureIds: ['books', 'audiobooks'],
+    kindDomains: KIND_FEATURE_MAP,
+    featureIds: ALL_FEATURE_IDS,
     // A summary only carries its kind through its target; without one the provider-level rule applies.
-    itemFeatureIds: (issue) =>
-      issue.target?.kind === 'audiobook'
-        ? ['audiobooks']
-        : issue.target?.kind === 'book'
-          ? ['books']
-          : ['books', 'audiobooks'],
-    targetFeatureIds: (target) => [target.kind === 'audiobook' ? 'audiobooks' : 'books'],
+    itemFeatureIds: (issue) => {
+      const featureId = issue.target?.kind ? KIND_FEATURES[issue.target.kind] : undefined;
+      return featureId ? [featureId] : ALL_FEATURE_IDS;
+    },
+    targetFeatureIds: (target) => {
+      const featureId = KIND_FEATURES[target.kind];
+      return featureId ? [featureId] : [];
+    },
     capabilities: { create: true, threads: false, comment: false, setStatus: true, unread: false },
     issueTypes: LocalMediaIssueTypeSchema.options.map((id) => ({ id, label: ISSUE_TYPE_LABELS[id] ?? id })),
     maxMessageLength: 2000,

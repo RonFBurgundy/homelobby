@@ -17,6 +17,8 @@ import {
   createBookRequest,
   deleteBookRequest,
   getBookRequestById,
+  listAllBookRequests,
+  listAllBookRequestsPage,
   listBookRequestsForUser,
   listBookRequestsForUserPage,
   updateBookRequestFulfillment,
@@ -38,6 +40,7 @@ import {
   parseDigits,
   parseRequestIdParam,
   requireSession,
+  resolveRequestScope,
   sendCoverResponse,
 } from '../../routes/shared.js';
 import type { BookDiscoverProvider, BookMetadataProvider } from '../../providers/index.js';
@@ -196,7 +199,7 @@ export async function registerHomelobbyRoutes(
     },
   );
 
-  app.get<{ Querystring: { limit?: string; offset?: string } }>(
+  app.get<{ Querystring: { limit?: string; offset?: string; scope?: string } }>(
     '/api/requests/books',
     {
       preHandler: [requireAuth],
@@ -204,6 +207,7 @@ export async function registerHomelobbyRoutes(
     async (request, reply) => {
       const authSession = requireSession(request, reply);
       if (!authSession) return;
+      const scope = resolveRequestScope(request.query.scope, authSession.user.role);
       const rawLimit = request.query.limit;
       const rawOffset = request.query.offset;
       const paged = rawLimit !== undefined || rawOffset !== undefined;
@@ -212,11 +216,17 @@ export async function registerHomelobbyRoutes(
       if (paged) {
         const limit = Math.min(Math.max(parseDigits(rawLimit) ?? 20, 1), 100);
         const offset = parseDigits(rawOffset) ?? 0;
-        const pageResult = listBookRequestsForUserPage(db, authSession.user, limit, offset);
+        const pageResult =
+          scope === 'all'
+            ? listAllBookRequestsPage(db, limit, offset, authSession.user.id)
+            : listBookRequestsForUserPage(db, authSession.user, limit, offset);
         rawRequests = pageResult.requests;
         hasMore = pageResult.hasMore;
       } else {
-        rawRequests = listBookRequestsForUser(db, authSession.user);
+        rawRequests =
+          scope === 'all'
+            ? listAllBookRequests(db, 100, authSession.user.id)
+            : listBookRequestsForUser(db, authSession.user);
       }
       const reconciled = await bookReconciler.reconcile(rawRequests);
       let requests = reconciled;
@@ -234,6 +244,7 @@ export async function registerHomelobbyRoutes(
         }
       }
       return BookRequestsListResponseSchema.parse({
+        scope,
         requests,
         hasMore,
         shelfmarkUrl: authSession.user.role === 'admin' ? bookMetadata.shelfmarkUrl : null,

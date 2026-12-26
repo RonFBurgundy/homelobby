@@ -112,3 +112,38 @@ export function mergeRefresh<T extends { readonly id: string | number }>(
   const refreshedIds = new Set<string | number>(refreshed.map((item) => item.id));
   return [...refreshed, ...existing.filter((item) => !refreshedIds.has(item.id))];
 }
+
+export const MAX_FOCUS_EXTRA_PAGES = 5;
+
+export type FocusSearchAction = 'highlight' | 'wait' | 'load-more' | 'not-found';
+
+export interface FocusSearchState {
+  readonly found: boolean;
+  readonly loading: boolean;
+  readonly loadingMore: boolean;
+  readonly loadGeneration: number;
+  readonly minGeneration: number;
+  readonly advanceable: boolean;
+  readonly loadMoreError: string | null;
+  readonly pagesLoaded: number;
+  readonly maxExtraPages?: number;
+}
+
+/**
+ * Decides the next step when jumping to a focused request row:
+ * - `highlight` when the row is rendered
+ * - `wait` while a fetch is in flight or the initial scope load has not settled
+ * - `load-more` when another page can be fetched within the page cap
+ * - `not-found` when exhausted, errored, or capped
+ */
+export function nextFocusSearchAction(state: FocusSearchState): FocusSearchAction {
+  if (state.found) return 'highlight';
+  if (state.loading || state.loadingMore || state.loadGeneration < state.minGeneration) {
+    return 'wait';
+  }
+  const cap = state.maxExtraPages ?? MAX_FOCUS_EXTRA_PAGES;
+  if (state.advanceable && state.loadMoreError === null && state.pagesLoaded < cap) {
+    return 'load-more';
+  }
+  return 'not-found';
+}

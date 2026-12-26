@@ -2,11 +2,25 @@ import type { AuthUser, IssueListResponse, IssueProviderInfo, IssueSummary } fro
 import { filterVisible, isVisible, type FeatureGate } from '../features/visibility.js';
 import type { IssueLogger, IssueProvider, IssueProviderRegistry } from './types.js';
 
-export function toProviderInfo(provider: IssueProvider): IssueProviderInfo {
+export function toProviderInfo(
+  provider: IssueProvider,
+  visibility?: { readonly features?: FeatureGate; readonly viewer: AuthUser },
+): IssueProviderInfo {
+  let kindDomains: Record<string, string> | undefined;
+  if (provider.kindDomains) {
+    kindDomains = {};
+    for (const [kind, domain] of Object.entries(provider.kindDomains)) {
+      const featureIds = provider.targetFeatureIds?.({ kind, id: '_' });
+      if (!visibility || isVisible(visibility.features, featureIds, visibility.viewer)) {
+        kindDomains[kind] = domain;
+      }
+    }
+  }
   return {
     id: provider.id,
     label: provider.label,
     domain: provider.domain,
+    ...(kindDomains ? { kindDomains } : {}),
     capabilities: { ...provider.capabilities },
     issueTypes: provider.issueTypes.map((t) => ({ id: t.id, label: t.label })),
     maxMessageLength: provider.maxMessageLength,
@@ -59,5 +73,8 @@ export async function listIssues(
     );
   });
   items.sort((a, b) => timeOf(b.createdAt) - timeOf(a.createdAt));
-  return { items, providers: active.map(toProviderInfo) };
+  return {
+    items,
+    providers: active.map((p) => toProviderInfo(p, { features: ctx.features, viewer: ctx.viewer })),
+  };
 }

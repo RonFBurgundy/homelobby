@@ -2,7 +2,6 @@ import { useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { useInViewOnce } from '../../hooks';
 import { useDensity } from './density';
-import { ToolTray } from './ToolButton';
 
 export type ArtCardAspect = 'poster' | 'square' | 'book';
 
@@ -18,14 +17,10 @@ export interface ArtCardProps {
   readonly tag?: ReactNode;
   /** Exactly one StatusLed, top-right over the art. */
   readonly status?: ReactNode;
-  /** ToolButtons, bottom-right over the art. */
-  readonly tools?: ReactNode;
   readonly onOpen?: () => void;
   readonly openLabel?: string;
   /** When defined, sets aria-pressed on the open button (toggle cards). */
   readonly pressed?: boolean;
-  /** Top-right action menu (an OverflowMenu); the status LED moves left to make room. */
-  readonly menu?: ReactNode;
   /** Ref to the card's root element, e.g. for visibility tracking. */
   readonly cardRef?: Ref<HTMLDivElement>;
   /** True for cards in the first visible row so the browser prioritizes above-the-fold art. */
@@ -40,9 +35,8 @@ const ASPECT_CLASSES: Record<ArtCardAspect, string> = {
 };
 
 /**
- * UI kit art card: art with tag top-left, status top-right and tools bottom-right,
- * info below. The open action is a full-cover overlay button, so tools are never
- * nested inside another interactive element.
+ * UI kit art card: art with tag top-left and status top-right, info below.
+ * Tapping anywhere opens the title window via a full-cover overlay button.
  */
 export function ArtCard({
   aspect,
@@ -54,11 +48,9 @@ export function ArtCard({
   meta,
   tag,
   status,
-  tools,
   onOpen,
   openLabel,
   pressed,
-  menu,
   cardRef,
   priority = false,
   className = '',
@@ -101,19 +93,9 @@ export function ArtCard({
         {status ? (
           <div
             data-art-zone="status"
-            className={`pointer-events-none absolute right-1.5 top-1.5 z-20 flex items-center ${menu ? '!right-9' : ''}`}
+            className="pointer-events-none absolute right-1.5 top-1.5 z-20 flex items-center"
           >
             {status}
-          </div>
-        ) : null}
-        {menu ? (
-          <div data-art-zone="menu" className="absolute -right-0.5 -top-0.5 z-30">
-            {menu}
-          </div>
-        ) : null}
-        {tools ? (
-          <div data-art-zone="tools" className="absolute bottom-1.5 right-1.5 z-20">
-            <ToolTray>{tools}</ToolTray>
           </div>
         ) : null}
       </div>

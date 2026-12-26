@@ -37,6 +37,7 @@ import {
 import {
   countUnreadNotifications,
   listNotifications,
+  deleteNotification,
   markAllNotificationsRead,
   markNotificationRead,
   resolveEmailPreference,
@@ -249,6 +250,24 @@ export async function registerAccountRoutes(
         return reply.code(404).send({ error: 'Notification not found' });
       }
       return LocalNotificationReadResponseSchema.parse({ updated: 1 });
+    },
+  );
+
+  app.delete<{ Params: { id?: string } }>(
+    '/api/account/notifications/inbox/:id',
+    { preHandler: [requireAuth, requireCsrf] },
+    async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+      const id = parsePositiveIntParam(request.params.id);
+      if (id === null) {
+        return reply.code(400).send({ error: 'Invalid notification id' });
+      }
+      if (!deleteNotification(opts.db, authSession.user.id, id)) {
+        return reply.code(404).send({ error: 'Notification not found' });
+      }
+      request.log.info({ userId: authSession.user.id, notificationId: id }, 'Local notification deleted');
+      return reply.code(204).send();
     },
   );
 

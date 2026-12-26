@@ -12,6 +12,7 @@ import {
   TRACKSEERR_ADAPTER_ID,
   classifyLink,
   createDefaultInboxRegistry,
+  createHomelobbyAdapter,
   createInboxRegistry,
   filterInboxRegistry,
   makeItemKey,
@@ -35,6 +36,7 @@ vi.mock('../../services', async (importOriginal) => {
     fetchTrackseerrUnreadCount: vi.fn(async () => ({ configured: true, unread: 3 })),
     fetchLocalNotificationInbox: vi.fn(async () => ({ items: [], unread: 0 })),
     fetchLocalNotificationUnreadCount: vi.fn(async () => ({ unread: 1 })),
+    deleteLocalNotification: vi.fn(async () => undefined),
   };
 });
 
@@ -409,5 +411,19 @@ describe('NotificationPollProvider', () => {
     // Static render does not trigger network fetches on its own
     expect(services.fetchLocalNotificationUnreadCount).not.toHaveBeenCalled();
     expect(services.fetchTrackseerrUnreadCount).not.toHaveBeenCalled();
+  });
+});
+
+describe('homelobby adapter remove', () => {
+  it('exposes remove and deletes the local notification with the CSRF token', async () => {
+    const adapter = createHomelobbyAdapter(() => 'csrf-1');
+    expect(adapter.remove).toBeDefined();
+    await adapter.remove?.('7');
+    expect(services.deleteLocalNotification).toHaveBeenCalledWith(7, 'csrf-1');
+  });
+
+  it('refuses to delete without a session token', async () => {
+    const adapter = createHomelobbyAdapter(() => null);
+    await expect(adapter.remove?.('7')).rejects.toThrow('Not authenticated');
   });
 });

@@ -252,7 +252,7 @@ describe('request adapters and feature requirements', () => {
     expect(view(registry, new Set<string>())).not.toContain('Report issue');
   });
 
-  it('seerrRequestIssueTarget returns a TV descriptor with seasons for available requests and null for pending', () => {
+  it('seerrRequestIssueTarget builds descriptors for available, pending, and processing requests and supports Ombi', () => {
     const base = {
       id: 1,
       mediaType: 'tv' as const,
@@ -272,6 +272,102 @@ describe('request adapters and feature requirements', () => {
       structure: { seasons: [{ number: 1 }, { number: 2 }] },
     });
     expect(seerrRequestIssueTarget({ ...base, mediaStatus: 'partially_available' })?.target.id).toBe('42');
-    expect(seerrRequestIssueTarget({ ...base, status: 'pending', mediaStatus: 'pending' })).toBeNull();
+    expect(seerrRequestIssueTarget({ ...base, status: 'pending', mediaStatus: 'pending' })).toEqual({
+      provider: 'seerr',
+      target: { kind: 'tv', id: '42', title: 'Severance' },
+      structure: { seasons: [{ number: 1 }, { number: 2 }] },
+    });
+    expect(seerrRequestIssueTarget({ ...base, status: 'pending', mediaStatus: 'processing' })?.target.id).toBe('42');
+    // Ombi omits season structure and targets provider 'ombi'
+    expect(seerrRequestIssueTarget({ ...base, status: 'pending', mediaStatus: 'pending' }, 'ombi')).toEqual({
+      provider: 'ombi',
+      target: { kind: 'tv', id: '42', title: 'Severance' },
+    });
+    expect(seerrRequestIssueTarget({ ...base, mediaId: 0, mediaStatus: 'available' })).toBeNull();
+  });
+});
+
+describe('MyRequestsView admin Everyone/Mine scope and requester meta', () => {
+  it('defaults admins to Everyone (scope=all), shows Everyone | Mine toggle, and renders requester meta', () => {
+    let seenScope: string | undefined;
+    const fakeflix: RequestUiAdapter = {
+      id: 'fakeflix',
+      domain: 'fakeflix',
+      label: 'Fakeflix',
+      icon: Clapperboard,
+      order: 5,
+      useItems: (ctx) => {
+        seenScope = ctx.scope;
+        return source([
+          item({
+            key: 'fakeflix-1',
+            adapterId: 'fakeflix',
+            domain: 'fakeflix',
+            domainLabel: 'Fakeflix Show',
+            title: 'Someone Else Show',
+            requestedBy: 'bob',
+            requestedByViewer: false,
+            sortTime: 99,
+          }),
+        ]);
+      },
+    };
+    const registry = createDefaultRequestUiRegistry().register(fakeflix);
+    const html = renderToStaticMarkup(
+      <MyRequestsView
+        active={false}
+        csrfToken="t"
+        userId={1}
+        isAdmin
+        availableFeatures={ALL_FEATURES}
+        registry={registry}
+      />,
+    );
+    expect(seenScope).toBe('all');
+    expect(html).toContain('aria-label="Requests"');
+    expect(html).toContain('<span>Everyone</span>');
+    expect(html).toContain('<span>Mine</span>');
+    expect(html).toContain('Requested by bob ·');
+  });
+
+  it('hides scope toggle for non-admins, passes scope=mine, and omits requester meta', () => {
+    let seenScope: string | undefined;
+    const fakeflix: RequestUiAdapter = {
+      id: 'fakeflix',
+      domain: 'fakeflix',
+      label: 'Fakeflix',
+      icon: Clapperboard,
+      order: 5,
+      useItems: (ctx) => {
+        seenScope = ctx.scope;
+        return source([
+          item({
+            key: 'fakeflix-1',
+            adapterId: 'fakeflix',
+            domain: 'fakeflix',
+            domainLabel: 'Fakeflix Show',
+            title: 'My Show',
+            requestedBy: 'alice',
+            requestedByViewer: true,
+            sortTime: 99,
+          }),
+        ]);
+      },
+    };
+    const registry = createDefaultRequestUiRegistry().register(fakeflix);
+    const html = renderToStaticMarkup(
+      <MyRequestsView
+        active={false}
+        csrfToken="t"
+        userId={1}
+        isAdmin={false}
+        availableFeatures={ALL_FEATURES}
+        registry={registry}
+      />,
+    );
+    expect(seenScope).toBe('mine');
+    expect(html).toContain('aria-label="My requests"');
+    expect(html).not.toContain('<span>Everyone</span>');
+    expect(html).not.toContain('Requested by alice');
   });
 });

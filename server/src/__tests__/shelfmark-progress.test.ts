@@ -176,6 +176,8 @@ describe('attachDownloads', () => {
     id: 1,
     userId: 1,
     username: 'reader',
+    requestedBy: 'reader',
+    requestedByViewer: true,
     kind: 'ebook',
     externalId: null,
     title: 'Dune',

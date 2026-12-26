@@ -613,6 +613,31 @@ describe('notification routes and a second registered integration', () => {
     expect(sources.emailAvailable).toBe(false);
   });
 
+  it('deletes only the owner\'s notification, with CSRF and id validation', async () => {
+    const ctx = await setup();
+    await ctx.svc.notify(ctx.a.id, { source: 'books', kind: 'k', title: 'A0', body: '', dedupeKey: 'a0' });
+    await ctx.svc.notify(ctx.b.id, { source: 'books', kind: 'k', title: 'B0', body: '', dedupeKey: 'b0' });
+    const aId = (await get(ctx.app, ctx.a, '/api/account/notifications/inbox')).json().items[0].id;
+    const bId = (await get(ctx.app, ctx.b, '/api/account/notifications/inbox')).json().items[0].id;
+    const del = (u: { cookie: string; csrf: string }, id: string | number, csrf = true) =>
+      ctx.app.inject({
+        method: 'DELETE',
+        url: `/api/account/notifications/inbox/${id}`,
+        headers: csrf ? { cookie: u.cookie, [CSRF_HEADER_NAME]: u.csrf } : { cookie: u.cookie },
+      });
+
+    expect((await del(ctx.a, aId, false)).statusCode).toBe(403);
+    expect((await del(ctx.a, 'abc')).statusCode).toBe(400);
+    expect((await del(ctx.a, bId)).statusCode).toBe(404);
+    expect((await del(ctx.a, 999999)).statusCode).toBe(404);
+    expect((await get(ctx.app, ctx.b, '/api/account/notifications/unread-count')).json()).toEqual({ unread: 1 });
+
+    expect((await del(ctx.a, aId)).statusCode).toBe(204);
+    expect((await get(ctx.app, ctx.a, '/api/account/notifications/inbox')).json().items).toEqual([]);
+    expect((await get(ctx.app, ctx.a, '/api/account/notifications/unread-count')).json()).toEqual({ unread: 0 });
+    expect((await del(ctx.a, aId)).statusCode).toBe(404);
+  });
+
   it('is user-scoped: unread counts, marking read, and 404 on another user id', async () => {
     const ctx = await setup();
     for (let i = 0; i < 3; i += 1) {

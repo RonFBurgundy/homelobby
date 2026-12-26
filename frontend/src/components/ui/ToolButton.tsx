@@ -10,10 +10,16 @@ export interface ToolButtonProps {
   readonly busy?: boolean;
   readonly busyLabel?: string;
   readonly disabled?: boolean;
+  readonly title?: string;
+  readonly compact?: boolean;
+  /** Icon-only square button: the label stays as aria-label and tooltip. */
+  readonly iconOnly?: boolean;
   readonly ariaExpanded?: boolean;
   readonly ariaControls?: string;
+  readonly ariaDescribedBy?: string;
   readonly ariaLabel?: string;
   readonly ariaPressed?: boolean;
+  readonly className?: string;
 }
 
 const VARIANT_CLASSES: Record<ToolButtonVariant, string> = {
@@ -30,28 +36,40 @@ export function ToolButton({
   busy = false,
   busyLabel,
   disabled = false,
+  title,
+  compact = false,
+  iconOnly = false,
   ariaExpanded,
   ariaControls,
+  ariaDescribedBy,
   ariaLabel,
   ariaPressed,
+  className = '',
 }: ToolButtonProps) {
   const shown = busy ? (busyLabel ?? label) : label;
+  const sizeClass = iconOnly
+    ? 'h-8 w-8 min-h-0 shrink-0 justify-center px-0'
+    : compact ? 'h-8 min-h-0 shrink-0 px-2 sm:px-2.5' : 'min-h-[40px] sm:min-h-0 px-2.5 py-1';
   return (
     <button
       type="button"
+      title={title ?? (iconOnly ? (ariaLabel ?? label) : undefined)}
       aria-label={ariaLabel ?? label}
       aria-busy={busy ? 'true' : undefined}
+      aria-describedby={ariaDescribedBy}
       aria-expanded={ariaExpanded}
       aria-controls={ariaControls}
       aria-pressed={ariaPressed}
       disabled={disabled || busy}
       onClick={onClick}
-      className={`tape-deck-btn inline-flex min-h-[40px] sm:min-h-0 items-center gap-1 px-2.5 py-1 text-tiny disabled:opacity-50 ${VARIANT_CLASSES[variant]}`}
+      className={`tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 ${sizeClass} ${VARIANT_CLASSES[variant]}${className ? ` ${className}` : ''}`}
     >
-      <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
-        {icon}
-      </span>
-      <span className="hidden sm:inline">{shown}</span>
+      {icon !== null && icon !== undefined ? (
+        <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+          {icon}
+        </span>
+      ) : null}
+      {iconOnly ? null : <span className="hidden sm:inline">{shown}</span>}
     </button>
   );
 }

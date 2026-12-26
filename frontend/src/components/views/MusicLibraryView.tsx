@@ -230,7 +230,9 @@ export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {
             items={albums}
             gridClass={gridClass}
             keyOf={albumKey}
-            render={(entry) => <MusicLibraryAlbumCard album={entry} onOpen={openAlbum} />}
+            render={(entry) => (
+              <MusicLibraryAlbumCard album={entry} onOpen={openAlbum} onOpenArtist={openArtist} />
+            )}
           />
         ) : null}
         {empty && !loading && !error ? (
@@ -260,7 +262,15 @@ export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {
       </div>
 
       {album ? (
-        <MusicLibraryAlbumModal album={album} tracks={tracks} loading={detailLoading} error={detailError} onClose={closeDetail} />
+        <MusicLibraryAlbumModal
+          album={album}
+          tracks={tracks}
+          loading={detailLoading}
+          error={detailError}
+          csrfToken={csrfToken}
+          onOpenArtist={openArtist}
+          onClose={closeDetail}
+        />
       ) : null}
       {artist ? (
         <MusicLibraryArtistModal
@@ -268,6 +278,7 @@ export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {
           albums={artistAlbums}
           loading={detailLoading}
           error={detailError}
+          csrfToken={csrfToken}
           onOpenAlbum={openAlbum}
           onClose={closeDetail}
         />

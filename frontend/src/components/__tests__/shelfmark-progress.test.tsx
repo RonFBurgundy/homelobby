@@ -61,7 +61,7 @@ describe('book row download progress', () => {
     };
     const html = renderToStaticMarkup(
       <ul>
-        <RequestListRow item={item} canReport={false} cancelling={false} onReport={() => undefined} />
+        <RequestListRow item={item} canReport={false} cancelling={false} />
       </ul>,
     );
     expect(html).toContain('role="progressbar"');

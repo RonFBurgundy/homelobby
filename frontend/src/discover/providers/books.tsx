@@ -59,6 +59,7 @@ export function buildBooksRows(
             <DiscoverBookPosterCard
               key={`books_trending-${book.id}`}
               book={book}
+              hasEbook={libraryFormats.has(book.title, EBOOK_FORMAT, book.authors)}
               hasAudiobook={libraryFormats.has(book.title, AUDIOBOOK_FORMAT, book.authors)}
               onOpen={openDiscoverBook}
             />
@@ -352,6 +353,7 @@ export function renderBooksFilterView({
               <DiscoverBookPosterCard
                 key={`${row.key}-${book.id}`}
                 book={book}
+                hasEbook={libraryFormats.has(book.title, EBOOK_FORMAT, book.authors)}
                 hasAudiobook={libraryFormats.has(book.title, AUDIOBOOK_FORMAT, book.authors)}
                 priority={rowIndex === 0 && index < 8}
                 onOpen={openDiscoverBook}

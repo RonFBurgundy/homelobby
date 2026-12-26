@@ -1,7 +1,12 @@
-import { Bookmark, Download, Loader2, Podcast as PodcastIcon } from 'lucide-react';
+import { Loader2, Podcast as PodcastIcon } from 'lucide-react';
 import type { PodcastEpisode, PodcastSummary } from '@homelobby/shared';
-import { safeHref } from '../../../lib';
-import { ArtCard, ListRow, Modal, StatusChip, ToolButton } from '../../ui';
+import {
+  RowActions,
+  TitleToolRow,
+  podcastActionTarget,
+  podcastEpisodeActionTarget,
+} from '../../../actions';
+import { ArtCard, ListRow, Modal, StatusChip } from '../../ui';
 import { formatEpisodeDate, formatEpisodeDuration, formatEpisodeSize } from './podcastFormat';
 
 /** Saved-item key for a podcast (`<sourceId>:<podcastId>`). */
@@ -12,18 +17,9 @@ export function podcastSavedId(podcast: Pick<PodcastSummary, 'sourceId' | 'id'>)
 export interface PodcastCardProps {
   readonly podcast: PodcastSummary;
   readonly onOpen: (podcast: PodcastSummary) => void;
-  readonly saved?: boolean;
-  readonly onToggleSaved?: (podcast: PodcastSummary) => void;
-  readonly saveDisabled?: boolean;
 }
 
-export function PodcastCard({
-  podcast,
-  onOpen,
-  saved = false,
-  onToggleSaved,
-  saveDisabled = false,
-}: PodcastCardProps): JSX.Element {
+export function PodcastCard({ podcast, onOpen }: PodcastCardProps): JSX.Element {
   return (
     <ArtCard
       aspect="square"
@@ -39,19 +35,6 @@ export function PodcastCard({
         </p>
       }
       onOpen={() => onOpen(podcast)}
-      tools={
-        onToggleSaved ? (
-          <ToolButton
-            icon={<Bookmark className={saved ? 'fill-current text-amber' : undefined} />}
-            label={saved ? 'Saved' : 'Save'}
-            ariaLabel={saved ? 'Remove from saved' : 'Save podcast'}
-            ariaPressed={saved}
-            variant={saved ? 'accent' : 'default'}
-            disabled={saveDisabled}
-            onClick={() => onToggleSaved(podcast)}
-          />
-        ) : undefined
-      }
     />
   );
 }
@@ -60,44 +43,29 @@ export interface PodcastGridProps {
   readonly podcasts: readonly PodcastSummary[];
   readonly gridClass: string;
   readonly onOpen: (podcast: PodcastSummary) => void;
-  readonly savedIds?: ReadonlySet<string>;
-  readonly onToggleSaved?: (podcast: PodcastSummary) => void;
-  readonly saveDisabled?: boolean;
 }
 
 export function PodcastGrid({
   podcasts,
   gridClass,
   onOpen,
-  savedIds,
-  onToggleSaved,
-  saveDisabled = false,
 }: PodcastGridProps): JSX.Element {
   return (
     <div className={gridClass}>
-      {podcasts.map((podcast) => {
-        const key = podcastSavedId(podcast);
-        return (
-          <PodcastCard
-            key={key}
-            podcast={podcast}
-            onOpen={onOpen}
-            saved={savedIds?.has(key) ?? false}
-            onToggleSaved={onToggleSaved}
-            saveDisabled={saveDisabled}
-          />
-        );
-      })}
+      {podcasts.map((podcast) => (
+        <PodcastCard key={podcastSavedId(podcast)} podcast={podcast} onOpen={onOpen} />
+      ))}
     </div>
   );
 }
 
 export interface EpisodeListProps {
   readonly episodes: readonly PodcastEpisode[];
+  readonly podcast?: PodcastSummary;
 }
 
 /** Newest-first episode rows; descriptions are plain text, so they render as text nodes only. */
-export function EpisodeList({ episodes }: EpisodeListProps): JSX.Element {
+export function EpisodeList({ episodes, podcast }: EpisodeListProps): JSX.Element {
   return (
     <ul className="space-y-2" aria-label="Episodes">
       {episodes.map((episode) => {
@@ -117,22 +85,7 @@ export function EpisodeList({ episodes }: EpisodeListProps): JSX.Element {
             title={episode.title}
             subtitle={facts.length > 0 ? facts.join(' · ') : undefined}
             tag={numbering ? <StatusChip tone="neutral" label={numbering} /> : undefined}
-            tools={(() => {
-              const downloadHref = safeHref(episode.downloadUrl);
-              return downloadHref ? (
-                <a
-                  href={downloadHref}
-                  download
-                  aria-label={`Download ${episode.title}`}
-                  className="tape-deck-btn inline-flex h-8 items-center gap-1.5 px-3 text-xs text-amber"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Download</span>
-                </a>
-              ) : (
-                <span className="text-xs text-ink-muted">Unavailable</span>
-              );
-            })()}
+            tools={<RowActions target={podcastEpisodeActionTarget(episode, podcast)} />}
           >
             {episode.description ? (
               <p className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-ink-secondary">
@@ -155,9 +108,7 @@ export interface PodcastDetailModalProps {
   readonly hasMore: boolean;
   readonly onLoadMore: () => void;
   readonly onClose: () => void;
-  readonly saved?: boolean;
-  readonly onToggleSaved?: () => void;
-  readonly saveDisabled?: boolean;
+  readonly csrfToken?: string | null;
 }
 
 export function PodcastDetailModal({
@@ -169,12 +120,18 @@ export function PodcastDetailModal({
   hasMore,
   onLoadMore,
   onClose,
-  saved = false,
-  onToggleSaved,
-  saveDisabled = false,
+  csrfToken = null,
 }: PodcastDetailModalProps): JSX.Element {
+  const actionTarget = podcastActionTarget(podcast);
+
   return (
-    <Modal open onClose={onClose} title={podcast.title} size="lg" closeLabel="Close podcast details">
+    <Modal
+      open
+      onClose={onClose}
+      title={podcast.title}
+      size="lg"
+      closeLabel="Close podcast details"
+    >
       <div className="flex flex-col gap-4 sm:flex-row">
         <div className="mx-auto aspect-square w-32 shrink-0 overflow-hidden rounded-card border border-line bg-card sm:mx-0">
           {podcast.coverUrl ? (
@@ -196,22 +153,10 @@ export function PodcastDetailModal({
           {podcast.description ? (
             <p className="whitespace-pre-line text-xs text-ink-secondary">{podcast.description}</p>
           ) : null}
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <p className="font-mono text-micro uppercase tracking-wider text-ink-muted">
-              {totalEpisodes} {totalEpisodes === 1 ? 'episode' : 'episodes'}, newest first
-            </p>
-            {onToggleSaved ? (
-              <ToolButton
-                icon={<Bookmark className={saved ? 'fill-current text-amber' : undefined} />}
-                label={saved ? 'Saved' : 'Save'}
-                ariaLabel={saved ? 'Remove from saved' : 'Save podcast'}
-                ariaPressed={saved}
-                variant={saved ? 'accent' : 'default'}
-                disabled={saveDisabled}
-                onClick={onToggleSaved}
-              />
-            ) : null}
-          </div>
+          <p className="font-mono text-micro uppercase tracking-wider text-ink-muted">
+            {totalEpisodes} {totalEpisodes === 1 ? 'episode' : 'episodes'}, newest first
+          </p>
+          <TitleToolRow target={actionTarget} csrfToken={csrfToken} className="pt-1" />
         </div>
       </div>
 
@@ -224,7 +169,7 @@ export function PodcastDetailModal({
             {error}
           </div>
         ) : null}
-        {episodes.length > 0 ? <EpisodeList episodes={episodes} /> : null}
+        {episodes.length > 0 ? <EpisodeList episodes={episodes} podcast={podcast} /> : null}
         {!loading && !error && episodes.length === 0 ? (
           <p className="text-xs text-ink-muted">No episodes yet.</p>
         ) : null}

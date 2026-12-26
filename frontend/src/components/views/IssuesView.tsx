@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { IssueProviderCapabilities, IssueProviderInfo, IssueSummary } from '@homelobby/shared';
 import {
+  AlertTriangle,
   BookOpen,
   CheckCircle2,
   Disc3,
   Film,
-  Flag,
   MessageSquare,
   RotateCcw,
   type LucideIcon,
 } from 'lucide-react';
+import { RowActions } from '../../actions';
+import type { TitleActionTarget } from '../../actions';
 import { fetchIssues, setIssueStatus } from '../../services';
+import { useFeatureAvailable } from '../../features/FeaturesContext';
 import { PageFrame } from '../layout';
-import { AudiobookIcon } from '../media';
+import { AudiobookIcon, ReportIssueModal } from '../media';
 import { IssueThreadPanel } from './issues/IssueThreadPanel';
+import { ReportTargetPicker } from './issues/ReportTargetPicker';
+import { issueTargetRefs } from './issues/targetRefs';
 import {
   ALL_DOMAINS,
   buildFilterChips,
@@ -23,6 +28,7 @@ import {
   findProvider,
   issueKey,
   showUnread,
+  type ReportIssueDescriptor,
 } from './issues/issuesRegistry';
 import {
   ListRow,
@@ -58,7 +64,7 @@ const DOMAIN_ICONS: Readonly<Record<string, LucideIcon>> = {
 export function iconForIssue(issue: Pick<IssueSummary, 'target'>, domain: string | null): LucideIcon {
   const byKind = issue.target ? KIND_ICONS[issue.target.kind] : undefined;
   if (byKind) return byKind;
-  return (domain !== null ? DOMAIN_ICONS[domain] : undefined) ?? Flag;
+  return (domain !== null ? DOMAIN_ICONS[domain] : undefined) ?? AlertTriangle;
 }
 
 export function applyIssueStatusUpdate(
@@ -68,6 +74,22 @@ export function applyIssueStatusUpdate(
 ): readonly IssueSummary[] {
   const nextStatus = status.toLowerCase() === 'resolved' ? 'resolved' : 'open';
   return issues.map((i) => (issueKey(i) === key ? { ...i, status: nextStatus } : i));
+}
+
+/** Row target for an issue whose title has a window; every row action then comes from the shared registry. */
+export function issueTitleTarget(issue: IssueSummary): TitleActionTarget | null {
+  const detailRef = issueTargetRefs.resolve(issue);
+  if (detailRef === null || issue.target === null) return null;
+  return {
+    integration: issue.provider,
+    kind: issue.target.kind,
+    id: issue.target.id,
+    title: issue.title,
+    subtitle: issue.subtitle ?? null,
+    detailRef,
+    linkRef: null,
+    payload: issue,
+  };
 }
 
 export interface IssueListRowProps {
@@ -119,7 +141,8 @@ export function IssueListRow({
   const commentCount = issue.commentCount ?? 0;
   const unread = showUnread(issue);
   const showStatusTool = canToggle && canToggleStatusInList(issue, capabilities, isAdmin);
-  const tools =
+  const titleTarget = issueTitleTarget(issue);
+  const ownTools =
     hasThread || showStatusTool ? (
       <ToolTray>
         {hasThread ? (
@@ -141,6 +164,13 @@ export function IssueListRow({
           />
         ) : null}
       </ToolTray>
+    ) : null;
+  const tools =
+    titleTarget !== null || ownTools !== null ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {titleTarget !== null ? <RowActions target={titleTarget} /> : null}
+        {ownTools}
+      </div>
     ) : undefined;
   return (
     <li ref={rowRef}>
@@ -200,6 +230,10 @@ export function IssuesView({
   const [updatingKey, setUpdatingKey] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState<boolean>(false);
+  const [reportTarget, setReportTarget] = useState<ReportIssueDescriptor | null>(null);
+  const issuesAvailable = useFeatureAvailable('issues');
+  const canReport = issuesAvailable && csrfToken !== null && csrfToken !== '';
 
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
@@ -306,6 +340,16 @@ export function IssuesView({
           ariaLabel="Filter issues by domain"
         />
       }
+      right={
+        canReport ? (
+          <ToolButton
+            variant="accent"
+            icon={<AlertTriangle />}
+            label="Report an issue"
+            onClick={() => setPickerOpen(true)}
+          />
+        ) : undefined
+      }
       onRefresh={() => void loadIssues()}
       refreshing={loading}
       refreshLabel="Refresh issues"
@@ -326,7 +370,7 @@ export function IssuesView({
         )}
 
         <div className="rounded-card border border-line-subtle bg-surface px-3 py-2 text-xs text-ink-secondary">
-          Issues can be reported from any movie, show, book, audiobook, or music card, or from My Requests.
+          Report an issue from any title&apos;s window, from My Requests, or with Report an issue above.
         </div>
 
         {loading && visible.length === 0 ? (
@@ -371,6 +415,23 @@ export function IssuesView({
           </ul>
         )}
       </div>
+      <ReportTargetPicker
+        open={pickerOpen}
+        providers={providers}
+        onClose={() => setPickerOpen(false)}
+        onPick={(descriptor) => {
+          setPickerOpen(false);
+          setReportTarget(descriptor);
+        }}
+      />
+      <ReportIssueModal
+        open={reportTarget !== null}
+        descriptor={reportTarget}
+        providers={providers}
+        csrfToken={csrfToken}
+        onClose={() => setReportTarget(null)}
+        onSubmitted={() => void loadIssues()}
+      />
     </PageFrame>
   );
 }

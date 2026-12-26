@@ -1,12 +1,10 @@
 import type { ReactNode, Ref } from 'react';
-import { Music, Plus, Search } from 'lucide-react';
+import { Music } from 'lucide-react';
 import type { MusicDiscoveryItem } from '@homelobby/shared';
 import {
   ArtCard,
-  OverflowMenu,
   StatusChip,
   StatusLed,
-  ToolButton,
   ledForMusicItemStatus,
   type LedState,
   type OverflowMenuItem,
@@ -116,22 +114,17 @@ function musicItemState(item: MusicDiscoveryItem, inLibrary: boolean): {
 }
 
 /**
- * Shared TrackSeerr album/artist/track cover card (1:1 cover, type/status badges, title, artist, optional request button).
+ * Shared TrackSeerr album/artist/track cover card (1:1 cover, type/status badges, title, artist).
  */
 export function MusicCoverCard({
   item,
   onOpenDetail,
   onOpenArtist,
-  onRequest,
-  requestingId = null,
-  showRequestAction = true,
   inLibrary = false,
   className = '',
   cardRef,
-  onFeedback,
 }: MusicCoverCardProps): JSX.Element {
   const chip = musicItemState(item, inLibrary);
-  const busy = requestingId === item.id;
   const target = resolveMusicDetailTarget(item);
   const hasDetailTarget =
     Boolean(item.albumDiscoveryId || item.artistDiscoveryId) ||
@@ -157,26 +150,6 @@ export function MusicCoverCard({
     artistLabel
   );
 
-  let tools: JSX.Element | undefined;
-  if (showRequestAction && onRequest) {
-    if (chip.requestable) {
-      tools = (
-        <ToolButton
-          icon={<Plus />}
-          label="Request"
-          variant="accent"
-          busy={busy}
-          busyLabel="Requesting…"
-          onClick={() => {
-            void onRequest(item);
-          }}
-        />
-      );
-    } else if (!chip.label) {
-      tools = <ToolButton icon={<Search />} label="Inspect" onClick={openDetail} />;
-    }
-  }
-
   return (
     <ArtCard
       aspect="square"
@@ -189,15 +162,6 @@ export function MusicCoverCard({
       status={
         chip.led !== null && chip.label ? (
           <StatusLed state={chip.led} label={chip.label} />
-        ) : undefined
-      }
-      tools={tools}
-      menu={
-        onFeedback ? (
-          <OverflowMenu
-            label={`More actions for ${item.title}`}
-            items={musicFeedbackMenuItems(item, onFeedback)}
-          />
         ) : undefined
       }
       cardRef={cardRef}

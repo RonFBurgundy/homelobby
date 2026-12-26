@@ -1,4 +1,4 @@
-import { BookOpen, Check, Loader2, Plus } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import type {
   AudiobookItem,
   BookItem,
@@ -6,9 +6,12 @@ import type {
   BookSearchResult,
   ComicSeries,
   MusicDiscoveryItem,
+  MusicLibraryAlbum,
+  MusicLibraryArtist,
   PodcastSummary,
   SeerrMediaItem,
 } from '@homelobby/shared';
+import { AUDIOBOOK_FORMAT, EBOOK_FORMAT } from '../hooks/useLibraryFormats';
 import {
   fetchAudiobooks,
   fetchBooks,
@@ -17,8 +20,13 @@ import {
   withBookCoverSize,
 } from '../services/api';
 import { fetchComics } from '../services/comicsApi';
+import {
+  fetchMusicLibraryAlbums,
+  fetchMusicLibraryArtists,
+} from '../services/musicLibraryApi';
 import { fetchPodcasts } from '../services/podcastsApi';
 import { searchMusicUnified } from '../services/trackseerrApi';
+import { ArtCard, StatusChip, StatusLed } from '../components/ui';
 import { FeedRowFrame } from '../components/ui/FeedRowFrame';
 import {
   AudiobookCoverCard,
@@ -29,6 +37,10 @@ import {
   resolveMusicDetailTarget,
 } from '../components/media';
 import { ComicSeriesCard } from '../components/views/comics/ComicParts';
+import {
+  MusicLibraryAlbumCard,
+  MusicLibraryArtistCard,
+} from '../components/views/musicLibrary/MusicLibraryParts';
 import { PodcastCard } from '../components/views/podcasts/PodcastParts';
 import { isInMusicLibrary } from '../discover/providers/music';
 import { FEATURE_IDS } from '@homelobby/shared';
@@ -39,6 +51,8 @@ import type { SearchGroup, SearchProvider, SearchRegistry, SearchRenderContext }
 export interface SearchProviderDeps {
   readonly fetchMediaDiscoverFn?: typeof fetchMediaDiscover;
   readonly searchMusicUnifiedFn?: typeof searchMusicUnified;
+  readonly fetchMusicLibraryAlbumsFn?: typeof fetchMusicLibraryAlbums;
+  readonly fetchMusicLibraryArtistsFn?: typeof fetchMusicLibraryArtists;
   readonly fetchBooksFn?: typeof fetchBooks;
   readonly fetchAudiobooksFn?: typeof fetchAudiobooks;
   readonly searchRequestableBooksFn?: typeof searchRequestableBooks;
@@ -159,6 +173,76 @@ function trackseerrMusicProvider(deps: SearchProviderDeps): SearchProvider {
   };
 }
 
+type MusicLibrarySearchHit =
+  | { readonly kind: 'album'; readonly album: MusicLibraryAlbum }
+  | { readonly kind: 'artist'; readonly artist: MusicLibraryArtist };
+
+function musicLibraryProvider(deps: SearchProviderDeps): SearchProvider {
+  const providerId = 'music-library';
+  return {
+    id: providerId,
+    label: 'Music library',
+    domain: 'music',
+    order: 25,
+    requiresAnyFeature: [FEATURE_IDS.musicLibrary],
+    async search(query, signal) {
+      const runAlbums = deps.fetchMusicLibraryAlbumsFn ?? fetchMusicLibraryAlbums;
+      const runArtists = deps.fetchMusicLibraryArtistsFn ?? fetchMusicLibraryArtists;
+      const [albumsRes, artistsRes] = await Promise.all([
+        runAlbums({ q: query, limit: 12 }, signalFetch(signal)),
+        runArtists({ q: query, limit: 8 }, signalFetch(signal)),
+      ]);
+      const items: MusicLibrarySearchHit[] = [];
+      if (albumsRes.configured) {
+        for (const album of albumsRes.items) {
+          items.push({ kind: 'album', album });
+        }
+      }
+      if (artistsRes.configured) {
+        for (const artist of artistsRes.items) {
+          items.push({ kind: 'artist', artist });
+        }
+      }
+      const group: SearchGroup = {
+        id: 'library-music',
+        title: 'In your music library',
+        providerId,
+        items,
+        render: (ctx) => (
+          <FeedRowFrame
+            rowKey={rowKeyOf('library-music')}
+            title="In your music library"
+            isFocused={ctx.focusedKey === rowKeyOf('library-music')}
+            registerRowRef={ctx.registerRowRef}
+            cardDensity="square"
+            fullWidth
+          >
+            {items.map((hit) =>
+              hit.kind === 'album' ? (
+                <MusicLibraryAlbumCard
+                  key={`search-lib-music-album-${hit.album.sourceId}:${hit.album.id}`}
+                  album={hit.album}
+                  inLibrary
+                  onOpen={(selected) => ctx.onOpenMusicLibraryAlbum?.(selected)}
+                  onOpenArtist={(artist) => ctx.onOpenMusicLibraryArtist?.(artist)}
+                />
+              ) : (
+                <MusicLibraryArtistCard
+                  key={`search-lib-music-artist-${hit.artist.sourceId}:${hit.artist.id}`}
+                  artist={hit.artist}
+                  inLibrary
+                  onOpen={(selected) => ctx.onOpenMusicLibraryArtist?.(selected)}
+                />
+              ),
+            )}
+          </FeedRowFrame>
+        ),
+      };
+      return [group];
+    },
+  };
+}
+
 function calibreBooksProvider(deps: SearchProviderDeps): SearchProvider {
   const providerId = 'calibre-web-books';
   return {
@@ -247,91 +331,51 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
   const kind: BookRequestKind =
     ctx.domainFilter === 'audiobooks' ? 'audiobook' : inferBookKind(book);
   const isAudiobook = kind === 'audiobook';
-  const isRequesting = ctx.requestingBookId === book.externalId;
   const isRequested = ctx.requestedBookIds.has(book.externalId);
+  const hasEbook = ctx.libraryFormats?.has(book.title, EBOOK_FORMAT, book.authors) ?? false;
+  const hasAudiobook = ctx.libraryFormats?.has(book.title, AUDIOBOOK_FORMAT, book.authors) ?? false;
   const authorText = book.authors.length > 0 ? book.authors.join(', ') : 'Unknown author';
-
   const coverUrl = withBookCoverSize(book.coverUrl, 'thumb');
 
+  const statusLed =
+    hasEbook || hasAudiobook ? (
+      <StatusLed
+        state="available"
+        label={
+          hasEbook && hasAudiobook
+            ? 'In ebook and audiobook library'
+            : hasEbook
+              ? 'In ebook library'
+              : 'In audiobook library'
+        }
+      />
+    ) : isRequested ? (
+      <StatusLed state="pending" label="Requested" />
+    ) : undefined;
+
   return (
-    <div
+    <ArtCard
       key={`search-req-book-${book.externalId}`}
-      className="group snap-start flex flex-col overflow-hidden rounded-card border border-line-subtle bg-card transition-colors hover:border-amber/45 hover:bg-card-hover"
-    >
-      <div className="relative aspect-[2/3] w-full overflow-hidden bg-elevated">
-        {coverUrl ? (
-          <img
-            src={coverUrl}
-            alt={book.title}
-            loading="lazy"
-            decoding="async"
-            className="h-full w-full object-cover"
-          />
+      aspect="book"
+      imageUrl={coverUrl}
+      imageAlt={`Cover for ${book.title}`}
+      placeholderIcon={
+        isAudiobook ? (
+          <AudiobookIcon className="h-8 w-8 text-amber/60" aria-hidden="true" />
         ) : (
-          <div className="flex h-full w-full items-center justify-center">
-            {isAudiobook ? (
-              <AudiobookIcon className="h-8 w-8 text-amber/60" aria-hidden="true" />
-            ) : (
-              <BookOpen className="h-8 w-8 text-amber/60" aria-hidden="true" />
-            )}
-          </div>
-        )}
-
-        <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-ctl border border-line bg-obsidian/90 px-1.5 py-0.5 font-mono text-micro font-semibold uppercase text-ink/90">
-          {isAudiobook ? (
-            <AudiobookIcon className="h-2.5 w-2.5 text-amber" aria-hidden="true" />
-          ) : (
-            <BookOpen className="h-2.5 w-2.5 text-amber" aria-hidden="true" />
-          )}
-          {isAudiobook ? 'Audio' : 'Ebook'}
-        </span>
-
-        {book.publishYear !== null && (
-          <span className="absolute right-1.5 top-1.5 rounded-ctl border border-line bg-obsidian/90 px-1.5 py-0.5 font-mono text-micro text-ink/85">
-            {book.publishYear}
-          </span>
-        )}
-      </div>
-
-      <div className="flex flex-1 flex-col justify-between gap-2 p-2">
-        <div>
-          <p className="line-clamp-2 text-xs font-semibold leading-tight text-ink">
-            {book.title}
-          </p>
-          <p className="mt-0.5 truncate text-micro text-ink-secondary">{authorText}</p>
-        </div>
-
-        <button
-          type="button"
-          disabled={!ctx.canRequest || isRequesting || isRequested}
-          onClick={() => {
-            void ctx.onRequestBook(book, kind);
-          }}
-          className={`inline-flex h-7 w-full items-center justify-center gap-1 rounded-ctl border font-mono text-micro font-semibold uppercase tracking-wider transition-colors ${
-            isRequested
-              ? 'border-status-success/40 bg-status-success/10 text-status-success'
-              : 'border-line bg-elevated text-amber hover:border-amber/50 hover:bg-card-hover disabled:cursor-not-allowed disabled:opacity-50'
-          }`}
-        >
-          {isRequested ? (
-            <>
-              <Check className="h-3 w-3" aria-hidden="true" />
-              Requested
-            </>
-          ) : isRequesting ? (
-            <>
-              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-              Requesting
-            </>
-          ) : (
-            <>
-              <Plus className="h-3 w-3" aria-hidden="true" />
-              {ctx.domainFilter === 'audiobooks' ? 'Request audiobook' : 'Request'}
-            </>
-          )}
-        </button>
-      </div>
-    </div>
+          <BookOpen className="h-8 w-8 text-amber/60" aria-hidden="true" />
+        )
+      }
+      title={book.title}
+      subtitle={authorText}
+      meta={
+        book.publishYear !== null ? (
+          <p className="font-mono text-micro">{book.publishYear}</p>
+        ) : undefined
+      }
+      tag={<StatusChip tone="neutral" label={isAudiobook ? 'Audio' : 'Ebook'} />}
+      status={statusLed}
+    />
   );
 }
 
@@ -470,6 +514,7 @@ export function createDefaultSearchRegistry(deps: SearchProviderDeps = {}): Sear
   const registry = createSearchRegistry();
   registry.register(seerrMediaProvider(deps));
   registry.register(trackseerrMusicProvider(deps));
+  registry.register(musicLibraryProvider(deps));
   registry.register(calibreBooksProvider(deps));
   registry.register(audiobookshelfProvider(deps));
   registry.register(bookRequestsProvider(deps));

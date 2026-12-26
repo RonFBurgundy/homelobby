@@ -6,10 +6,15 @@ import type { RawSeerrUser } from './types.js';
 const USER_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export interface SeerrUsers {
+  resolveSeerrUser(
+    user: AuthUser,
+    opts?: { readonly autoImport?: boolean },
+  ): Promise<RawSeerrUser | undefined>;
   resolveSeerrUserId(
     user: AuthUser,
     opts?: { readonly autoImport?: boolean },
   ): Promise<number | undefined>;
+  listSeerrUsers(opts?: { readonly forceRefresh?: boolean }): Promise<ReadonlyArray<RawSeerrUser>>;
   ensureAccount(user: AuthUser): Promise<AccountLinkResult>;
 }
 
@@ -25,10 +30,10 @@ function jellyfinUserIdOf(user: AuthUser): string | null {
   return id ? id.replace(/-/g, '').toLowerCase() : null;
 }
 
-function findMatchingSeerrUserId(
+function findMatchingSeerrUser(
   users: ReadonlyArray<RawSeerrUser>,
   user: AuthUser,
-): number | undefined {
+): RawSeerrUser | undefined {
   const matchByPlexId = users.find(
     (entry) =>
       entry.plexId !== undefined &&
@@ -36,7 +41,7 @@ function findMatchingSeerrUserId(
       String(entry.plexId) === user.plexUserId,
   );
   if (matchByPlexId?.id) {
-    return matchByPlexId.id;
+    return matchByPlexId;
   }
 
   const jellyfinUserId = jellyfinUserIdOf(user);
@@ -47,7 +52,7 @@ function findMatchingSeerrUserId(
         entry.jellyfinUserId.replace(/-/g, '').toLowerCase() === jellyfinUserId,
     );
     if (matchByJellyfinId?.id) {
-      return matchByJellyfinId.id;
+      return matchByJellyfinId;
     }
   }
 
@@ -57,7 +62,7 @@ function findMatchingSeerrUserId(
       (entry) => typeof entry.email === 'string' && entry.email.toLowerCase() === lowerEmail,
     );
     if (matchByEmail?.id) {
-      return matchByEmail.id;
+      return matchByEmail;
     }
   }
 
@@ -70,7 +75,47 @@ function findMatchingSeerrUserId(
     (entry) =>
       typeof entry.plexUsername === 'string' && entry.plexUsername.toLowerCase() === lowerName,
   );
-  return matchByUsername?.id;
+  return matchByUsername?.id ? matchByUsername : undefined;
+}
+
+export function findMatchingHomeLobbyUser(
+  rawUser: RawSeerrUser,
+  homeLobbyUsers: ReadonlyArray<AuthUser>,
+): AuthUser | undefined {
+  if (rawUser.plexId !== undefined && rawUser.plexId !== null) {
+    const plexIdStr = String(rawUser.plexId);
+    const byPlexId = homeLobbyUsers.find((u) => u.plexUserId === plexIdStr);
+    if (byPlexId) {
+      return byPlexId;
+    }
+  }
+
+  if (typeof rawUser.jellyfinUserId === 'string' && rawUser.jellyfinUserId.length > 0) {
+    const normalized = rawUser.jellyfinUserId.replace(/-/g, '').toLowerCase();
+    const byJellyfin = homeLobbyUsers.find((u) => jellyfinUserIdOf(u) === normalized);
+    if (byJellyfin) {
+      return byJellyfin;
+    }
+  }
+
+  if (typeof rawUser.email === 'string' && rawUser.email.length > 0) {
+    const lowerEmail = rawUser.email.toLowerCase();
+    const byEmail = homeLobbyUsers.find(
+      (u) => u.emailVerified === true && u.email !== null && u.email.toLowerCase() === lowerEmail,
+    );
+    if (byEmail) {
+      return byEmail;
+    }
+  }
+
+  if (typeof rawUser.plexUsername === 'string' && rawUser.plexUsername.length > 0) {
+    const lowerName = rawUser.plexUsername.toLowerCase();
+    return homeLobbyUsers.find(
+      (u) => u.plexUserId !== null && u.username.toLowerCase() === lowerName,
+    );
+  }
+
+  return undefined;
 }
 
 export function createSeerrUsers(ctx: SeerrTransport): SeerrUsers {
@@ -98,7 +143,7 @@ export function createSeerrUsers(ctx: SeerrTransport): SeerrUsers {
     }
   }
 
-  async function importFromPlex(user: AuthUser): Promise<number | undefined> {
+  async function importFromPlex(user: AuthUser): Promise<RawSeerrUser | undefined> {
     const plexUserId = user.plexUserId;
     if (!plexUserId || plexUserId.trim().length === 0) {
       return undefined;
@@ -119,14 +164,14 @@ export function createSeerrUsers(ctx: SeerrTransport): SeerrUsers {
         : Array.isArray(imported?.results)
           ? imported.results
           : [];
-      const importedMatch = findMatchingSeerrUserId(importedList, user);
+      const importedMatch = findMatchingSeerrUser(importedList, user);
       if (importedMatch !== undefined) {
         return importedMatch;
       }
 
       const reloaded = await loadSeerrUsers(true);
       if (reloaded) {
-        return findMatchingSeerrUserId(reloaded, user);
+        return findMatchingSeerrUser(reloaded, user);
       }
     } catch (error) {
       ctx.logWarn(
@@ -140,17 +185,17 @@ export function createSeerrUsers(ctx: SeerrTransport): SeerrUsers {
     return undefined;
   }
 
-  async function resolveSeerrUserId(
+  async function resolveSeerrUser(
     user: AuthUser,
     opts?: { readonly autoImport?: boolean },
-  ): Promise<number | undefined> {
+  ): Promise<RawSeerrUser | undefined> {
     const wasFresh = cachedUsers === null || Date.now() - cachedUsersAtMs > USER_CACHE_TTL_MS;
     const users = await loadSeerrUsers(false);
     if (!users) {
       return undefined;
     }
 
-    const initialMatch = findMatchingSeerrUserId(users, user);
+    const initialMatch = findMatchingSeerrUser(users, user);
     if (initialMatch !== undefined) {
       return initialMatch;
     }
@@ -159,7 +204,7 @@ export function createSeerrUsers(ctx: SeerrTransport): SeerrUsers {
     if (!wasFresh) {
       const refreshed = await loadSeerrUsers(true);
       if (refreshed) {
-        const refreshedMatch = findMatchingSeerrUserId(refreshed, user);
+        const refreshedMatch = findMatchingSeerrUser(refreshed, user);
         if (refreshedMatch !== undefined) {
           return refreshedMatch;
         }
@@ -173,6 +218,14 @@ export function createSeerrUsers(ctx: SeerrTransport): SeerrUsers {
     }
 
     return undefined;
+  }
+
+  async function resolveSeerrUserId(
+    user: AuthUser,
+    opts?: { readonly autoImport?: boolean },
+  ): Promise<number | undefined> {
+    const match = await resolveSeerrUser(user, opts);
+    return match?.id;
   }
 
   function seerrIdentity(seerrUserId: number): NonNullable<AccountLinkResult['identity']> {
@@ -196,8 +249,8 @@ export function createSeerrUsers(ctx: SeerrTransport): SeerrUsers {
         return { service: 'seerr', status: 'linked', identity: seerrIdentity(existing) };
       }
       const imported = await importFromPlex(user);
-      if (imported !== undefined) {
-        return { service: 'seerr', status: 'created', identity: seerrIdentity(imported) };
+      if (imported?.id !== undefined) {
+        return { service: 'seerr', status: 'created', identity: seerrIdentity(imported.id) };
       }
       return {
         service: 'seerr',
@@ -213,8 +266,17 @@ export function createSeerrUsers(ctx: SeerrTransport): SeerrUsers {
     }
   }
 
+  async function listSeerrUsers(
+    opts?: { readonly forceRefresh?: boolean },
+  ): Promise<ReadonlyArray<RawSeerrUser>> {
+    const users = await loadSeerrUsers(opts?.forceRefresh === true);
+    return users ?? [];
+  }
+
   return {
+    resolveSeerrUser,
     resolveSeerrUserId,
+    listSeerrUsers,
     ensureAccount,
   };
 }

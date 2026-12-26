@@ -4,6 +4,7 @@ import type {
   IssueProviderCapabilities,
   IssueProviderInfo,
   IssueSummary,
+  RecentRequestItem,
 } from '@homelobby/shared';
 
 /** Provider-agnostic helpers for the issues UI. Everything is driven by the provider list the server returns. */
@@ -136,6 +137,30 @@ export function buildBookReport(
   return descriptor('books', kind, id, title, author);
 }
 
+export function buildComicReport(
+  id: string,
+  title: string,
+  creator?: string | null,
+): ReportIssueDescriptor {
+  return descriptor('books', 'comic', id, title, creator);
+}
+
+export function buildPodcastReport(
+  id: string,
+  title: string,
+  author?: string | null,
+): ReportIssueDescriptor {
+  return descriptor('books', 'podcast', id, title, author);
+}
+
+export function buildMusicLibraryReport(
+  id: string,
+  title: string,
+  artist?: string | null,
+): ReportIssueDescriptor {
+  return descriptor('books', 'music_library_item', id, title, artist);
+}
+
 /** TrackSeerr requires an artist; fall back to the title as the previous music form did. */
 export function buildMusicReport(
   kind: 'request' | 'album' | 'track',
@@ -151,15 +176,20 @@ export type SeerrSeasonInput =
   | { readonly seasonNumber: number; readonly episodeCount?: number }
   | { readonly number: number; readonly episodeCount?: number };
 
-/** The target kind is the media type, so provider detail fields (season/episode) can be scoped to TV. */
-export function buildSeerrReport(
-  mediaDbId: number,
+/**
+ * Builds a Movies & TV report descriptor for the active media issue provider (`seerr`, `ombi`, etc.).
+ * Only attaches season/episode structure for providers that declare season/episode detail fields (Seerr);
+ * Ombi rejects non-empty `details`.
+ */
+export function buildMediaReport(
+  provider: string,
+  targetId: number,
   title: string,
   mediaType: 'movie' | 'tv' = 'movie',
   seasons?: readonly SeerrSeasonInput[],
 ): ReportIssueDescriptor {
   let structure: IssueTargetStructure | undefined;
-  if (mediaType === 'tv' && seasons && seasons.length > 0) {
+  if (provider === 'seerr' && mediaType === 'tv' && seasons && seasons.length > 0) {
     const normalized: IssueStructureSeason[] = seasons.map((s) => {
       const num = 'seasonNumber' in s ? s.seasonNumber : s.number;
       return s.episodeCount !== undefined
@@ -168,7 +198,18 @@ export function buildSeerrReport(
     });
     structure = { seasons: normalized };
   }
-  return descriptor('seerr', mediaType, String(mediaDbId), title, undefined, structure);
+  return descriptor(provider, mediaType, String(targetId), title, undefined, structure);
+}
+
+/** The target kind is the media type, so provider detail fields (season/episode) can be scoped to TV. */
+export function buildSeerrReport(
+  mediaDbId: number,
+  title: string,
+  mediaType: 'movie' | 'tv' = 'movie',
+  seasons?: readonly SeerrSeasonInput[],
+  provider: string = 'seerr',
+): ReportIssueDescriptor {
+  return buildMediaReport(provider, mediaDbId, title, mediaType, seasons);
 }
 
 /** Artists have no upstream record to link to; the artist name is both title and subtitle. */
@@ -176,7 +217,7 @@ export function buildArtistReport(artistId: string, artistName: string): ReportI
   return descriptor('trackseerr', 'artist', artistId, artistName, artistName);
 }
 
-/** Report descriptor for a music detail view: artists go unlinked, albums link to their discovery id. */
+/** Report descriptor for a music detail view: artists go unlinked, albums/tracks link to their discovery id. */
 export function buildMusicDetailReport(detail: {
   readonly kind: string;
   readonly id: string;
@@ -185,7 +226,48 @@ export function buildMusicDetailReport(detail: {
 }): ReportIssueDescriptor | null {
   if (detail.kind === 'artist') return buildArtistReport(detail.id, detail.title);
   if (detail.kind === 'album') return buildMusicReport('album', detail.id, detail.title, detail.artist);
+  if (detail.kind === 'track' && detail.id.trim().length > 0) {
+    return buildMusicReport('track', detail.id, detail.title, detail.artist);
+  }
   return null;
+}
+
+export interface RequestIssueTarget {
+  readonly descriptor: ReportIssueDescriptor | null;
+  readonly unavailableReason?: string;
+}
+
+export const SEERR_ISSUE_UNAVAILABLE_REASON =
+  'Issues can be reported once this title is in the library.';
+
+/** Builds a report descriptor (or disabled reason) for a `RecentRequestItem` in `RequestDetailModal`. */
+export function buildRequestIssueReport(
+  item: RecentRequestItem,
+  mediaProvider?: string,
+): RequestIssueTarget {
+  if (item.domain === 'books') {
+    const kind =
+      item.mediaType === 'audiobook' || item.book?.kind === 'audiobook' ? 'audiobook' : 'book';
+    const id = item.externalId ?? (item.book ? String(item.book.requestId) : item.id);
+    const author = item.book?.authors[0] ?? item.subtitle;
+    return { descriptor: buildBookReport(kind, id, item.title, author) };
+  }
+  if (item.domain === 'music') {
+    const id =
+      item.externalId ?? (item.id.startsWith('music:') ? item.id.slice('music:'.length) : item.id);
+    return { descriptor: buildMusicReport('request', id, item.title, item.subtitle) };
+  }
+  if (item.domain === 'media') {
+    const mediaId =
+      item.externalId !== null && /^\d+$/.test(item.externalId) ? Number(item.externalId) : 0;
+    if (Number.isSafeInteger(mediaId) && mediaId > 0) {
+      const mediaType = item.mediaType === 'tv' ? 'tv' : 'movie';
+      const provider = mediaProvider ?? (item.sourceId === 'ombi' ? 'ombi' : 'seerr');
+      return { descriptor: buildMediaReport(provider, mediaId, item.title, mediaType) };
+    }
+    return { descriptor: null, unavailableReason: SEERR_ISSUE_UNAVAILABLE_REASON };
+  }
+  return { descriptor: null };
 }
 
 export const DEFAULT_MESSAGE_LIMIT = 2000;

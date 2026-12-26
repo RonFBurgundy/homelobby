@@ -11,6 +11,7 @@ import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { openDatabase, upsertUser } from '../db/index.js';
 import { createSeerrClient } from '../providers/index.js';
+import { SEERR_PERMISSION } from '../providers/seerr.js';
 import { createSession, CSRF_HEADER_NAME, SESSION_COOKIE_NAME } from '../security/sessions.js';
 
 describe('Seerr near-native discovery, detail, and user-scoped requests', () => {
@@ -260,10 +261,30 @@ describe('Seerr near-native discovery, detail, and user-scoped requests', () => 
     let capturedBody: Record<string, unknown> | null = null;
     const seerrFetch = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/settings/sonarr')) {
+        return new Response(JSON.stringify([{ id: 1, is4k: true }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/settings/radarr')) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
       if (url.includes('/api/v1/user')) {
         return new Response(
           JSON.stringify({
-            results: [{ id: 9, plexId: 55501, plexUsername: 'alice', email: 'alice@example.com' }],
+            results: [
+              {
+                id: 9,
+                plexId: 55501,
+                plexUsername: 'alice',
+                email: 'alice@example.com',
+                permissions: SEERR_PERMISSION.REQUEST_4K_TV,
+              },
+            ],
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
@@ -358,6 +379,43 @@ describe('Seerr near-native discovery, detail, and user-scoped requests', () => 
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
       }
+      if (url.includes('/api/v1/request') && !url.includes('requestedBy=')) {
+        return new Response(
+          JSON.stringify({
+            pageInfo: { results: 3 },
+            results: [
+              {
+                id: 201,
+                status: 2,
+                is4k: false,
+                createdAt: '2026-01-03T00:00:00.000Z',
+                media: { tmdbId: 999, mediaType: 'tv', status: 3 },
+                seasons: [{ seasonNumber: 1 }],
+                requestedBy: { id: 1, plexId: 55500, displayName: 'admin' },
+              },
+              {
+                id: 101,
+                status: 1,
+                is4k: false,
+                createdAt: '2026-01-01T00:00:00.000Z',
+                media: { tmdbId: 603, mediaType: 'movie', status: 2 },
+                seasons: [],
+                requestedBy: { id: 9, plexId: 55501, plexUsername: 'alice' },
+              },
+              {
+                id: 102,
+                status: 5,
+                is4k: true,
+                createdAt: '2026-01-02T00:00:00.000Z',
+                media: { tmdbId: 603, mediaType: 'movie', status: 5 },
+                seasons: [],
+                requestedBy: { id: 9, plexId: 55501, plexUsername: 'alice' },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
       if (url.includes('/api/v1/user')) {
         return new Response(
           JSON.stringify({
@@ -403,7 +461,23 @@ describe('Seerr near-native discovery, detail, and user-scoped requests', () => 
     // Deduped detail fetch for movie 603 across both items
     expect(detailCallCount).toBe(1);
 
-    // Admin requesting scope=all is STILL scoped to own requests ('mine'), with seerrUrl populated
+    // Admin default scope is still 'mine', with seerrUrl populated
+    const adminDefaultRes = await server.inject({
+      method: 'GET',
+      url: '/api/requests/media/requests',
+      headers: { cookie: adminCookie },
+    });
+    expect(adminDefaultRes.statusCode).toBe(200);
+    const adminDefaultParsed = SeerrRequestsListResponseSchema.parse(adminDefaultRes.json());
+    expect(adminDefaultParsed.scope).toBe('mine');
+    expect(adminDefaultParsed.seerrUrl).toBe('http://192.168.1.10:5055');
+    expect(adminDefaultParsed.requests).toHaveLength(1);
+    expect(adminDefaultParsed.requests[0]?.title).toBe('TV #999');
+    expect(adminDefaultParsed.requests[0]?.seasons).toEqual([1]);
+    expect(adminDefaultParsed.requests[0]?.requestedBy).toBe('admin');
+    expect(adminDefaultParsed.requests[0]?.requestedByViewer).toBe(true);
+
+    // Admin requesting scope=all gets all users' requests with requestedByViewer
     const adminRes = await server.inject({
       method: 'GET',
       url: '/api/requests/media/requests?scope=all',
@@ -411,12 +485,13 @@ describe('Seerr near-native discovery, detail, and user-scoped requests', () => 
     });
     expect(adminRes.statusCode).toBe(200);
     const adminParsed = SeerrRequestsListResponseSchema.parse(adminRes.json());
-    expect(adminParsed.scope).toBe('mine');
+    expect(adminParsed.scope).toBe('all');
     expect(adminParsed.seerrUrl).toBe('http://192.168.1.10:5055');
-    expect(adminParsed.requests).toHaveLength(1);
-    expect(adminParsed.requests[0]?.title).toBe('TV #999');
-    expect(adminParsed.requests[0]?.seasons).toEqual([1]);
+    expect(adminParsed.requests).toHaveLength(3);
     expect(adminParsed.requests[0]?.requestedBy).toBe('admin');
+    expect(adminParsed.requests[0]?.requestedByViewer).toBe(true);
+    expect(adminParsed.requests[1]?.requestedBy).toBe('alice');
+    expect(adminParsed.requests[1]?.requestedByViewer).toBe(false);
   });
 
   it('enforces own-pending-only on deleteRequest even for admins, and returns 404 for removed admin action route', async () => {

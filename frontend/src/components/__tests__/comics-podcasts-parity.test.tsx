@@ -11,6 +11,8 @@ import {
   type RecentPodcastEpisode,
   type SavedItem,
 } from '@homelobby/shared';
+import { TitleActionsProvider } from '../../actions';
+import { ToastProvider } from '../ui';
 import { ComicsView, SavedComicsGrid } from '../views/ComicsView';
 import { PodcastsView, SavedPodcastsGrid } from '../views/PodcastsView';
 import { LibraryGenresPanel } from '../views/LibraryGenresPanel';
@@ -197,30 +199,61 @@ describe('Comics Genres and Saved tabs + save toggles', () => {
       savedAt: '2026-02-15T00:00:00.000Z',
     };
     const gridHtml = renderToStaticMarkup(
-      <SavedComicsGrid items={[savedItem]} onUnsave={vi.fn()} />,
+      <ToastProvider>
+        <TitleActionsProvider
+          csrfToken="csrf"
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          initialSavedItems={[savedItem]}
+          skipFetch
+        >
+          <SavedComicsGrid items={[savedItem]} onOpen={vi.fn()} />
+        </TitleActionsProvider>
+      </ToastProvider>,
     );
     expect(gridHtml).toContain('Saga');
-    expect(gridHtml).toContain('Unsave');
+    expect(gridHtml).not.toContain('data-art-zone="tools"');
+    expect(gridHtml).not.toContain('data-art-zone="menu"');
 
     const cardHtml = renderToStaticMarkup(
-      <ComicSeriesCard series={sampleComic} onOpen={vi.fn()} saved onToggleSaved={vi.fn()} />,
+      <ToastProvider>
+        <TitleActionsProvider
+          csrfToken="csrf"
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          initialSavedItems={[savedItem]}
+          skipFetch
+        >
+          <ComicSeriesCard series={sampleComic} onOpen={vi.fn()} />
+        </TitleActionsProvider>
+      </ToastProvider>,
     );
-    expect(cardHtml).toContain('Saved');
-    expect(cardHtml).toContain('aria-pressed="true"');
+    expect(cardHtml).not.toContain('data-art-zone="tools"');
+    expect(cardHtml).not.toContain('data-art-zone="menu"');
 
     const modalHtml = renderToStaticMarkup(
-      <ComicSeriesDetailModal
-        series={sampleComic}
-        books={[]}
-        totalBooks={12}
-        loading={false}
-        error={null}
-        hasMore={false}
-        onLoadMore={vi.fn()}
-        onClose={vi.fn()}
-        saved={false}
-        onToggleSaved={vi.fn()}
-      />,
+      <ToastProvider>
+        <TitleActionsProvider
+          csrfToken="csrf"
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          skipFetch
+        >
+          <ComicSeriesDetailModal
+            series={sampleComic}
+            books={[]}
+            totalBooks={12}
+            loading={false}
+            error={null}
+            hasMore={false}
+            onLoadMore={vi.fn()}
+            onClose={vi.fn()}
+          />
+        </TitleActionsProvider>
+      </ToastProvider>,
     );
     expect(modalHtml).toContain('Save comic');
   });
@@ -273,30 +306,61 @@ describe('Podcasts Genres and Saved tabs + save toggles', () => {
       savedAt: '2026-02-15T00:00:00.000Z',
     };
     const gridHtml = renderToStaticMarkup(
-      <SavedPodcastsGrid items={[savedItem]} onUnsave={vi.fn()} />,
+      <ToastProvider>
+        <TitleActionsProvider
+          csrfToken="csrf"
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          initialSavedItems={[savedItem]}
+          skipFetch
+        >
+          <SavedPodcastsGrid items={[savedItem]} onOpen={vi.fn()} />
+        </TitleActionsProvider>
+      </ToastProvider>,
     );
     expect(gridHtml).toContain('Hardcore History');
-    expect(gridHtml).toContain('Unsave');
+    expect(gridHtml).not.toContain('data-art-zone="tools"');
+    expect(gridHtml).not.toContain('data-art-zone="menu"');
 
     const cardHtml = renderToStaticMarkup(
-      <PodcastCard podcast={samplePodcast} onOpen={vi.fn()} saved onToggleSaved={vi.fn()} />,
+      <ToastProvider>
+        <TitleActionsProvider
+          csrfToken="csrf"
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          initialSavedItems={[savedItem]}
+          skipFetch
+        >
+          <PodcastCard podcast={samplePodcast} onOpen={vi.fn()} />
+        </TitleActionsProvider>
+      </ToastProvider>,
     );
-    expect(cardHtml).toContain('Saved');
-    expect(cardHtml).toContain('aria-pressed="true"');
+    expect(cardHtml).not.toContain('data-art-zone="tools"');
+    expect(cardHtml).not.toContain('data-art-zone="menu"');
 
     const modalHtml = renderToStaticMarkup(
-      <PodcastDetailModal
-        podcast={samplePodcast}
-        episodes={[]}
-        totalEpisodes={68}
-        loading={false}
-        error={null}
-        hasMore={false}
-        onLoadMore={vi.fn()}
-        onClose={vi.fn()}
-        saved={false}
-        onToggleSaved={vi.fn()}
-      />,
+      <ToastProvider>
+        <TitleActionsProvider
+          csrfToken="csrf"
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          skipFetch
+        >
+          <PodcastDetailModal
+            podcast={samplePodcast}
+            episodes={[]}
+            totalEpisodes={68}
+            loading={false}
+            error={null}
+            hasMore={false}
+            onLoadMore={vi.fn()}
+            onClose={vi.fn()}
+          />
+        </TitleActionsProvider>
+      </ToastProvider>,
     );
     expect(modalHtml).toContain('Save podcast');
   });
@@ -307,6 +371,8 @@ describe('Search providers for comics, podcasts, and music In-Library badge', ()
     const registry = createDefaultSearchRegistry({
       fetchMediaDiscoverFn: vi.fn().mockResolvedValue({ configured: false }),
       searchMusicUnifiedFn: vi.fn().mockResolvedValue({ configured: false }),
+      fetchMusicLibraryAlbumsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
+      fetchMusicLibraryArtistsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
       fetchBooksFn: vi.fn().mockResolvedValue({ configured: false }),
       fetchAudiobooksFn: vi.fn().mockResolvedValue({ configured: false }),
       searchRequestableBooksFn: vi.fn().mockResolvedValue({ results: [] }),
@@ -376,6 +442,8 @@ describe('Search providers for comics, podcasts, and music In-Library badge', ()
         albums: [sampleMusicAlbum],
         tracks: [],
       }),
+      fetchMusicLibraryAlbumsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
+      fetchMusicLibraryArtistsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
       fetchBooksFn: vi.fn().mockResolvedValue({ configured: false }),
       fetchAudiobooksFn: vi.fn().mockResolvedValue({ configured: false }),
       searchRequestableBooksFn: vi.fn().mockResolvedValue({ results: [] }),

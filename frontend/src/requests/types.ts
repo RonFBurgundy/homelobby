@@ -1,8 +1,17 @@
 import type { ComponentType } from 'react';
-import type { RequestStatus, SeerrRequestRecord } from '@homelobby/shared';
+import type { RequestListScope, RequestStatus, SeerrRequestRecord } from '@homelobby/shared';
+import type { TitleActionTarget } from '../actions/types';
+import type { DetailRef } from '../detail/types';
 import type { FeatureRequirement } from '../features/availability';
 import type { ReportIssueDescriptor } from '../components/views/issues/issuesRegistry';
 import type { BookDownloadView } from '../components/views/requests/bookDownload';
+
+export interface RequestRowActionControls {
+  readonly cancelling: boolean;
+  readonly editing: boolean;
+  readonly onToggleEdit?: () => void;
+  readonly onOpenDetail?: (ref: DetailRef) => void;
+}
 
 export interface SeasonEditTarget {
   readonly requestId: number;
@@ -22,7 +31,11 @@ export interface UnifiedRequestItem {
   readonly status: RequestStatus;
   readonly createdAt: string;
   readonly sortTime: number;
+  readonly requestedBy?: string | null;
+  readonly requestedByViewer?: boolean;
   readonly canCancel: boolean;
+  /** The title window this row opens, when its source has one. */
+  readonly detailRef?: DetailRef | null;
   /** Set only for pending Seerr TV requests whose seasons can be edited. */
   readonly seasonEdit?: SeasonEditTarget | null;
   /** Called after the season editor saved; lets the owning adapter update its rows. */
@@ -38,12 +51,18 @@ export interface UnifiedRequestItem {
   readonly cancelRequest?: () => Promise<void>;
   /** Placeholder icon when there is no cover; falls back to the domain presentation. */
   readonly icon?: ComponentType<{ className?: string }>;
+  /**
+   * Optional builder producing a `TitleActionTarget` rendered via the shared `<RowActions>`
+   * registry instead of hand-built row buttons.
+   */
+  readonly buildRowActionTarget?: (controls: RequestRowActionControls) => TitleActionTarget;
 }
 
 /** What the My Requests view hands every adapter hook. */
 export interface RequestUiContext {
   readonly userId: number | null;
   readonly csrfToken: string | null;
+  readonly scope?: RequestListScope;
   /** Runs a cancel with the view's busy/error/refresh handling. */
   readonly runCancel: (key: string, fn: () => Promise<void>) => Promise<void>;
 }

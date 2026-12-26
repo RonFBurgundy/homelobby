@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { clickRecentRequestCard } from './recentCardClick';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { AudiobookItem, BookItem, RecentRequestItem } from '@homelobby/shared';
@@ -6,6 +6,7 @@ import {
   DetailHost,
   audiobookRef,
   bookRef,
+  musicLibraryAlbumRef,
   createDefaultDetailRegistry,
   createDetailRegistry,
   createDefaultRecentRequestRefRegistry,
@@ -82,6 +83,7 @@ describe('detail registry', () => {
     expect(registry.list().map((p) => p.id)).toEqual([
       'seerr',
       'trackseerr',
+      'music-library',
       'calibre-web',
       'audiobookshelf',
       'book-discovery',
@@ -92,6 +94,24 @@ describe('detail registry', () => {
     expect(registry.resolve(seerrRef('tv', 5))?.id).toBe('seerr');
     expect(registry.resolve({ provider: 'seerr', kind: 'tv', id: 'abc' })).toBeUndefined();
     expect(registry.resolve({ provider: 'trackseerr', kind: 'album', id: 'x' })?.id).toBe('trackseerr');
+    expect(registry.resolve({ provider: 'music-library', kind: 'album', id: 'navidrome:a1' })).toBeUndefined();
+    const libAlbum = {
+      sourceId: 'navidrome',
+      id: 'a1',
+      title: 'Homework',
+      artist: 'Daft Punk',
+      artistId: 'ar1',
+      year: 1997,
+      genres: [],
+      trackCount: 16,
+      durationSeconds: null,
+      musicBrainzId: null,
+      coverUrl: null,
+    };
+    expect(registry.resolve(musicLibraryAlbumRef(libAlbum))?.id).toBe('music-library');
+    expect(
+      registry.resolve({ provider: 'music-library', kind: 'artist', id: 'x', seed: libAlbum })?.id,
+    ).toBeUndefined();
     expect(registry.resolve({ provider: 'calibre-web', kind: 'book', id: '1' })).toBeUndefined();
     const book = { id: 1, title: 'T', formats: [] } as unknown as BookItem;
     expect(registry.resolve(bookRef(book))?.id).toBe('calibre-web');
@@ -104,6 +124,16 @@ describe('refFromRecentRequest', () => {
   it('maps movie, tv, album, artist', () => {
     expect(refFromRecentRequest(base)).toEqual({ provider: 'seerr', kind: 'movie', id: '603' });
     expect(refFromRecentRequest({ ...base, mediaType: 'tv' })).toEqual({ provider: 'seerr', kind: 'tv', id: '603' });
+    expect(refFromRecentRequest({ ...base, sourceId: 'ombi', mediaType: 'movie' })).toEqual({
+      provider: 'seerr',
+      kind: 'movie',
+      id: '603',
+    });
+    expect(refFromRecentRequest({ ...base, sourceId: 'ombi', mediaType: 'tv', externalId: '1399' })).toEqual({
+      provider: 'seerr',
+      kind: 'tv',
+      id: '1399',
+    });
     expect(refFromRecentRequest({ ...base, sourceId: 'trackseerr', domain: 'music', mediaType: 'album', externalId: 'al1' })).toEqual({
       provider: 'trackseerr', kind: 'album', id: 'al1',
     });
@@ -190,8 +220,31 @@ describe('DetailHost', () => {
 
     // Recent card path: the card hands the request to the host, which pairs it as existingRequest.
     const onOpen = vi.fn();
-    const card = RecentRequestCard({ req: base, onNavigate: vi.fn(), onOpen }) as ReactElement<{ onOpen: () => void }>;
-    card.props.onOpen();
+    clickRecentRequestCard(RecentRequestCard({ req: base, onNavigate: vi.fn(), onOpen }));
     expect(onOpen).toHaveBeenCalledWith(base);
+  });
+
+  it('passes csrfToken and existingRequest through DetailHost to the Seerr/Ombi media window', () => {
+    const defaultRegistry = createDefaultDetailRegistry();
+    const ombiRef = refFromRecentRequest({ ...base, sourceId: 'ombi', id: 'ombi:12' });
+    expect(ombiRef).toEqual({ provider: 'seerr', kind: 'movie', id: '603' });
+
+    const provider = defaultRegistry.resolve(ombiRef!);
+    expect(provider?.id).toBe('seerr');
+
+    const html = renderToStaticMarkup(
+      <DetailHost
+        registry={defaultRegistry}
+        state={hostState({
+          ref: ombiRef!,
+          extras: { existingRequest: { ...base, sourceId: 'ombi', id: 'ombi:12' } },
+        })}
+        csrfToken="csrf-from-host"
+        isAdmin={false}
+        onNavigate={vi.fn()}
+      />,
+    );
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('Media details');
   });
 });

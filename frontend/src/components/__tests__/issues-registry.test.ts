@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { IssueProviderInfo, IssueSummary } from '@homelobby/shared';
+import type { IssueProviderInfo, IssueSummary, RecentRequestItem } from '@homelobby/shared';
 import {
   ALL_DOMAINS,
   buildArtistReport,
@@ -7,12 +7,14 @@ import {
   buildDetails,
   buildFilterChips,
   buildMusicReport,
+  buildRequestIssueReport,
   buildSeerrReport,
   buildMusicDetailReport,
   canOpenThread,
   detailFieldsFor,
   messageLimitFor,
   DEFAULT_MESSAGE_LIMIT,
+  SEERR_ISSUE_UNAVAILABLE_REASON,
   canToggleStatusInList,
   capabilitiesFor,
   filterIssues,
@@ -155,7 +157,112 @@ describe('report descriptors', () => {
     expect(buildMusicDetailReport({ kind: 'album', id: 'a1', title: 'OK', artist: 'Radiohead' })?.target.kind).toBe(
       'album',
     );
+    expect(buildMusicDetailReport({ kind: 'track', id: 't1', title: 'Creep', artist: 'Radiohead' })).toEqual({
+      provider: 'trackseerr',
+      target: { kind: 'track', id: 't1', title: 'Creep', subtitle: 'Radiohead' },
+    });
+    expect(buildMusicDetailReport({ kind: 'track', id: '  ', title: 'Creep' })).toBeNull();
     expect(buildMusicDetailReport({ kind: 'playlist', id: 'p', title: 'x' })).toBeNull();
+  });
+
+  it('builds request issue targets by domain and disables Seerr when media is not in Seerr', () => {
+    const baseReq: RecentRequestItem = {
+      id: 'book:1',
+      sourceId: 'books',
+      domain: 'books',
+      mediaType: 'book',
+      externalId: 'ol-1',
+      title: 'Dune',
+      subtitle: 'Frank Herbert',
+      imageUrl: null,
+      status: 'pending',
+      requestedBy: 'alice',
+      createdAt: '2026-01-01T00:00:00Z',
+      group: null,
+      book: { requestId: 1, kind: 'ebook', authors: ['Frank Herbert'], publishYear: 1965, isbn: null },
+    };
+    expect(buildRequestIssueReport(baseReq)).toEqual({
+      descriptor: {
+        provider: 'books',
+        target: { kind: 'book', id: 'ol-1', title: 'Dune', subtitle: 'Frank Herbert' },
+      },
+    });
+    expect(
+      buildRequestIssueReport({
+        ...baseReq,
+        mediaType: 'audiobook',
+        externalId: null,
+        book: { requestId: 9, kind: 'audiobook', authors: [], publishYear: null, isbn: null },
+      }),
+    ).toEqual({
+      descriptor: {
+        provider: 'books',
+        target: { kind: 'audiobook', id: '9', title: 'Dune', subtitle: 'Frank Herbert' },
+      },
+    });
+    expect(
+      buildRequestIssueReport({
+        ...baseReq,
+        id: 'music:req-5',
+        sourceId: 'trackseerr',
+        domain: 'music',
+        mediaType: 'album',
+        externalId: 'req-5',
+        title: 'Discovery',
+        subtitle: 'Daft Punk',
+        book: null,
+      }),
+    ).toEqual({
+      descriptor: {
+        provider: 'trackseerr',
+        target: { kind: 'request', id: 'req-5', title: 'Discovery', subtitle: 'Daft Punk' },
+      },
+    });
+    expect(
+      buildRequestIssueReport({
+        ...baseReq,
+        id: 'seerr:12',
+        sourceId: 'seerr',
+        domain: 'media',
+        mediaType: 'tv',
+        externalId: '603',
+        title: 'Dark',
+        subtitle: '2017',
+        book: null,
+      }),
+    ).toEqual({
+      descriptor: {
+        provider: 'seerr',
+        target: { kind: 'tv', id: '603', title: 'Dark' },
+      },
+    });
+    expect(
+      buildRequestIssueReport({
+        ...baseReq,
+        id: 'seerr:13',
+        sourceId: 'seerr',
+        domain: 'media',
+        mediaType: 'movie',
+        externalId: null,
+        title: 'Unknown Movie',
+        subtitle: null,
+        book: null,
+      }),
+    ).toEqual({
+      descriptor: null,
+      unavailableReason: SEERR_ISSUE_UNAVAILABLE_REASON,
+    });
+    expect(
+      buildRequestIssueReport({
+        ...baseReq,
+        id: 'fake:1',
+        sourceId: 'fakeflix',
+        domain: 'fakeflix',
+        mediaType: 'movie',
+        externalId: '1',
+        book: null,
+      }),
+    ).toEqual({ descriptor: null });
   });
 });
 

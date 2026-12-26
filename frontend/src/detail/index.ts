@@ -18,6 +18,10 @@ export {
   bookRef,
   comicRef,
   discoverBookRef,
+  musicLibraryAlbumRef,
+  musicLibraryArtistFromAlbum,
+  musicLibraryArtistRef,
+  musicLibraryArtistRefFromAlbum,
   musicRef,
   podcastEpisodeRef,
   podcastRef,
@@ -30,7 +34,9 @@ export {
 export {
   createDefaultRecentRequestRefRegistry,
   createRecentRequestRefRegistry,
+  ombiRecentRequestRefs,
   refFromRecentRequest,
+  seerrRecentRequestRefs,
   type RecentRequestRefRegistry,
   type RecentRequestRefResolver,
 } from './recentRequestRefs';
@@ -44,3 +50,10 @@ export {
   type LibraryOpenRequest,
   type UsePendingLibraryOpenOptions,
 } from './libraryMatch';
+export {
+  TITLE_LINK_PREFIX,
+  canDeepLink,
+  formatTitleLink,
+  parseTitleLink,
+  takeInitialTitleLink,
+} from './deepLink';

@@ -10,11 +10,18 @@ import type {
 import { MediaBackendRefusal } from '../../services/mediaBackends/types.js';
 import type { SeerrWatchedRequest } from '../types.js';
 import { mapRawRequestItem } from './normalize/requests.js';
+import {
+  SEERR_BYPASS_QUOTA_MASK,
+  SEERR_REQUEST_AS_OTHER_USER_MASK,
+  hasSeerrPermission,
+} from './permissions.js';
+import type { ValidatedCreateOptions } from './requestOptions.js';
 import type { SeerrTransport } from './transport.js';
 import {
   SeerrHttpError,
   type RawSeerrRequestItem,
   type RawSeerrRequestsPayload,
+  type RawSeerrUser,
 } from './types.js';
 
 export interface SeerrRequestsDeps {
@@ -27,6 +34,12 @@ export interface SeerrRequestsDeps {
     mediaId: number,
     includeExtras: boolean,
   ): Promise<SeerrMediaDetail | null>;
+  validateAndResolveCreateOptions?(
+    user: AuthUser,
+    input: CreateMediaRequest,
+  ): Promise<ValidatedCreateOptions>;
+  getViewerPermissions?(user: AuthUser): Promise<number | null>;
+  listSeerrUsers?(): Promise<ReadonlyArray<RawSeerrUser>>;
 }
 
 type OwnPendingCheck =
@@ -46,19 +59,85 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
       throw new Error('Seerr is not configured');
     }
 
-    const seerrUserId = await deps.resolveSeerrUserId(user, { autoImport: true });
-    if (seerrUserId === undefined) {
+    const viewerSeerrUserId = await deps.resolveSeerrUserId(user, { autoImport: true });
+    if (viewerSeerrUserId === undefined) {
       throw new SeerrHttpError(
         422,
         'Unable to resolve or import Plex user in Seerr; refusing to submit request as admin',
       );
     }
+
+    const wantsOnBehalf =
+      input.onBehalfOfSeerrUserId !== undefined &&
+      input.onBehalfOfSeerrUserId !== viewerSeerrUserId;
+    const wantsBypassQuota = input.ignoreQuota === true;
+
+    let canBypassQuota = false;
+    if (wantsOnBehalf || wantsBypassQuota) {
+      const permissions = deps.getViewerPermissions
+        ? await deps.getViewerPermissions(user)
+        : null;
+      const canRequestAsOtherUser =
+        permissions !== null &&
+        hasSeerrPermission(permissions, SEERR_REQUEST_AS_OTHER_USER_MASK);
+      canBypassQuota =
+        permissions !== null &&
+        hasSeerrPermission(permissions, SEERR_BYPASS_QUOTA_MASK);
+
+      if (wantsOnBehalf && !canRequestAsOtherUser) {
+        throw new MediaBackendRefusal(
+          403,
+          'forbidden',
+          'You do not have permission to request on behalf of another user',
+        );
+      }
+      if (wantsBypassQuota && !canBypassQuota) {
+        throw new MediaBackendRefusal(
+          403,
+          'forbidden',
+          'You do not have permission to bypass user quota',
+        );
+      }
+    }
+
+    let targetSeerrUserId = viewerSeerrUserId;
+    if (wantsOnBehalf && input.onBehalfOfSeerrUserId !== undefined) {
+      if (deps.listSeerrUsers) {
+        const seerrUsers = await deps.listSeerrUsers();
+        if (!seerrUsers.some((entry) => entry.id === input.onBehalfOfSeerrUserId)) {
+          throw new MediaBackendRefusal(
+            400,
+            'invalid_request_options',
+            'Invalid target user selection',
+          );
+        }
+      }
+      targetSeerrUserId = input.onBehalfOfSeerrUserId;
+    }
+
+    // Mirrors `seerr-team/seerr` (`server/entity/MediaRequest.ts`, `MovieRequestModal.tsx`,
+    // `TvRequestModal.tsx`): advanced override fields are forwarded only when the viewer has
+    // REQUEST_ADVANCED / MANAGE_REQUESTS / ADMIN and validated against listed service options.
+    const resolvedOptions: ValidatedCreateOptions = deps.validateAndResolveCreateOptions
+      ? await deps.validateAndResolveCreateOptions(user, input)
+      : { is4k: input.is4k === true };
+
     const body: Record<string, unknown> = {
       mediaType: input.mediaType,
       mediaId: input.mediaId,
       ...(input.mediaType === 'tv' ? { seasons: input.seasons ?? 'all' } : {}),
-      ...(input.is4k ? { is4k: true } : {}),
-      userId: seerrUserId,
+      ...(resolvedOptions.is4k ? { is4k: true } : {}),
+      ...(resolvedOptions.serverId !== undefined ? { serverId: resolvedOptions.serverId } : {}),
+      ...(resolvedOptions.profileId !== undefined ? { profileId: resolvedOptions.profileId } : {}),
+      ...(resolvedOptions.rootFolder !== undefined
+        ? { rootFolder: resolvedOptions.rootFolder }
+        : {}),
+      ...(resolvedOptions.languageProfileId !== undefined
+        ? { languageProfileId: resolvedOptions.languageProfileId }
+        : {}),
+      ...(resolvedOptions.tags !== undefined ? { tags: [...resolvedOptions.tags] } : {}),
+      ...(canBypassQuota && wantsBypassQuota ? { ignoreQuota: true } : {}),
+      userId: targetSeerrUserId,
     };
 
     const created = await ctx.requestJson<{ id?: number; status?: number }>('/api/v1/request', {
@@ -146,11 +225,13 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
     } = {},
   ): Promise<SeerrRequestsListResponse> {
     const adminSeerrUrl = user.role === 'admin' && ctx.trimmedUrl.length > 0 ? ctx.trimmedUrl : null;
+    const allUsers = params.allUsers === true && user.role === 'admin';
+    const scope = allUsers ? 'all' : 'mine';
 
     if (!ctx.isConfigured) {
       return {
         configured: false,
-        scope: 'mine',
+        scope,
         totalResults: 0,
         requests: [],
         hasMore: false,
@@ -170,8 +251,9 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
     }
 
     const pathname = '/api/v1/request';
-    if (params.allUsers !== true) {
-      const seerrUserId = await deps.resolveSeerrUserId(user);
+    let seerrUserId: number | undefined;
+    if (!allUsers) {
+      seerrUserId = await deps.resolveSeerrUserId(user);
       if (seerrUserId === undefined) {
         return {
           configured: true,
@@ -183,6 +265,8 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
         };
       }
       searchParams['requestedBy'] = String(seerrUserId);
+    } else {
+      seerrUserId = await deps.resolveSeerrUserId(user).catch(() => undefined);
     }
 
     const payload = await ctx.requestJson<RawSeerrRequestsPayload>(pathname, { searchParams });
@@ -250,7 +334,16 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
       if (!item || !item.id || item.id <= 0 || !item.media) {
         continue;
       }
-      const mapped = mapRawRequestItem(item, enrichedByIndex.get(i) ?? null);
+      const ownerPlexId = item.requestedBy?.plexId;
+      const matchesPlexId =
+        user.plexUserId !== null &&
+        user.plexUserId.length > 0 &&
+        ownerPlexId !== undefined &&
+        ownerPlexId !== null &&
+        String(ownerPlexId) === user.plexUserId;
+      const matchesSeerrId = seerrUserId !== undefined && item.requestedBy?.id === seerrUserId;
+      const requestedByViewer = !allUsers || matchesPlexId || matchesSeerrId;
+      const mapped = mapRawRequestItem(item, enrichedByIndex.get(i) ?? null, requestedByViewer);
       if (mapped) {
         requests.push(mapped);
       }
@@ -263,7 +356,7 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
 
     return {
       configured: true,
-      scope: 'mine',
+      scope,
       totalResults,
       requests,
       hasMore: rawResults.length > 0 && skip + rawResults.length < totalResults,
@@ -369,7 +462,7 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
       media: { ...existing.media, ...(updated.media ?? {}) },
       requestedBy: updated.requestedBy ?? existing.requestedBy,
     };
-    const mapped = mapRawRequestItem(merged, null);
+    const mapped = mapRawRequestItem(merged, null, true);
     if (!mapped) {
       throw new SeerrHttpError(502, 'Seerr returned an unreadable request');
     }

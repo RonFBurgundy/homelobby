@@ -44,6 +44,7 @@ import { migration as m050 } from './050_admin_bootstrap.js';
 import { migration as m055 } from './055_library_series_lookups.js';
 import { migration as m056 } from './056_service_launch_link_visibility.js';
 import { migration as m057 } from './057_onboarding_placements_override.js';
+import { migration as m058 } from './058_media_issues_kinds.js';
 import type { Migration } from './types.js';
 
 export type { Migration } from './types.js';
@@ -95,4 +96,5 @@ export const MIGRATIONS: readonly Migration[] = [
   m055,
   m056,
   m057,
+  m058,
 ];

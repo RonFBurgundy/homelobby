@@ -152,15 +152,17 @@ describe('music cover card feedback menu', () => {
     expect(musicFeedbackMenuItems({ ...album, artist: '' }, () => undefined)).toEqual([]);
   });
 
-  it('shows the menu trigger only when feedback is wired', () => {
-    const withMenu = renderToStaticMarkup(
+  it('keeps album cards clean with no overflow menu or card tool buttons', () => {
+    const withFeedback = renderToStaticMarkup(
       <MusicCoverCard item={album} onOpenDetail={() => undefined} showRequestAction={false} onFeedback={() => undefined} />,
     );
-    expect(withMenu).toContain('aria-label="More actions for Odelay"');
-    expect(withMenu).toContain('h-11 w-11');
+    expect(withFeedback).not.toContain('aria-haspopup="menu"');
+    expect(withFeedback).not.toContain('data-art-zone="menu"');
+    expect(withFeedback).not.toContain('data-art-zone="tools"');
     const without = renderToStaticMarkup(
       <MusicCoverCard item={album} onOpenDetail={() => undefined} showRequestAction={false} />,
     );
-    expect(without).not.toContain('More actions for');
+    expect(without).not.toContain('aria-haspopup="menu"');
+    expect(without).not.toContain('data-art-zone="menu"');
   });
 });

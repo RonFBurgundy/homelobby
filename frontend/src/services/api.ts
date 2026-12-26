@@ -52,6 +52,7 @@ import {
   type BookSearchResponse,
   type BooksListResponse,
   type CreateBookRequest,
+  type RequestListScope,
   type CreateDonationLinkRequest,
   type CreateEreaderDeviceRequest,
   type CreateLocalMediaIssueRequest,
@@ -816,6 +817,7 @@ export async function searchRequestableBooks(
 export interface FetchBookRequestsParams {
   readonly limit?: number;
   readonly offset?: number;
+  readonly scope?: RequestListScope;
 }
 
 export async function fetchBookRequests(
@@ -825,6 +827,7 @@ export async function fetchBookRequests(
   const searchParams = new URLSearchParams();
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit));
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset));
+  if (params.scope) searchParams.set('scope', params.scope);
   const qs = searchParams.toString();
   const data = await requestJson(
     qs.length > 0 ? `/api/requests/books?${qs}` : '/api/requests/books',

@@ -618,6 +618,18 @@ export async function markLocalNotificationRead(
   );
 }
 
+export async function deleteLocalNotification(
+  id: number,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  await requestVoid(
+    `/api/account/notifications/inbox/${encodeURIComponent(String(id))}`,
+    { method: 'DELETE', headers: mutationHeaders(csrfToken, false) },
+    fetchImpl,
+  );
+}
+
 export async function markAllLocalNotificationsRead(
   csrfToken: string,
   fetchImpl: typeof fetch = fetch,

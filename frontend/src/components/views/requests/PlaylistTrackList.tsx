@@ -1,4 +1,5 @@
-import { ListPlus, Plus } from 'lucide-react';
+import { ListPlus } from 'lucide-react';
+import { RowActions, playlistTrackActionTarget } from '../../../actions';
 import { StatusChip, ToolButton } from '../../ui';
 import {
   MAX_BATCH_TRACKS,
@@ -122,17 +123,13 @@ export function PlaylistTrackList({
                 </p>
               </div>
               <StatusChip tone={chip.tone} label={chip.label} />
-              {canRequest && (
-                <button
-                  type="button"
-                  disabled={busy || batchBusy}
-                  onClick={() => onRequestOne(entry)}
-                  className="tape-deck-btn h-7 shrink-0 px-2 text-micro text-amber"
-                >
-                  <Plus className="h-3 w-3" aria-hidden="true" />
-                  <span>{busy ? '…' : 'Request track'}</span>
-                </button>
-              )}
+              <RowActions
+                target={playlistTrackActionTarget(entry, {
+                  requesting: busy,
+                  disabled: batchBusy,
+                  onRequest: () => onRequestOne(entry),
+                })}
+              />
             </li>
           );
         })}

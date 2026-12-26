@@ -8,7 +8,8 @@ import type {
 } from '@homelobby/shared';
 import { postBookRequest } from '../../services/api';
 import { fetchCollectionGaps, refreshCollectionGaps } from '../../services/collectionGapsApi';
-import { ListRow, StatusChip, useToast } from '../ui';
+import { RowActions, collectionGapVolumeActionTarget } from '../../actions';
+import { ListRow, StatusChip, toneForRequestStatus, useToast } from '../ui';
 
 const POLL_MS = 5_000;
 const MAX_POLLS = 120;
@@ -291,20 +292,19 @@ export function SeriesGapsList({
                           </span>
                         ) : null}
                         {done ? (
-                          <StatusChip tone="success" label="Requested" />
+                          <StatusChip tone={toneForRequestStatus('pending')} label="Requested" />
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => onRequest(gap, volume)}
-                            disabled={busy.has(key) || !canRequest}
-                            aria-label={`Request ${volume.title}`}
-                            className="tape-deck-btn inline-flex h-7 items-center gap-1.5 px-2 text-micro text-amber disabled:opacity-50"
-                          >
-                            {busy.has(key) ? (
-                              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                            ) : null}
-                            Request
-                          </button>
+                          <RowActions
+                            target={collectionGapVolumeActionTarget({
+                              id: key,
+                              title: volume.title,
+                              seriesName: gap.seriesName,
+                              contentType: volume.contentType,
+                              busy: busy.has(key),
+                              canRequest,
+                              onRequest: () => onRequest(gap, volume),
+                            })}
+                          />
                         )}
                       </span>
                     </li>

@@ -1,7 +1,20 @@
-import { Bookmark, BookOpenText, Download, Loader2 } from 'lucide-react';
-import type { ComicBook, ComicSeries } from '@homelobby/shared';
-import { safeHref } from '../../../lib';
-import { ArtCard, ListRow, Modal, StatusChip, ToolButton } from '../../ui';
+import { useEffect, useState } from 'react';
+import { BookOpenText, Loader2 } from 'lucide-react';
+import type {
+  ComicBook,
+  ComicItem,
+  ComicSeries,
+  LibraryFormatMatch,
+} from '@homelobby/shared';
+import {
+  RowActions,
+  TitleToolRow,
+  comicBookActionTarget,
+  comicSeriesActionTarget,
+} from '../../../actions';
+import { fetchLibraryItem } from '../../../services';
+import { LibraryFormatsPanel } from '../../media';
+import { ArtCard, ListRow, Modal, StatusChip } from '../../ui';
 import { comicBookFacts, comicBookNumberLabel } from './comicFormat';
 
 /** Saved-item key for a comic series (`<sourceId>:<seriesId>`). */
@@ -12,18 +25,12 @@ export function comicSavedId(series: Pick<ComicSeries, 'sourceId' | 'id'>): stri
 export interface ComicSeriesCardProps {
   readonly series: ComicSeries;
   readonly onOpen: (series: ComicSeries) => void;
-  readonly saved?: boolean;
-  readonly onToggleSaved?: (series: ComicSeries) => void;
-  readonly saveDisabled?: boolean;
   readonly priority?: boolean;
 }
 
 export function ComicSeriesCard({
   series,
   onOpen,
-  saved = false,
-  onToggleSaved,
-  saveDisabled = false,
   priority = false,
 }: ComicSeriesCardProps): JSX.Element {
   return (
@@ -44,19 +51,6 @@ export function ComicSeriesCard({
         ) : undefined
       }
       onOpen={() => onOpen(series)}
-      tools={
-        onToggleSaved ? (
-          <ToolButton
-            icon={<Bookmark className={saved ? 'fill-current text-amber' : undefined} />}
-            label={saved ? 'Saved' : 'Save'}
-            ariaLabel={saved ? 'Remove from saved' : 'Save comic'}
-            ariaPressed={saved}
-            variant={saved ? 'accent' : 'default'}
-            disabled={saveDisabled}
-            onClick={() => onToggleSaved(series)}
-          />
-        ) : undefined
-      }
     />
   );
 }
@@ -65,45 +59,34 @@ export interface ComicSeriesGridProps {
   readonly series: readonly ComicSeries[];
   readonly gridClass: string;
   readonly onOpen: (series: ComicSeries) => void;
-  readonly savedIds?: ReadonlySet<string>;
-  readonly onToggleSaved?: (series: ComicSeries) => void;
-  readonly saveDisabled?: boolean;
 }
 
 export function ComicSeriesGrid({
   series,
   gridClass,
   onOpen,
-  savedIds,
-  onToggleSaved,
-  saveDisabled = false,
 }: ComicSeriesGridProps): JSX.Element {
   return (
     <div className={gridClass}>
-      {series.map((entry, index) => {
-        const key = comicSavedId(entry);
-        return (
-          <ComicSeriesCard
-            key={key}
-            series={entry}
-            onOpen={onOpen}
-            saved={savedIds?.has(key) ?? false}
-            onToggleSaved={onToggleSaved}
-            saveDisabled={saveDisabled}
-            priority={index < 6}
-          />
-        );
-      })}
+      {series.map((entry, index) => (
+        <ComicSeriesCard
+          key={comicSavedId(entry)}
+          series={entry}
+          onOpen={onOpen}
+          priority={index < 6}
+        />
+      ))}
     </div>
   );
 }
 
 export interface ComicBookListProps {
   readonly books: readonly ComicBook[];
+  readonly series?: ComicSeries;
 }
 
 /** Reading-order book rows; titles are text nodes only, downloads go through HomeLobby routes. */
-export function ComicBookList({ books }: ComicBookListProps): JSX.Element {
+export function ComicBookList({ books, series }: ComicBookListProps): JSX.Element {
   return (
     <ul className="space-y-2" aria-label="Books">
       {books.map((book) => {
@@ -115,22 +98,7 @@ export function ComicBookList({ books }: ComicBookListProps): JSX.Element {
             title={book.title}
             subtitle={facts.length > 0 ? facts.join(' · ') : undefined}
             tag={number ? <StatusChip tone="neutral" label={number} /> : undefined}
-            tools={(() => {
-              const downloadHref = safeHref(book.downloadUrl);
-              return downloadHref ? (
-                <a
-                  href={downloadHref}
-                  download
-                  aria-label={`Download ${book.title}`}
-                  className="tape-deck-btn inline-flex h-8 items-center gap-1.5 px-3 text-xs text-amber"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Download</span>
-                </a>
-              ) : (
-                <span className="text-xs text-ink-muted">Unavailable</span>
-              );
-            })()}
+            tools={<RowActions target={comicBookActionTarget(book, series)} />}
           />
         );
       })}
@@ -147,9 +115,7 @@ export interface ComicSeriesDetailModalProps {
   readonly hasMore: boolean;
   readonly onLoadMore: () => void;
   readonly onClose: () => void;
-  readonly saved?: boolean;
-  readonly onToggleSaved?: () => void;
-  readonly saveDisabled?: boolean;
+  readonly csrfToken?: string | null;
 }
 
 export function ComicSeriesDetailModal({
@@ -161,16 +127,51 @@ export function ComicSeriesDetailModal({
   hasMore,
   onLoadMore,
   onClose,
-  saved = false,
-  onToggleSaved,
-  saveDisabled = false,
+  csrfToken = null,
 }: ComicSeriesDetailModalProps): JSX.Element {
+  const [libraryMatches, setLibraryMatches] = useState<readonly LibraryFormatMatch[] | undefined>(
+    undefined,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setLibraryMatches(undefined);
+    void fetchLibraryItem(series.sourceId, series.id)
+      .then((entry) => {
+        if (!cancelled && entry?.format === 'comic') {
+          setLibraryMatches(entry.item.libraryMatches);
+        }
+      })
+      .catch((err: unknown) => {
+        console.warn(
+          `[ComicSeriesDetailModal] Failed to load library matches for ${series.sourceId}/${series.id}:`,
+          err,
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [series.sourceId, series.id]);
+
   const credits = [series.authors.join(', '), series.publisher ?? '']
     .filter((part) => part.length > 0)
     .join(' · ');
+  const actionTarget = comicSeriesActionTarget(series);
+  const primaryItem: ComicItem = {
+    ...series,
+    books: [...books],
+    totalBooks,
+    ...(libraryMatches !== undefined ? { libraryMatches: [...libraryMatches] } : {}),
+  };
 
   return (
-    <Modal open onClose={onClose} title={series.title} size="lg" closeLabel="Close series details">
+    <Modal
+      open
+      onClose={onClose}
+      title={series.title}
+      size="lg"
+      closeLabel="Close series details"
+    >
       <div className="flex flex-col gap-4 sm:flex-row">
         <div className="mx-auto aspect-[2/3] w-28 shrink-0 overflow-hidden rounded-card border border-line bg-card sm:mx-0">
           {series.coverUrl ? (
@@ -195,24 +196,17 @@ export function ComicSeriesDetailModal({
           {series.summary ? (
             <p className="whitespace-pre-line text-xs text-ink-secondary">{series.summary}</p>
           ) : null}
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <p className="font-mono text-micro uppercase tracking-wider text-ink-muted">
-              {totalBooks} {totalBooks === 1 ? 'book' : 'books'}
-            </p>
-            {onToggleSaved ? (
-              <ToolButton
-                icon={<Bookmark className={saved ? 'fill-current text-amber' : undefined} />}
-                label={saved ? 'Saved' : 'Save'}
-                ariaLabel={saved ? 'Remove from saved' : 'Save comic'}
-                ariaPressed={saved}
-                variant={saved ? 'accent' : 'default'}
-                disabled={saveDisabled}
-                onClick={onToggleSaved}
-              />
-            ) : null}
-          </div>
+          <p className="font-mono text-micro uppercase tracking-wider text-ink-muted">
+            {totalBooks} {totalBooks === 1 ? 'book' : 'books'}
+          </p>
+          <TitleToolRow target={actionTarget} csrfToken={csrfToken} className="pt-1" />
         </div>
       </div>
+
+      <LibraryFormatsPanel
+        primary={{ format: 'comic', sourceId: series.sourceId, item: primaryItem }}
+        ctx={{ csrfToken }}
+      />
 
       <div className="mt-5">
         {error ? (
@@ -223,7 +217,7 @@ export function ComicSeriesDetailModal({
             {error}
           </div>
         ) : null}
-        {books.length > 0 ? <ComicBookList books={books} /> : null}
+        {books.length > 0 ? <ComicBookList books={books} series={series} /> : null}
         {!loading && !error && books.length === 0 ? (
           <p className="text-xs text-ink-muted">No books in this series.</p>
         ) : null}

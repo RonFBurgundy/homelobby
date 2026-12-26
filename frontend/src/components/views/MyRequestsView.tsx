@@ -1,24 +1,34 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FEATURE_IDS, REQUEST_STATUS_LABELS, type SeerrRequestRecord } from '@homelobby/shared';
+import {
+  FEATURE_IDS,
+  REQUEST_STATUS_LABELS,
+  type RequestListScope,
+  type SeerrRequestRecord,
+} from '@homelobby/shared';
 import {
   ChevronDown,
   ChevronUp,
   Disc3,
-  Flag,
-  ListChecks,
   XCircle,
 } from 'lucide-react';
 import { PageFrame } from '../layout';
+import { RowActions, requestRowActionTarget } from '../../actions';
+import {
+  DetailHost,
+  createDefaultDetailRegistry,
+  useDetailHost,
+  type DetailRef,
+} from '../../detail';
 import { withBookCoverSize } from '../../services';
-import { ReportIssueModal } from '../media';
-import { type ReportIssueDescriptor } from './issues/issuesRegistry';
 import {
   groupRequestItems,
   summarizeRequestStatuses,
   type RequestGroupView,
 } from './requests/requestGroups';
 import {
+  MAX_FOCUS_EXTRA_PAGES,
   anySourceHasMore,
+  nextFocusSearchAction,
   oldestSortTime,
   sourcesToAdvance,
   visibleHorizon,
@@ -39,6 +49,7 @@ import {
   type UnifiedRequestItem,
 } from '../../requests';
 import {
+  ConfirmDialog,
   ListRow,
   StatusChip,
   TabStrip,
@@ -49,6 +60,39 @@ import {
   useToast,
 } from '../ui';
 import { formatDate, keepInView } from '../../lib';
+import { consumeMyRequestsFocus } from '../../navigation/requestsFocus';
+
+const REQUEST_HIGHLIGHT_MS = 2000;
+
+function formatRequestMeta(createdAt: string, requestedBy?: string | null, showRequester?: boolean): string {
+  const date = formatDate(createdAt);
+  if (showRequester && requestedBy && requestedBy.trim().length > 0) {
+    return `Requested by ${requestedBy} · ${date}`;
+  }
+  return `Requested ${date}`;
+}
+
+/** Scrolls `row` into view inside `container` without scrolling the window. */
+function scrollRowIntoContainer(
+  container: HTMLDivElement | null,
+  row: HTMLLIElement,
+): void {
+  if (container && typeof container.getBoundingClientRect === 'function') {
+    const containerRect = container.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const above = rowRect.top < containerRect.top;
+    const below = rowRect.bottom > containerRect.bottom;
+    if (above || below) {
+      const targetOffset =
+        rowRect.top - containerRect.top + container.scrollTop - containerRect.height / 3;
+      container.scrollTop = Math.max(0, targetOffset);
+    }
+    return;
+  }
+  if (typeof row.scrollIntoView === 'function') {
+    row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
 
 export type { SeasonEditTarget, UnifiedRequestItem };
 
@@ -56,6 +100,7 @@ export interface MyRequestsViewProps {
   readonly active: boolean;
   readonly csrfToken: string | null;
   readonly userId: number | null;
+  readonly isAdmin?: boolean;
   /**
    * Features the server reports as available. Adapters that need an unavailable feature are
    * left out, and Report issue needs `issues`. Key the view by this set: hooks run per adapter.
@@ -71,11 +116,13 @@ export interface RequestListRowProps {
   readonly item: UnifiedRequestItem;
   readonly canReport: boolean;
   readonly cancelling: boolean;
-  readonly onReport: (target: ReportIssueDescriptor) => void;
   readonly csrfToken?: string | null;
   readonly editingKey?: string | null;
   readonly onToggleEdit?: (key: string) => void;
   readonly onSeasonsSaved?: (record: SeerrRequestRecord) => void;
+  readonly onOpenDetail?: (ref: DetailRef) => void;
+  readonly showRequester?: boolean;
+  readonly highlighted?: boolean;
   readonly rowRef?: (el: HTMLLIElement | null) => void;
 }
 
@@ -83,11 +130,13 @@ export function RequestListRow({
   item,
   canReport,
   cancelling,
-  onReport,
   csrfToken = null,
   editingKey = null,
   onToggleEdit,
   onSeasonsSaved,
+  onOpenDetail,
+  showRequester = false,
+  highlighted = false,
   rowRef,
 }: RequestListRowProps): JSX.Element {
   const { issueTarget } = item;
@@ -112,42 +161,42 @@ export function RequestListRow({
       <PlaceholderIcon className="h-4 w-4" />
     </div>
   );
-  const showReport = canReport && issueTarget !== null;
   const { seasonEdit } = item;
   const showEdit = seasonEdit != null && onToggleEdit !== undefined;
   const editing = showEdit && editingKey === item.key;
   const editorId = `season-editor-${item.key}`;
-  const tools =
-    showReport || item.canCancel || showEdit ? (
-      <ToolTray>
-        {showEdit && (
-          <ToolButton
-            icon={<ListChecks />}
-            label="Edit seasons"
-            ariaExpanded={editing}
-            ariaControls={editorId}
-            onClick={() => onToggleEdit(item.key)}
-          />
-        )}
-        {showReport && issueTarget && (
-          <ToolButton icon={<Flag />} label="Report issue" onClick={() => onReport(issueTarget)} />
-        )}
-        {item.canCancel && (
-          <ToolButton
-            variant="danger"
-            icon={<XCircle />}
-            label="Cancel"
-            busy={cancelling}
-            busyLabel="Cancelling…"
-            onClick={() => void item.onCancel()}
-          />
-        )}
-      </ToolTray>
-    ) : undefined;
+
+  const rowActionTarget = item.buildRowActionTarget
+    ? item.buildRowActionTarget({
+        cancelling,
+        editing,
+        ...(onToggleEdit ? { onToggleEdit: () => onToggleEdit(item.key) } : {}),
+        ...(onOpenDetail ? { onOpenDetail } : {}),
+      })
+    : null;
+
+  const target =
+    rowActionTarget ??
+    requestRowActionTarget({
+      integration: item.adapterId ?? item.domain,
+      id: item.key,
+      title: item.title,
+      subtitle: item.subtitle,
+      detailRef: item.detailRef ?? null,
+      canReport,
+      issueTarget,
+      canCancel: item.canCancel,
+      cancelling,
+      onCancel: () => item.onCancel(),
+      editing,
+      ...(showEdit ? { onToggleEdit: () => onToggleEdit(item.key) } : {}),
+    });
+  const tools = <RowActions target={target} csrfToken={csrfToken} />;
   return (
-    <li ref={rowRef}>
+    <li ref={rowRef} data-request-key={item.key} data-highlighted={highlighted ? 'true' : undefined}>
       <ListRow
         as="div"
+        className={highlighted ? 'ring-2 ring-amber border-amber transition-colors' : undefined}
         media={media}
         tag={<StatusChip tone="neutral" label={item.domainLabel} />}
         title={item.title}
@@ -155,7 +204,7 @@ export function RequestListRow({
         meta={
           download ? (
             <span className="flex flex-col gap-1">
-              <span>{`Requested ${formatDate(item.createdAt)}`}</span>
+              <span>{formatRequestMeta(item.createdAt, item.requestedBy, showRequester)}</span>
               <span className="flex items-center gap-2">
                 {download.tone === 'info' && (
                   <span
@@ -177,7 +226,7 @@ export function RequestListRow({
               </span>
             </span>
           ) : (
-            `Requested ${formatDate(item.createdAt)}`
+            formatRequestMeta(item.createdAt, item.requestedBy, showRequester)
           )
         }
         status={
@@ -216,8 +265,11 @@ export interface RequestGroupRowProps {
   readonly cancellingKey: string | null;
   readonly bulkCancelling: boolean;
   readonly onToggle: (groupId: string) => void;
-  readonly onReport: (target: ReportIssueDescriptor) => void;
+  readonly csrfToken?: string | null;
+  readonly onOpenDetail?: (ref: DetailRef) => void;
   readonly onCancelPending: (group: RequestGroupView<UnifiedRequestItem>) => void;
+  readonly showRequester?: boolean;
+  readonly highlighted?: boolean;
   readonly rowRef?: (el: HTMLLIElement | null) => void;
 }
 
@@ -228,8 +280,11 @@ export function RequestGroupRow({
   cancellingKey,
   bulkCancelling,
   onToggle,
-  onReport,
+  csrfToken = null,
+  onOpenDetail,
   onCancelPending,
+  showRequester = false,
+  highlighted = false,
   rowRef,
 }: RequestGroupRowProps): JSX.Element {
   const newest = group.items[0];
@@ -254,14 +309,21 @@ export function RequestGroupRow({
     </div>
   );
   return (
-    <li ref={rowRef}>
+    <li
+      ref={rowRef}
+      data-request-key={`group-${group.id}`}
+      data-highlighted={highlighted ? 'true' : undefined}
+    >
       <ListRow
         as="div"
+        className={highlighted ? 'ring-2 ring-amber border-amber transition-colors' : undefined}
         media={media}
         tag={<StatusChip tone="neutral" label={group.kind === 'playlist' ? 'Playlist' : 'Batch'} />}
         title={group.label ?? `${count} tracks`}
         subtitle={aggregate.summary}
-        meta={newest ? `Requested ${formatDate(newest.createdAt)}` : undefined}
+        meta={
+          newest ? formatRequestMeta(newest.createdAt, newest.requestedBy, showRequester) : undefined
+        }
         status={<StatusChip tone={toneForRequestStatus(aggregate.status)} label={REQUEST_STATUS_LABELS[aggregate.status]} />}
         tools={
           <ToolTray>
@@ -293,7 +355,9 @@ export function RequestGroupRow({
                 item={item}
                 canReport={canReport}
                 cancelling={cancellingKey === item.key}
-                onReport={onReport}
+                csrfToken={csrfToken}
+                showRequester={showRequester}
+                {...(onOpenDetail ? { onOpenDetail } : {})}
               />
             ))}
           </ul>
@@ -307,18 +371,29 @@ export function MyRequestsView({
   active,
   csrfToken,
   userId,
+  isAdmin = false,
   availableFeatures,
   onNavigate,
   registry = getDefaultRequestUiRegistry(),
 }: MyRequestsViewProps): JSX.Element {
   const toast = useToast();
   const [filter, setFilter] = useState<string>(ALL_FILTER);
+  const [scope, setScope] = useState<RequestListScope>(isAdmin ? 'all' : 'mine');
   const [cancellingKey, setCancellingKey] = useState<string | null>(null);
-  const [issueTarget, setIssueTarget] = useState<ReportIssueDescriptor | null>(null);
   const [cancelledKeys, setCancelledKeys] = useState<ReadonlySet<string>>(() => new Set<string>());
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set<string>());
   const [bulkCancellingId, setBulkCancellingId] = useState<string | null>(null);
+  const [confirmCancelGroup, setConfirmCancelGroup] =
+    useState<RequestGroupView<UnifiedRequestItem> | null>(null);
   const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [pendingFocusKey, setPendingFocusKey] = useState<string | null>(null);
+  const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
+  const [loadGeneration, setLoadGeneration] = useState<number>(0);
+  const highlightTimerRef = useRef<number | null>(null);
+  const loadGenerationRef = useRef<number>(0);
+  const focusMinGenerationRef = useRef<number>(0);
+  const focusPagesLoadedRef = useRef<number>(0);
+  const detailHost = useDetailHost();
 
   const mountedRef = useRef(true);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -329,6 +404,15 @@ export function MyRequestsView({
   const canReportIssues =
     availableFeatures.has(FEATURE_IDS.issues) && csrfToken !== null && csrfToken !== '';
 
+  const effectiveScope: RequestListScope = isAdmin ? scope : 'mine';
+  const showRequester = isAdmin && effectiveScope === 'all';
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setScope('mine');
+    }
+  }, [isAdmin]);
+
   // Refresh-all goes through a ref so loadRequests (and the effects keyed on it) stay stable
   // even though the adapter sources are recreated on every render.
   const sourcesRef = useRef<readonly RequestUiSource[]>([]);
@@ -337,8 +421,29 @@ export function MyRequestsView({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = null;
+      }
     };
   }, []);
+
+  // Consume a pending "View request" deep-link focus: select its domain tab and schedule highlight.
+  useEffect(() => {
+    if (!active) return;
+    const focus = consumeMyRequestsFocus();
+    if (focus === null) return;
+    const matchedAdapter = adapters.find((adapter) => adapter.domain === focus.domain);
+    setFilter(matchedAdapter ? matchedAdapter.id : ALL_FILTER);
+    if (focus.scope && isAdmin) {
+      setScope(focus.scope);
+    }
+    if (focus.itemId) {
+      focusPagesLoadedRef.current = 0;
+      focusMinGenerationRef.current = loadGenerationRef.current + 1;
+      setPendingFocusKey(focus.itemId);
+    }
+  }, [active, adapters, isAdmin]);
 
   const loadRequests = useCallback(
     async (options?: { readonly silent?: boolean }): Promise<void> => {
@@ -346,6 +451,13 @@ export function MyRequestsView({
         setCancelledKeys(new Set());
       }
       await Promise.all(sourcesRef.current.map((source) => source.refresh(options)));
+      if (mountedRef.current) {
+        setLoadGeneration((g) => {
+          const next = g + 1;
+          loadGenerationRef.current = next;
+          return next;
+        });
+      }
     },
     [],
   );
@@ -375,8 +487,13 @@ export function MyRequestsView({
   );
 
   const ctx = useMemo(
-    (): RequestUiContext => ({ userId, csrfToken, runCancel: handleCancel }),
-    [userId, csrfToken, handleCancel],
+    (): RequestUiContext => ({
+      userId,
+      csrfToken,
+      scope: effectiveScope,
+      runCancel: handleCancel,
+    }),
+    [userId, csrfToken, effectiveScope, handleCancel],
   );
 
   // The registry is static for an app run, so these hooks are called in the same
@@ -395,7 +512,7 @@ export function MyRequestsView({
   useEffect(() => {
     if (!active || userId === null) return;
     void loadRequests();
-  }, [active, userId, loadRequests]);
+  }, [active, userId, effectiveScope, loadRequests]);
 
   const allItems = mergeRequestItems(sources.map((source) => source.items));
 
@@ -477,6 +594,61 @@ export function MyRequestsView({
   handleLoadMoreRef.current = handleLoadMore;
   const stableLoadMore = useCallback((): void => handleLoadMoreRef.current(), []);
 
+  // Scroll the focused request into view and flash an amber outline for ~2 s once its row renders.
+  // If not on the first page, load further pages (up to MAX_FOCUS_EXTRA_PAGES) until found or exhausted.
+  useEffect(() => {
+    if (pendingFocusKey === null) return;
+    const rowEl = rowRefs.current.get(pendingFocusKey);
+    const action = nextFocusSearchAction({
+      found: rowEl !== undefined,
+      loading,
+      loadingMore,
+      loadGeneration,
+      minGeneration: focusMinGenerationRef.current,
+      advanceable,
+      loadMoreError,
+      pagesLoaded: focusPagesLoadedRef.current,
+      maxExtraPages: MAX_FOCUS_EXTRA_PAGES,
+    });
+    if (action === 'wait') return;
+    if (action === 'highlight' && rowEl) {
+      setPendingFocusKey(null);
+      focusPagesLoadedRef.current = 0;
+      scrollRowIntoContainer(bodyRef.current, rowEl);
+      keepInView(rowEl, () => {
+        setHighlightedKey(pendingFocusKey);
+      });
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+      highlightTimerRef.current = window.setTimeout(() => {
+        highlightTimerRef.current = null;
+        if (mountedRef.current) {
+          setHighlightedKey(null);
+        }
+      }, REQUEST_HIGHLIGHT_MS);
+      return;
+    }
+    if (action === 'load-more') {
+      focusPagesLoadedRef.current += 1;
+      stableLoadMore();
+      return;
+    }
+    setPendingFocusKey(null);
+    focusPagesLoadedRef.current = 0;
+    toast.info('Request not found in the latest requests');
+  }, [
+    pendingFocusKey,
+    groupedEntries.length,
+    loading,
+    loadingMore,
+    loadGeneration,
+    advanceable,
+    loadMoreError,
+    stableLoadMore,
+    toast,
+  ]);
+
   // Auto-load the next slice when the sentinel nears the viewport. The effect re-runs
   // after every load so a sentinel that stays visible triggers the following slice.
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -516,13 +688,35 @@ export function MyRequestsView({
     });
   }, []);
 
-  const cancelPendingInGroup = useCallback(
-    async (group: RequestGroupView<UnifiedRequestItem>): Promise<void> => {
+  const detailRegistry = useMemo(
+    () =>
+      createDefaultDetailRegistry({
+        onChanged: () => {
+          void loadRequests({ silent: true });
+        },
+      }),
+    [loadRequests],
+  );
+
+  const requestCancelPendingInGroup = useCallback(
+    (group: RequestGroupView<UnifiedRequestItem>): void => {
       const targets = group.items.filter((i) => i.canCancel);
       if (targets.length === 0) return;
-      if (!window.confirm(`Cancel ${targets.length} pending requests?`)) return;
+      setConfirmCancelGroup(group);
+    },
+    [],
+  );
+
+  const executeCancelPendingInGroup = useCallback(
+    async (group: RequestGroupView<UnifiedRequestItem>): Promise<void> => {
+      const targets = group.items.filter((i) => i.canCancel);
+      if (targets.length === 0) {
+        setConfirmCancelGroup(null);
+        return;
+      }
       if (!csrfToken) {
         toast.error('Session token missing. Please reload the page.');
+        setConfirmCancelGroup(null);
         return;
       }
       setBulkCancellingId(group.id);
@@ -557,6 +751,7 @@ export function MyRequestsView({
             );
           }
           setBulkCancellingId(null);
+          setConfirmCancelGroup(null);
         }
       }
     },
@@ -576,6 +771,25 @@ export function MyRequestsView({
           ariaLabel="Filter requests by domain"
         />
       }
+      right={
+        isAdmin ? (
+          <TabStrip
+            items={[
+              { id: 'all', label: 'Everyone' },
+              { id: 'mine', label: 'Mine' },
+            ]}
+            activeId={effectiveScope}
+            onSelect={(id) => {
+              if (id === 'all' || id === 'mine') {
+                setScope(id);
+                setEditingKey(null);
+                if (bodyRef.current) bodyRef.current.scrollTop = 0;
+              }
+            }}
+            ariaLabel="Filter requests by owner"
+          />
+        ) : undefined
+      }
       onRefresh={() => void loadRequests(unified.length > 0 ? { silent: true } : undefined)}
       refreshing={loading}
       refreshLabel="Refresh requests"
@@ -584,7 +798,7 @@ export function MyRequestsView({
   );
 
   return (
-    <PageFrame nav={nav} bodyRef={bodyRef} ariaLabel="My requests">
+    <PageFrame nav={nav} bodyRef={bodyRef} ariaLabel={isAdmin ? 'Requests' : 'My requests'}>
       <div className="space-y-4 pb-6">
         {loadError && unified.length === 0 && (
           <div
@@ -639,11 +853,13 @@ export function MyRequestsView({
                   item={entry.item}
                   canReport={canReportIssues}
                   cancelling={cancellingKey === entry.item.key}
-                  onReport={setIssueTarget}
                   csrfToken={csrfToken}
                   editingKey={editingKey}
                   onToggleEdit={toggleEdit}
                   onSeasonsSaved={(record) => entry.item.onSeasonsSaved?.(record)}
+                  onOpenDetail={(ref) => detailHost.openDetail(ref)}
+                  showRequester={showRequester}
+                  highlighted={highlightedKey === entry.item.key}
                   rowRef={(el) => setRowRef(entry.item.key, el)}
                 />
               ) : (
@@ -655,8 +871,11 @@ export function MyRequestsView({
                   cancellingKey={cancellingKey}
                   bulkCancelling={bulkCancellingId === entry.group.id}
                   onToggle={toggleGroup}
-                  onReport={setIssueTarget}
-                  onCancelPending={(g) => void cancelPendingInGroup(g)}
+                  csrfToken={csrfToken}
+                  onOpenDetail={(ref) => detailHost.openDetail(ref)}
+                  onCancelPending={requestCancelPendingInGroup}
+                  showRequester={showRequester}
+                  highlighted={highlightedKey === `group-${entry.group.id}`}
                   rowRef={(el) => setRowRef(`group-${entry.group.id}`, el)}
                 />
               ),
@@ -682,11 +901,38 @@ export function MyRequestsView({
           </div>
         )}
       </div>
-      <ReportIssueModal
-        open={issueTarget !== null}
-        descriptor={issueTarget}
+      <ConfirmDialog
+        open={confirmCancelGroup !== null}
+        title="Cancel pending requests"
+        message={
+          confirmCancelGroup !== null
+            ? (() => {
+                const count = confirmCancelGroup.items.filter((i) => i.canCancel).length;
+                return `Cancel ${count} pending ${count === 1 ? 'request' : 'requests'}?`;
+              })()
+            : ''
+        }
+        confirmLabel="Cancel pending"
+        cancelLabel="Keep requests"
+        tone="danger"
+        busy={confirmCancelGroup !== null && bulkCancellingId === confirmCancelGroup.id}
+        onConfirm={() => {
+          if (confirmCancelGroup !== null) {
+            void executeCancelPendingInGroup(confirmCancelGroup);
+          }
+        }}
+        onCancel={() => {
+          if (bulkCancellingId === null) {
+            setConfirmCancelGroup(null);
+          }
+        }}
+      />
+      <DetailHost
+        registry={detailRegistry}
+        state={detailHost}
         csrfToken={csrfToken}
-        onClose={() => setIssueTarget(null)}
+        isAdmin={isAdmin}
+        onNavigate={onNavigate ?? (() => undefined)}
       />
     </PageFrame>
   );

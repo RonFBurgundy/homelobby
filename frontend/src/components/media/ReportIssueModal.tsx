@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { AlertCircle, Flag, Loader2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Loader2 } from 'lucide-react';
 import type { IssueProviderInfo } from '@homelobby/shared';
 import { createIssue } from '../../services';
 import { useIssueProviders } from '../../hooks/useIssueProviders';
@@ -134,7 +134,7 @@ export function ReportIssueModal({
       open
       onClose={onClose}
       title="Report issue"
-      titleIcon={<Flag className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />}
+      titleIcon={<AlertTriangle className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />}
       closeLabel="Close report issue modal"
       footer={
         <>
@@ -155,7 +155,7 @@ export function ReportIssueModal({
               {submitting ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               <span>{submitting ? 'Submitting…' : 'Submit issue'}</span>
             </button>

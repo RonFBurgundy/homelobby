@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from 'react';
-import { Bookmark } from 'lucide-react';
+import { Bookmark, BookmarkCheck } from 'lucide-react';
 import type { LibrarySaveControl } from './registry';
 
 export interface FormatRowProps {
@@ -46,10 +46,14 @@ export function FormatRow({
             className="tape-deck-btn h-9 px-3 text-xs disabled:opacity-50"
           >
             {save.saved && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <Bookmark
-              className={`h-3.5 w-3.5 ${save.saved ? 'fill-amber text-amber' : ''}`}
-              aria-hidden="true"
-            />
+            {save.saved ? (
+              <BookmarkCheck
+                className="h-3.5 w-3.5 fill-amber/25 text-amber"
+                aria-hidden="true"
+              />
+            ) : (
+              <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
             <span>{save.saved ? 'Saved' : saveLabel}</span>
           </button>
         ) : null}

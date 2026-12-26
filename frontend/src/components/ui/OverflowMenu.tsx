@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, MoreVertical } from 'lucide-react';
+import { ToolButton } from './ToolButton';
 
 export interface OverflowMenuItem {
   readonly key: string;
@@ -8,6 +10,7 @@ export interface OverflowMenuItem {
   /** Longer explanation, shown as a tooltip. */
   readonly title?: string;
   readonly icon?: ReactNode;
+  readonly variant?: 'default' | 'accent' | 'danger';
   readonly disabled?: boolean;
   readonly onSelect: () => void;
 }
@@ -18,8 +21,42 @@ export interface OverflowMenuProps {
   readonly items: readonly OverflowMenuItem[];
   /** Optional text label rendered inside a tactile button trigger instead of the vertical dots icon. */
   readonly triggerLabel?: string;
+  /** Trigger style: vertical dots (default) or compact tape-deck chevron key for split buttons. */
+  readonly triggerVariant?: 'dots' | 'caret';
+  /** Keep a 1-item list as a dropdown menu instead of collapsing into a standalone ToolButton. */
+  readonly allowSingleItemMenu?: boolean;
   readonly disabled?: boolean;
   readonly className?: string;
+  readonly triggerClassName?: string;
+  /** Starts open; used by static-render tests and callers that need a pre-opened list. */
+  readonly initialOpen?: boolean;
+  /** Optional controlled open state (e.g. when a split button's main half also toggles the menu). */
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
+}
+
+/** Trigger movement (px) beyond which a scroll is treated as moving the menu's anchor away. */
+export const MENU_SCROLL_TOLERANCE_PX = 4;
+
+interface RectLike {
+  readonly top: number;
+  readonly left: number;
+}
+
+/**
+ * Whether a scroll event should dismiss an open menu: only when the trigger actually moved,
+ * never for scrolling inside the menu list itself.
+ */
+export function shouldCloseOnScroll(
+  openRect: RectLike,
+  currentRect: RectLike,
+  eventTargetInsideMenu: boolean,
+): boolean {
+  if (eventTargetInsideMenu) return false;
+  return (
+    Math.abs(currentRect.top - openRect.top) > MENU_SCROLL_TOLERANCE_PX ||
+    Math.abs(currentRect.left - openRect.left) > MENU_SCROLL_TOLERANCE_PX
+  );
 }
 
 /**
@@ -30,37 +67,106 @@ export function OverflowMenu({
   label,
   items,
   triggerLabel,
+  triggerVariant = 'dots',
+  allowSingleItemMenu = false,
   disabled = false,
   className = '',
+  triggerClassName = '',
+  initialOpen = false,
+  open: controlledOpen,
+  onOpenChange,
 }: OverflowMenuProps): JSX.Element | null {
-  const [open, setOpen] = useState<boolean>(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(initialOpen);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = (next: boolean | ((prev: boolean) => boolean)): void => {
+    const resolved = typeof next === 'function' ? next(open) : next;
+    if (controlledOpen === undefined) {
+      setUncontrolledOpen(resolved);
+    }
+    onOpenChange?.(resolved);
+  };
   const [placement, setPlacement] = useState<CSSProperties>({});
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const menuId = useId();
+  const minMenuItems = allowSingleItemMenu ? 1 : 2;
+
+  const computePlacement = (): CSSProperties => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return {};
+    const width = Math.min(224, window.innerWidth * 0.7);
+    const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    const maxHeightCap = Math.max(120, Math.min(280, window.innerHeight - 16));
+    if (spaceBelow < 180 && spaceAbove > spaceBelow) {
+      return {
+        bottom: window.innerHeight - rect.top + 2,
+        left,
+        width,
+        maxHeight: Math.min(maxHeightCap, Math.max(120, spaceAbove)),
+      };
+    }
+    return {
+      top: rect.bottom + 2,
+      left,
+      width,
+      maxHeight: Math.min(maxHeightCap, Math.max(120, spaceBelow)),
+    };
+  };
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || items.length < minMenuItems) return undefined;
+    setPlacement(computePlacement());
     const onPointerDown = (event: PointerEvent): void => {
-      if (rootRef.current && event.target instanceof Node && !rootRef.current.contains(event.target)) {
-        setOpen(false);
-      }
+      if (!(event.target instanceof Node)) return;
+      const inside =
+        (rootRef.current?.contains(event.target) ?? false) ||
+        (listRef.current?.contains(event.target) ?? false);
+      if (!inside) setOpen(false);
     };
     const dismiss = (): void => setOpen(false);
+    const openRect = triggerRef.current?.getBoundingClientRect();
+    const onScroll = (event: Event): void => {
+      const current = triggerRef.current?.getBoundingClientRect();
+      if (!openRect || !current) {
+        setOpen(false);
+        return;
+      }
+      const inside = event.target instanceof Node && (listRef.current?.contains(event.target) ?? false);
+      if (shouldCloseOnScroll(openRect, current, inside)) setOpen(false);
+    };
     document.addEventListener('pointerdown', onPointerDown);
-    // Fixed placement follows the trigger only at open time, so any scroll or resize closes the list.
-    window.addEventListener('scroll', dismiss, true);
+    // Fixed placement follows the trigger only at open time, so close when a scroll moves the trigger.
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', dismiss);
-    itemRefs.current.find((el) => el && !el.disabled)?.focus();
+    itemRefs.current.find((el) => el && !el.disabled)?.focus({ preventScroll: true });
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', dismiss);
     };
-  }, [open]);
+  }, [open, items.length, minMenuItems]);
 
   if (items.length === 0) return null;
+
+  if (!allowSingleItemMenu && items.length === 1) {
+    const only = items[0]!;
+    return (
+      <ToolButton
+        compact
+        icon={only.icon ?? null}
+        label={only.label}
+        ariaLabel={only.label}
+        title={only.title}
+        disabled={disabled || Boolean(only.disabled)}
+        onClick={only.onSelect}
+        className={className}
+      />
+    );
+  }
 
   const close = (): void => {
     setOpen(false);
@@ -83,35 +189,19 @@ export function OverflowMenu({
     else if (event.key === 'ArrowUp') next = (at - 1 + enabled.length) % enabled.length;
     else if (event.key === 'Home') next = 0;
     else next = enabled.length - 1;
-    enabled[next]?.focus();
+    enabled[next]?.focus({ preventScroll: true });
   };
 
   const openMenu = (): void => {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (rect) {
-      const width = Math.min(224, window.innerWidth * 0.7);
-      const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
-      const spaceBelow = window.innerHeight - rect.bottom - 8;
-      const spaceAbove = rect.top - 8;
-      const maxHeightCap = Math.max(120, Math.min(280, window.innerHeight - 16));
-      if (spaceBelow < 180 && spaceAbove > spaceBelow) {
-        setPlacement({
-          bottom: window.innerHeight - rect.top + 2,
-          left,
-          width,
-          maxHeight: Math.min(maxHeightCap, Math.max(120, spaceAbove)),
-        });
-      } else {
-        setPlacement({
-          top: rect.bottom + 2,
-          left,
-          width,
-          maxHeight: Math.min(maxHeightCap, Math.max(120, spaceBelow)),
-        });
-      }
-    }
+    setPlacement(computePlacement());
     setOpen((prev) => !prev);
   };
+
+  // The list is `fixed`, but card rails use layout containment (`container-type`) and overflow clipping,
+  // which turn the nearest ancestor into its containing block and clip it. Portal it to <body> so it is
+  // always positioned against the viewport and its focus() never scrolls (and so dismisses) the rail.
+  const renderList = (list: JSX.Element): ReactNode =>
+    typeof document === 'undefined' ? list : createPortal(list, document.body);
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
@@ -125,10 +215,25 @@ export function OverflowMenu({
           aria-controls={open ? menuId : undefined}
           disabled={disabled}
           onClick={openMenu}
-          className="tape-deck-btn inline-flex h-8 items-center gap-1 whitespace-nowrap px-2.5 text-micro text-ink disabled:opacity-50"
+          className={`tape-deck-btn inline-flex h-8 items-center gap-1 whitespace-nowrap px-2.5 text-micro text-ink disabled:opacity-50${triggerClassName ? ` ${triggerClassName}` : ''}`}
         >
           <span>{triggerLabel}</span>
           <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
+        </button>
+      ) : triggerVariant === 'caret' ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          title={label}
+          aria-label={label}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          disabled={disabled}
+          onClick={openMenu}
+          className={`tape-deck-btn inline-flex h-9 w-8 shrink-0 items-center justify-center px-0 text-ink-secondary hover:text-amber disabled:opacity-50${triggerClassName ? ` ${triggerClassName}` : ''}`}
+        >
+          <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
       ) : (
         <button
@@ -147,8 +252,9 @@ export function OverflowMenu({
           </span>
         </button>
       )}
-      {open ? (
+      {open ? renderList(
         <div
+          ref={listRef}
           id={menuId}
           role="menu"
           aria-label={label}
@@ -156,27 +262,35 @@ export function OverflowMenu({
           style={placement}
           className="fixed z-50 overflow-y-auto rounded-card border border-line bg-surface py-1 shadow-xl"
         >
-          {items.map((item, index) => (
-            <button
-              key={item.key}
-              ref={(el) => {
-                itemRefs.current[index] = el;
-              }}
-              type="button"
-              role="menuitem"
-              title={item.title}
-              disabled={item.disabled}
-              onClick={() => {
-                item.onSelect();
-                close();
-              }}
-              className="flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left text-xs text-ink hover:bg-card-hover focus:bg-card-hover focus:outline-none disabled:opacity-50 sm:min-h-[36px]"
-            >
-              {item.icon ? <span className="shrink-0">{item.icon}</span> : null}
-              <span className="min-w-0 flex-1 break-words">{item.label}</span>
-            </button>
-          ))}
-        </div>
+          {items.map((item, index) => {
+            const itemToneClass =
+              item.variant === 'danger'
+                ? 'text-status-error hover:bg-status-error/10 focus:bg-status-error/10'
+                : item.variant === 'accent'
+                  ? 'text-amber hover:bg-card-hover focus:bg-card-hover'
+                  : 'text-ink hover:bg-card-hover focus:bg-card-hover';
+            return (
+              <button
+                key={item.key}
+                ref={(el) => {
+                  itemRefs.current[index] = el;
+                }}
+                type="button"
+                role="menuitem"
+                title={item.title}
+                disabled={item.disabled}
+                onClick={() => {
+                  item.onSelect();
+                  close();
+                }}
+                className={`flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left text-xs focus:outline-none disabled:opacity-50 sm:min-h-[36px] ${itemToneClass}`}
+              >
+                {item.icon ? <span className="shrink-0" aria-hidden="true">{item.icon}</span> : null}
+                <span className="min-w-0 flex-1 break-words">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>,
       ) : null}
     </div>
   );

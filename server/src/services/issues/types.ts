@@ -39,6 +39,8 @@ export interface IssueProvider extends FeatureScoped {
   readonly label: string;
   /** Domain slug (e.g. 'media', 'music', 'books'). Several providers may share one. */
   readonly domain: string;
+  /** Optional per-target-kind domain mapping for multi-kind providers. */
+  readonly kindDomains?: Readonly<Record<string, string>>;
   readonly capabilities: IssueProviderCapabilities;
   readonly issueTypes: readonly IssueTypeOption[];
   /** Extra create inputs this provider accepts; keys outside this list are rejected with 400. */

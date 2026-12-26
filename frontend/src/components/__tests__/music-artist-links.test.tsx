@@ -232,7 +232,13 @@ describe('music artist-album text-link navigation', () => {
         onOpenDetail,
         onOpenArtist,
       });
-      const subtitle = (cardElement.props as { readonly subtitle?: unknown }).subtitle;
+      const renderArtCard = (
+        cardElement.props as {
+          readonly children?: (slots: { readonly tools: null; readonly menu: null }) => JSX.Element;
+        }
+      ).children;
+      const artCard = renderArtCard ? renderArtCard({ tools: null, menu: null }) : cardElement;
+      const subtitle = (artCard.props as { readonly subtitle?: unknown }).subtitle;
       expect(isValidElement<ButtonProps>(subtitle)).toBe(true);
       if (isValidElement<ButtonProps>(subtitle)) {
         const stopPropagation = vi.fn();

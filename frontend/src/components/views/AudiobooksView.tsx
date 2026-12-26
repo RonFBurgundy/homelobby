@@ -20,7 +20,7 @@ import { fetchAudiobooks } from '../../services';
 import { fetchAudiobookCollections } from '../../services/collectionsApi';
 import { AudiobookCoverCard, AudiobookDetailModal, AudiobookIcon } from '../media';
 import { sortAudiobooksBySeriesPosition } from '../media/AudiobookDetailModal';
-import { ArtCard, OnboardingBanner, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
+import { ArtCard, OnboardingBanner, StatusChip, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { SeriesGapsPanel } from './SeriesGapsPanel';
 
@@ -97,20 +97,7 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
     noun: 'audiobook',
     logTag: 'AudiobooksView',
   });
-  const { saved: savedItems, savedIds, error: savedError } = savedState;
-
-  const toggleSaved = useCallback(
-    (item: AudiobookItem): Promise<void> =>
-      savedState.toggle({
-        kind: 'audiobook',
-        itemId: item.id,
-        title: item.title,
-        authors: item.authors,
-        coverUrl: item.coverUrl || null,
-      }),
-    [savedState.toggle],
-  );
-  const handleUnsave = savedState.remove;
+  const { saved: savedItems, error: savedError } = savedState;
 
   useEffect(() => {
     if (userId === null) {
@@ -459,22 +446,11 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
             collection={selectedAudiobookCollection}
             onBack={() => setSelectedAudiobookCollection(null)}
             onOpen={setSelectedAudiobook}
-            savedIds={savedIds}
-            onToggleSaved={(item) => {
-              void toggleSaved(item);
-            }}
-            saveDisabled={!csrfToken}
           />
         ) : showGaps ? (
           <SeriesGapsPanel format="audiobook" csrfToken={csrfToken ?? null} isAdmin={isAdmin} />
         ) : showSaved ? (
-          <SavedAudiobooksGrid
-            items={savedItems}
-            onUnsave={(itemId) => {
-              void handleUnsave(itemId);
-            }}
-            saveDisabled={!csrfToken}
-          />
+          <SavedAudiobooksGrid items={savedItems} />
         ) : showGenres && audiobooksConfigured !== false ? (
           <LibraryGenresPanel
             format="audiobook"
@@ -496,11 +472,6 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
             error={audiobooksError}
             showingSearch={debouncedAudiobookQuery.length > 0}
             onOpen={setSelectedAudiobook}
-            savedIds={savedIds}
-            onToggleSaved={(item) => {
-              void toggleSaved(item);
-            }}
-            saveDisabled={!csrfToken}
           />
         )}
       </div>
@@ -509,15 +480,6 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
         item={selectedAudiobook}
         onClose={() => setSelectedAudiobook(null)}
         csrfToken={csrfToken ?? null}
-        saved={selectedAudiobook !== null && savedIds.has(selectedAudiobook.id)}
-        onToggleSaved={
-          selectedAudiobook
-            ? () => {
-                void toggleSaved(selectedAudiobook);
-              }
-            : undefined
-        }
-        saveDisabled={!csrfToken}
         hasEbook={
           selectedAudiobook?.hasEbook ??
           (selectedAudiobook !== null &&
@@ -749,16 +711,10 @@ function AudiobookCollectionView({
   collection,
   onBack,
   onOpen,
-  savedIds,
-  onToggleSaved,
-  saveDisabled,
 }: {
   readonly collection: AudiobookCollection;
   readonly onBack: () => void;
   readonly onOpen: (item: AudiobookItem) => void;
-  readonly savedIds: ReadonlySet<string>;
-  readonly onToggleSaved: (item: AudiobookItem) => void;
-  readonly saveDisabled: boolean;
 }): JSX.Element {
   const density = useDensity();
   const prefix = collection.kind === 'collection' ? 'Collection' : 'Series';
@@ -803,9 +759,6 @@ function AudiobookCollectionView({
             <AudiobookCoverCard
               key={item.id}
               item={item}
-              saved={savedIds.has(item.id)}
-              onToggleSaved={onToggleSaved}
-              saveDisabled={saveDisabled}
               onOpen={onOpen}
               priority={index < 6}
             />
@@ -818,14 +771,10 @@ function AudiobookCollectionView({
 
 export interface SavedAudiobooksGridProps {
   readonly items: readonly SavedItem[];
-  readonly onUnsave: (itemId: string) => void;
-  readonly saveDisabled?: boolean;
 }
 
 export function SavedAudiobooksGrid({
   items,
-  onUnsave,
-  saveDisabled = false,
 }: SavedAudiobooksGridProps): JSX.Element {
   const density = useDensity();
   if (items.length === 0) {
@@ -853,17 +802,6 @@ export function SavedAudiobooksGrid({
           subtitle={item.authors.join(', ') || 'Unknown author'}
           priority={index < 6}
           tag={<StatusChip tone="neutral" label="AUDIOBOOK" />}
-          tools={
-            <ToolButton
-              icon={<Bookmark className="fill-current text-amber" />}
-              label="Unsave"
-              ariaLabel={`Remove ${item.title} from saved`}
-              ariaPressed={true}
-              variant="accent"
-              disabled={saveDisabled}
-              onClick={() => onUnsave(item.itemId)}
-            />
-          }
         />
       ))}
     </div>
@@ -877,9 +815,6 @@ function AudiobooksGridSection({
   error,
   showingSearch,
   onOpen,
-  savedIds,
-  onToggleSaved,
-  saveDisabled,
 }: {
   readonly items: readonly AudiobookItem[];
   readonly configured: boolean | null;
@@ -887,9 +822,6 @@ function AudiobooksGridSection({
   readonly error: string | null;
   readonly showingSearch: boolean;
   readonly onOpen: (item: AudiobookItem) => void;
-  readonly savedIds: ReadonlySet<string>;
-  readonly onToggleSaved: (item: AudiobookItem) => void;
-  readonly saveDisabled: boolean;
 }): JSX.Element {
   const density = useDensity();
   return (
@@ -935,9 +867,6 @@ function AudiobooksGridSection({
             <AudiobookCoverCard
               key={item.id}
               item={item}
-              saved={savedIds.has(item.id)}
-              onToggleSaved={onToggleSaved}
-              saveDisabled={saveDisabled}
               onOpen={onOpen}
               priority={index < 6}
             />

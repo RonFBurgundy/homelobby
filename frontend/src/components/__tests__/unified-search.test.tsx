@@ -119,6 +119,8 @@ function fakeDeps(data: FakeData): SearchProviderDeps {
       albums: data.albums ?? [],
       tracks: [],
     }),
+    fetchMusicLibraryAlbumsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
+    fetchMusicLibraryArtistsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
     fetchBooksFn: vi.fn().mockResolvedValue({
       configured: true,
       feed: 'all',

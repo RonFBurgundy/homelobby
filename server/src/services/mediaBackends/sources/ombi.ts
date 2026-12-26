@@ -71,7 +71,7 @@ function ombiMediaStatus(request: OmbiRequest): MediaAvailabilityStatus {
   return 'pending';
 }
 
-function toRecord(request: OmbiRequest): SeerrRequestRecord {
+function toRecord(request: OmbiRequest, requestedByViewer = false): SeerrRequestRecord {
   return {
     id: encodeOmbiRequestId(request.mediaType, request.id),
     mediaType: request.mediaType,
@@ -84,6 +84,7 @@ function toRecord(request: OmbiRequest): SeerrRequestRecord {
     is4k: false,
     seasons: request.seasons.filter((s) => s > 0),
     requestedBy: request.ownerName,
+    requestedByViewer,
     createdAt: request.requestedAt || new Date(0).toISOString(),
   };
 }
@@ -136,6 +137,13 @@ export function createOmbiMediaBackend(
     id: 'ombi',
     label: 'Ombi',
     priority: options.priority ?? OMBI_MEDIA_BACKEND_PRIORITY,
+    capabilities: {
+      editSeasons: false,
+      request4k: false,
+      cancelOwn: true,
+      watchlist: false,
+    },
+    viewerCapabilities: async () => ({ request4kMovie: false, request4kTv: false }),
     isConfigured: () => ombi.isConfigured,
     discover,
 
@@ -185,18 +193,37 @@ export function createOmbiMediaBackend(
       if (!ombi.isConfigured) return unconfiguredList();
       const take = Math.min(Math.max(params.take ?? DEFAULT_TAKE, 1), MAX_TAKE);
       const skip = Math.max(params.skip ?? 0, 0);
+      const allUsers = params.allUsers === true && user.role === 'admin';
+      const scope = allUsers ? 'all' : 'mine';
       let requests: OmbiRequest[];
-      if (params.allUsers === true && user.role === 'admin') {
-        requests = await ombi.listRequests(null);
+      let viewerOmbiUser: OmbiUser | null = null;
+      if (allUsers) {
+        const [allRequests, lookup] = await Promise.all([
+          ombi.listRequests(null),
+          ombi.lookupUser(user).catch(() => null),
+        ]);
+        requests = allRequests;
+        viewerOmbiUser = lookup && lookup.kind === 'linked' ? lookup.user : null;
       } else {
         const lookup = await ombi.lookupUser(user);
         requests = lookup.kind === 'linked' ? await ombi.listRequests(lookup.user.userName) : [];
       }
+      const isViewerRequest = (r: OmbiRequest): boolean => {
+        if (!allUsers) return true;
+        if (!viewerOmbiUser) return false;
+        if (viewerOmbiUser.id.length > 0 && r.ownerId === viewerOmbiUser.id) return true;
+        return (
+          r.ownerName !== null &&
+          r.ownerName.toLowerCase() === viewerOmbiUser.userName.toLowerCase()
+        );
+      };
       const wanted = params.filter ? FILTER_TO_STATUS[params.filter.trim().toLowerCase()] : undefined;
-      const records = requests.map(toRecord).filter((r) => wanted === undefined || r.status === wanted);
+      const records = requests
+        .map((r) => toRecord(r, isViewerRequest(r)))
+        .filter((r) => wanted === undefined || r.status === wanted);
       return {
         configured: true,
-        scope: 'mine',
+        scope,
         totalResults: records.length,
         requests: records.slice(skip, skip + take),
         hasMore: skip + take < records.length,

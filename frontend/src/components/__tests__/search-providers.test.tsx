@@ -131,6 +131,8 @@ describe('extension without core edits (fakeflix)', () => {
     const registry = createDefaultSearchRegistry({
       fetchMediaDiscoverFn: vi.fn().mockResolvedValue({ configured: false }),
       searchMusicUnifiedFn: vi.fn().mockResolvedValue({ configured: false }),
+      fetchMusicLibraryAlbumsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
+      fetchMusicLibraryArtistsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
       fetchBooksFn: vi.fn().mockResolvedValue({ configured: false }),
       fetchAudiobooksFn: vi.fn().mockResolvedValue({ configured: false }),
       searchRequestableBooksFn: vi.fn().mockResolvedValue({ results: [] }),
@@ -193,6 +195,7 @@ describe('feature-gated search providers', () => {
     ['no features (Plex only)', features(), []],
     ['movies_tv', features(FEATURE_IDS.moviesTv), ['seerr-media']],
     ['music', features(FEATURE_IDS.music), ['trackseerr-music']],
+    ['music_library', features(FEATURE_IDS.musicLibrary), ['music-library']],
     ['books', features(FEATURE_IDS.books), ['calibre-web-books', 'book-requests']],
     ['audiobooks', features(FEATURE_IDS.audiobooks), ['audiobookshelf', 'book-requests']],
     ['comics', features(FEATURE_IDS.comics), ['library-comics']],
@@ -206,6 +209,7 @@ describe('feature-gated search providers', () => {
     expect(listed(ALL_FEATURES)).toEqual([
       'seerr-media',
       'trackseerr-music',
+      'music-library',
       'calibre-web-books',
       'audiobookshelf',
       'book-requests',
@@ -218,6 +222,8 @@ describe('feature-gated search providers', () => {
     const fns = {
       fetchMediaDiscoverFn: vi.fn(),
       searchMusicUnifiedFn: vi.fn(),
+      fetchMusicLibraryAlbumsFn: vi.fn(),
+      fetchMusicLibraryArtistsFn: vi.fn(),
       fetchBooksFn: vi.fn(),
       fetchAudiobooksFn: vi.fn(),
       searchRequestableBooksFn: vi.fn(),

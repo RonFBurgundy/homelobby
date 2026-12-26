@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, type ReactNode } from 'react';
 
 /**
  * The features the server reports as available, for components too deep to be handed the set.
@@ -21,4 +21,10 @@ export function FeaturesProvider({
 export function useFeatureAvailable(id: string): boolean {
   const available = useContext(AvailableFeaturesContext);
   return available === null || available.has(id);
+}
+
+/** Returns a stable predicate checking feature availability against the nearest `FeaturesProvider`. */
+export function useFeatureChecker(): (id: string) => boolean {
+  const available = useContext(AvailableFeaturesContext);
+  return useCallback((id: string) => available === null || available.has(id), [available]);
 }

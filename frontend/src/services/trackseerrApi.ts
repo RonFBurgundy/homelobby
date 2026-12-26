@@ -38,6 +38,7 @@ import {
   type MusicUnifiedSearchResponse,
   type PlexPlaylistItemsResponse,
   type PlexPlaylistsResponse,
+  type RequestListScope,
   type ShelfmarkStatusResponse,
   type TrackseerrConcertsResponse,
   type TrackseerrIssueItem,
@@ -158,6 +159,7 @@ export async function fetchMusicArtistProfile(
 export interface FetchMusicRequestsParams {
   readonly page?: number;
   readonly pageSize?: number;
+  readonly scope?: RequestListScope;
 }
 
 export async function fetchMusicRequests(
@@ -167,6 +169,7 @@ export async function fetchMusicRequests(
   const searchParams = new URLSearchParams();
   if (params.page !== undefined) searchParams.set('page', String(params.page));
   if (params.pageSize !== undefined) searchParams.set('pageSize', String(params.pageSize));
+  if (params.scope) searchParams.set('scope', params.scope);
   const qs = searchParams.toString();
   const data = await requestJson(
     qs.length > 0 ? `/api/requests/music/requests?${qs}` : '/api/requests/music/requests',

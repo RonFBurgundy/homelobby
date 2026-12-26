@@ -369,4 +369,66 @@ describe('Local Book & Audiobook media issues routes', () => {
     });
     expect(badPayload.statusCode).toBe(400);
   });
+
+  it('supports comic, podcast, and music_library_item domains and rejects unknown domains with 400', async () => {
+    const { app: server, alice } = await setupApp();
+
+    for (const [domain, mediaId, title, author] of [
+      ['comic', 'komga-1', 'Saga Vol. 1', 'Brian K. Vaughan'],
+      ['podcast', 'abs-pod-1', 'Darknet Diaries', 'Jack Rhysider'],
+      ['music_library_item', 'nd-alb-1', 'Discovery', 'Daft Punk'],
+    ] as const) {
+      const res = await server.inject({
+        method: 'POST',
+        url: '/api/requests/books/issues',
+        headers: {
+          cookie: alice.cookieHeader,
+          [CSRF_HEADER_NAME]: alice.csrfToken,
+        },
+        payload: {
+          domain,
+          mediaId,
+          title,
+          author,
+          issueType: 'metadata',
+          message: `Metadata issue on ${domain}`,
+        },
+      });
+      expect(res.statusCode).toBe(201);
+      const record = LocalMediaIssueRecordSchema.parse(res.json<{ issue: unknown }>().issue);
+      expect(record.domain).toBe(domain);
+      expect(record.mediaId).toBe(mediaId);
+      expect(record.title).toBe(title);
+      expect(record.author).toBe(author);
+    }
+
+    const listRes = await server.inject({
+      method: 'GET',
+      url: '/api/requests/books/issues',
+      headers: { cookie: alice.cookieHeader },
+    });
+    expect(listRes.statusCode).toBe(200);
+    const listed = LocalMediaIssuesResponseSchema.parse(listRes.json());
+    expect(listed.issues.map((i) => i.domain).sort()).toEqual([
+      'comic',
+      'music_library_item',
+      'podcast',
+    ]);
+
+    const badDomain = await server.inject({
+      method: 'POST',
+      url: '/api/requests/books/issues',
+      headers: {
+        cookie: alice.cookieHeader,
+        [CSRF_HEADER_NAME]: alice.csrfToken,
+      },
+      payload: {
+        domain: 'movie',
+        title: 'Unknown',
+        issueType: 'other',
+        message: 'Should be rejected',
+      },
+    });
+    expect(badDomain.statusCode).toBe(400);
+  });
 });

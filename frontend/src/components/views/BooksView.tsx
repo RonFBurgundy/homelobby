@@ -9,30 +9,25 @@ import {
   FolderOpen,
   Layers,
   Search,
-  Send,
-  Trash2,
   X,
 } from 'lucide-react';
-import { FEATURE_IDS } from '@homelobby/shared';
 import type {
   BookBookmark,
   BookCollectionSummary,
   BookDownloadRecord,
-  BookFormat,
   BookItem,
 } from '@homelobby/shared';
 import { AUDIOBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
 import type { BooksTabMode, UseBooksResult } from '../../hooks';
-import { fetchBooks, getBookDownloadUrl } from '../../services';
+import { fetchBooks, getBookCoverUrl, getBookDownloadUrl } from '../../services';
 import { fetchBookCollectionItems, fetchBookCollections } from '../../services/collectionsApi';
-import { BookCover, BookCoverCard, BookDetailModal } from '../media';
+import { BookCoverCard, BookDetailModal } from '../media';
 import { sortBooksBySeriesPosition } from '../media/BookDetailModal';
-import { OnboardingBanner, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
+import { ArtCard, OnboardingBanner, StatusChip, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { SeriesGapsPanel } from './SeriesGapsPanel';
 import { formatDateLabel } from '../../lib';
 
-const NO_DEVICES: UseBooksResult['ereaderDevices'] = [];
 const NO_LOCAL_TITLES: readonly string[] = [];
 
 export interface BooksViewProps {
@@ -53,37 +48,16 @@ const MODE_OPTIONS: ReadonlyArray<{ readonly id: BooksTabMode; readonly label: s
   { id: 'downloads', label: 'My downloads' },
 ];
 
-function pickPreferredFormat(
-  formats: ReadonlyArray<{ readonly format: BookFormat }>,
-): BookFormat | null {
-  if (formats.some((f) => f.format === 'epub')) {
-    return 'epub';
-  }
-  if (formats.some((f) => f.format === 'pdf')) {
-    return 'pdf';
-  }
-  const first = formats[0];
-  return first ? first.format : null;
-}
-
 export function BooksView({
   state,
-  availableFeatures,
   isAdmin = false,
   csrfToken,
   userId = null,
-  onOpenAccount,
 }: BooksViewProps): JSX.Element {
   const density = useDensity();
   const toast = useToast();
   const scrollerRef = useRef<HTMLDivElement | null>(null);
-  // E-reader settings and every send action need e-reader delivery; without it nothing is offered.
-  const ereaderDelivery = availableFeatures.has(FEATURE_IDS.ereaderDelivery);
-  const smtpReady = ereaderDelivery && state.smtpConfigured;
-  const ereaderDevices = ereaderDelivery ? state.ereaderDevices : NO_DEVICES;
   const [selectedBook, setSelectedBook] = useState<BookItem | null>(null);
-  const [togglingBookmark, setTogglingBookmark] = useState<boolean>(false);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<number | null>(null);
   const [bookShelves, setBookShelves] = useState<BookCollectionSummary[]>([]);
   const [bookSeries, setBookSeries] = useState<BookCollectionSummary[]>([]);
   const [selectedBookCollection, setSelectedBookCollection] =
@@ -104,7 +78,6 @@ export function BooksView({
   const [showGenres, setShowGenres] = useState<boolean>(false);
   const [showGaps, setShowGaps] = useState<boolean>(false);
   const searchId = useId();
-  const deviceSelectId = useId();
 
   useEffect(() => {
     setSelectedBookCollection(null);
@@ -327,54 +300,10 @@ export function BooksView({
   );
   const libraryFormats = useLibraryFormats({ titles: openTitles, local: localFormatTitles });
 
-  const activeDeviceId = useMemo(() => {
-    if (
-      selectedDeviceId !== null &&
-      ereaderDevices.some((device) => device.id === selectedDeviceId)
-    ) {
-      return selectedDeviceId;
-    }
-    const defaultDevice = ereaderDevices.find((device) => device.isDefault);
-    return defaultDevice?.id ?? ereaderDevices[0]?.id;
-  }, [selectedDeviceId, ereaderDevices]);
-
-  const handleSendBook = (book: {
-    readonly id: number;
-    readonly title: string;
-    readonly authors: readonly string[];
-    readonly formats: ReadonlyArray<{ readonly format: BookFormat }>;
-  }): void => {
-    if (!ereaderDelivery) {
-      return;
-    }
-    if (ereaderDevices.length === 0) {
-      setSelectedBook(null);
-      onOpenAccount?.();
-      return;
-    }
-    const preferredFormat = pickPreferredFormat(book.formats);
-    if (!preferredFormat) {
-      return;
-    }
-    void state.sendToEreader(book, preferredFormat, activeDeviceId);
-  };
-
   const handleDownloadClick = (): void => {
     window.setTimeout(() => {
       state.refreshActivity();
     }, 900);
-  };
-
-  const handleToggleSelectedBookmark = async (): Promise<void> => {
-    if (!selectedBook || togglingBookmark) {
-      return;
-    }
-    setTogglingBookmark(true);
-    try {
-      await state.toggleBookmark(selectedBook);
-    } finally {
-      setTogglingBookmark(false);
-    }
   };
 
   const hasLoadedContent =
@@ -469,25 +398,6 @@ export function BooksView({
                 }}
               />
             )}
-            {smtpReady && ereaderDevices.length > 1 && (
-              <select
-                id={deviceSelectId}
-                name="targetEreaderDevice"
-                aria-label="Target e-reader device"
-                value={activeDeviceId ?? ''}
-                onChange={(event) => {
-                  const parsed = Number(event.target.value);
-                  setSelectedDeviceId(Number.isFinite(parsed) && parsed > 0 ? parsed : null);
-                }}
-                className="h-8 max-w-[8rem] shrink-0 rounded-ctl border border-line bg-surface px-2.5 text-xs text-ink focus:border-amber focus:outline-none"
-              >
-                {ereaderDevices.map((device) => (
-                  <option key={device.id} value={device.id}>
-                    {device.label}
-                  </option>
-                ))}
-              </select>
-            )}
           </>
         }
         onRefresh={() => {
@@ -560,23 +470,12 @@ export function BooksView({
             books={collectionBooks}
             loading={collectionBooksLoading}
             error={collectionBooksError}
-            bookmarkedIds={state.bookmarkedIds}
-            bookmarkBusy={togglingBookmark}
             onBack={() => setSelectedBookCollection(null)}
             onOpen={setSelectedBook}
-            onToggleBookmark={(book) => {
-              void state.toggleBookmark(book);
-            }}
           />
         ) : isSavedView ? (
           <SavedBooksGrid
             bookmarks={state.bookmarks}
-            smtpConfigured={smtpReady}
-            sendingBookId={state.sendingBookId}
-            onSend={handleSendBook}
-            onRemove={(bookId) => {
-              void state.removeBookmarkById(bookId);
-            }}
             onDownloadClick={handleDownloadClick}
           />
         ) : isDownloadsView ? (
@@ -632,11 +531,6 @@ export function BooksView({
                 <BookCoverCard
                   key={book.id}
                   book={book}
-                  saved={state.bookmarkedIds.has(book.id)}
-                  onToggleBookmark={(b) => {
-                    void state.toggleBookmark(b);
-                  }}
-                  bookmarkBusy={togglingBookmark}
                   priority={index < 8}
                   onOpen={setSelectedBook}
                 />
@@ -662,16 +556,6 @@ export function BooksView({
       <BookDetailModal
         book={selectedBook}
         onClose={() => setSelectedBook(null)}
-        saved={selectedBook !== null && state.bookmarkedIds.has(selectedBook.id)}
-        togglingBookmark={togglingBookmark}
-        onToggleBookmark={() => {
-          void handleToggleSelectedBookmark();
-        }}
-        smtpConfigured={smtpReady}
-        ereaderCount={ereaderDevices.length}
-        sending={selectedBook !== null && state.sendingBookId === selectedBook.id}
-        onSendToEreader={handleSendBook}
-        onOpenAccount={onOpenAccount}
         onDownloadClick={handleDownloadClick}
         csrfToken={csrfToken ?? null}
         hasAudiobook={
@@ -990,21 +874,15 @@ function BookCollectionView({
   books,
   loading,
   error,
-  bookmarkedIds,
-  bookmarkBusy,
   onBack,
   onOpen,
-  onToggleBookmark,
 }: {
   readonly collection: BookCollectionSummary;
   readonly books: readonly BookItem[];
   readonly loading: boolean;
   readonly error: string | null;
-  readonly bookmarkedIds: ReadonlySet<number>;
-  readonly bookmarkBusy: boolean;
   readonly onBack: () => void;
   readonly onOpen: (book: BookItem) => void;
-  readonly onToggleBookmark: (book: BookItem) => void;
 }): JSX.Element {
   const density = useDensity();
   const prefix = collection.kind === 'shelf' ? 'Shelf' : 'Series';
@@ -1057,9 +935,6 @@ function BookCollectionView({
             <BookCoverCard
               key={book.id}
               book={book}
-              saved={bookmarkedIds.has(book.id)}
-              onToggleBookmark={onToggleBookmark}
-              bookmarkBusy={bookmarkBusy}
               priority={index < 8}
               onOpen={onOpen}
             />
@@ -1072,22 +947,8 @@ function BookCollectionView({
 
 function SavedBooksGrid({
   bookmarks,
-  smtpConfigured,
-  sendingBookId,
-  onSend,
-  onRemove,
-  onDownloadClick,
 }: {
   readonly bookmarks: BookBookmark[];
-  readonly smtpConfigured: boolean;
-  readonly sendingBookId: number | null;
-  readonly onSend: (book: {
-    readonly id: number;
-    readonly title: string;
-    readonly authors: readonly string[];
-    readonly formats: ReadonlyArray<{ readonly format: BookFormat }>;
-  }) => void;
-  readonly onRemove: (bookId: number) => void;
   readonly onDownloadClick: () => void;
 }): JSX.Element {
   const density = useDensity();
@@ -1104,80 +965,27 @@ function SavedBooksGrid({
   }
 
   return (
-    <div className={cardGridClass(density, 'tile')}>
+    <div className={cardGridClass(density, 'poster')}>
       {bookmarks.map((item, index) => (
-        <article
+        <ArtCard
           key={item.bookId}
-          className="flex gap-3 rounded-card border border-line bg-card p-3"
-        >
-          <div className="aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-ctl border border-line-subtle bg-surface">
-            <BookCover
-              bookId={item.bookId}
-              title={item.title}
-              hasCover={item.hasCover}
-              size="thumb"
-              priority={index < 6}
-            />
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
-            <div>
-              <h2 className="line-clamp-2 text-xs font-semibold text-ink">
-                {item.title}
-              </h2>
-              {item.authors.length > 0 && (
-                <p className="mt-0.5 truncate text-micro text-ink-secondary">
-                  {item.authors.join(', ')}
-                </p>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex flex-wrap gap-1.5">
+          aspect="book"
+          imageUrl={item.hasCover ? getBookCoverUrl(item.bookId, 'thumb') : null}
+          imageAlt={`Cover for ${item.title}`}
+          placeholderIcon={<BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />}
+          title={item.title}
+          subtitle={item.authors.join(', ') || 'Unknown author'}
+          priority={index < 6}
+          tag={
+            item.formats.length > 0 ? (
+              <>
                 {item.formats.map((fmt) => (
-                  <a
-                    key={fmt.format}
-                    href={getBookDownloadUrl(item.bookId, fmt.format, {
-                      title: item.title,
-                      authors: item.authors,
-                    })}
-                    download
-                    onClick={onDownloadClick}
-                    className="tape-deck-btn h-7 px-2 text-micro text-amber"
-                  >
-                    <Download className="h-3 w-3" aria-hidden="true" />
-                    <span>{fmt.format.toUpperCase()}</span>
-                  </a>
+                  <StatusChip key={fmt.format} tone="neutral" label={fmt.format} />
                 ))}
-                {smtpConfigured && item.formats.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={sendingBookId === item.bookId}
-                    onClick={() =>
-                      onSend({
-                        id: item.bookId,
-                        title: item.title,
-                        authors: item.authors,
-                        formats: item.formats,
-                      })
-                    }
-                    aria-label={`Send ${item.title} to e-reader`}
-                    className="tape-deck-btn h-7 px-2 text-micro text-amber"
-                  >
-                    <Send className="h-3 w-3" aria-hidden="true" />
-                    <span>{sendingBookId === item.bookId ? 'Sending…' : 'Send'}</span>
-                  </button>
-                )}
-              </div>
-              <button
-                type="button"
-                aria-label={`Remove ${item.title} from saved`}
-                onClick={() => onRemove(item.bookId)}
-                className="tape-deck-btn h-7 px-2 text-micro text-status-error"
-              >
-                <Trash2 className="h-3 w-3" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </article>
+              </>
+            ) : undefined
+          }
+        />
       ))}
     </div>
   );

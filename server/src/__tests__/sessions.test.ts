@@ -95,6 +95,7 @@ describe('db and sessions', () => {
       { version: 55, name: '055_library_series_lookups' },
       { version: 56, name: '056_service_launch_link_visibility' },
       { version: 57, name: '057_onboarding_placements_override' },
+      { version: 58, name: '058_media_issues_kinds' },
     ]);
 
     const seriesCols = db

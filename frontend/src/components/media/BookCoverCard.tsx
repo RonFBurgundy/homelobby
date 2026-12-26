@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Bookmark, BookOpen } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
 import { useInViewOnce } from '../../hooks';
 import { getBookCoverUrl, type BookCoverSize } from '../../services';
-import { ArtCard, StatusChip, ToolButton } from '../ui';
+import { ArtCard, StatusChip } from '../ui';
 
 export interface BookCoverProps {
   readonly bookId: number;
@@ -53,9 +53,6 @@ export function BookCover({
 export interface BookCoverCardProps {
   readonly book: BookItem;
   readonly onOpen: (book: BookItem) => void;
-  readonly saved?: boolean;
-  readonly onToggleBookmark?: (book: BookItem) => void;
-  readonly bookmarkBusy?: boolean;
   readonly showFormats?: boolean;
   readonly size?: BookCoverSize;
   readonly priority?: boolean;
@@ -63,14 +60,11 @@ export interface BookCoverCardProps {
 }
 
 /**
- * Shared Calibre-Web book cover card (2:3 cover, saved badge, title, authors, optional format chips & Save toggle).
+ * Shared Book cover card (2:3 cover, title, authors, optional format chips).
  */
 export function BookCoverCard({
   book,
   onOpen,
-  saved = false,
-  onToggleBookmark,
-  bookmarkBusy = false,
   showFormats = true,
   size = 'thumb',
   priority = false,
@@ -92,19 +86,6 @@ export function BookCoverCard({
               <StatusChip key={fmt.format} tone="neutral" label={fmt.format} />
             ))}
           </>
-        ) : undefined
-      }
-      tools={
-        onToggleBookmark ? (
-          <ToolButton
-            icon={<Bookmark className={saved ? 'fill-current text-amber' : undefined} />}
-            label={saved ? 'Saved' : 'Save'}
-            ariaLabel={saved ? 'Remove from saved' : 'Save book'}
-            ariaPressed={saved}
-            variant={saved ? 'accent' : 'default'}
-            disabled={bookmarkBusy}
-            onClick={() => onToggleBookmark(book)}
-          />
         ) : undefined
       }
       onOpen={() => onOpen(book)}

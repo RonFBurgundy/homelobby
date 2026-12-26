@@ -7,6 +7,8 @@ import type {
   BookSearchResult,
   ComicSeries,
   MusicDiscoveryItem,
+  MusicLibraryAlbum,
+  MusicLibraryArtist,
   PodcastSummary,
 } from '@homelobby/shared';
 import type { UseUnifiedSearchResult } from '../../hooks/useUnifiedSearch';
@@ -48,6 +50,8 @@ export interface DiscoverSearchResultsProps {
   readonly scrollContainerRef: RefObject<HTMLDivElement | null>;
   readonly onOpenSeerrDetail: (mediaType: 'movie' | 'tv', id: number) => void;
   readonly onOpenMusicDetail: (kind: 'album' | 'artist', id: string) => void;
+  readonly onOpenMusicLibraryAlbum?: (album: MusicLibraryAlbum) => void;
+  readonly onOpenMusicLibraryArtist?: (artist: MusicLibraryArtist) => void;
   readonly onRequestMusicItem: (item: MusicDiscoveryItem) => Promise<void>;
   readonly musicRequestingId: string | null;
   readonly onOpenLibraryBook: (book: BookItem) => void;
@@ -71,6 +75,8 @@ export function DiscoverSearchResults({
   scrollContainerRef,
   onOpenSeerrDetail,
   onOpenMusicDetail,
+  onOpenMusicLibraryAlbum,
+  onOpenMusicLibraryArtist,
   onRequestMusicItem,
   musicRequestingId,
   onOpenLibraryBook,
@@ -149,6 +155,8 @@ export function DiscoverSearchResults({
     canRequest,
     onOpenSeerrDetail,
     onOpenMusicDetail,
+    onOpenMusicLibraryAlbum,
+    onOpenMusicLibraryArtist,
     onRequestMusicItem,
     musicRequestingId,
     onOpenLibraryBook,

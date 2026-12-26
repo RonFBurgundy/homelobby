@@ -60,6 +60,7 @@ export {
   type FetchMusicRequestsParams,
 } from './api';
 export * from './seerrApi';
+export * from './titleLinksApi';
 export * from './trackseerrApi';
 export * from './accountApi';
 export * from './issuesApi';

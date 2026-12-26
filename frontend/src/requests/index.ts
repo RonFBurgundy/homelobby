@@ -1,4 +1,5 @@
 export type {
+  RequestRowActionControls,
   RequestUiAdapter,
   RequestUiContext,
   RequestUiRefreshOptions,

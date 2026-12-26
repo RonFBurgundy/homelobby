@@ -65,11 +65,12 @@ export interface LibraryGenresPanelProps {
   readonly itemsError: string | null;
   readonly onSelectGenre: (genre: string) => void;
   readonly onBack: () => void;
+  readonly onOpenItem?: (item: LibraryGenreItem) => void;
 }
 
 /**
  * Renders indexed genres filtered by format as HorizontalRails, and when a genre is selected,
- * displays its denormalised items as simple cover ArtCards with a back affordance.
+ * displays its denormalised items as cover ArtCards with a back affordance.
  */
 export function LibraryGenresPanel({
   format,
@@ -82,6 +83,7 @@ export function LibraryGenresPanel({
   itemsError,
   onSelectGenre,
   onBack,
+  onOpenItem,
 }: LibraryGenresPanelProps): JSX.Element {
   const density = useDensity();
   const copy = FORMAT_COPY[format];
@@ -131,20 +133,25 @@ export function LibraryGenresPanel({
           </div>
         ) : (
           <div className={cardGridClass(density, 'poster')}>
-            {formatItems.map((item, index) => (
-              <ArtCard
-                key={`${item.format}-${item.externalId}`}
-                aspect={copy.aspect}
-                imageUrl={
-                  format === 'ebook' ? withBookCoverSize(item.coverUrl, 'thumb') : item.coverUrl
-                }
-                imageAlt={`Cover for ${item.title}`}
-                placeholderIcon={formatPlaceholderIcon(format)}
-                title={item.title}
-                subtitle={item.authors.join(', ') || copy.fallbackSubtitle}
-                priority={index < 8}
-              />
-            ))}
+            {formatItems.map((item, index) => {
+              const imageUrl =
+                format === 'ebook' ? withBookCoverSize(item.coverUrl, 'thumb') : item.coverUrl;
+              const subtitle = item.authors.join(', ') || copy.fallbackSubtitle;
+              const onOpen = onOpenItem ? () => onOpenItem(item) : undefined;
+              return (
+                <ArtCard
+                  key={`${item.format}-${item.externalId}`}
+                  aspect={copy.aspect}
+                  imageUrl={imageUrl}
+                  imageAlt={`Cover for ${item.title}`}
+                  placeholderIcon={formatPlaceholderIcon(format)}
+                  title={item.title}
+                  subtitle={subtitle}
+                  priority={index < 8}
+                  onOpen={onOpen}
+                />
+              );
+            })}
           </div>
         )}
       </div>

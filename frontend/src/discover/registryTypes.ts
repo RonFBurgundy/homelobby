@@ -37,6 +37,8 @@ export interface DiscoverHostContext {
   readonly isAdmin: boolean;
   readonly csrfToken: string | null;
   readonly userId: number | null;
+  /** Signed-in viewer's username; used to recognise the viewer's own requests. */
+  readonly username?: string | null;
   /** Bumps when the user refreshes or a mutation succeeds; refetch when it changes. */
   readonly reloadTick: number;
   /** The active filter id ('all' for the unified feed). */

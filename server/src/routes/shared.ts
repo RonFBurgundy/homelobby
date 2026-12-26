@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import {
+  RequestListScopeSchema,
+  type AuthUser,
+  type RequestListScope,
+} from '@homelobby/shared';
 import type { ImageResponse } from '../providers/media.js';
 import type { AuthSession } from '../security/sessions.js';
 import {
@@ -15,12 +20,20 @@ import {
 } from '../services/issues/index.js';
 
 /** Parses a digits-only query value; anything else (or absurdly long) is ignored. */
-/** Parses a digits-only query value; anything else (or absurdly long) is ignored. */
 export function parseDigits(raw: unknown): number | null {
   if (typeof raw !== 'string' || !/^\d{1,9}$/.test(raw)) {
     return null;
   }
   return Number.parseInt(raw, 10);
+}
+
+/** Resolves a request list scope query parameter, honouring `'all'` for admins only. */
+export function resolveRequestScope(
+  rawScope: unknown,
+  role: AuthUser['role'],
+): RequestListScope {
+  const parsed = RequestListScopeSchema.safeParse(rawScope);
+  return parsed.success && parsed.data === 'all' && role === 'admin' ? 'all' : 'mine';
 }
 
 export const COVER_CACHE_CONTROL = 'private, max-age=86400, stale-while-revalidate=604800';

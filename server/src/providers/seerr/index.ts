@@ -2,6 +2,8 @@ import { createSeerrAccount } from './account.js';
 import { createSeerrDiscover } from './discover.js';
 import { createSeerrIssues } from './issues.js';
 import { createSeerrMedia } from './media.js';
+import { createSeerrCapabilities } from './permissions.js';
+import { createSeerrRequestOptions } from './requestOptions.js';
 import { createSeerrRequests } from './requests.js';
 import { createSeerrTransport } from './transport.js';
 import type { CreateSeerrClientOptions, SeerrClient } from './types.js';
@@ -14,6 +16,14 @@ export {
   isDiscoverNetworkId,
   isDiscoverStudioId,
 } from './normalize/common.js';
+export {
+  SEERR_ADVANCED_PERMISSION_MASK,
+  SEERR_BYPASS_QUOTA_MASK,
+  SEERR_PERMISSION,
+  SEERR_REQUEST_AS_OTHER_USER_MASK,
+  hasSeerrPermission,
+} from './permissions.js';
+export { SEERR_ANIME_KEYWORD_ID } from './requestOptions.js';
 export { SEERR_PROBE } from './transport.js';
 export {
   SeerrHttpError,
@@ -23,16 +33,25 @@ export {
   type SeerrClient,
   type SeerrDiscoverParams,
   type SeerrLogger,
+  type SeerrRequestOptionsInput,
 } from './types.js';
 
 export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClient {
   const ctx = createSeerrTransport(options);
   const users = createSeerrUsers(ctx);
   const media = createSeerrMedia(ctx);
+  const capabilities = createSeerrCapabilities(ctx, { resolveSeerrUser: users.resolveSeerrUser });
+  const requestOptions = createSeerrRequestOptions(ctx, {
+    getViewerPermissions: capabilities.getViewerPermissions,
+    listSeerrUsers: users.listSeerrUsers,
+  });
   const discover = createSeerrDiscover(ctx, { fetchMediaDetail: media.fetchMediaDetail });
   const requests = createSeerrRequests(ctx, {
     resolveSeerrUserId: users.resolveSeerrUserId,
     fetchMediaDetail: media.fetchMediaDetail,
+    validateAndResolveCreateOptions: requestOptions.validateAndResolveCreateOptions,
+    getViewerPermissions: capabilities.getViewerPermissions,
+    listSeerrUsers: users.listSeerrUsers,
   });
   const watchlist = createSeerrWatchlist(ctx, {
     resolveSeerrUserId: users.resolveSeerrUserId,
@@ -43,6 +62,8 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
 
   return {
     isConfigured: ctx.isConfigured,
+    getViewer4kCapabilities: capabilities.getViewer4kCapabilities,
+    getRequestOptions: requestOptions.getRequestOptions,
     getDiscoverPrefs: account.getDiscoverPrefs,
     updateDiscoverPrefs: account.updateDiscoverPrefs,
     discover: discover.discover,
@@ -64,6 +85,8 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
     discoverByGenre: discover.discoverByGenre,
     listMyIssues: issues.listMyIssues,
     listWatchlist: watchlist.listWatchlist,
+    addToWatchlist: watchlist.addToWatchlist,
+    removeFromWatchlist: watchlist.removeFromWatchlist,
     ensureAccount: users.ensureAccount,
     createIssue: issues.createIssue,
     getIssueThread: issues.getIssueThread,

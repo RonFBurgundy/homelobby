@@ -6,6 +6,7 @@ import { fetchAudiobooks } from '../../services/api';
 import { DiscoverBookPosterCard } from '../DiscoverBookPosterCard';
 import {
   AUDIOBOOK_FORMAT,
+  EBOOK_FORMAT,
   useLibraryFormats,
   type LibraryFormatsLookup,
 } from '../../hooks';
@@ -179,6 +180,7 @@ export function renderAudiobooksFilterView({
                 <DiscoverBookPosterCard
                   key={`audiobooks-${row.key}-${book.id}`}
                   book={book}
+                  hasEbook={libraryFormats.has(book.title, EBOOK_FORMAT, book.authors)}
                   hasAudiobook={libraryFormats.has(book.title, AUDIOBOOK_FORMAT, book.authors)}
                   onOpen={openDiscoverBook}
                 />

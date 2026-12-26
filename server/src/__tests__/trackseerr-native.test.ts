@@ -374,8 +374,22 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
     db?.close();
     db = undefined;
 
-    // Admin is also scoped to own requests ('mine'), receives trackseerrUrl, and cannot delete another user's request
+    // Admin default scope is 'mine', receives trackseerrUrl, and cannot delete another user's request
     const adminSession = await setupApp({ trackseerrFetch, role: 'admin', plexUserId: '10001' });
+    const adminDefaultRes = await adminSession.app.inject({
+      method: 'GET',
+      url: '/api/requests/music/requests',
+      headers: { cookie: adminSession.cookieHeader },
+    });
+    expect(adminDefaultRes.statusCode).toBe(200);
+    const adminDefaultList = MusicRequestsListResponseSchema.parse(adminDefaultRes.json());
+    expect(adminDefaultList.scope).toBe('mine');
+    expect(adminDefaultList.trackseerrUrl).toBe('http://192.168.1.10:5251');
+    expect(adminDefaultList.requests).toHaveLength(1);
+    expect(adminDefaultList.requests[0]?.id).toBe('req-3');
+    expect(adminDefaultList.requests[0]?.requestedByViewer).toBe(true);
+
+    // Admin with scope=all sees all requests, with requestedByViewer set per record
     const adminListRes = await adminSession.app.inject({
       method: 'GET',
       url: '/api/requests/music/requests?scope=all',
@@ -383,10 +397,11 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
     });
     expect(adminListRes.statusCode).toBe(200);
     const adminList = MusicRequestsListResponseSchema.parse(adminListRes.json());
-    expect(adminList.scope).toBe('mine');
+    expect(adminList.scope).toBe('all');
     expect(adminList.trackseerrUrl).toBe('http://192.168.1.10:5251');
-    expect(adminList.requests).toHaveLength(1);
-    expect(adminList.requests[0]?.id).toBe('req-3');
+    expect(adminList.requests).toHaveLength(3);
+    expect(adminList.requests.find((r) => r.id === 'req-3')?.requestedByViewer).toBe(true);
+    expect(adminList.requests.find((r) => r.id === 'req-1')?.requestedByViewer).toBe(false);
 
     const adminForbiddenDel = await adminSession.app.inject({
       method: 'DELETE',

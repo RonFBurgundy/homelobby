@@ -1,15 +1,31 @@
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { Disc3, Loader2, Mic2 } from 'lucide-react';
 import type { MusicLibraryAlbum, MusicLibraryArtist, MusicLibraryTrack } from '@homelobby/shared';
-import { ArtCard, ListRow, Modal, StatusChip } from '../../ui';
+import {
+  RowActions,
+  TitleToolRow,
+  musicLibraryAlbumActionTarget,
+  musicLibraryArtistActionTarget,
+  musicLibraryTrackActionTarget,
+} from '../../../actions';
+import { musicLibraryArtistFromAlbum } from '../../../detail';
+import { favoriteArtistsStore } from '../../music/favoriteArtistsStore';
+import { ArtCard, ListRow, Modal, StatusChip, StatusLed } from '../../ui';
 import { albumFacts, formatTrackDuration, trackNumberLabel } from './musicLibraryFormat';
 
 export interface MusicLibraryAlbumCardProps {
   readonly album: MusicLibraryAlbum;
   readonly onOpen: (album: MusicLibraryAlbum) => void;
+  readonly onOpenArtist?: (artist: MusicLibraryArtist) => void;
+  /** When true, displays an 'In library' LED (used in unified search). */
+  readonly inLibrary?: boolean;
 }
 
-export function MusicLibraryAlbumCard({ album, onOpen }: MusicLibraryAlbumCardProps): JSX.Element {
+export function MusicLibraryAlbumCard({
+  album,
+  onOpen,
+  inLibrary = false,
+}: MusicLibraryAlbumCardProps): JSX.Element {
   return (
     <ArtCard
       aspect="square"
@@ -19,6 +35,7 @@ export function MusicLibraryAlbumCard({ album, onOpen }: MusicLibraryAlbumCardPr
       title={album.title}
       subtitle={album.artist ?? 'Unknown artist'}
       tag={<StatusChip tone="neutral" label="ALBUM" />}
+      status={inLibrary ? <StatusLed state="available" label="In library" /> : undefined}
       meta={<p className="font-mono text-amber">{albumFacts(album).slice(0, 2).join(' · ')}</p>}
       onOpen={() => onOpen(album)}
       openLabel={`View album ${album.title}`}
@@ -29,11 +46,14 @@ export function MusicLibraryAlbumCard({ album, onOpen }: MusicLibraryAlbumCardPr
 export interface MusicLibraryArtistCardProps {
   readonly artist: MusicLibraryArtist;
   readonly onOpen: (artist: MusicLibraryArtist) => void;
+  /** When true, displays an 'In library' LED (used in unified search). */
+  readonly inLibrary?: boolean;
 }
 
 export function MusicLibraryArtistCard({
   artist,
   onOpen,
+  inLibrary = false,
 }: MusicLibraryArtistCardProps): JSX.Element {
   return (
     <ArtCard
@@ -44,6 +64,7 @@ export function MusicLibraryArtistCard({
       title={artist.name}
       subtitle={`${artist.albumCount} ${artist.albumCount === 1 ? 'album' : 'albums'}`}
       tag={<StatusChip tone="neutral" label="ARTIST" />}
+      status={inLibrary ? <StatusLed state="available" label="In library" /> : undefined}
       onOpen={() => onOpen(artist)}
       openLabel={`View artist ${artist.name}`}
     />
@@ -89,7 +110,13 @@ export function MusicLibraryModal({
   children,
 }: MusicLibraryModalProps): JSX.Element {
   return (
-    <Modal open onClose={onClose} size="lg" title={title} closeLabel={closeLabel}>
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title={title}
+      closeLabel={closeLabel}
+    >
       {children}
     </Modal>
   );
@@ -145,10 +172,16 @@ function CoverBox({
 
 export interface MusicLibraryTrackListProps {
   readonly tracks: readonly MusicLibraryTrack[];
+  readonly album?: MusicLibraryAlbum;
+  readonly csrfToken?: string | null;
 }
 
 /** Track rows are text only: this app lists the library, it does not stream it. */
-export function MusicLibraryTrackList({ tracks }: MusicLibraryTrackListProps): JSX.Element {
+export function MusicLibraryTrackList({
+  tracks,
+  album,
+  csrfToken,
+}: MusicLibraryTrackListProps): JSX.Element {
   const multiDisc = new Set(tracks.map((t) => t.discNumber)).size > 1;
   return (
     <ul className="space-y-2" aria-label="Tracks">
@@ -166,6 +199,12 @@ export function MusicLibraryTrackList({ tracks }: MusicLibraryTrackListProps): J
                 <span className="font-mono text-micro text-ink-muted">{length}</span>
               ) : undefined
             }
+            tools={
+              <RowActions
+                target={musicLibraryTrackActionTarget(track, album)}
+                csrfToken={csrfToken}
+              />
+            }
           />
         );
       })}
@@ -178,6 +217,8 @@ export interface MusicLibraryAlbumModalProps {
   readonly tracks: readonly MusicLibraryTrack[];
   readonly loading: boolean;
   readonly error: string | null;
+  readonly csrfToken?: string | null;
+  readonly onOpenArtist?: (artist: MusicLibraryArtist) => void;
   readonly onClose: () => void;
 }
 
@@ -186,10 +227,21 @@ export function MusicLibraryAlbumModal({
   tracks,
   loading,
   error,
+  csrfToken = null,
+  onOpenArtist,
   onClose,
 }: MusicLibraryAlbumModalProps): JSX.Element {
+  const artistSeed = musicLibraryArtistFromAlbum(album);
+  const actionTarget = musicLibraryAlbumActionTarget(
+    album,
+    onOpenArtist ? { onOpenArtist } : undefined,
+  );
   return (
-    <MusicLibraryModal title={album.title} closeLabel="Close album details" onClose={onClose}>
+    <MusicLibraryModal
+      title={album.title}
+      closeLabel="Close album details"
+      onClose={onClose}
+    >
       <div className="flex flex-col gap-4 sm:flex-row">
         <CoverBox
           url={album.coverUrl}
@@ -197,7 +249,22 @@ export function MusicLibraryAlbumModal({
           fallback={<Disc3 className="h-10 w-10" aria-hidden="true" />}
         />
         <div className="min-w-0 flex-1 space-y-2">
-          {album.artist ? <p className="text-xs text-amber">{album.artist}</p> : null}
+          {album.artist ? (
+            artistSeed && onOpenArtist ? (
+              <p className="text-xs text-amber">
+                <button
+                  type="button"
+                  onClick={() => onOpenArtist(artistSeed)}
+                  aria-label={`View artist ${album.artist}`}
+                  className="text-left text-xs text-amber underline decoration-amber/40 underline-offset-2 transition-colors hover:decoration-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
+                >
+                  {album.artist}
+                </button>
+              </p>
+            ) : (
+              <p className="text-xs text-amber">{album.artist}</p>
+            )
+          ) : null}
           {album.genres.length > 0 ? (
             <p className="text-xs text-ink-muted">{album.genres.join(', ')}</p>
           ) : null}
@@ -207,11 +274,14 @@ export function MusicLibraryAlbumModal({
           <p className="text-xs text-ink-secondary">
             Open this album in your music app to listen.
           </p>
+          <TitleToolRow target={actionTarget} csrfToken={csrfToken} className="pt-1" />
         </div>
       </div>
       <div className="mt-5">
         {error ? <ErrorNote message={error} /> : null}
-        {tracks.length > 0 ? <MusicLibraryTrackList tracks={tracks} /> : null}
+        {tracks.length > 0 ? (
+          <MusicLibraryTrackList tracks={tracks} album={album} csrfToken={csrfToken} />
+        ) : null}
         {!loading && !error && tracks.length === 0 ? (
           <p className="text-xs text-ink-muted">No tracks listed.</p>
         ) : null}
@@ -226,6 +296,7 @@ export interface MusicLibraryArtistModalProps {
   readonly albums: readonly MusicLibraryAlbum[];
   readonly loading: boolean;
   readonly error: string | null;
+  readonly csrfToken?: string | null;
   readonly onOpenAlbum: (album: MusicLibraryAlbum) => void;
   readonly onClose: () => void;
 }
@@ -235,11 +306,22 @@ export function MusicLibraryArtistModal({
   albums,
   loading,
   error,
+  csrfToken = null,
   onOpenAlbum,
   onClose,
 }: MusicLibraryArtistModalProps): JSX.Element {
+  useSyncExternalStore(
+    favoriteArtistsStore.subscribe,
+    favoriteArtistsStore.getSnapshot,
+    favoriteArtistsStore.getSnapshot,
+  );
+  const actionTarget = musicLibraryArtistActionTarget(artist);
   return (
-    <MusicLibraryModal title={artist.name} closeLabel="Close artist details" onClose={onClose}>
+    <MusicLibraryModal
+      title={artist.name}
+      closeLabel="Close artist details"
+      onClose={onClose}
+    >
       <div className="flex flex-col gap-4 sm:flex-row">
         <CoverBox
           url={artist.coverUrl}
@@ -250,6 +332,7 @@ export function MusicLibraryArtistModal({
           <p className="font-mono text-micro uppercase tracking-wider text-ink-muted">
             {artist.albumCount} {artist.albumCount === 1 ? 'album' : 'albums'}
           </p>
+          <TitleToolRow target={actionTarget} csrfToken={csrfToken} className="pt-1" />
         </div>
       </div>
       <div className="mt-5">

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   FEATURE_IDS,
   createDefaultRequestStatusRegistry,
@@ -6,6 +6,7 @@ import {
   type RequestStatus,
 } from '@homelobby/shared';
 import { BookOpen } from 'lucide-react';
+import { discoverBookRef } from '../../detail/refs';
 import { deleteBookRequestById, fetchBookRequests } from '../../services';
 import { REQUEST_PAGE_SIZE } from '../../components/views/requests/requestPaging';
 import { bookDownloadView } from '../../components/views/requests/bookDownload';
@@ -19,12 +20,18 @@ export function mapBookStatus(req: BookRequestRecord): RequestStatus {
   return requestStatusRegistry.map('books', req.status);
 }
 
-const fetchBookSlice: SliceFetcher<BookRequestRecord> = (skipPages, pageCount) =>
-  fetchBookRequests({ limit: pageCount * REQUEST_PAGE_SIZE, offset: skipPages * REQUEST_PAGE_SIZE });
-
 function useBooksRequestItems(ctx: RequestUiContext): RequestUiSource {
-  const { userId, csrfToken, runCancel } = ctx;
-  const paged = usePagedSource<BookRequestRecord>(userId, fetchBookSlice);
+  const { userId, csrfToken, runCancel, scope = 'mine' } = ctx;
+  const fetchSlice = useCallback<SliceFetcher<BookRequestRecord>>(
+    (skipPages, pageCount) =>
+      fetchBookRequests({
+        limit: pageCount * REQUEST_PAGE_SIZE,
+        offset: skipPages * REQUEST_PAGE_SIZE,
+        scope,
+      }),
+    [scope],
+  );
+  const paged = usePagedSource<BookRequestRecord>(userId, fetchSlice);
 
   const records = paged.items;
   const items = useMemo((): readonly UnifiedRequestItem[] => {
@@ -42,7 +49,25 @@ function useBooksRequestItems(ctx: RequestUiContext): RequestUiSource {
         status: mapBookStatus(r),
         createdAt: r.createdAt,
         sortTime: Date.parse(r.createdAt) || 0,
+        requestedBy: r.requestedBy ?? r.username ?? null,
+        ...(r.requestedByViewer !== undefined ? { requestedByViewer: r.requestedByViewer } : {}),
         canCancel: r.status === 'pending',
+        detailRef: discoverBookRef(
+          {
+            id: r.externalId ?? `request-${r.id}`,
+            title: r.title,
+            authors: r.authors,
+            year: r.publishYear,
+            coverUrl: r.coverUrl,
+            description: null,
+            rating: null,
+            isbn: r.isbn,
+            seriesName: null,
+            seriesPosition: null,
+            provider: 'openlibrary',
+          },
+          r.kind,
+        ),
         onCancel: () => runCancel(key, () => deleteBookRequestById(r.id, csrfToken ?? '')),
         issueTarget: buildBookReport(
           r.kind === 'audiobook' ? 'audiobook' : 'book',

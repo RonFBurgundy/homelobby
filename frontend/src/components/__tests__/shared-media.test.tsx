@@ -10,6 +10,7 @@ import type {
   MusicDiscoveryItem,
   SeerrMediaItem,
 } from '@homelobby/shared';
+import { TitleActionsProvider } from '../../actions';
 import type { UseBooksResult } from '../../hooks';
 import {
   createLocalMediaIssue,
@@ -163,42 +164,71 @@ describe('Shared media primitives', () => {
       formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
     };
 
-    const cardHtml = renderToStaticMarkup(
-      <BookCoverCard book={book} saved={true} onOpen={vi.fn()} />,
-    );
-    expect(cardHtml).toContain('Dune');
-    expect(cardHtml).toContain('Frank Herbert');
-    expect(cardHtml).toContain('epub');
-    expect(cardHtml).not.toContain('data-led-state');
-    expect(cardHtml).not.toContain('aria-pressed=');
-
     const savedCardWithToggleHtml = renderToStaticMarkup(
-      <BookCoverCard book={book} saved={true} onOpen={vi.fn()} onToggleBookmark={vi.fn()} />,
+      <FeaturesProvider available={ALL_FEATURES}>
+        <TitleActionsProvider
+          csrfToken="csrf-1"
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          skipFetch
+          initialSavedItems={[
+            {
+              kind: 'book',
+              itemId: '7',
+              title: 'Dune',
+              authors: ['Frank Herbert'],
+              coverUrl: null,
+              savedAt: '2026-01-01T00:00:00.000Z',
+            },
+          ]}
+        >
+          <BookCoverCard book={book} onOpen={vi.fn()} />
+        </TitleActionsProvider>
+      </FeaturesProvider>,
     );
-    expect(savedCardWithToggleHtml).toContain('aria-pressed="true"');
-    expect(savedCardWithToggleHtml).toContain('aria-label="Remove from saved"');
-    expect(savedCardWithToggleHtml).toContain('Saved');
+    expect(savedCardWithToggleHtml).toContain('Dune');
+    expect(savedCardWithToggleHtml).toContain('Frank Herbert');
+    expect(savedCardWithToggleHtml).toContain('epub');
+    expect(savedCardWithToggleHtml).not.toContain('data-led-state');
+    expect(savedCardWithToggleHtml).not.toContain('data-art-zone="tools"');
+    expect(savedCardWithToggleHtml).not.toContain('data-art-zone="menu"');
 
     const unsavedCardWithToggleHtml = renderToStaticMarkup(
-      <BookCoverCard book={book} saved={false} onOpen={vi.fn()} onToggleBookmark={vi.fn()} />,
+      <FeaturesProvider available={ALL_FEATURES}>
+        <TitleActionsProvider
+          csrfToken="csrf-1"
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          skipFetch
+          initialSavedItems={[]}
+        >
+          <BookCoverCard book={book} onOpen={vi.fn()} />
+        </TitleActionsProvider>
+      </FeaturesProvider>,
     );
-    expect(unsavedCardWithToggleHtml).toContain('aria-pressed="false"');
-    expect(unsavedCardWithToggleHtml).toContain('aria-label="Save book"');
-    expect(unsavedCardWithToggleHtml).toContain('Save');
+    expect(unsavedCardWithToggleHtml).toContain('Dune');
+    expect(unsavedCardWithToggleHtml).not.toContain('data-art-zone="tools"');
+    expect(unsavedCardWithToggleHtml).not.toContain('data-art-zone="menu"');
 
     const modalHtml = renderToStaticMarkup(
-      <BookDetailModal
-        book={book}
-        onClose={vi.fn()}
-        saved={false}
-        onToggleBookmark={vi.fn()}
-        smtpConfigured={true}
-        ereaderCount={0}
-        onOpenAccount={vi.fn()}
-      />,
+      <FeaturesProvider available={ALL_FEATURES}>
+        <TitleActionsProvider
+          csrfToken="csrf-1"
+          userId={1}
+          isAdmin={false}
+          navigate={vi.fn()}
+          skipFetch
+          initialSavedItems={[]}
+          initialEreaders={{ smtpConfigured: true, devices: [] }}
+        >
+          <BookDetailModal book={book} onClose={vi.fn()} csrfToken="csrf-1" />
+        </TitleActionsProvider>
+      </FeaturesProvider>,
     );
     expect(modalHtml).toContain('Dune');
-    expect(modalHtml).toContain('Save book');
+    expect(modalHtml).toContain('Save');
     expect(modalHtml).toContain('Manage e-Readers');
     expect(modalHtml).toContain('EPUB');
   });
@@ -237,7 +267,7 @@ describe('Shared media primitives', () => {
     expect(html).toContain('Request Note (Optional)');
     expect(html).toContain('name="book-request-note"');
     expect(html).toContain('Request eBook');
-    expect(html).toContain('Request audiobook');
+    expect(html).toContain('aria-label="More request options"');
 
     const olHtml = renderToStaticMarkup(
       <BookRequestModal
@@ -664,6 +694,8 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
       createDefaultSearchRegistry({
         fetchMediaDiscoverFn: vi.fn().mockResolvedValue({ configured: false }),
         searchMusicUnifiedFn: vi.fn().mockResolvedValue({ configured: false }),
+        fetchMusicLibraryAlbumsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
+        fetchMusicLibraryArtistsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
         fetchBooksFn: vi.fn().mockResolvedValue({ configured: true, books: [sampleBook] }),
         fetchAudiobooksFn: vi.fn().mockResolvedValue({ configured: true, items: [sampleAudiobook] }),
         searchRequestableBooksFn: vi.fn().mockResolvedValue({
@@ -861,36 +893,47 @@ describe('Unified hybrid issues UI', () => {
     expect(html).not.toContain('Search audiobooks…');
   });
 
-  it('BooksView offers sending to an e-reader only with the ereader_delivery feature', () => {
-    const state = makeBooksState({
-      books: [
-        {
-          id: 7,
-          title: 'Sendable',
-          authors: ['A'],
-          published: null,
-          summary: '',
-          categories: [],
-          hasCover: false,
-          formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
-        },
-      ],
-      ereaderDevices: [
-        { id: 1, label: 'Kindle', email: 'k@example.com', isDefault: true, createdAt: '2026-01-01T00:00:00Z' },
-        { id: 2, label: 'Kobo', email: 'o@example.com', isDefault: false, createdAt: '2026-01-01T00:00:00Z' },
-      ] as unknown as UseBooksResult['ereaderDevices'],
-    });
+  it('BookDetailModal offers sending to an e-reader only with the ereader_delivery feature', () => {
+    const sendableBook: BookItem = {
+      id: 7,
+      title: 'Sendable',
+      authors: ['A'],
+      published: null,
+      summary: '',
+      categories: [],
+      hasCover: false,
+      formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
+    };
     const render = (features: readonly string[]): string =>
       renderToStaticMarkup(
-        <BooksView state={state} availableFeatures={new Set(features)} csrfToken="csrf-1" userId={1} />,
+        <FeaturesProvider available={new Set(features)}>
+          <TitleActionsProvider
+            csrfToken="csrf-1"
+            userId={1}
+            isAdmin={false}
+            navigate={vi.fn()}
+            skipFetch
+            initialEreaders={{
+              smtpConfigured: true,
+              devices: [
+                { id: 1, label: 'Kindle', email: 'k@example.com', isDefault: true, createdAt: '2026-01-01T00:00:00Z' },
+                { id: 2, label: 'Kobo', email: 'o@example.com', isDefault: false, createdAt: '2026-01-01T00:00:00Z' },
+              ],
+            }}
+          >
+            <BookDetailModal book={sendableBook} onClose={vi.fn()} csrfToken="csrf-1" />
+          </TitleActionsProvider>
+        </FeaturesProvider>,
       );
     const withDelivery = render(['books', 'ereader_delivery']);
     expect(withDelivery).toContain('Save book');
-    expect(withDelivery).toContain('Target e-reader device');
+    expect(withDelivery).toContain('Kindle (Default)');
+    expect(withDelivery).toContain('Kobo');
+    expect(withDelivery).not.toContain('aria-haspopup="menu"');
     const without = render(['books']);
     expect(without).toContain('Sendable');
-    expect(without).not.toContain('to e-reader');
-    expect(without).not.toContain('Target e-reader device');
+    expect(without).not.toContain('Kindle (Default)');
+    expect(without).not.toContain('Send to e-Reader');
   });
 
   it('BookDetailModal and AudiobookDetailModal include Report Issue only when csrfToken is provided', () => {
@@ -923,7 +966,9 @@ describe('Unified hybrid issues UI', () => {
     expect(html).not.toContain('Books &amp; Audio');
     expect(html).not.toContain('Movies &amp; TV');
     expect(html).not.toContain('Report Music Issue');
-    expect(html).toContain('music card');
+    expect(html).toContain('Report an issue from any title');
+    // Signed in with issues available: the toolbar offers the entry point too.
+    expect(html).toContain('aria-label="Report an issue"');
   });
 
   it('local media issue API helpers call expected endpoints with CSRF headers and validate payloads', async () => {
@@ -1026,7 +1071,7 @@ describe('My Requests row', () => {
       groupLabel: null,
     };
     const html = renderToStaticMarkup(
-      <RequestListRow item={item} canReport={false} cancelling={false} onReport={vi.fn()} />,
+      <RequestListRow item={item} canReport={false} cancelling={false} />,
     );
     expect(html).toContain('Pending');
     expect(html).toContain('aria-label="Cancel"');
@@ -1068,7 +1113,6 @@ describe('My Requests group row', () => {
         cancellingKey={null}
         bulkCancelling={false}
         onToggle={vi.fn()}
-        onReport={vi.fn()}
         onCancelPending={vi.fn()}
       />,
     );
@@ -1466,8 +1510,8 @@ describe('More in this series row in detail modals', () => {
       />,
     );
     expect(html).toContain('More by Frank Herbert');
-    expect(html).toContain('aria-label="More by Frank Herbert"');
-    const authorSection = html.slice(html.indexOf('More by Frank Herbert'));
+    expect(html).toContain('<section aria-label="More by Frank Herbert"');
+    const authorSection = html.slice(html.indexOf('<section aria-label="More by Frank Herbert"'));
     expect(authorSection).toContain('The Dosadi Experiment');
     expect(authorSection).not.toContain('Cover for Dune"');
     expect(authorSection).not.toContain('Dune Messiah');
@@ -1475,7 +1519,7 @@ describe('More in this series row in detail modals', () => {
     const emptySimilar = renderToStaticMarkup(
       <BookDetailModal book={dune1} onClose={vi.fn()} similarBooks={[]} />,
     );
-    expect(emptySimilar).not.toContain('More by Frank Herbert');
+    expect(emptySimilar).not.toContain('<section aria-label="More by Frank Herbert"');
 
     const selfAndSeriesOnly = renderToStaticMarkup(
       <BookDetailModal
@@ -1486,7 +1530,7 @@ describe('More in this series row in detail modals', () => {
         similarBooks={[dune1, dune2]}
       />,
     );
-    expect(selfAndSeriesOnly).not.toContain('More by Frank Herbert');
+    expect(selfAndSeriesOnly).not.toContain('<section aria-label="More by Frank Herbert"');
   });
 
   it('AudiobookDetailModal orders More in this series by numeric position and renders More by {author}', () => {
@@ -1521,8 +1565,8 @@ describe('More in this series row in detail modals', () => {
       />,
     );
 
-    const seriesStart = html.indexOf('More in this series');
-    const authorStart = html.indexOf('More by James S. A. Corey');
+    const seriesStart = html.indexOf('<section aria-label="More in The Expanse"');
+    const authorStart = html.indexOf('<section aria-label="More by James S. A. Corey"');
     expect(seriesStart).toBeGreaterThan(-1);
     expect(authorStart).toBeGreaterThan(seriesStart);
 
@@ -1542,7 +1586,7 @@ describe('More in this series row in detail modals', () => {
     const noSimilar = renderToStaticMarkup(
       <AudiobookDetailModal item={audio1} onClose={vi.fn()} similarItems={[audio1]} />,
     );
-    expect(noSimilar).not.toContain('More by James S. A. Corey');
+    expect(noSimilar).not.toContain('<section aria-label="More by James S. A. Corey"');
   });
 
   it('uses thumbnail book covers on cards/rails and full covers in BookDetailModal', () => {

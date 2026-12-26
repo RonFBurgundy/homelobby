@@ -6,7 +6,7 @@ import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { openDatabase, upsertUser } from '../db/index.js';
 import { createSeerrClient } from '../providers/index.js';
-import { createSession, SESSION_COOKIE_NAME } from '../security/sessions.js';
+import { createSession, CSRF_HEADER_NAME, SESSION_COOKIE_NAME } from '../security/sessions.js';
 
 interface WatchEntry {
   readonly id: number;
@@ -49,7 +49,15 @@ describe('Seerr watchlist row', () => {
   async function setupApp(opts: {
     readonly seerrFetch: typeof fetch;
     readonly configured?: boolean;
-  }): Promise<{ app: FastifyInstance; alice: string; bob: string; carol: string }> {
+  }): Promise<{
+    app: FastifyInstance;
+    alice: string;
+    bob: string;
+    carol: string;
+    aliceHeaders: Record<string, string>;
+    bobHeaders: Record<string, string>;
+    carolHeaders: Record<string, string>;
+  }> {
     const config = loadConfig({
       NODE_ENV: 'test',
       COOKIE_SECURE: 'false',
@@ -58,6 +66,7 @@ describe('Seerr watchlist row', () => {
     });
     db = openDatabase(':memory:');
     const cookies: string[] = [];
+    const authHeaders: Record<string, string>[] = [];
     for (const [plexUserId, username] of [
       ['55501', 'alice'],
       ['55502', 'bob'],
@@ -71,7 +80,9 @@ describe('Seerr watchlist row', () => {
         role: 'user',
       });
       const s = createSession(db, { userId: u.id, ttlDays: 7 }, config.sessionSecret);
-      cookies.push(`${SESSION_COOKIE_NAME}=${s.rawToken}`);
+      const cookie = `${SESSION_COOKIE_NAME}=${s.rawToken}`;
+      cookies.push(cookie);
+      authHeaders.push({ cookie, [CSRF_HEADER_NAME]: s.csrfToken });
     }
     app = await buildApp({
       config,
@@ -79,7 +90,15 @@ describe('Seerr watchlist row', () => {
       seerr: createSeerrClient({ config, fetchImpl: opts.seerrFetch }),
       logger: false,
     });
-    return { app, alice: cookies[0] ?? '', bob: cookies[1] ?? '', carol: cookies[2] ?? '' };
+    return {
+      app,
+      alice: cookies[0] ?? '',
+      bob: cookies[1] ?? '',
+      carol: cookies[2] ?? '',
+      aliceHeaders: authHeaders[0] ?? {},
+      bobHeaders: authHeaders[1] ?? {},
+      carolHeaders: authHeaders[2] ?? {},
+    };
   }
 
   function headerOf(init: RequestInit | undefined, name: string): string | undefined {
@@ -287,5 +306,124 @@ describe('Seerr watchlist row', () => {
     });
     const urls = seerrFetch.mock.calls.map((c) => String(c[0]));
     expect(urls.some((u) => u.includes('/discover/watchlist'))).toBe(false);
+  });
+
+  it('forwards watchlist add and remove with X-API-User impersonation', async () => {
+    const calls: { method: string; url: string; user: string | undefined; body: unknown }[] = [];
+    const seerrFetch = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/user')) {
+        return json(seerrUsers);
+      }
+      if (url.includes('/api/v1/watchlist')) {
+        calls.push({
+          method: init?.method ?? 'GET',
+          url,
+          user: headerOf(init, 'X-API-User'),
+          body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+        });
+        return init?.method === 'DELETE' ? new Response(null, { status: 204 }) : json({}, 201);
+      }
+      return new Response('nf', { status: 404 });
+    });
+    const ctx = await setupApp({ seerrFetch });
+
+    const addRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/requests/media/watchlist',
+      headers: ctx.aliceHeaders,
+      payload: { tmdbId: 603, mediaType: 'movie' },
+    });
+    expect(addRes.statusCode).toBe(200);
+    expect(addRes.json()).toEqual({ ok: true });
+
+    const removeRes = await ctx.app.inject({
+      method: 'DELETE',
+      url: '/api/requests/media/watchlist/1399',
+      headers: ctx.bobHeaders,
+    });
+    expect(removeRes.statusCode).toBe(200);
+    expect(removeRes.json()).toEqual({ ok: true });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      user: '7',
+      body: { tmdbId: 603, mediaType: 'movie' },
+    });
+    expect(calls[0]?.url).toMatch(/\/api\/v1\/watchlist$/);
+    expect(calls[1]).toMatchObject({
+      method: 'DELETE',
+      user: '9',
+    });
+    expect(calls[1]?.url).toMatch(/\/api\/v1\/watchlist\/1399$/);
+  });
+
+  it('rejects watchlist mutations with 403 for unlinked users without calling Seerr watchlist', async () => {
+    const seerrFetch = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/user')) {
+        return json(seerrUsers);
+      }
+      return new Response('nf', { status: 404 });
+    });
+    const ctx = await setupApp({ seerrFetch });
+
+    const addRes = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/requests/media/watchlist',
+      headers: ctx.carolHeaders,
+      payload: { tmdbId: 603, mediaType: 'movie' },
+    });
+    expect(addRes.statusCode).toBe(403);
+    expect(addRes.json()).toMatchObject({ code: 'not_linked' });
+
+    const delRes = await ctx.app.inject({
+      method: 'DELETE',
+      url: '/api/requests/media/watchlist/603',
+      headers: ctx.carolHeaders,
+    });
+    expect(delRes.statusCode).toBe(403);
+    expect(delRes.json()).toMatchObject({ code: 'not_linked' });
+
+    const urls = seerrFetch.mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.includes('/api/v1/watchlist'))).toBe(false);
+  });
+
+  it('validates watchlist mutation payloads and requires CSRF', async () => {
+    const seerrFetch = vi.fn<typeof fetch>().mockResolvedValue(json(seerrUsers));
+    const ctx = await setupApp({ seerrFetch });
+
+    const noCsrfPost = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/requests/media/watchlist',
+      headers: { cookie: ctx.alice },
+      payload: { tmdbId: 603, mediaType: 'movie' },
+    });
+    expect(noCsrfPost.statusCode).toBe(403);
+
+    const noCsrfDelete = await ctx.app.inject({
+      method: 'DELETE',
+      url: '/api/requests/media/watchlist/603',
+      headers: { cookie: ctx.alice },
+    });
+    expect(noCsrfDelete.statusCode).toBe(403);
+
+    const badBody = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/requests/media/watchlist',
+      headers: ctx.aliceHeaders,
+      payload: { tmdbId: -1, mediaType: 'book' },
+    });
+    expect(badBody.statusCode).toBe(400);
+
+    const badParam = await ctx.app.inject({
+      method: 'DELETE',
+      url: '/api/requests/media/watchlist/abc',
+      headers: ctx.aliceHeaders,
+    });
+    expect(badParam.statusCode).toBe(400);
+
+    expect(seerrFetch).not.toHaveBeenCalled();
   });
 });

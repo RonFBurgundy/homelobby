@@ -4,6 +4,8 @@ import {
   type BookDiscoverItem,
   type BookItem,
   type ComicSeries,
+  type MusicLibraryAlbum,
+  type MusicLibraryArtist,
   type PodcastSummary,
   type RecentPodcastEpisode,
   type RecentRequestItem,
@@ -16,6 +18,41 @@ export function seerrRef(mediaType: 'movie' | 'tv', id: number): DetailRef {
 
 export function musicRef(kind: 'album' | 'artist', id: string): DetailRef {
   return { provider: 'trackseerr', kind, id };
+}
+
+export function musicLibraryAlbumRef(album: MusicLibraryAlbum): DetailRef {
+  return {
+    provider: 'music-library',
+    kind: 'album',
+    id: `${album.sourceId}:${album.id}`,
+    seed: album,
+  };
+}
+
+export function musicLibraryArtistRef(artist: MusicLibraryArtist): DetailRef {
+  return {
+    provider: 'music-library',
+    kind: 'artist',
+    id: `${artist.sourceId}:${artist.id}`,
+    seed: artist,
+  };
+}
+
+export function musicLibraryArtistFromAlbum(album: MusicLibraryAlbum): MusicLibraryArtist | null {
+  if (!album.artistId) return null;
+  return {
+    sourceId: album.sourceId,
+    id: album.artistId,
+    name: album.artist ?? 'Unknown artist',
+    albumCount: 0,
+    musicBrainzId: null,
+    coverUrl: null,
+  };
+}
+
+export function musicLibraryArtistRefFromAlbum(album: MusicLibraryAlbum): DetailRef | null {
+  const artist = musicLibraryArtistFromAlbum(album);
+  return artist ? musicLibraryArtistRef(artist) : null;
 }
 
 export function bookRef(book: BookItem): DetailRef {

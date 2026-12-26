@@ -1,11 +1,7 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   Check,
-  ChevronDown,
-  ChevronUp,
   Disc3,
-  Flag,
-  Loader2,
   Music,
   Plus,
   User,
@@ -15,18 +11,21 @@ import type {
   MusicDetailResponse,
   MusicDetailTrack,
   MusicDiscoveryItem,
-  TrackseerrIssueType,
+  RecentRequestItem,
 } from '@homelobby/shared';
-import { TrackseerrIssueTypeSchema } from '@homelobby/shared';
-import { createIssue } from '../../../services';
-import { buildMusicDetailReport, toCreateRequest } from '../issues/issuesRegistry';
+import {
+  RowActions,
+  TitleToolRow,
+  musicDetailActionTarget,
+  musicDetailTrackActionTarget,
+} from '../../../actions';
+import { favoriteArtistsStore } from '../../music/favoriteArtistsStore';
 import {
   ArtistShowsSection,
   StoreLinksSection,
   releaseGroupMbidFromAlbumId,
 } from './MusicShowsAndStores';
-import { Field, Modal, useToast } from '../../ui';
-import { useFeatureAvailable } from '../../../features/FeaturesContext';
+import { Modal } from '../../ui';
 import { MusicArtistProfile, useMusicArtistProfile } from '../../music/artistProfile';
 import { formatTrackDurationPlaceholder as formatDuration } from '../../../lib';
 
@@ -46,6 +45,7 @@ export interface MusicDetailModalProps {
   readonly error: string | null;
   readonly requestingId: string | null;
   readonly csrfToken?: string | null;
+  readonly existingRequest?: RecentRequestItem;
   readonly onClose: () => void;
   readonly onOpenAlbum: (albumId: string) => void;
   readonly onOpenArtist?: (artistId: string) => void;
@@ -111,6 +111,7 @@ export function MusicDetailModal({
   error,
   requestingId,
   csrfToken = null,
+  existingRequest,
   onClose,
   onOpenAlbum,
   onOpenArtist,
@@ -118,29 +119,20 @@ export function MusicDetailModal({
   onRequestCustom,
   onViewRequest,
 }: MusicDetailModalProps): JSX.Element | null {
-  const issuesAvailable = useFeatureAvailable('issues');
-  const issueTypeId = useId();
-  const issueMessageId = useId();
   const profileState = useMusicArtistProfile(
     open && !loading && detail?.kind === 'artist' ? detail.id : null,
   );
-  const toast = useToast();
-  const issueErrorId = useId();
+  useSyncExternalStore(
+    favoriteArtistsStore.subscribe,
+    favoriteArtistsStore.getSnapshot,
+    favoriteArtistsStore.getSnapshot,
+  );
   const [requestedTrackIds, setRequestedTrackIds] = useState<ReadonlySet<string>>(new Set());
   const [albumRequestedLocally, setAlbumRequestedLocally] = useState<boolean>(false);
-  const [issueOpen, setIssueOpen] = useState<boolean>(false);
-  const [issueType, setIssueType] = useState<TrackseerrIssueType>('audio_quality');
-  const [issueMessage, setIssueMessage] = useState<string>('');
-  const [reportingIssue, setReportingIssue] = useState<boolean>(false);
-  const [issueValidationError, setIssueValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     setRequestedTrackIds(new Set());
     setAlbumRequestedLocally(false);
-    setIssueOpen(false);
-    setIssueType('audio_quality');
-    setIssueMessage('');
-    setIssueValidationError(null);
   }, [detail?.id, detail?.kind]);
 
   if (!open) {
@@ -198,30 +190,17 @@ export function MusicDetailModal({
     }
   };
 
-  const handleReportIssueSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
-    const report = detail ? buildMusicDetailReport(detail) : null;
-    if (!report || !csrfToken || reportingIssue) {
-      return;
-    }
-    const trimmed = issueMessage.trim();
-    if (trimmed.length < 3) {
-      setIssueValidationError('Please describe the issue (at least 3 characters).');
-      return;
-    }
-
-    setReportingIssue(true);
-    setIssueValidationError(null);
-    try {
-      await createIssue(report.provider, toCreateRequest(report, issueType, trimmed), csrfToken);
-      setIssueMessage('');
-      toast.success('Issue reported.');
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to submit issue.');
-    } finally {
-      setReportingIssue(false);
-    }
-  };
+  const detailActionTarget =
+    detail !== null
+      ? musicDetailActionTarget(detail, {
+          requesting: requestingId === `detail-album:${detail.id}`,
+          requestedLocally: albumRequestedLocally,
+          ...(existingRequest ? { existingRequest } : {}),
+          onRequestAlbum: handleRequestAlbum,
+          ...(onOpenArtist ? { onOpenArtist } : {}),
+          ...(onViewRequest ? { onViewRequest } : {}),
+        })
+      : null;
 
   return (
     <Modal
@@ -249,12 +228,17 @@ export function MusicDetailModal({
       ) : detail ? (
         <div className="space-y-5">
           {artistProfile ? (
-            <MusicArtistProfile
-              profile={artistProfile}
-              onOpenAlbum={onOpenAlbum}
-              onRequestCustom={onRequestCustom}
-              onChanged={profileState.refetch}
-            />
+            <div className="space-y-3">
+              <MusicArtistProfile
+                profile={artistProfile}
+                onOpenAlbum={onOpenAlbum}
+                onRequestCustom={onRequestCustom}
+                onChanged={profileState.refetch}
+              />
+              {detailActionTarget !== null ? (
+                <TitleToolRow target={detailActionTarget} csrfToken={csrfToken} />
+              ) : null}
+            </div>
           ) : (
             <div className="flex flex-col gap-4 rounded-card border border-line bg-card p-3 sm:flex-row sm:items-center">
               <div className="aspect-square w-28 shrink-0 overflow-hidden rounded-ctl border border-line-subtle bg-surface sm:w-32">
@@ -308,44 +292,13 @@ export function MusicDetailModal({
                   )}
                 </div>
 
-                {onViewRequest && (
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      onClick={onViewRequest}
-                      className="tape-deck-btn h-9 px-3 text-micro text-amber"
-                    >
-                      <span>View request</span>
-                    </button>
-                  </div>
-                )}
-
-                {detail.kind === 'album' && (
-                  <div className="pt-1">
-                    {headerChip?.requestable ? (
-                      <button
-                        type="button"
-                        disabled={requestingId === `detail-album:${detail.id}`}
-                        onClick={() => {
-                          void handleRequestAlbum();
-                        }}
-                        className="tape-deck-btn h-9 px-3 text-micro text-amber"
-                      >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>
-                          {requestingId === `detail-album:${detail.id}`
-                            ? 'Requesting…'
-                            : 'Request album'}
-                        </span>
-                      </button>
-                    ) : (
-                      <span className="inline-flex h-8 items-center gap-1 rounded-ctl border border-line-subtle bg-surface px-2.5 text-micro uppercase tracking-wider text-ink-muted">
-                        <Check className="h-3 w-3" aria-hidden="true" />
-                        <span>{headerChip?.label || 'Requested'}</span>
-                      </span>
-                    )}
-                  </div>
-                )}
+                {detailActionTarget !== null ? (
+                  <TitleToolRow
+                    target={detailActionTarget}
+                    csrfToken={csrfToken}
+                    className="pt-1"
+                  />
+                ) : null}
               </div>
             </div>
           )}
@@ -394,20 +347,14 @@ export function MusicDetailModal({
                               {chip.label}
                             </span>
                           )}
-                          {chip.requestable && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => {
-                                void handleRequestTrack(track);
-                              }}
-                              aria-label={`Request track ${track.title}`}
-                              className="tape-deck-btn h-7 px-2 text-micro text-amber"
-                            >
-                              <Plus className="h-3 w-3" aria-hidden="true" />
-                              <span>{busy ? '…' : 'Request'}</span>
-                            </button>
-                          )}
+                          <RowActions
+                            target={musicDetailTrackActionTarget(track, detail, {
+                              requesting: busy,
+                              requested: isRequested,
+                              onRequest: () => handleRequestTrack(track),
+                            })}
+                            csrfToken={csrfToken}
+                          />
                         </div>
                       </li>
                     );
@@ -524,101 +471,6 @@ export function MusicDetailModal({
               {...(detail.kind === 'album' ? { album: detail.title } : {})}
               {...storeMbidProps(detail.kind, detail.id)}
             />
-          )}
-
-          {csrfToken && issuesAvailable && buildMusicDetailReport(detail) !== null && (
-            <div className="rounded-card border border-line-subtle bg-card">
-              <button
-                type="button"
-                aria-expanded={issueOpen}
-                onClick={() => setIssueOpen((prev) => !prev)}
-                className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-ink hover:text-amber"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Flag className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-                  <span>Report issue</span>
-                </span>
-                {issueOpen ? (
-                  <ChevronUp className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-                )}
-              </button>
-
-              {issueOpen && (
-                <form
-                  onSubmit={(event) => {
-                    void handleReportIssueSubmit(event);
-                  }}
-                  className="space-y-3 border-t border-line-subtle p-3.5"
-                >
-                  <Field label="Issue type" htmlFor={issueTypeId}>
-                    <select
-                      name="trackseerr-issue-type"
-                      value={issueType}
-                      onChange={(event) => {
-                        const next = TrackseerrIssueTypeSchema.safeParse(event.target.value);
-                        if (next.success) {
-                          setIssueType(next.data);
-                        }
-                      }}
-                      className="h-9 w-full rounded-ctl border border-line bg-obsidian px-2.5 text-xs text-ink focus:border-amber focus:outline-none"
-                    >
-                      <option value="audio_quality">Audio quality</option>
-                      <option value="corrupted_file">Corrupted file</option>
-                      <option value="wrong_release">Wrong release</option>
-                      <option value="missing_tracks">Missing tracks</option>
-                      <option value="incorrect_tags">Incorrect tags</option>
-                      <option value="request_stuck">Request stuck</option>
-                      <option value="playlist_match">Playlist match</option>
-                      <option value="other">Other</option>
-                    </select>
-                  </Field>
-
-                  <Field label="Description" htmlFor={issueMessageId}>
-                    <textarea
-                      name="trackseerr-issue-message"
-                      rows={3}
-                      minLength={3}
-                      maxLength={1000}
-                      value={issueMessage}
-                      aria-invalid={issueValidationError ? true : undefined}
-                      aria-describedby={issueValidationError ? issueErrorId : undefined}
-                      onChange={(event) => {
-                        setIssueMessage(event.target.value);
-                        if (issueValidationError) {
-                          setIssueValidationError(null);
-                        }
-                      }}
-                      placeholder="Describe the audio, tracklist, or metadata issue…"
-                      className="w-full rounded-ctl border border-line bg-obsidian p-2.5 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
-                    />
-                    <p
-                      id={issueErrorId}
-                      role={issueValidationError ? 'alert' : undefined}
-                      className="mt-1 min-h-[1.25rem] text-tiny text-status-error"
-                    >
-                      {issueValidationError ?? ''}
-                    </p>
-                  </Field>
-
-                  <div className="flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={reportingIssue}
-                      className="tape-deck-btn h-8 px-3 text-micro text-amber disabled:opacity-50"
-                    >
-                      {reportingIssue ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      <span>{reportingIssue ? 'Submitting…' : 'Submit issue'}</span>
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
           )}
         </div>
       ) : null}

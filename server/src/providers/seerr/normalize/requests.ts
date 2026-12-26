@@ -14,6 +14,7 @@ import {
 export function mapRawRequestItem(
   item: RawSeerrRequestItem,
   detail: SeerrMediaDetail | null,
+  requestedByViewer = false,
 ): SeerrRequestRecord | null {
   if (!item.id || item.id <= 0 || !item.media) {
     return null;
@@ -68,6 +69,7 @@ export function mapRawRequestItem(
     is4k: Boolean(item.is4k),
     seasons,
     requestedBy,
+    requestedByViewer,
     createdAt:
       typeof item.createdAt === 'string' && item.createdAt.length > 0
         ? item.createdAt

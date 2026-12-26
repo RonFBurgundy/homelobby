@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { REQUEST_STATUS_LABELS, type RecentRequestItem } from '@homelobby/shared';
 import type {
@@ -7,6 +7,7 @@ import type {
   RequestMemberList,
 } from '../../../detail/requestSources';
 import { domainPresentation } from '../../../requests';
+import { TitleToolRow, requestItemActionTarget } from '../../../actions';
 import { Modal, StatusChip, toneForRequestStatus, useToast } from '../../ui';
 
 export interface RequestDetailViewProps {
@@ -18,10 +19,11 @@ export interface RequestDetailViewProps {
   readonly feedback: string | null;
   readonly requestingKey: string | null;
   readonly canRequest: boolean;
+  readonly csrfToken?: string | null;
   /** Label of the optional "open in Requests" button for the group, e.g. "Open playlist". */
   readonly focusLabel: string | null;
   readonly onClose: () => void;
-  readonly onViewRequest: () => void;
+  readonly onViewRequest?: () => void;
   readonly onOpenFocus: (() => void) | null;
   readonly onRequestMember: (member: RequestMember) => void;
 }
@@ -42,6 +44,7 @@ export function RequestDetailView({
   feedback,
   requestingKey,
   canRequest,
+  csrfToken = null,
   focusLabel,
   onClose,
   onViewRequest,
@@ -50,6 +53,17 @@ export function RequestDetailView({
 }: RequestDetailViewProps): JSX.Element {
   const PlaceholderIcon = domainPresentation(item.domain, item.mediaType).icon;
   const group = item.group;
+  const actionTarget = useMemo(
+    () =>
+      requestItemActionTarget(item, {
+        ...(onViewRequest ? { onViewRequest } : {}),
+        ...(onOpenFocus !== null && focusLabel !== null
+          ? { onOpenFocus, focusLabel }
+          : {}),
+        onCancelled: onClose,
+      }),
+    [item, onViewRequest, onOpenFocus, focusLabel, onClose],
+  );
   return (
     <Modal
       open
@@ -100,24 +114,7 @@ export function RequestDetailView({
                     </p>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={onViewRequest}
-                    className="tape-deck-btn h-9 px-3 text-micro text-amber"
-                  >
-                    <span>View in Requests</span>
-                  </button>
-                  {onOpenFocus !== null && focusLabel !== null && (
-                    <button
-                      type="button"
-                      onClick={onOpenFocus}
-                      className="tape-deck-btn h-9 px-3 text-micro text-amber"
-                    >
-                      <span>{focusLabel}</span>
-                    </button>
-                  )}
-                </div>
+                <TitleToolRow target={actionTarget} csrfToken={csrfToken} className="pt-1" />
               </div>
             </div>
 
@@ -195,7 +192,7 @@ export interface RequestDetailModalProps {
   readonly source: RequestDetailSource | null;
   readonly csrfToken: string | null;
   readonly onClose: () => void;
-  readonly onViewRequest: () => void;
+  readonly onViewRequest?: () => void;
   /** Called with the source's focus target after the modal closed itself. */
   readonly onOpenFocus: (source: RequestDetailSource) => void;
 }
@@ -298,9 +295,10 @@ export function RequestDetailModal({
       feedback={null}
       requestingKey={requestingKey}
       canRequest={csrfToken !== null}
+      csrfToken={csrfToken}
       focusLabel={hasFocus ? (source.focusLabel ?? 'Open') : null}
       onClose={onClose}
-      onViewRequest={onViewRequest}
+      {...(onViewRequest ? { onViewRequest } : {})}
       onOpenFocus={hasFocus ? () => onOpenFocus(source) : null}
       onRequestMember={requestMember}
     />

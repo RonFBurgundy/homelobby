@@ -45,7 +45,7 @@ function parseAuthors(raw: string, rowId: number): string[] {
   }
 }
 
-function mapBookRequestRow(row: BookRequestRow): BookRequestRecord {
+function mapBookRequestRow(row: BookRequestRow, viewerUserId?: number): BookRequestRecord {
   const kindParsed = BookRequestKindSchema.safeParse(row.kind);
   const statusParsed = BookRequestStatusSchema.safeParse(row.status);
   if (!kindParsed.success) warnCorruptValue('book_requests', 'kind', row.id, 'unknown_kind');
@@ -54,6 +54,8 @@ function mapBookRequestRow(row: BookRequestRow): BookRequestRecord {
     id: row.id,
     userId: row.user_id,
     username: row.username,
+    requestedBy: row.username,
+    requestedByViewer: viewerUserId !== undefined ? row.user_id === viewerUserId : false,
     kind: kindParsed.success ? kindParsed.data : 'ebook',
     externalId: row.external_id,
     title: row.title,
@@ -120,7 +122,7 @@ export function listBookRequestsForUser(
       `,
     )
     .all(user.id, limit);
-  return rows.map(mapBookRequestRow);
+  return rows.map((row) => mapBookRequestRow(row, user.id));
 }
 
 export function listBookRequestsForUserPage(
@@ -140,12 +142,32 @@ export function listBookRequestsForUserPage(
     )
     .all(user.id, limit + 1, offset);
   const hasMore = rows.length > limit;
-  return { requests: rows.slice(0, limit).map(mapBookRequestRow), hasMore };
+  return { requests: rows.slice(0, limit).map((row) => mapBookRequestRow(row, user.id)), hasMore };
+}
+
+export function listAllBookRequestsPage(
+  db: Database.Database,
+  limit: number,
+  offset: number,
+  viewerUserId?: number,
+): { readonly requests: BookRequestRecord[]; readonly hasMore: boolean } {
+  const rows = db
+    .prepare<[number, number], BookRequestRow>(
+      `
+      ${BOOK_REQUEST_SELECT}
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT ? OFFSET ?
+      `,
+    )
+    .all(limit + 1, offset);
+  const hasMore = rows.length > limit;
+  return { requests: rows.slice(0, limit).map((row) => mapBookRequestRow(row, viewerUserId)), hasMore };
 }
 
 export function listAllBookRequests(
   db: Database.Database,
   limit = 20,
+  viewerUserId?: number,
 ): BookRequestRecord[] {
   const rows = db
     .prepare<[number], BookRequestRow>(
@@ -156,7 +178,7 @@ export function listAllBookRequests(
       `,
     )
     .all(limit);
-  return rows.map(mapBookRequestRow);
+  return rows.map((row) => mapBookRequestRow(row, viewerUserId));
 }
 
 /** An open request plus when the library was last checked for it (internal; not a shared contract). */
@@ -182,6 +204,7 @@ export function listOpenBookRequests(db: Database.Database): OpenBookRequest[] {
 export function getBookRequestById(
   db: Database.Database,
   id: number,
+  viewerUserId?: number,
 ): BookRequestRecord | null {
   const row = db
     .prepare<[number], BookRequestRow>(
@@ -191,7 +214,7 @@ export function getBookRequestById(
       `,
     )
     .get(id);
-  return row ? mapBookRequestRow(row) : null;
+  return row ? mapBookRequestRow(row, viewerUserId) : null;
 }
 
 export function createBookRequest(
@@ -216,7 +239,7 @@ export function createBookRequest(
     .get(user.id, input.kind, input.title);
 
   if (existing) {
-    const found = getBookRequestById(db, existing.id);
+    const found = getBookRequestById(db, existing.id, user.id);
     if (found) {
       return found;
     }
@@ -279,7 +302,7 @@ export function createBookRequest(
       options?.fulfilment?.ref ?? null,
     );
 
-  const inserted = getBookRequestById(db, Number(result.lastInsertRowid));
+  const inserted = getBookRequestById(db, Number(result.lastInsertRowid), user.id);
   if (!inserted) {
     throw new Error('Failed to create book request');
   }
@@ -355,7 +378,7 @@ export function listUndeliveredAvailableBookRequests(
       `,
     )
     .all(limit)
-    .map(mapBookRequestRow);
+    .map((row) => mapBookRequestRow(row));
 }
 
 /** Records that the requester has been told the request is available. */

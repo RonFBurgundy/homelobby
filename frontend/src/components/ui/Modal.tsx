@@ -34,6 +34,7 @@ export interface ModalProps {
   readonly onClose: () => void;
   readonly title: ReactNode;
   readonly titleIcon?: ReactNode;
+  readonly headerActions?: ReactNode;
   readonly size?: ModalSize;
   readonly footer?: ReactNode;
   readonly children: ReactNode;
@@ -54,6 +55,7 @@ export function ModalFrame({
   onClose,
   title,
   titleIcon,
+  headerActions,
   size = 'md',
   footer,
   children,
@@ -92,16 +94,21 @@ export function ModalFrame({
               {title}
             </h3>
           </div>
-          {dismissible && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={closeLabel}
-              className="tape-deck-btn h-8 shrink-0 px-2 text-xs"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
+          {(headerActions !== undefined && headerActions !== null && headerActions !== false) || dismissible ? (
+            <div className="flex shrink-0 items-center gap-1">
+              {headerActions}
+              {dismissible && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label={closeLabel}
+                  className="tape-deck-btn h-8 shrink-0 px-2 text-xs"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          ) : null}
         </div>
         <div className={`modal-body-scroll min-h-0 flex-1 overflow-y-auto p-5 ${bodyClassName}`}>
           {children}

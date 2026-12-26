@@ -75,6 +75,11 @@ import {
 } from './services/podcasts/index.js';
 import { createMediaAvailabilityService } from './services/mediaAvailability/index.js';
 import { registerLibraryIndexRoutes } from './routes/libraryIndex.js';
+import { registerTitleLinksRoutes } from './routes/titleLinks.js';
+import {
+  createDefaultTitleLinkRegistry,
+  type TitleLinkAdapter,
+} from './services/titleLinks/index.js';
 import { registerCollectionGapsRoutes } from './routes/collectionGaps.js';
 import { createCollectionGapsService, type CollectionGapSource } from './services/collectionGaps/index.js';
 import { registerMusicTasteRoutes } from './routes/musicTaste.js';
@@ -201,6 +206,7 @@ const READ_ONLY_ALLOWED_POSTS: ReadonlySet<string> = new Set([
   '/api/auth/logout',
   '/api/auth/logout-all',
   '/api/library/formats',
+  '/api/title-links/resolve',
 ]);
 
 /** The admin connection test sends typed values to an upstream once and writes nothing. */
@@ -309,6 +315,8 @@ export interface BuildAppOptions {
   readonly extraUserDirectoryAdapters?: readonly UserDirectoryAdapter[];
   /** Extra banner sources registered after the built-in announcements and Uptime Kuma ones (tests). */
   readonly extraBannerSources?: readonly BannerSource[];
+  /** Extra title-link adapters registered after the built-in ones (tests register fakes). */
+  readonly extraTitleLinkAdapters?: readonly TitleLinkAdapter[];
   /** fetch used by the Uptime Kuma banner source (tests inject one so nothing leaves the process). */
   readonly bannerFetch?: typeof fetch;
   /** Clock override for the upstream SWR response caches (tests). */
@@ -992,6 +1000,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     libraryIndex,
     itemResolvers,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerTitleLinksRoutes(app, {
+    db,
+    titleLinks: createDefaultTitleLinkRegistry(options.extraTitleLinkAdapters ?? []),
+    features,
     sessionSecret: config.sessionSecret,
   });
   await registerCollectionGapsRoutes(app, {

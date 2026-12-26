@@ -15,27 +15,27 @@ import {
   writeMusicViewPreference,
   type MusicViewMode,
 } from '../../components/music/tasteMap/musicViewMode';
-import { MusicCoverCard, SeeMoreCard, capitalizeGenre, resolveMusicDetailTarget } from '../../components/media';
+import { MusicCoverCard, SeeMoreCard, resolveMusicDetailTarget } from '../../components/media';
 import {
   appendRowPage,
   MUSIC_ROW_PAGE_SIZE,
   type MusicRowPagingState,
 } from '../../components/views/musicRowPaging';
 import { fetchFavoriteArtists, skipMusicOnboarding } from '../../services/accountApi';
-import { fetchTasteMap, sendTasteFeedback, undoTasteFeedback } from '../../services/musicTasteApi';
+import { fetchTasteMap } from '../../services/musicTasteApi';
 import { runWhenIdle, tasteMapCache } from '../../components/music/tasteMap/tasteMapCache';
 import { useDiscoverEvents } from '../../hooks/useDiscoverEvents';
 import { useTasteSources } from '../../hooks/useTasteSources';
-import { tasteHiddenStore, useTasteHidden } from '../../components/music/tasteHiddenStore';
+import { useTasteHidden } from '../../components/music/tasteHiddenStore';
 import { PickArtistsBanner } from '../../components/music/PickArtistsBanner';
 import type { PickStep } from '../../components/music/artistPickerFlow';
 import {
   bannerArtUrls,
   feedbackArtistName,
   feedbackEvent,
-  feedbackToastMessage,
   isArtistCard,
   musicSetupBanner,
+  runMusicTasteFeedback,
   withoutHiddenArtists,
   type CardFeedbackKind,
   type MusicCardTaste,
@@ -205,7 +205,6 @@ export function buildMusicRows(
               <MusicCoverCard
                 key={`${row.key}-${item.id}`}
                 item={item}
-                showRequestAction={false}
                 inLibrary={isInMusicLibrary(item, libraryFormats)}
                 onOpenDetail={() => {
                   taste?.onOpen(row.key, item);
@@ -535,68 +534,21 @@ export function useMusicDiscover(
 
   const sendFeedback = useCallback(
     async (rowKey: string, item: MusicDiscoveryItem, kind: CardFeedbackKind, genre?: string): Promise<void> => {
-      if (kind === 'hide_genre') {
-        const genreName = (genre ?? '').trim();
-        if (!genreName || !csrfToken) return;
-        tasteHiddenStore.hide(userId, 'genre', genreName);
-        try {
-          await sendTasteFeedback({ kind, name: genreName }, csrfToken);
-          showNotice({
-            message: `Hidden ${capitalizeGenre(genreName)}`,
-            tone: 'ok',
-            undo: () => {
-              undoTasteFeedback('hide_genre', genreName, csrfToken)
-                .then(() => {
-                  tasteHiddenStore.unhide(userId, 'genre', genreName);
-                  showNotice({ message: `Restored ${capitalizeGenre(genreName)}`, tone: 'ok' });
-                })
-                .catch((err: unknown) => {
-                  showNotice({ message: err instanceof Error ? err.message : 'Could not undo that', tone: 'error' });
-                });
-            },
-          });
-        } catch (err: unknown) {
-          tasteHiddenStore.unhide(userId, 'genre', genreName);
-          showNotice({ message: err instanceof Error ? err.message : 'Could not save that', tone: 'error' });
-        }
-        return;
-      }
       const name = feedbackArtistName(item);
-      if (!name || !csrfToken) return;
-      const event = feedbackEvent(item, kind);
-      if (event) events.report(rowKey, name, event);
-      if (kind === 'hide_artist') tasteHiddenStore.hide(userId, 'artist', name);
-      try {
-        const res = await sendTasteFeedback({ kind, name }, csrfToken);
-        const lower = name.toLowerCase();
-        const stored = res.hiddenArtists.find((a) => a.name.trim().toLowerCase() === lower);
-        showNotice({
-          message: feedbackToastMessage(kind, name, res.effect),
-          tone: 'ok',
-          ...(kind === 'hide_artist' && stored
-            ? {
-                undo: () => {
-                  undoTasteFeedback('hide_artist', stored.key, csrfToken)
-                    .then(() => {
-                      tasteHiddenStore.unhide(userId, 'artist', name);
-                      showNotice({ message: `Restored ${name}`, tone: 'ok' });
-                    })
-                    .catch((err: unknown) => {
-                      showNotice({
-                        message: err instanceof Error ? err.message : 'Could not undo that',
-                        tone: 'error',
-                      });
-                    });
-                },
-              }
-            : {}),
-        });
-      } catch (err: unknown) {
-        if (kind === 'hide_artist') tasteHiddenStore.unhide(userId, 'artist', name);
-        showNotice({ message: err instanceof Error ? err.message : 'Could not save that', tone: 'error' });
-      }
+      await runMusicTasteFeedback({
+        kind,
+        artistName: name,
+        ...(genre !== undefined ? { genre } : {}),
+        userId,
+        csrfToken,
+        toast,
+        onBeforeSend: () => {
+          const event = feedbackEvent(item, kind);
+          if (event) events.report(rowKey, name, event);
+        },
+      });
     },
-    [csrfToken, events, showNotice, userId],
+    [csrfToken, events, toast, userId],
   );
 
   const taste = useMemo<MusicCardTaste | null>(() => {
@@ -805,7 +757,6 @@ export function renderMusicFilterView({
               <MusicCoverCard
                 key={`${expandedMusicRow.key}-${item.id}`}
                 item={item}
-                showRequestAction={false}
                 inLibrary={isInMusicLibrary(item, libraryFormats)}
                 onOpenDetail={() => {
                   taste?.onOpen(expandedMusicRow.key, item);
@@ -861,7 +812,6 @@ export function renderMusicFilterView({
                   <MusicCoverCard
                     key={`${row.key}-${item.id}`}
                     item={item}
-                    showRequestAction={false}
                     inLibrary={isInMusicLibrary(item, libraryFormats)}
                     onOpenDetail={() => {
                       taste?.onOpen(row.key, item);

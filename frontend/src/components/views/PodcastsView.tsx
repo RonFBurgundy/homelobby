@@ -2,6 +2,10 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Bookmark, Podcast as PodcastIcon, Search } from 'lucide-react';
 import type { PodcastEpisode, PodcastsResponse, PodcastSummary, SavedItem } from '@homelobby/shared';
 import {
+  podcastSummaryFromGenreItem,
+  podcastSummaryFromSavedItem,
+} from '../../actions';
+import {
   type CatalogPageRequest,
   fetchWithSignal,
   messageOf,
@@ -10,7 +14,7 @@ import {
   useSavedItems,
 } from '../../hooks';
 import { fetchPodcastDetail, fetchPodcasts } from '../../services';
-import { ArtCard, OnboardingBanner, StatusChip, ToolButton, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
+import { ArtCard, OnboardingBanner, StatusChip, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { PodcastDetailModal, PodcastGrid, podcastSavedId } from './podcasts/PodcastParts';
 
@@ -53,20 +57,7 @@ export function PodcastsView({
     noun: 'podcast',
     logTag: 'PodcastsView',
   });
-  const { saved: savedItems, savedIds, error: savedError } = savedState;
-
-  const toggleSaved = useCallback(
-    (podcast: PodcastSummary): Promise<void> =>
-      savedState.toggle({
-        kind: 'podcast',
-        itemId: podcastSavedId(podcast),
-        title: podcast.title,
-        authors: podcast.author ? [podcast.author] : [],
-        coverUrl: podcast.coverUrl,
-      }),
-    [savedState.toggle],
-  );
-  const handleUnsave = savedState.remove;
+  const { saved: savedItems, error: savedError } = savedState;
 
   const fetchPodcastsPage = useCallback(
     ({ query: q, page, signal }: CatalogPageRequest) =>
@@ -229,10 +220,7 @@ export function PodcastsView({
         {activeTab === 'saved' ? (
           <SavedPodcastsGrid
             items={savedItems}
-            onUnsave={(itemId) => {
-              void handleUnsave(itemId);
-            }}
-            saveDisabled={!csrfToken}
+            onOpen={(item) => openPodcast(podcastSummaryFromSavedItem(item))}
           />
         ) : activeTab === 'genres' && configured !== false ? (
           <LibraryGenresPanel
@@ -246,6 +234,7 @@ export function PodcastsView({
             itemsError={libraryGenres.itemsError}
             onSelectGenre={libraryGenres.selectGenre}
             onBack={libraryGenres.clearGenre}
+            onOpenItem={(item) => openPodcast(podcastSummaryFromGenreItem(item))}
           />
         ) : (
           <>
@@ -262,11 +251,6 @@ export function PodcastsView({
                 podcasts={podcasts}
                 gridClass={cardGridClass(density, 'poster')}
                 onOpen={openPodcast}
-                savedIds={savedIds}
-                onToggleSaved={(podcast) => {
-                  void toggleSaved(podcast);
-                }}
-                saveDisabled={!csrfToken}
               />
             ) : !loading && !error ? (
               <div className="flex flex-col items-center gap-2 py-12 text-center text-xs text-ink-muted">
@@ -310,11 +294,7 @@ export function PodcastsView({
           hasMore={episodesMore}
           onLoadMore={() => loadEpisodes(selected, episodes.length)}
           onClose={closePodcast}
-          saved={savedIds.has(podcastSavedId(selected))}
-          onToggleSaved={() => {
-            void toggleSaved(selected);
-          }}
-          saveDisabled={!csrfToken}
+          csrfToken={csrfToken}
         />
       ) : null}
     </div>
@@ -323,14 +303,12 @@ export function PodcastsView({
 
 export interface SavedPodcastsGridProps {
   readonly items: readonly SavedItem[];
-  readonly onUnsave: (itemId: string) => void;
-  readonly saveDisabled?: boolean;
+  readonly onOpen?: (item: SavedItem) => void;
 }
 
 export function SavedPodcastsGrid({
   items,
-  onUnsave,
-  saveDisabled = false,
+  onOpen,
 }: SavedPodcastsGridProps): JSX.Element {
   const density = useDensity();
   if (items.length === 0) {
@@ -357,17 +335,7 @@ export function SavedPodcastsGrid({
           title={item.title}
           subtitle={item.authors.join(', ') || 'Unknown host'}
           tag={<StatusChip tone="neutral" label="PODCAST" />}
-          tools={
-            <ToolButton
-              icon={<Bookmark className="fill-current text-amber" />}
-              label="Unsave"
-              ariaLabel={`Remove ${item.title} from saved`}
-              ariaPressed={true}
-              variant="accent"
-              disabled={saveDisabled}
-              onClick={() => onUnsave(item.itemId)}
-            />
-          }
+          onOpen={onOpen ? () => onOpen(item) : undefined}
         />
       ))}
     </div>

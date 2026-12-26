@@ -1,5 +1,7 @@
 import type {
   MediaAvailabilityStatus,
+  MediaBackendViewerCapabilities,
+  MediaRequestOptions,
   SeerrRequestStatus,
   ArtistSuggestion,
   AuthUser,
@@ -193,6 +195,16 @@ export interface SeerrWatchedRequest {
 export interface MediaRequestProvider {
   readonly isConfigured: boolean;
   ensureAccount?(user: AuthUser): Promise<AccountLinkResult>;
+  getViewer4kCapabilities?(user: AuthUser): Promise<MediaBackendViewerCapabilities>;
+  getRequestOptions?(
+    user: AuthUser,
+    input: {
+      readonly mediaType: MediaRequestType;
+      readonly tmdbId: number;
+      readonly serverId?: number;
+      readonly is4k?: boolean;
+    },
+  ): Promise<MediaRequestOptions>;
   discover(params: MediaDiscoverParams): Promise<SeerrDiscoverResponse>;
   discoverHome(): Promise<SeerrHomeResponse>;
   getMediaDetail(mediaType: MediaRequestType, mediaId: number): Promise<SeerrMediaDetail | null>;
@@ -234,6 +246,11 @@ export interface MediaRequestProvider {
   /** `allUsers` is honoured for admins only; everyone else always gets their own issues. */
   listMyIssues(user: AuthUser, opts?: { readonly allUsers?: boolean }): Promise<SeerrIssuesListResponse>;
   listWatchlist(user: AuthUser): Promise<SeerrWatchlistResponse>;
+  addToWatchlist(
+    user: AuthUser,
+    input: { readonly tmdbId: number; readonly mediaType: MediaRequestType },
+  ): Promise<{ readonly ok: true }>;
+  removeFromWatchlist(user: AuthUser, tmdbId: number): Promise<{ readonly ok: true }>;
   createIssue(
     user: AuthUser,
     input: CreateSeerrIssueRequest,

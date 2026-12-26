@@ -1,4 +1,5 @@
-import { isValidElement, type ReactElement } from 'react';
+import { clickRecentRequestCard } from './recentCardClick';
+import { isValidElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { MusicDetailResponse, RecentRequestItem, SeerrMediaDetail } from '@homelobby/shared';
@@ -51,8 +52,7 @@ describe('RecentRequestCard grouped requests', () => {
       onOpen,
     });
     expect(isValidElement(element)).toBe(true);
-    const button = element as ReactElement<{ onOpen: () => void }>;
-    button.props.onOpen();
+    clickRecentRequestCard(element);
     expect(onOpen).toHaveBeenCalledWith({ ...groupItem, mediaType: 'album' });
     expect(onNavigate).not.toHaveBeenCalled();
   });
@@ -83,7 +83,7 @@ function clickCard(req: RecentRequestItem, handlers: {
     onNavigate: handlers.onNavigate ?? vi.fn(),
     onOpen: handlers.onOpen ?? vi.fn(),
   });
-  (element as ReactElement<{ onOpen: () => void }>).props.onOpen();
+  clickRecentRequestCard(element);
 }
 
 describe('Recently Requested filter scope', () => {
@@ -214,9 +214,38 @@ describe('detail modals View request action', () => {
       />,
     );
 
-  it('Seerr modal shows View request only when opened from the row', () => {
-    expect(renderSeerr(vi.fn())).toContain('View request');
-    expect(renderSeerr()).not.toContain('View request');
+  it('Seerr modal shows View request only when opened from the row (inside split menu when requestable, direct when available)', () => {
+    // When requestable, View request collapses into the split button caret menu
+    expect(renderSeerr(vi.fn())).toContain('aria-label="More request options"');
+    expect(renderSeerr()).not.toContain('aria-label="More request options"');
+
+    // When available, View request is the sole request-group button when provided and absent otherwise
+    const availableHtml = renderToStaticMarkup(
+      <SeerrMediaDetailModal
+        open={true}
+        detail={{ ...seerrDetail, status: 'available' }}
+        loading={false}
+        error={null}
+        submitting={false}
+        onClose={vi.fn()}
+        onSubmitRequest={vi.fn()}
+        onViewRequest={vi.fn()}
+      />,
+    );
+    expect(availableHtml).toContain('View request');
+    const availableNoHandler = renderToStaticMarkup(
+      <SeerrMediaDetailModal
+        open={true}
+        detail={{ ...seerrDetail, status: 'available' }}
+        loading={false}
+        error={null}
+        submitting={false}
+        onClose={vi.fn()}
+        onSubmitRequest={vi.fn()}
+      />,
+    );
+    expect(availableNoHandler).not.toContain('View request');
+    expect(availableNoHandler).not.toContain('data-tool-row="primary"');
   });
 
   it('Music modal shows View request only when opened from the row', () => {

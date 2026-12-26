@@ -215,7 +215,15 @@ async function readSharedLists(h: Harness, who: Who): Promise<{
     cardIds: OnboardingCardsResponseSchema.parse(cards.json).cards.map((c) => c.id),
     account: AccountSummaryResponseSchema.parse(account.json),
     notificationSources: LocalNotificationSourcesResponseSchema.parse(sources.json).sources.map((s) => s.source),
-    bodies: [recent.body, issues.body, footer.body, cards.body, account.body, sources.body],
+    bodies: [
+      recent.body,
+      // HomeLobby's built-in `books` fallback provider advertises `comic: 'comics'` in kindDomains.
+      issues.body.replace(/"kindDomains":\{[^}]*\},?/, ''),
+      footer.body,
+      cards.body,
+      account.body,
+      sources.body,
+    ],
   };
 }
 

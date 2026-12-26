@@ -183,40 +183,36 @@ describe('ArtCard', () => {
     expect(renderToStaticMarkup(<ArtCard {...base} aspect={aspect} />)).toContain(cls);
   });
 
-  it('places tag top-left, status top-right and tools bottom-right', () => {
+  it('places tag top-left and status top-right with no tool or menu zones', () => {
     const html = renderToStaticMarkup(
       <ArtCard
         {...base}
         aspect="poster"
         tag={<StatusChip tone="neutral" label="Movie" />}
         status={<StatusChip tone="success" label="Available" />}
-        tools={<ToolButton icon={<svg />} label="Request" onClick={() => undefined} />}
         onOpen={() => undefined}
       />,
     );
     expect(html).toMatch(/data-art-zone="tag"[^>]*>.*Movie/);
     expect(html).toContain('left-1.5 top-1.5');
     expect(html).toContain('right-1.5 top-1.5');
-    expect(html).toContain('bottom-1.5 right-1.5');
+    expect(html).not.toContain('data-art-zone="tools"');
+    expect(html).not.toContain('data-art-zone="menu"');
     expect(html.indexOf('Movie')).toBeLessThan(html.indexOf('Available'));
   });
 
-  it('keeps tools outside the open button', () => {
+  it('renders only the open button when onOpen is provided', () => {
     const html = renderToStaticMarkup(
       <ArtCard
         {...base}
         aspect="square"
-        tools={<ToolButton icon={<svg />} label="Request" onClick={() => undefined} />}
         onOpen={() => undefined}
         openLabel="Open it"
       />,
     );
     expect(html).toContain('aria-label="Open it"');
     const buttons = html.match(/<button[\s\S]*?<\/button>/g) ?? [];
-    expect(buttons).toHaveLength(2);
-    for (const button of buttons) {
-      expect(button.match(/<button/g)).toHaveLength(1);
-    }
+    expect(buttons).toHaveLength(1);
   });
 
   it('renders the placeholder when there is no image and no open button without onOpen', () => {

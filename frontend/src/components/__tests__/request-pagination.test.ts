@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   anySourceHasMore,
+  MAX_FOCUS_EXTRA_PAGES,
   mergePage,
   mergeRefresh,
   mergeUniqueById,
+  nextFocusSearchAction,
   refreshPageCount,
   sourcesToAdvance,
   visibleHorizon,
   type SourceCursor,
 } from '../views/requests/requestPaging';
-import { fetchBookRequests, fetchMusicRequests } from '../../services';
+import { fetchBookRequests, fetchMusicRequests, fetchSeerrRequests } from '../../services';
 
 function cursor(oldestTime: number | null, hasMore: boolean, loaded = 20): SourceCursor {
   return { loaded, hasMore, oldestTime };
@@ -166,5 +168,62 @@ describe('paged request service URLs', () => {
     const mockFetch = okFetch({ requests: [], shelfmarkUrl: null });
     await fetchBookRequests({}, mockFetch);
     expect(mockFetch.mock.calls[0]?.[0]).toBe('/api/requests/books');
+  });
+
+  it('passes scope=all across Seerr, Music, and Books request fetchers', async () => {
+    const seerrFetch = okFetch({
+      configured: true,
+      scope: 'all',
+      totalResults: 0,
+      requests: [],
+    });
+    await fetchSeerrRequests({ take: 20, skip: 0, scope: 'all' }, seerrFetch);
+    expect(seerrFetch.mock.calls[0]?.[0]).toBe('/api/requests/media/requests?take=20&scope=all');
+
+    const musicFetch = okFetch({ configured: true, scope: 'all', requests: [] });
+    await fetchMusicRequests({ page: 1, pageSize: 20, scope: 'all' }, musicFetch);
+    expect(musicFetch.mock.calls[0]?.[0]).toBe(
+      '/api/requests/music/requests?page=1&pageSize=20&scope=all',
+    );
+
+    const bookFetch = okFetch({ scope: 'all', requests: [], shelfmarkUrl: null });
+    await fetchBookRequests({ limit: 20, offset: 0, scope: 'all' }, bookFetch);
+    expect(bookFetch.mock.calls[0]?.[0]).toBe('/api/requests/books?limit=20&offset=0&scope=all');
+  });
+});
+
+describe('nextFocusSearchAction (multi-page jump/highlight)', () => {
+  const base = {
+    found: false,
+    loading: false,
+    loadingMore: false,
+    loadGeneration: 1,
+    minGeneration: 1,
+    advanceable: true,
+    loadMoreError: null,
+    pagesLoaded: 0,
+  };
+
+  it('highlights immediately when the target row is rendered', () => {
+    expect(nextFocusSearchAction({ ...base, found: true })).toBe('highlight');
+  });
+
+  it('waits while loading, loadingMore, or before the initial scope load settles', () => {
+    expect(nextFocusSearchAction({ ...base, loading: true })).toBe('wait');
+    expect(nextFocusSearchAction({ ...base, loadingMore: true })).toBe('wait');
+    expect(nextFocusSearchAction({ ...base, loadGeneration: 0, minGeneration: 1 })).toBe('wait');
+  });
+
+  it('loads further pages up to MAX_FOCUS_EXTRA_PAGES when advanceable', () => {
+    expect(nextFocusSearchAction(base)).toBe('load-more');
+    expect(nextFocusSearchAction({ ...base, pagesLoaded: MAX_FOCUS_EXTRA_PAGES - 1 })).toBe(
+      'load-more',
+    );
+  });
+
+  it('returns not-found when capped, exhausted, or errored', () => {
+    expect(nextFocusSearchAction({ ...base, pagesLoaded: MAX_FOCUS_EXTRA_PAGES })).toBe('not-found');
+    expect(nextFocusSearchAction({ ...base, advanceable: false })).toBe('not-found');
+    expect(nextFocusSearchAction({ ...base, loadMoreError: 'Network error' })).toBe('not-found');
   });
 });

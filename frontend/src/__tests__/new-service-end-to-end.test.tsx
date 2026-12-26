@@ -101,6 +101,8 @@ function rig(): Rig {
     search: createDefaultSearchRegistry({
       fetchMediaDiscoverFn: vi.fn().mockResolvedValue({ configured: false }),
       searchMusicUnifiedFn: vi.fn().mockResolvedValue({ configured: false }),
+      fetchMusicLibraryAlbumsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
+      fetchMusicLibraryArtistsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
       fetchBooksFn: vi.fn().mockResolvedValue({ configured: false }),
       fetchAudiobooksFn: vi.fn().mockResolvedValue({ configured: false }),
       searchRequestableBooksFn: vi.fn().mockResolvedValue({ results: [] }),

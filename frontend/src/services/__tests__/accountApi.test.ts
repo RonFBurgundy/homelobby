@@ -8,6 +8,7 @@ import type {
 } from '@homelobby/shared';
 import { ApiError } from '../api';
 import {
+  deleteLocalNotification,
   fetchAccountSummary,
   fetchTrackseerrNotificationInbox,
   markAllTrackseerrNotificationsRead,
@@ -218,5 +219,16 @@ describe('accountApi client', () => {
       .mockResolvedValue(createJsonResponse({ error: 'TrackSeerr is not configured' }, 503));
 
     await expect(fetchAccountSummary(fetchMock)).rejects.toThrowError(ApiError);
+  });
+});
+
+describe('deleteLocalNotification', () => {
+  it('sends DELETE with the CSRF header to the local inbox item', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+    await deleteLocalNotification(42, 'tok', fetchImpl as unknown as typeof fetch);
+    const call = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(call[0]).toBe('/api/account/notifications/inbox/42');
+    expect(call[1].method).toBe('DELETE');
+    expect(JSON.stringify(call[1].headers).toLowerCase()).toContain('tok');
   });
 });
