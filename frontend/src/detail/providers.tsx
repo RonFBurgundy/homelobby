@@ -387,6 +387,7 @@ function MusicDetail({
       detail={state.data}
       loading={state.loading}
       error={state.error}
+      {...(target.focusId !== undefined ? { focusTrackId: target.focusId } : {})}
       requestingId={deps.musicRequestingId}
       csrfToken={ctx.csrfToken}
       {...(ctx.existingRequest ? { existingRequest: ctx.existingRequest } : {})}

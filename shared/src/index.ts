@@ -2133,6 +2133,8 @@ const IssueSlugSchema = z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/);
 export const IssueTargetSchema = z.object({
   kind: IssueSlugSchema,
   id: z.string().trim().min(1).max(200),
+  /** Item inside the target to highlight (e.g. the reported track when the target is its album). */
+  focusId: z.string().trim().min(1).max(200).optional(),
 });
 export type IssueTarget = z.infer<typeof IssueTargetSchema>;
 
@@ -2219,6 +2221,7 @@ export const ISSUE_POSTER_PATH_RE = new RegExp(
     String.raw`^/api/podcasts/${COVER_SEGMENT}/${COVER_SEGMENT}/cover$`,
     String.raw`^/api/music-library/${COVER_SEGMENT}/cover/${COVER_SEGMENT}$`,
     String.raw`^/api/requests/books/cover\?path=${COVER_QUERY_VALUE}$`,
+    String.raw`^/api/requests/music/cover\?path=${COVER_QUERY_VALUE}$`,
   ].join('|'),
 );
 /** True for a same-origin cover route issues may store (see ISSUE_POSTER_PATH_RE). */
@@ -2240,6 +2243,8 @@ export const CreateIssueRequestSchema = z.object({
     subtitle: z.string().trim().min(1).max(300).optional(),
     /** Same-origin cover route the reporter saw (see ISSUE_POSTER_PATH_RE); sources that store issues keep it. */
     posterUrl: IssuePosterPathSchema.optional(),
+    /** The item this target belongs to (e.g. a track's album); Home Lobby keeps it so the issue can open it. */
+    parent: z.object({ kind: IssueSlugSchema, id: z.string().trim().min(1).max(200) }).optional(),
   }),
   issueType: z.string().trim().min(1).max(60),
   message: z.string().trim().min(1).max(2000),

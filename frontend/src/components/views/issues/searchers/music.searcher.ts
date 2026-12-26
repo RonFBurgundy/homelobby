@@ -18,7 +18,17 @@ function toHit(item: MusicDiscoveryItem): IssueTargetHit | null {
     imageUrl: item.coverUrl,
     selectable: true,
     toDescriptor: async () =>
-      buildMusicDetailReport({ kind, id, title: item.title, artist: item.artist }),
+      buildMusicDetailReport({
+        kind,
+        id,
+        title: item.title,
+        artist: item.artist,
+        posterUrl: item.coverUrl,
+        parent:
+          kind === 'track' && item.albumDiscoveryId
+            ? { kind: 'album', id: item.albumDiscoveryId }
+            : null,
+      }),
   };
 }
 

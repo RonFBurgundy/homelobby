@@ -31,6 +31,7 @@ import {
   createDefaultTitleActionRegistry,
   musicAdapter,
   musicDetailActionTarget,
+  musicDetailTrackActionTarget,
   musicLibraryAlbumActionTarget,
   musicLibraryArtistActionTarget,
   musicLibraryTrackActionTarget,
@@ -384,6 +385,28 @@ describe('musicAdapter', () => {
     });
     const libActionsNoMusic = musicAdapter.resolve(libArtistTarget, noMusicCtx);
     expect(libActionsNoMusic.map((a) => a.id)).toEqual(['report-issue']);
+  });
+
+  it('reports a TrackSeerr detail track against its album with the album cover', () => {
+    const album = {
+      ...ALBUM_DETAIL,
+      coverUrl: '/api/requests/music/cover?path=%2Fcovers%2Fa.jpg',
+    };
+    const ctx = makeContext();
+    const track = album.tracks[0]!;
+    const actions = musicAdapter.resolve(musicDetailTrackActionTarget(track, album), ctx);
+    actions.find((a) => a.id === 'report-issue')?.onRun?.();
+    expect(ctx.openReportIssue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'trackseerr',
+        target: expect.objectContaining({
+          kind: 'track',
+          id: 'trk-1',
+          parent: { kind: 'album', id: 'alb-1' },
+          posterUrl: album.coverUrl,
+        }),
+      }),
+    );
   });
 
   it('provides request with tracks quota for playlist tracks', async () => {

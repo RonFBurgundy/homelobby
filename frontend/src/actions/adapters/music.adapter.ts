@@ -527,6 +527,8 @@ function resolveDetailTrackActions(
       id: track.id,
       title: track.title,
       artist: album.artist,
+      posterUrl: album.coverUrl,
+      parent: album.id.trim().length > 0 ? { kind: 'album', id: album.id } : null,
     });
     if (descriptor) {
       items.push(buildReportAction(['row-tools'], () => ctx.openReportIssue(descriptor)));

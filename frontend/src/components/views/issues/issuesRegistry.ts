@@ -129,6 +129,7 @@ export function descriptor(
   subtitle?: string | null,
   structure?: IssueTargetStructure,
   posterUrl?: string | null,
+  parent?: { readonly kind: string; readonly id: string } | null,
 ): ReportIssueDescriptor {
   const cleanSubtitle = subtitle?.trim() ?? '';
   const cleanPoster = sameOriginPoster(posterUrl);
@@ -140,6 +141,9 @@ export function descriptor(
       title,
       ...(cleanSubtitle.length > 0 ? { subtitle: cleanSubtitle } : {}),
       ...(cleanPoster !== undefined ? { posterUrl: cleanPoster } : {}),
+      ...(parent && parent.kind !== '' && parent.id !== ''
+        ? { parent: { kind: parent.kind, id: parent.id } }
+        : {}),
     },
     ...(structure !== undefined ? { structure } : {}),
   };
@@ -229,6 +233,7 @@ export function buildMusicReport(
   title: string,
   artist?: string | null,
   posterUrl?: string | null,
+  parent?: { readonly kind: string; readonly id: string } | null,
 ): ReportIssueDescriptor {
   const resolvedArtist = artist?.trim() ?? '';
   return descriptor(
@@ -239,6 +244,7 @@ export function buildMusicReport(
     resolvedArtist.length > 0 ? resolvedArtist : title,
     undefined,
     posterUrl,
+    parent,
   );
 }
 
@@ -293,11 +299,22 @@ export function buildMusicDetailReport(detail: {
   readonly id: string;
   readonly title: string;
   readonly artist?: string | null | undefined;
+  readonly posterUrl?: string | null | undefined;
+  readonly parent?: { readonly kind: string; readonly id: string } | null | undefined;
 }): ReportIssueDescriptor | null {
   if (detail.kind === 'artist') return buildArtistReport(detail.id, detail.title);
-  if (detail.kind === 'album') return buildMusicReport('album', detail.id, detail.title, detail.artist);
+  if (detail.kind === 'album') {
+    return buildMusicReport('album', detail.id, detail.title, detail.artist, detail.posterUrl);
+  }
   if (detail.kind === 'track' && detail.id.trim().length > 0) {
-    return buildMusicReport('track', detail.id, detail.title, detail.artist);
+    return buildMusicReport(
+      'track',
+      detail.id,
+      detail.title,
+      detail.artist,
+      detail.posterUrl,
+      detail.parent,
+    );
   }
   return null;
 }

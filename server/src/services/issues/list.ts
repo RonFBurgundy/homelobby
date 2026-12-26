@@ -1,4 +1,7 @@
+import type Database from 'better-sqlite3';
+import { isIssuePosterPath } from '@homelobby/shared';
 import type { AuthUser, IssueListResponse, IssueProviderInfo, IssueSummary } from '@homelobby/shared';
+import { listIssueTargetHints } from '../../db/issueTargetHints.js';
 import { filterVisible, isVisible, type FeatureGate } from '../features/visibility.js';
 import type { IssueLogger, IssueProvider, IssueProviderRegistry } from './types.js';
 
@@ -45,6 +48,8 @@ export async function listIssues(
     readonly log: IssueLogger;
     /** Hides providers (and, where a provider narrows it, single issues) whose features are off. */
     readonly features?: FeatureGate;
+    /** When given, Home Lobby's stored target hints (parent item, cover) are applied to listed issues. */
+    readonly db?: Database.Database;
   },
 ): Promise<IssueListResponse> {
   const active = filterVisible(ctx.features, registry.list(), ctx.viewer).filter((p) => p.isConfigured());
@@ -72,9 +77,47 @@ export async function listIssues(
       'Issue provider list failed; skipping',
     );
   });
+  if (ctx.db) applyTargetHints(ctx.db, items, ctx.log);
   items.sort((a, b) => timeOf(b.createdAt) - timeOf(a.createdAt));
   return {
     items,
     providers: active.map((p) => toProviderInfo(p, { features: ctx.features, viewer: ctx.viewer })),
   };
+}
+
+/** Re-targets issues to the item they belong to and fills a missing cover, from hints saved at create time. */
+function applyTargetHints(db: Database.Database, items: IssueSummary[], log: IssueLogger): void {
+  const idsByProvider = new Map<string, string[]>();
+  for (const issue of items) {
+    if (issue.id === '') continue;
+    const ids = idsByProvider.get(issue.provider);
+    if (ids) ids.push(issue.id);
+    else idsByProvider.set(issue.provider, [issue.id]);
+  }
+  for (const [provider, ids] of idsByProvider) {
+    let hints;
+    try {
+      hints = listIssueTargetHints(db, provider, ids);
+    } catch (err) {
+      log.warn(
+        { provider, err: err instanceof Error ? err.message : 'Unknown error' },
+        'Issue target hints unavailable; skipping',
+      );
+      continue;
+    }
+    if (hints.size === 0) continue;
+    items.forEach((issue, index) => {
+      if (issue.provider !== provider) return;
+      const hint = hints.get(issue.id);
+      if (!hint) return;
+      let next = issue;
+      if (hint.parentKind && hint.parentId) {
+        next = { ...next, target: { kind: hint.parentKind, id: hint.parentId, focusId: hint.childId } };
+      }
+      if (!next.posterUrl && hint.posterUrl && isIssuePosterPath(hint.posterUrl)) {
+        next = { ...next, posterUrl: hint.posterUrl };
+      }
+      items[index] = next;
+    });
+  }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Check,
   Disc3,
@@ -25,7 +25,7 @@ import {
   StoreLinksSection,
   releaseGroupMbidFromAlbumId,
 } from './MusicShowsAndStores';
-import { Modal } from '../../ui';
+import { Modal, StatusChip } from '../../ui';
 import { MusicArtistProfile, useMusicArtistProfile } from '../../music/artistProfile';
 import { formatTrackDurationPlaceholder as formatDuration } from '../../../lib';
 
@@ -53,6 +53,8 @@ export interface MusicDetailModalProps {
   readonly onRequestCustom: (input: CreateMusicRequest, key: string) => Promise<boolean>;
   /** When set, a secondary "View request" action is shown (opened from a Recently Requested card). */
   readonly onViewRequest?: () => void;
+  /** Track to highlight and scroll into view, e.g. the one an issue was reported on. */
+  readonly focusTrackId?: string;
 }
 
 function releaseYear(dateStr: string | null): string | null {
@@ -118,6 +120,7 @@ export function MusicDetailModal({
   onRequestDiscoveryItem,
   onRequestCustom,
   onViewRequest,
+  focusTrackId,
 }: MusicDetailModalProps): JSX.Element | null {
   const profileState = useMusicArtistProfile(
     open && !loading && detail?.kind === 'artist' ? detail.id : null,
@@ -129,6 +132,20 @@ export function MusicDetailModal({
   );
   const [requestedTrackIds, setRequestedTrackIds] = useState<ReadonlySet<string>>(new Set());
   const [albumRequestedLocally, setAlbumRequestedLocally] = useState<boolean>(false);
+
+  const focusedRef = useRef<HTMLLIElement | null>(null);
+  const scrolledRef = useRef<boolean>(false);
+  const hasFocused =
+    focusTrackId !== undefined &&
+    detail?.kind === 'album' &&
+    detail.tracks.some((t) => t.id === focusTrackId);
+  useEffect(() => {
+    if (!hasFocused || scrolledRef.current) return;
+    const el = focusedRef.current;
+    if (el === null) return;
+    scrolledRef.current = true;
+    el.scrollIntoView({ block: 'center' });
+  }, [hasFocused]);
 
   useEffect(() => {
     setRequestedTrackIds(new Set());
@@ -319,11 +336,16 @@ export function MusicDetailModal({
                     const chip = resolveStatusBadge(isRequested ? 'requested' : track.status);
                     const busy = requestingId === `detail-track:${track.id}`;
                     const trackNum = track.trackNumber ?? idx + 1;
+                    const focused = hasFocused && track.id === focusTrackId;
 
                     return (
                       <li
                         key={track.id}
-                        className="flex items-center justify-between gap-3 px-3 py-2.5"
+                        ref={focused ? focusedRef : undefined}
+                        {...(focused ? { 'aria-current': 'true' as const } : {})}
+                        className={`flex items-center justify-between gap-3 px-3 py-2.5${
+                          focused ? ' rounded-card ring-1 ring-amber bg-amber/10' : ''
+                        }`}
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <span className="w-6 shrink-0 text-right font-mono text-micro text-ink-muted">
@@ -337,6 +359,7 @@ export function MusicDetailModal({
                         </div>
 
                         <div className="flex shrink-0 items-center gap-2">
+                          {focused ? <StatusChip tone="attention" label="Reported" /> : null}
                           <span className="font-mono text-micro text-ink-muted">
                             {formatDuration(track.durationSeconds)}
                           </span>

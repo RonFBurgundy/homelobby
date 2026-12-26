@@ -129,6 +129,39 @@ describe('ReportTargetPicker', () => {
   });
 });
 
+describe('Issue target focusId', () => {
+  it('carries focusId onto the ref the provider resolver returns', () => {
+    expect(
+      issueTargetRefs.resolve({ provider: 'trackseerr', target: { kind: 'album', id: 'a5', focusId: 't9' } }),
+    ).toEqual({ provider: 'trackseerr', kind: 'album', id: 'a5', focusId: 't9' });
+    expect(
+      issueTargetRefs.resolve({ provider: 'trackseerr', target: { kind: 'album', id: 'a5' } }),
+    ).toEqual({ provider: 'trackseerr', kind: 'album', id: 'a5' });
+  });
+
+  it('applies focusId for any registered provider, not just TrackSeerr', () => {
+    const off = issueTargetRefs.register({
+      providerId: 'fake-music',
+      toDetailRef: (target) => ({ provider: 'fake', kind: target.kind, id: target.id }),
+    });
+    try {
+      expect(
+        issueTargetRefs.resolve({ provider: 'fake-music', target: { kind: 'disc', id: 'd1', focusId: 'x' } }),
+      ).toEqual({ provider: 'fake', kind: 'disc', id: 'd1', focusId: 'x' });
+    } finally {
+      off();
+    }
+  });
+
+  it('includes a parent in the descriptor only when both parts are set', () => {
+    expect(descriptor('trackseerr', 'track', 't', 'T', null, undefined, null, { kind: 'album', id: 'a' }).target)
+      .toMatchObject({ parent: { kind: 'album', id: 'a' } });
+    expect(descriptor('trackseerr', 'track', 't', 'T', null, undefined, null, { kind: 'album', id: '' }).target)
+      .not.toHaveProperty('parent');
+    expect(descriptor('trackseerr', 'track', 't', 'T').target).not.toHaveProperty('parent');
+  });
+});
+
 describe('Issue rows open their title window', () => {
   it('resolves a window per provider through the registry and leaves unknown providers unlinked', () => {
     const base = {

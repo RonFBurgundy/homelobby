@@ -42,7 +42,10 @@ export function createIssueTargetRefRegistry(): IssueTargetRefRegistry {
     },
     resolve(issue) {
       if (issue.target === null) return null;
-      return resolvers.get(issue.provider)?.toDetailRef(issue.target) ?? null;
+      const ref = resolvers.get(issue.provider)?.toDetailRef(issue.target) ?? null;
+      if (ref === null) return null;
+      const focusId = issue.target.focusId;
+      return focusId !== undefined && focusId !== '' ? { ...ref, focusId } : ref;
     },
   };
 }

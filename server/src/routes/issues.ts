@@ -10,6 +10,7 @@ import {
   IssueThreadResponseSchema,
   UpdateIssueStatusRequestSchema,
 } from '@homelobby/shared';
+import { saveIssueTargetHint } from '../db/issueTargetHints.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { isVisible, sendFeatureDisabled, type FeatureGate } from '../services/features/visibility.js';
 import {
@@ -85,6 +86,7 @@ export async function registerIssuesRoutes(
       viewer: authSession.user,
       allUsers: authSession.user.role === 'admin',
       log: request.log,
+      db: opts.db,
       ...(opts.features ? { features: opts.features } : {}),
     });
     return IssueListResponseSchema.parse(result);
@@ -115,6 +117,25 @@ export async function registerIssuesRoutes(
       }
       try {
         const created = await provider.create(authSession.user, parsed.data);
+        const { target } = parsed.data;
+        if (created.id !== '' && (target.parent || target.posterUrl)) {
+          try {
+            saveIssueTargetHint(opts.db, {
+              provider: provider.id,
+              issueId: created.id,
+              childKind: target.kind,
+              childId: target.id,
+              parentKind: target.parent?.kind ?? null,
+              parentId: target.parent?.id ?? null,
+              posterUrl: target.posterUrl ?? null,
+            });
+          } catch (hintErr) {
+            request.log.warn(
+              { provider: provider.id, err: errorMessage(hintErr) },
+              'Failed to save issue target hint',
+            );
+          }
+        }
         return reply.code(201).send(IssueSummarySchema.parse(created));
       } catch (err) {
         request.log.warn(

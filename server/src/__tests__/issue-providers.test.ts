@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import type { AuthUser, IssueSummary } from '@homelobby/shared';
-import { IssueListResponseSchema, IssueSummarySchema, isRenderableIssuePoster } from '@homelobby/shared';
+import { IssueListResponseSchema, IssueSummarySchema, isIssuePosterPath, isRenderableIssuePoster } from '@homelobby/shared';
 import { buildApp } from '../app.js';
 import { coverUrlFor } from '../services/issues/sources/books.js';
 import { loadConfig } from '../config.js';
@@ -700,6 +700,148 @@ describe('issue providers', () => {
       expect(sent).toMatchObject({ media_title: 'Radiohead', artist: 'Radiohead' });
       expect(sent).not.toHaveProperty('request_id');
       expect(sent).not.toHaveProperty('discovery_id');
+    });
+
+    describe('target hints', () => {
+      const COVER = '/api/requests/music/cover?path=%2Fx.jpg';
+
+      function fakeSource(listTarget: { kind: string; id: string }, createdId = 'f1'): IssueProvider {
+        const summary = (id: string): IssueSummary => ({
+          provider: 'fakesrc',
+          id,
+          title: 'Song',
+          issueType: 'other',
+          status: 'open',
+          message: 'Skips',
+          reportedBy: 'alice',
+          createdAt: '2026-06-01T00:00:00Z',
+          updatedAt: null,
+          commentCount: null,
+          unread: null,
+          target: listTarget,
+        });
+        return {
+          id: 'fakesrc',
+          label: 'Fake',
+          domain: 'music',
+          maxMessageLength: 100,
+          capabilities: { create: true, threads: false, comment: false, setStatus: false, unread: false },
+          issueTypes: [{ id: 'other', label: 'Other' }],
+          isConfigured: () => true,
+          isValidId: () => true,
+          list: async () => [summary('f1')],
+          create: async () => summary(createdId),
+        };
+      }
+
+      async function post(h: Harness, target: Record<string, unknown>) {
+        return h.app.inject({
+          method: 'POST',
+          url: '/api/issues/fakesrc',
+          headers: mut(h.alice),
+          payload: { target, issueType: 'other', message: 'Skips' },
+        });
+      }
+
+      async function listed(h: Harness) {
+        const res = await h.app.inject({ method: 'GET', url: '/api/issues', headers: { cookie: h.alice.cookie } });
+        return IssueListResponseSchema.parse(res.json()).items.find((i) => i.provider === 'fakesrc');
+      }
+
+      it('re-targets a listed issue to its parent, focusing the reported item, and restores the cover', async () => {
+        const registry = createIssueProviderRegistry();
+        registry.register(fakeSource({ kind: 'track', id: 't9' }));
+        const h = await setup({ issueProviders: registry });
+        const res = await post(h, {
+          kind: 'track',
+          id: 't9',
+          title: 'Song',
+          parent: { kind: 'album', id: 'a5' },
+          posterUrl: COVER,
+        });
+        expect(res.statusCode).toBe(201);
+        const item = await listed(h);
+        expect(item?.target).toEqual({ kind: 'album', id: 'a5', focusId: 't9' });
+        expect(item?.posterUrl).toBe(COVER);
+      });
+
+      it('leaves the target alone without a parent', async () => {
+        const registry = createIssueProviderRegistry();
+        registry.register(fakeSource({ kind: 'track', id: 't9' }));
+        const h = await setup({ issueProviders: registry });
+        expect((await post(h, { kind: 'track', id: 't9', title: 'Song' })).statusCode).toBe(201);
+        const item = await listed(h);
+        expect(item?.target).toEqual({ kind: 'track', id: 't9' });
+        expect(h.db.prepare('SELECT COUNT(*) AS n FROM issue_target_hints').get()).toEqual({ n: 0 });
+      });
+
+      it('stores nothing when the upstream returns no id', async () => {
+        const registry = createIssueProviderRegistry();
+        registry.register(fakeSource({ kind: 'track', id: 't9' }, ''));
+        const h = await setup({ issueProviders: registry });
+        const res = await post(h, { kind: 'track', id: 't9', title: 'Song', parent: { kind: 'album', id: 'a5' } });
+        expect(res.statusCode).toBe(201);
+        expect(h.db.prepare('SELECT COUNT(*) AS n FROM issue_target_hints').get()).toEqual({ n: 0 });
+      });
+
+      it('rejects an invalid parent', async () => {
+        const registry = createIssueProviderRegistry();
+        registry.register(fakeSource({ kind: 'track', id: 't9' }));
+        const h = await setup({ issueProviders: registry });
+        for (const parent of [{ kind: 'Album', id: 'a5' }, { kind: 'album', id: 'x'.repeat(201) }]) {
+          const res = await post(h, { kind: 'track', id: 't9', title: 'Song', parent });
+          expect(res.statusCode).toBe(400);
+        }
+      });
+
+      it('opens the album for a TrackSeerr track issue even when the row carries a request id', async () => {
+        const row = {
+          id: 'iss-2',
+          issue_type: 'audio_quality',
+          status: 'open',
+          media_title: 'Song',
+          problem_details: 'Skips',
+          artist: 'Band',
+          item_type: 'track',
+          discovery_id: 'disc-9',
+          request_id: 77,
+          created_at: '2026-02-01T00:00:00Z',
+          updated_at: null,
+          comment_count: 0,
+          unread: false,
+        };
+        const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+          const url = urlOf(input);
+          if (url.pathname === '/api/issues' && init?.method === 'POST') return json(row);
+          return json({ items: [row] });
+        });
+        const config = loadConfig({
+          NODE_ENV: 'test',
+          COOKIE_SECURE: 'false',
+          TRACKSEERR_URL: 'http://192.168.1.10:5251',
+          TRACKSEERR_API_KEY: 'trackseerr-secret-key',
+        });
+        const h = await setup({ trackseerr: createTrackseerrClient({ config, fetchImpl }) });
+        const res = await h.app.inject({
+          method: 'POST',
+          url: '/api/issues/trackseerr',
+          headers: mut(h.alice),
+          payload: {
+            target: { kind: 'track', id: 'disc-9', title: 'Song', subtitle: 'Band', parent: { kind: 'album', id: 'disc-1' } },
+            issueType: 'audio_quality',
+            message: 'Skips',
+          },
+        });
+        expect(res.statusCode).toBe(201);
+        const list = await h.app.inject({ method: 'GET', url: '/api/issues', headers: { cookie: h.alice.cookie } });
+        const item = IssueListResponseSchema.parse(list.json()).items.find((i) => i.id === 'iss-2');
+        expect(item?.target).toEqual({ kind: 'album', id: 'disc-1', focusId: 'disc-9' });
+      });
+
+      it('accepts the music cover route as a poster and rejects other music paths', () => {
+        expect(isIssuePosterPath('/api/requests/music/cover?path=%2Fa.jpg')).toBe(true);
+        expect(isIssuePosterPath('/api/requests/music/other')).toBe(false);
+      });
     });
 
     it('carries subtitle and adminNote on summaries and advertises detail fields', async () => {
