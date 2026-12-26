@@ -600,6 +600,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     readEnv: config.readEnv,
     logger: app.log,
   });
+  oidcSettings.warnIfOpenRegistration();
   const oidcProvider = createOidcAuthProvider({
     settings: oidcSettings,
     redirectUri: () => oidcRedirectUri(config.appOrigin),

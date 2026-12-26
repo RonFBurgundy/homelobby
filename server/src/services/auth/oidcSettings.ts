@@ -70,7 +70,12 @@ export interface OidcSettingsStore {
   adminView(redirectUri: string): AdminOidcConfig;
   /** Validates and saves a partial update; throws OidcSettingsError for refusals. */
   update(patch: UpdateOidcConfig): void;
+  /** Logs a warning when sign-in is enabled with auto-register on and no allowed groups. */
+  warnIfOpenRegistration(): void;
 }
+
+export const OIDC_OPEN_REGISTRATION_WARNING =
+  'OIDC auto-register is on with no allowed groups: anyone who can sign in to the identity provider gets an account';
 
 /** https required; plain http only for loopback hosts (local development and tests). */
 export function validateOidcIssuer(raw: string): string | null {
@@ -202,11 +207,19 @@ export function createOidcSettingsStore(options: {
     };
   }
 
+  const warnIfOpenRegistration = (): void => {
+    const cfg = effective();
+    if (cfg.enabled && cfg.autoRegister && cfg.allowedGroups.length === 0) {
+      logger.warn({ provider: OIDC_PROVIDER_ID }, OIDC_OPEN_REGISTRATION_WARNING);
+    }
+  };
+
   const complete = (cfg: OidcEffectiveConfig): boolean =>
     cfg.issuer.length > 0 && cfg.clientId.length > 0 && cfg.clientSecret.length > 0;
 
   return {
     effective,
+    warnIfOpenRegistration,
     isConfigured() {
       const cfg = effective();
       return cfg.enabled && complete(cfg);
@@ -293,6 +306,7 @@ export function createOidcSettingsStore(options: {
         nextSecret.length > 0 ? sealSecret(nextSecret, sessionSecret, SECRET_PURPOSE) : null,
         now().toISOString(),
       );
+      warnIfOpenRegistration();
     },
   };
 }

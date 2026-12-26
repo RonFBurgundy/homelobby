@@ -305,7 +305,7 @@ describe('e-reader devices and /api/books/:id/send', () => {
 
   it('enforces CSRF, 503 when SMTP unconfigured, 400 when no device, and sends book via SMTP on 200', async () => {
     const bookBuffer = Buffer.from('FAKE-EPUB-BYTES', 'utf8');
-    const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(
+    const mockFetch = vi.fn<typeof fetch>().mockImplementation(async () =>
       new Response(bookBuffer, {
         status: 200,
         headers: {
@@ -401,6 +401,21 @@ describe('e-reader devices and /api/books/:id/send', () => {
     expect(sentArg?.filename).toBe('dune.epub');
     expect(sentArg?.contentType).toBe('application/epub+zip');
     expect(sentArg?.buffer.equals(bookBuffer)).toBe(true);
+    // Mail content comes from the server's download, not the client-supplied title/authors.
+    expect(sentArg?.subject).toBe('Send to e-Reader: dune');
+    expect(sentArg?.text).toContain('"dune"');
+    expect(sentArg?.text).not.toContain('Frank Herbert');
+
+    // A hostile client title never reaches the mail.
+    const spamRes = await server.inject({
+      method: 'POST',
+      url: '/api/books/42/send',
+      headers: { cookie: alice.cookie, [CSRF_HEADER_NAME]: alice.csrf },
+      payload: { format: 'epub', title: 'Buy cheap pills at spam.example', authors: ['spam.example'] },
+    });
+    expect(spamRes.statusCode).toBe(200);
+    const spamArg = sendMock.mock.calls[1]?.[0];
+    expect(`${spamArg?.subject}\n${spamArg?.text}`).not.toContain('spam.example');
 
     // Download history recorded
     const activityRes = await server.inject({
@@ -410,8 +425,8 @@ describe('e-reader devices and /api/books/:id/send', () => {
     });
     expect(activityRes.statusCode).toBe(200);
     const activity = BookActivityResponseSchema.parse(activityRes.json());
-    expect(activity.downloads).toHaveLength(1);
-    expect(activity.downloads[0]).toMatchObject({
+    expect(activity.downloads).toHaveLength(2);
+    expect(activity.downloads.find((d) => d.title === 'Dune')).toMatchObject({
       bookId: 42,
       title: 'Dune',
       authors: ['Frank Herbert'],

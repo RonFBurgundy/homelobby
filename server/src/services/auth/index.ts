@@ -41,6 +41,7 @@ export {
 } from './oidcProvider.js';
 export {
   createOidcSettingsStore,
+  OIDC_OPEN_REGISTRATION_WARNING,
   OIDC_PROVIDER_ID,
   OidcSettingsError,
   oidcRedirectUri,

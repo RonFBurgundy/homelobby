@@ -10,7 +10,7 @@ import {
 } from '@homelobby/shared';
 import { getUserById } from '../db/index.js';
 import { ipOnlyRateLimit } from '../security/rateLimit.js';
-import { createAuthPreHandlers } from '../security/sessions.js';
+import { createAuthPreHandlers, revokeAllUserSessions, revokeOtherUserSessions } from '../security/sessions.js';
 import type { TotpCheckResult, TotpService } from '../services/totp/index.js';
 import { parsePositiveIntParam, requireSession } from './shared.js';
 
@@ -112,7 +112,13 @@ export async function registerTotpRoutes(app: FastifyInstance, opts: TotpRoutesO
         return reply.code(failure.status).send({ error: failure.error });
       }
       opts.totp.remove(user.id);
-      request.log.info({ userId: user.id, method: check.method }, 'Authenticator app disabled');
+      const revoked = request.authSession
+        ? revokeOtherUserSessions(opts.db, user.id, request.authSession.rawToken, opts.sessionSecret)
+        : 0;
+      request.log.info(
+        { userId: user.id, method: check.method, revokedSessions: revoked },
+        'Authenticator app disabled',
+      );
       return { ok: true };
     },
   );
@@ -154,8 +160,9 @@ export async function registerTotpRoutes(app: FastifyInstance, opts: TotpRoutesO
       const userId = parsePositiveIntParam(request.params.id);
       if (userId === null) return reply.code(400).send({ error: 'Invalid user ID' });
       const removed = opts.totp.remove(userId);
+      const revoked = revokeAllUserSessions(opts.db, userId);
       request.log.info(
-        { adminUserId: request.authSession?.user.id, targetUserId: userId, removed },
+        { adminUserId: request.authSession?.user.id, targetUserId: userId, removed, revokedSessions: revoked },
         'Admin reset authenticator app',
       );
       return { ok: true, removed };

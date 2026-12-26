@@ -9,7 +9,10 @@ import {
   updateOidcConfig,
 } from '../services';
 import { FeatureSwitch } from './FeaturesSection';
-import { buildOidcPatch, draftFromConfig, type OidcDraft } from './signInForm';
+import { buildOidcPatch, draftFromConfig, splitGroups, type OidcDraft } from './signInForm';
+
+const OPEN_REGISTRATION_NOTE =
+  'OIDC auto-register is on with no allowed groups: anyone who can sign in to the identity provider gets an account';
 
 const CONTROL_CLASS =
   'h-11 w-full rounded-ctl border border-line bg-elevated px-3 text-xs text-ink focus:border-amber focus:outline-none disabled:cursor-not-allowed disabled:opacity-50';
@@ -220,6 +223,15 @@ export function OidcForm({
         disabled={off}
         onChange={(autoRegister) => set({ autoRegister })}
       />
+      {draft.enabled && draft.autoRegister && splitGroups(draft.allowedGroups).length === 0 ? (
+        <p
+          id="signin-oidc-open-registration"
+          role="note"
+          className="rounded-card border border-amber/40 bg-amber/10 p-3 text-xs text-amber"
+        >
+          {OPEN_REGISTRATION_NOTE}
+        </p>
+      ) : null}
       <ToggleRow
         id="signin-oidc-match-email"
         label="Match existing users by verified email"
