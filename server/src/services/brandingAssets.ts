@@ -245,6 +245,9 @@ export function sanitizeSvg(input: Buffer): { ok: true; data: Buffer } | { ok: f
   if (!stable) {
     return { ok: false, reason: 'SVG contains nested comments or processing instructions' };
   }
+  if (withoutCommentsAndPi.includes('<!--') || withoutCommentsAndPi.includes('<?')) {
+    return { ok: false, reason: 'SVG contains an unterminated comment or processing instruction' };
+  }
 
   const out: string[] = [];
   // Stack tracks whether each open element is being kept (true) or stripped (false).
