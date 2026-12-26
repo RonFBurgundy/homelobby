@@ -11,6 +11,10 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+### Added
+- Getting started guide: signing in, finding and requesting titles, the watchlist, reporting problems and notifications.
+- Report a problem guide, including a note for people who watch in Plex.
+
 ## [0.1.0] - 2026-12-26
 
 The first release.

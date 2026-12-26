@@ -30,6 +30,17 @@ PLEX_MACHINE_ID=
 - Leave `PLEX_MACHINE_ID` blank unless you want to pin it manually — Home Lobby reads it from `PLEX_SERVER_URL/identity` on first sign-in.
 - How to find `PLEX_SERVER_TOKEN`: open Plex Web, open any media item's **Get Info > View XML**, and copy the `X-Plex-Token` value from the URL.
 
+### Plex issue reports
+
+When Plex is set up, the reports your users make with Plex's own **Report an issue** button show up on Home Lobby's Issues page. Nothing extra to configure; it uses `PLEX_SERVER_TOKEN`.
+
+- Home Lobby checks plex.tv every 5 minutes and keeps only reports for your server.
+- Each report shows the title, season and episode, the user's note and who sent it. If the item is gone from your library, it shows as "Item no longer in library".
+- Admins get a notification for each new report (email is on by default; change it in **Account → Notifications**). The first sync imports existing reports without notifying.
+- The reporter sees their own reports, matched by their Plex username.
+- Resolve reports in Home Lobby. Plex has no way to close a report, so they stay open in Plex itself.
+- plex.tv's reports API isn't documented. If it changes or is unreachable, reports already synced keep showing and the sync tries again later.
+
 ---
 
 ## Jellyfin (sign-in and library availability)
@@ -413,7 +424,7 @@ SMTP_FROM=homelobby@example.com
 
 The in-app **Guides** tab (Kindle and Kobo setup) is filled from your server config: it shows the bare address from `SMTP_FROM` (for `Home Lobby <books@example.com>` it shows `books@example.com`) and the 50 MB attachment limit, to signed-in users only. If `SMTP_HOST`/`SMTP_FROM` are not set, the guides say email sending is unavailable and only the download/USB route applies.
 
-To add a launchpad service card that opens a guide directly, point it at `https://<your-host>/?guide=kindle` or `https://<your-host>/?guide=kobo`.
+To add a launchpad service card that opens a guide directly, point it at `https://<your-host>/?guide=kindle` or `https://<your-host>/?guide=kobo`. The same works for the other guides, such as `?guide=getting-started` and `?guide=report-problems`.
 
 ---
 

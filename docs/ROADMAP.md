@@ -32,6 +32,8 @@ These integrations are implemented in Home Lobby today:
 | **Watch Stats** | **Tautulli, Jellystat** | Per-user watch stats scoped strictly to the signed-in user: Tautulli for Plex accounts, Jellystat v2 for Jellyfin accounts |
 | **Status & Launchpad** | **Uptime Kuma + Service Launchpad** | Built-in SSRF-guarded health probes, Uptime Kuma status pages and incident banners, visibility-scoped app cards, native-app links, announcements |
 | **Discover** | **Recommendations and library formats** | Personal recommendations row and a unified formats panel per title |
+| **Issues** | **Every request backend + Home Lobby + Plex** | One Issues page with real titles, covers and episodes; Seerr, Ombi and TrackSeerr issues, Home Lobby's own book and music reports, and Plex "Report an issue" reports synced from plex.tv |
+| **Watchlist** | **Home Lobby + Plex** | Home Lobby-owned watchlist; Plex users see and edit their real Plex watchlist |
 
 ---
 
