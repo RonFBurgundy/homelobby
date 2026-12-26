@@ -50,14 +50,14 @@ homelobby/
 │       ├── hooks/           # Custom data & state hooks
 │       └── services/        # Typed fetch client
 ├── docs/                    # Documentation
-├── Dockerfile               # Multi-stage node:20-slim, non-root uid 1000
+├── Dockerfile               # Multi-stage node:26-slim, non-root uid 1000
 └── docker-compose.yml       # Single hardened container behind reverse proxy
 ```
 
 ## 3. Security Model (Single Hardened Container)
 
 Because Home Lobby does not touch media files, download clients, or host administration, a single hardened container (exposed directly via Cloudflare Tunnel or behind a reverse proxy) is the right security boundary:
-- Non-root `node:20-slim` container (uid 1000), no Docker socket, no shell execution.
+- Non-root `node:26-slim` container (uid 1000), no Docker socket, no shell execution.
 - Signed `HttpOnly` / `SameSite=Lax` session cookies backed by SQLite sessions (instant revocation).
 - Strict SSRF guard on all admin-configured outbound URLs.
 - All secrets (`SESSION_SECRET`, `PLEX_SERVER_TOKEN`, `TAUTULLI_API_KEY`, and the other integration keys) stay server-side and are redacted from logs.
