@@ -81,6 +81,7 @@ describe('GuidesView', () => {
         config={{ senderEmail: null, ereaderSendingEnabled: false, maxAttachmentMb: 50, authenticatorRecommended: true }}
         loading={false}
         error={null}
+        initialGuide="kindle"
         onOpenAccountSection={vi.fn()}
       />,
     );

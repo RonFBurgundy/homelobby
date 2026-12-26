@@ -2,6 +2,8 @@ import type { GuidesConfigResponse } from '@homelobby/shared';
 
 export type EreaderGuideId = 'kindle' | 'kobo';
 export type StaticGuideId =
+  | 'getting-started'
+  | 'report-problems'
   | 'audio-players'
   | 'comic-readers'
   | 'subsonic-apps'
@@ -12,6 +14,8 @@ export type GuideActionId = 'open-ereaders' | 'open-security';
 
 /** Every guide id, in tab order. */
 export const GUIDE_IDS: ReadonlyArray<GuideId> = [
+  'getting-started',
+  'report-problems',
   'kindle',
   'kobo',
   'audio-players',
@@ -23,6 +27,7 @@ export const GUIDE_IDS: ReadonlyArray<GuideId> = [
 
 /** Page features that make a guide relevant; absent means the guide is for everyone. */
 export const GUIDE_FEATURES: Readonly<Partial<Record<GuideId, readonly string[]>>> = {
+  'report-problems': ['issues'],
   kindle: ['ereader_delivery'],
   kobo: ['ereader_delivery'],
   'audio-players': ['audiobooks', 'podcasts'],
@@ -188,6 +193,60 @@ function koboSteps(config: GuidesConfigResponse): GuideStep[] {
 }
 
 const STATIC_STEPS: Readonly<Record<StaticGuideId, ReadonlyArray<GuideStep>>> = {
+  'getting-started': [
+    {
+      id: 'gs-signin',
+      title: 'Sign in once',
+      text: "Use the same account you use for the media server. Home Lobby remembers you on this device. To open it like an app, use Add to Home Screen from your browser's share or menu button.",
+    },
+    {
+      id: 'gs-discover',
+      title: 'Find something',
+      text: "Discover shows what's new and trending across movies, TV, music and books. The search box looks through all of it at once. A green dot on a cover means it's already in the library.",
+    },
+    {
+      id: 'gs-request',
+      title: 'Ask for it',
+      text: "Open a title and press Request. You can follow it in My Requests, and you'll get a notification when it's ready.",
+    },
+    {
+      id: 'gs-watchlist',
+      title: 'Save it for later',
+      text: "The bookmark button adds a title to your watchlist. If you sign in with Plex, it's your real Plex watchlist.",
+    },
+    {
+      id: 'gs-report',
+      title: 'Something wrong?',
+      text: 'Press Report an issue on the title, or on the request in My Requests. The Report a problem guide has the details.',
+    },
+    {
+      id: 'gs-notifications',
+      title: 'Notifications',
+      text: 'The bell at the top shows request updates and replies. In Account you can also get them by email or send them to Discord, Slack or ntfy.',
+    },
+  ],
+  'report-problems': [
+    {
+      id: 'rp-where',
+      title: 'Report it here',
+      text: "Wrong movie, bad audio, missing subtitles, a book that won't open: report it in Home Lobby. The admin sees it right away, with the exact title.",
+    },
+    {
+      id: 'rp-how',
+      title: 'How to report',
+      text: "Open the title, or the request in My Requests, and press Report an issue. Pick what's wrong and add a short note. For a TV show, pick the season and episode.",
+    },
+    {
+      id: 'rp-follow',
+      title: 'Follow up',
+      text: "Your reports are on the Issues page. Some have a conversation where the admin can reply and you can answer, and you'll get a notification when they do.",
+    },
+    {
+      id: 'rp-plex',
+      title: 'Watching in Plex?',
+      text: "Plex's own Report an issue button works too, and those reports show up here. Reporting in Home Lobby lets you pick the exact problem and keep a conversation going.",
+    },
+  ],
   'audio-players': [
     {
       id: 'audio-what',
