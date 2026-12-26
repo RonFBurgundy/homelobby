@@ -42,6 +42,7 @@ import {
   PLEX_PROVIDER_ID,
 } from '../services/auth/index.js';
 import type { PlexAuthClient } from '../services/plexAuth.js';
+import type { PlexUserTokenStore } from '../services/plexUserTokens/index.js';
 import { createFailureLimiter } from '../security/failureLimiter.js';
 import { ipOnlyRateLimit } from '../security/rateLimit.js';
 import { createAdminBootstrap } from '../services/auth/adminBootstrap.js';
@@ -69,6 +70,7 @@ export interface AuthRoutesOptions {
   readonly totp?: TotpService;
   /** App name used as the authenticator issuer label. */
   readonly appName?: () => string;
+  readonly plexUserTokens?: PlexUserTokenStore;
   readonly onSignIn?: (user: AuthUser, providerId: string) => void;
 }
 
@@ -182,6 +184,7 @@ export async function registerAuthRoutes(
       createPlexAuthProvider(
         opts.plexAuth,
         () => opts.config.plexServerUrl.length > 0 && opts.config.plexServerToken.length > 0,
+        { tokens: opts.plexUserTokens },
       ),
     );
   }
@@ -933,6 +936,7 @@ export async function registerAuthRoutes(
       if (!authSession) return;
 
       const revokedCount = revokeAllUserSessions(opts.db, authSession.user.id);
+      opts.plexUserTokens?.remove(opts.db, authSession.user.id);
       clearSessionCookie(request, reply, opts.config);
       return { ok: true, revokedCount };
     },
@@ -950,6 +954,7 @@ export async function registerAuthRoutes(
       }
 
       const revokedCount = revokeAllUserSessions(opts.db, userId);
+      opts.plexUserTokens?.remove(opts.db, userId);
       return { ok: true, revokedCount };
     },
   );

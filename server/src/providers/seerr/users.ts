@@ -14,6 +14,10 @@ export interface SeerrUsers {
     user: AuthUser,
     opts?: { readonly autoImport?: boolean },
   ): Promise<number | undefined>;
+  resolveSeerrUserIdStrict(
+    user: AuthUser,
+    opts?: { readonly autoImport?: boolean },
+  ): Promise<number | undefined>;
   listSeerrUsers(opts?: { readonly forceRefresh?: boolean }): Promise<ReadonlyArray<RawSeerrUser>>;
   ensureAccount(user: AuthUser): Promise<AccountLinkResult>;
 }
@@ -122,18 +126,22 @@ export function createSeerrUsers(ctx: SeerrTransport): SeerrUsers {
   let cachedUsers: RawSeerrUser[] | null = null;
   let cachedUsersAtMs = 0;
 
-  async function loadSeerrUsers(forceRefresh: boolean): Promise<ReadonlyArray<RawSeerrUser> | null> {
+  async function fetchSeerrUsers(forceRefresh: boolean): Promise<ReadonlyArray<RawSeerrUser>> {
     const now = Date.now();
     if (!forceRefresh && cachedUsers && now - cachedUsersAtMs <= USER_CACHE_TTL_MS) {
       return cachedUsers;
     }
+    const payload = await ctx.requestJson<{ results?: RawSeerrUser[] }>(SEERR_USERS_PATH, {
+      searchParams: { take: '1000' },
+    });
+    cachedUsers = Array.isArray(payload.results) ? payload.results : [];
+    cachedUsersAtMs = now;
+    return cachedUsers;
+  }
+
+  async function loadSeerrUsers(forceRefresh: boolean): Promise<ReadonlyArray<RawSeerrUser> | null> {
     try {
-      const payload = await ctx.requestJson<{ results?: RawSeerrUser[] }>(SEERR_USERS_PATH, {
-        searchParams: { take: '1000' },
-      });
-      cachedUsers = Array.isArray(payload.results) ? payload.results : [];
-      cachedUsersAtMs = now;
-      return cachedUsers;
+      return await fetchSeerrUsers(forceRefresh);
     } catch (error) {
       ctx.logWarn(
         { error: error instanceof Error ? error.message : String(error) },
@@ -228,6 +236,33 @@ export function createSeerrUsers(ctx: SeerrTransport): SeerrUsers {
     return match?.id;
   }
 
+  async function resolveSeerrUserIdStrict(
+    user: AuthUser,
+    opts?: { readonly autoImport?: boolean },
+  ): Promise<number | undefined> {
+    const wasFresh = cachedUsers === null || Date.now() - cachedUsersAtMs > USER_CACHE_TTL_MS;
+    const users = await fetchSeerrUsers(false);
+    const initialMatch = findMatchingSeerrUser(users, user);
+    if (initialMatch?.id !== undefined) {
+      return initialMatch.id;
+    }
+
+    if (!wasFresh) {
+      const refreshed = await fetchSeerrUsers(true);
+      const refreshedMatch = findMatchingSeerrUser(refreshed, user);
+      if (refreshedMatch?.id !== undefined) {
+        return refreshedMatch.id;
+      }
+    }
+
+    if (opts?.autoImport === true) {
+      const imported = await importFromPlex(user);
+      return imported?.id;
+    }
+
+    return undefined;
+  }
+
   function seerrIdentity(seerrUserId: number): NonNullable<AccountLinkResult['identity']> {
     const raw = cachedUsers?.find((entry) => entry.id === seerrUserId);
     const username = raw?.plexUsername ?? raw?.username ?? raw?.displayName ?? undefined;
@@ -276,6 +311,7 @@ export function createSeerrUsers(ctx: SeerrTransport): SeerrUsers {
   return {
     resolveSeerrUser,
     resolveSeerrUserId,
+    resolveSeerrUserIdStrict,
     listSeerrUsers,
     ensureAccount,
   };

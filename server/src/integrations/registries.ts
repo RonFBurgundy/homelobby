@@ -17,6 +17,10 @@ import {
 } from '../services/bookLibrary/registry.js';
 import { createMediaBackendRegistry } from '../services/mediaBackends/registry.js';
 import { createMediaAvailabilitySourceRegistry } from '../services/mediaAvailability/registry.js';
+import {
+  createWatchlistImportRegistry,
+  createWatchlistSourceRegistry,
+} from '../services/watchlist/registry.js';
 import { createMusicLibrarySourceRegistry } from '../services/musicLibrary/registry.js';
 import { createIssueProviderRegistry } from '../services/issues/registry.js';
 import { createLibraryTitleSourceRegistry } from '../services/libraryIndex/registry.js';
@@ -146,6 +150,8 @@ const fillers: Fillers = {
   mediaBackends: (r, d, s) => registerCapability(d, 'mediaBackends', r, s),
   musicLibrarySources: (r, d, s) => registerCapability(d, 'musicLibrarySources', r, s),
   mediaAvailability: (r, d, s) => registerCapability(d, 'mediaAvailability', r, s),
+  watchlistSources: (r, d, s) => registerCapability(d, 'watchlistSources', r, s),
+  watchlistImports: (r, d, s) => registerCapability(d, 'watchlistImports', r, s),
   collectionGaps: (r, d, s) => registerCapability(d, 'collectionGaps', r, s),
   musicTaste: (r, d, s) => registerCapability(d, 'musicTaste', r, s),
   uptimeSources: (r, d, s) => registerCapability(d, 'uptimeSources', r, s),
@@ -207,6 +213,8 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     mediaBackends: provided.mediaBackends ?? createMediaBackendRegistry(),
     musicLibrarySources: provided.musicLibrarySources ?? createMusicLibrarySourceRegistry(),
     mediaAvailability: provided.mediaAvailability ?? createMediaAvailabilitySourceRegistry(),
+    watchlistSources: provided.watchlistSources ?? createWatchlistSourceRegistry(),
+    watchlistImports: provided.watchlistImports ?? createWatchlistImportRegistry(),
     collectionGaps: provided.collectionGaps ?? createCollectionGapSourceRegistry(),
     musicTaste: provided.musicTaste ?? createMusicTasteSourceRegistry(),
     uptimeSources: provided.uptimeSources ?? createUptimeSourceRegistry(),
@@ -264,6 +272,12 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
       }
       if (!provided.mediaAvailability) {
         fillers.mediaAvailability(registries.mediaAvailability, descriptors, shared, o);
+      }
+      if (!provided.watchlistSources) {
+        fillers.watchlistSources(registries.watchlistSources, descriptors, shared, o);
+      }
+      if (!provided.watchlistImports) {
+        fillers.watchlistImports(registries.watchlistImports, descriptors, shared, o);
       }
       if (!provided.collectionGaps) {
         fillers.collectionGaps(registries.collectionGaps, descriptors, shared, o);

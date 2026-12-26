@@ -15,13 +15,13 @@ DELETE /api/books/bookmarks/:bookId
 DELETE /api/books/ereaders/:id
 DELETE /api/requests/books/:id
 DELETE /api/requests/media/requests/:id
-DELETE /api/requests/media/watchlist/:tmdbId
 DELETE /api/requests/music/concerts/saved/:eventId
 DELETE /api/requests/music/mixes/:id
 DELETE /api/requests/music/playlists/:id
 DELETE /api/requests/music/requests/:id
 DELETE /api/saved/:kind/:itemId
 DELETE /api/taste/feedback/:kind/:key
+DELETE /api/watchlist/:tmdbId
 GET /api/account/discover-layout
 GET /api/account/music/favorite-artists
 GET /api/account/music/favorite-artists/ratings
@@ -126,7 +126,6 @@ GET /api/requests/media/request-options
 GET /api/requests/media/requests
 GET /api/requests/media/studio/:id
 GET /api/requests/media/studios
-GET /api/requests/media/watchlist
 GET /api/requests/music
 GET /api/requests/music/account
 GET /api/requests/music/artist-profile
@@ -162,6 +161,7 @@ GET /api/taste/settings
 GET /api/taste/sources
 GET /api/theme
 GET /api/upgrades
+GET /api/watchlist
 PATCH /api/admin/requests/books/issues/:id
 PATCH /api/admin/services/:id
 PATCH /api/admin/upgrades/donations/:id
@@ -218,7 +218,6 @@ POST /api/requests/media
 POST /api/requests/media/issues
 POST /api/requests/media/issues/:id/comments
 POST /api/requests/media/issues/:id/status
-POST /api/requests/media/watchlist
 POST /api/requests/music
 POST /api/requests/music/for-me/refresh
 POST /api/requests/music/issues
@@ -232,6 +231,7 @@ POST /api/requests/music/requests/batch
 POST /api/taste/events
 POST /api/taste/feedback
 POST /api/title-links/resolve
+POST /api/watchlist
 PUT /api/account/discover-layout
 PUT /api/account/music/favorite-artists
 PUT /api/account/notifications/apprise

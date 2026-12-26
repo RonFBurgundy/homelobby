@@ -23,7 +23,6 @@ const SEERR_BACKEND: MediaBackendInfo = {
     editSeasons: true,
     request4k: true,
     cancelOwn: true,
-    watchlist: true,
   },
   viewer: {
     request4kMovie: true,
@@ -38,7 +37,6 @@ const OMBI_BACKEND: MediaBackendInfo = {
     editSeasons: false,
     request4k: false,
     cancelOwn: true,
-    watchlist: false,
   },
   viewer: {
     request4kMovie: false,

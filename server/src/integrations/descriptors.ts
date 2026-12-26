@@ -58,6 +58,7 @@ import {
   createCalibreWebAvailabilityChecker,
 } from '../services/availability/checkers.js';
 import { createOmbiClient, type OmbiClient } from '../providers/ombi.js';
+import { createPlexWatchlistAdapter } from '../providers/plexWatchlist.js';
 import {
   createOmbiMediaBackend,
   OMBI_MEDIA_BACKEND_PRIORITY,
@@ -66,6 +67,7 @@ import {
 } from '../services/mediaBackends/sources/ombi.js';
 import { createOmbiIssueProvider } from '../services/issues/sources/ombi.js';
 import { createSeerrMediaBackend } from '../services/mediaBackends/sources/seerr.js';
+import { createSeerrWatchlistImportSource } from '../services/watchlist/sources/seerrImport.js';
 import { createOmbiRequestSource } from '../services/requests/sources/ombi.js';
 import { createOmbiQuotaSource } from '../services/quotas/ombi.js';
 import { createAudiobookRequestBackend } from '../services/bookFulfilment/sources/audiobookrequest.js';
@@ -154,7 +156,21 @@ export const plexDescriptor: IntegrationDescriptor = {
         createPlexAuthProvider(
           core.plexAuth,
           () => core.config.plexServerUrl.length > 0 && core.config.plexServerToken.length > 0,
+          { tokens: core.plexUserTokens },
         ),
+      ),
+    watchlistSources: (registry, { core }) =>
+      registry.register(
+        createPlexWatchlistAdapter({
+          db: core.db,
+          tokens: core.plexUserTokens,
+          isConfigured: () =>
+            core.config.plexServerUrl.length > 0 && core.config.plexServerToken.length > 0,
+          clientIdentifier: core.config.plexClientIdentifier,
+          logger: core.logger,
+          fetchImpl: core.fetchFor?.('plex'),
+          readOnly: core.config.readOnly,
+        }),
       ),
   },
   create: () => ({}),
@@ -304,6 +320,9 @@ export const seerrDescriptor: IntegrationDescriptor<MediaRequestProvider> = {
     },
     candidateSources: (registry, { client }) => {
       if (client) registry.register(createSeerrCandidateSource({ seerr: client }));
+    },
+    watchlistImports: (registry, { client }) => {
+      if (client) registry.register(createSeerrWatchlistImportSource(client));
     },
     notificationSources: (registry) => registry.register(seerrNotificationSource),
     webhookAdapters: (registry) => registry.register(seerrWebhookAdapter),

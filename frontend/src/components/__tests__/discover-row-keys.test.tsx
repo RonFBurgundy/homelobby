@@ -178,7 +178,7 @@ interface UnifiedRowsData {
 function buildUnifiedRows(data: UnifiedRowsData, a: UnifiedRowsActions): UnifiedRowEntry[] {
   return composeUnifiedRows({
     recent: buildRecentRows(data.recentRequests, a),
-    watchlist: buildWatchlistRows(data.watchlist, data.seerrConfigured, a),
+    watchlist: buildWatchlistRows(data.watchlist, null, null, { ...a, signInAgain: () => undefined }),
     seerr: buildSeerrRows(data.seerrConfigured, data.seerrSplit, a),
     browse: buildBrowseRows(data.browseEntities),
     music: buildMusicRows(data.topMusicRows, a),
@@ -298,6 +298,7 @@ describe('Discover unified (all) row keys', () => {
       {
         ...fullData(),
         recentRequests: [],
+        watchlist: [],
         seerrConfigured: false,
         browseEntities: {},
         topMusicRows: [],

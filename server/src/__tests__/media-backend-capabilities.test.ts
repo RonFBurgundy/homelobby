@@ -140,7 +140,6 @@ describe('media backend capabilities', () => {
         editSeasons: true,
         request4k: true,
         cancelOwn: true,
-        watchlist: true,
       },
       viewer: {
         request4kMovie: false,
@@ -220,7 +219,6 @@ describe('media backend capabilities', () => {
         editSeasons: false,
         request4k: false,
         cancelOwn: true,
-        watchlist: false,
       },
       viewer: {
         request4kMovie: false,
@@ -236,23 +234,6 @@ describe('media backend capabilities', () => {
     });
     expect(seasonsRes.statusCode).toBe(409);
     expect(seasonsRes.json()).toEqual({ error: 'Editing seasons is not supported by Ombi' });
-
-    const watchlistAddRes = await app.inject({
-      method: 'POST',
-      url: '/api/requests/media/watchlist',
-      headers: auth.headers,
-      payload: { tmdbId: 603, mediaType: 'movie' },
-    });
-    expect(watchlistAddRes.statusCode).toBe(409);
-    expect(watchlistAddRes.json()).toEqual({ error: 'Watchlist is not supported by Ombi' });
-
-    const watchlistDelRes = await app.inject({
-      method: 'DELETE',
-      url: '/api/requests/media/watchlist/603',
-      headers: auth.headers,
-    });
-    expect(watchlistDelRes.statusCode).toBe(409);
-    expect(watchlistDelRes.json()).toEqual({ error: 'Watchlist is not supported by Ombi' });
     expect(seerrCalls).toHaveLength(0);
 
     const req4kRes = await app.inject({
@@ -310,7 +291,6 @@ describe('media backend capabilities', () => {
         editSeasons: true,
         request4k: false,
         cancelOwn: false,
-        watchlist: true,
       },
       isConfigured: () => true,
       discover: async (params) => ({
@@ -372,7 +352,6 @@ describe('media backend capabilities', () => {
         editSeasons: true,
         request4k: false,
         cancelOwn: false,
-        watchlist: true,
       },
       viewer: {
         request4kMovie: false,

@@ -400,5 +400,22 @@ describe('sign-in gates', () => {
       expect(warn).toHaveBeenCalledTimes(1);
       expect(JSON.stringify(warn.mock.calls[0])).not.toContain('hooks.example');
     });
+
+    it('warns about an unopenable sealed plex_user_tokens row', () => {
+      const user = upsertUser(db, { plexUserId: 'px', username: 'px', email: null, thumb: null, role: 'user' });
+      const now = new Date().toISOString();
+      db.prepare(
+        'INSERT INTO plex_user_tokens (user_id, plex_user_id, sealed_token, updated_at) VALUES (?, ?, ?, ?)',
+      ).run(user.id, 'px', sealSecret('plex-user-token-secret', SECRET, 'plex-user-token'), now);
+
+      const warn = vi.fn();
+      expect(checkSealedSecrets(db, SECRET, { warn }).unreadable).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
+
+      const report = checkSealedSecrets(db, 'a-different-session-secret-0123456789', { warn });
+      expect(report.unreadable).toEqual(['plex_user_tokens']);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warn.mock.calls[0])).not.toContain('plex-user-token-secret');
+    });
   });
 });

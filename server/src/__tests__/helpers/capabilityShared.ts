@@ -26,7 +26,14 @@ import {
   createMediaAvailabilityService,
   createMediaAvailabilitySourceRegistry,
 } from '../../services/mediaAvailability/index.js';
+import {
+  createLocalWatchlistAdapter,
+  createWatchlistImportRegistry,
+  createWatchlistService,
+  createWatchlistSourceRegistry,
+} from '../../services/watchlist/index.js';
 import { createFeatureService } from '../../services/features/index.js';
+import { createPlexUserTokenStore } from '../../services/plexUserTokens/index.js';
 import { createRequestSourceRegistry } from '../../services/requests/registry.js';
 import type { LibraryIndexService } from '../../services/libraryIndex/service.js';
 import type { NotificationService } from '../../services/notifications/types.js';
@@ -60,23 +67,38 @@ export function createTestShared(options: TestSharedOptions = {}): CapabilitySha
     config,
     db: openDatabase(':memory:'),
   });
+  const db = openDatabase(':memory:');
+  const logger = { warn: vi.fn() };
+  const mediaBackends = createMediaBackendRegistry();
+  const mediaAvailability = createMediaAvailabilityService({
+    sources: createMediaAvailabilitySourceRegistry(),
+    logger,
+  });
   const core: CoreServices = {
     config,
-    db: openDatabase(':memory:'),
-    logger: { warn: vi.fn() },
+    db,
+    logger,
     bookReconciler: stubOf<BookReconciler>({ reconcile: vi.fn(), reconcileAllOpen: vi.fn(), confirmAvailable: vi.fn(), idle: vi.fn() }),
     libraryIndex: stubOf<LibraryIndexService>({ refresh: vi.fn() }),
     notifications: stubOf<NotificationService>({ notify: vi.fn() }),
     requestSources: createRequestSourceRegistry(),
     bookFulfilment: createBookFulfilmentRegistry(),
-    mediaBackends: createMediaBackendRegistry(),
-    mediaAvailability: createMediaAvailabilityService({
-      sources: createMediaAvailabilitySourceRegistry(),
-      logger: { warn: vi.fn() },
+    mediaBackends,
+    mediaAvailability,
+    watchlist: createWatchlistService({
+      registry: createWatchlistSourceRegistry(),
+      imports: createWatchlistImportRegistry(),
+      local: createLocalWatchlistAdapter(db),
+      db,
+      mediaBackends,
+      mediaAvailability,
+      logger,
+      readOnly: config.readOnly,
     }),
     requestStatusWatcher: { id: 'request-status', intervalMs: 180_000, run: async () => undefined },
     features: featureService,
     plexAuth: stubOf<PlexAuthClient>({}),
+    plexUserTokens: createPlexUserTokenStore({ sessionSecret: config.sessionSecret, logger }),
     ...options.core,
   };
   return { clients, core };

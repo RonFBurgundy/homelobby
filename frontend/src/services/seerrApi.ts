@@ -11,7 +11,6 @@ import {
   SeerrStudioMediaResponseSchema,
   SeerrStudiosResponseSchema,
   RecommendationsResponseSchema,
-  SeerrWatchlistResponseSchema,
   SeerrCollectionSchema,
   SeerrMediaDetailSchema,
   SeerrPersonDetailSchema,
@@ -32,8 +31,6 @@ import {
   type SeerrStudioMediaResponse,
   type SeerrStudiosResponse,
   type RecommendationsResponse,
-  type SeerrWatchlistAdd,
-  type SeerrWatchlistResponse,
   type SeerrCollection,
   type SeerrMediaDetail,
   type SeerrPersonDetail,
@@ -264,13 +261,6 @@ export async function fetchSeerrMyIssues(
   return SeerrIssuesListResponseSchema.parse(data);
 }
 
-export async function fetchSeerrWatchlist(
-  fetchImpl: typeof fetch = fetch,
-): Promise<SeerrWatchlistResponse> {
-  const data = await requestJson('/api/requests/media/watchlist', { method: 'GET' }, fetchImpl);
-  return SeerrWatchlistResponseSchema.parse(data);
-}
-
 export async function fetchRecommendations(
   fetchImpl: typeof fetch = fetch,
 ): Promise<RecommendationsResponse> {
@@ -300,37 +290,4 @@ export async function fetchSeerrCollection(
     fetchImpl,
   );
   return SeerrCollectionSchema.parse(data);
-}
-
-/** Adds a title to the viewer's watchlist on the active media backend (needs `capabilities.watchlist`). */
-export async function addToSeerrWatchlist(
-  input: SeerrWatchlistAdd,
-  csrfToken: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<void> {
-  await requestVoid(
-    '/api/requests/media/watchlist',
-    {
-      method: 'POST',
-      headers: mutationHeaders(csrfToken),
-      body: JSON.stringify(input),
-    },
-    fetchImpl,
-  );
-}
-
-/** Removes a title (by TMDB id) from the viewer's watchlist on the active media backend. */
-export async function removeFromSeerrWatchlist(
-  tmdbId: number,
-  csrfToken: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<void> {
-  await requestVoid(
-    `/api/requests/media/watchlist/${tmdbId}`,
-    {
-      method: 'DELETE',
-      headers: mutationHeaders(csrfToken, false),
-    },
-    fetchImpl,
-  );
 }

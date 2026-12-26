@@ -45,6 +45,10 @@ import { migration as m055 } from './055_library_series_lookups.js';
 import { migration as m056 } from './056_service_launch_link_visibility.js';
 import { migration as m057 } from './057_onboarding_placements_override.js';
 import { migration as m058 } from './058_media_issues_kinds.js';
+import { migration as m059 } from './059_watchlist_items.js';
+import { migration as m060 } from './060_plex_user_tokens.js';
+import { migration as m061 } from './061_watchlist_imports.js';
+import { migration as m062 } from './062_plex_resign_in.js';
 import type { Migration } from './types.js';
 
 export type { Migration } from './types.js';
@@ -97,4 +101,8 @@ export const MIGRATIONS: readonly Migration[] = [
   m056,
   m057,
   m058,
+  m059,
+  m060,
+  m061,
+  m062,
 ];

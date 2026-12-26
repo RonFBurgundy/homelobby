@@ -89,9 +89,17 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerAuthProviderAdminRoutes } from './routes/authProviders.js';
 import { registerTotpRoutes } from './routes/totp.js';
 import { createTotpService } from './services/totp/index.js';
+import { createPlexUserTokenStore } from './services/plexUserTokens/index.js';
 import { registerBooksRoutes } from './routes/books.js';
 import { registerSavedRoutes } from './routes/saved.js';
+import { registerWatchlistRoutes } from './routes/watchlist.js';
 import { createCollectService } from './services/collect/index.js';
+import {
+  createLocalWatchlistAdapter,
+  createWatchlistService,
+  type WatchlistImportRegistry,
+  type WatchlistSourceRegistry,
+} from './services/watchlist/index.js';
 import { registerFeaturesRoutes } from './routes/features.js';
 import { registerUserDirectoryRoutes } from './routes/userDirectory.js';
 import {
@@ -305,6 +313,10 @@ export interface BuildAppOptions {
   /** Override the ebook / audiobook library registries (tests register extra sources). */
   readonly ebookLibrarySources?: EbookLibrarySourceRegistry;
   readonly audiobookLibrarySources?: AudiobookLibrarySourceRegistry;
+  /** Override the watchlist source registry (tests register extra adapters). */
+  readonly watchlistSources?: WatchlistSourceRegistry;
+  /** Override the watchlist import registry (tests register extra import sources). */
+  readonly watchlistImports?: WatchlistImportRegistry;
   /** Env read for `INBOUND_WEBHOOK_SECRET_*`; defaults to `process.env`. */
   readonly inboundWebhookEnv?: Record<string, string | undefined>;
   /** Override the collect kind list (tests register extra kinds). */
@@ -319,6 +331,8 @@ export interface BuildAppOptions {
   readonly extraTitleLinkAdapters?: readonly TitleLinkAdapter[];
   /** fetch used by the Uptime Kuma banner source (tests inject one so nothing leaves the process). */
   readonly bannerFetch?: typeof fetch;
+  /** fetch used by the Plex watchlist adapter (tests inject one so nothing leaves the process). */
+  readonly plexWatchlistFetch?: typeof fetch;
   /** Clock override for the upstream SWR response caches (tests). */
   readonly upstreamCacheNow?: () => number;
 }
@@ -636,6 +650,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       webhookAdapters: options.webhookAdapters,
       ebookLibrarySources: options.ebookLibrarySources,
       audiobookLibrarySources: options.audiobookLibrarySources,
+      watchlistSources: options.watchlistSources,
+      watchlistImports: options.watchlistImports,
       onboarding: options.onboardingRegistry,
     },
   });
@@ -714,7 +730,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const coreFetches: Readonly<Record<string, typeof fetch | undefined>> = {
     apprise: options.appriseFetch,
     'uptime-kuma': options.bannerFetch,
+    plex: options.plexWatchlistFetch,
   };
+  const mediaAvailability = createMediaAvailabilityService({
+    sources: registries.mediaAvailability,
+    logger: app.log,
+  });
+  const plexUserTokens = createPlexUserTokenStore({
+    sessionSecret: config.sessionSecret,
+    logger: app.log,
+  });
   const core: CoreServices = {
     config,
     db,
@@ -725,10 +750,21 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     requestSources: registries.requestSources,
     bookFulfilment: registries.bookFulfilment,
     mediaBackends: registries.mediaBackends,
-    mediaAvailability: createMediaAvailabilityService({ sources: registries.mediaAvailability, logger: app.log }),
+    mediaAvailability,
+    watchlist: createWatchlistService({
+      registry: registries.watchlistSources,
+      imports: registries.watchlistImports,
+      local: createLocalWatchlistAdapter(db),
+      db,
+      mediaBackends: registries.mediaBackends,
+      mediaAvailability,
+      logger: app.log,
+      readOnly: config.readOnly,
+    }),
     requestStatusWatcher,
     features,
     plexAuth,
+    plexUserTokens,
     upstreamCaches,
     fetchFor: (slug) => coreFetches[slug],
   };
@@ -755,6 +791,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     config,
     plexAuth,
+    plexUserTokens,
     authProviders,
     totp: totpService,
     onSignIn: (user, providerId) => {
@@ -916,6 +953,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerSavedRoutes(app, {
     db,
     collect,
+    sessionSecret: config.sessionSecret,
+  });
+  await registerWatchlistRoutes(app, {
+    db,
+    watchlist: core.watchlist,
     sessionSecret: config.sessionSecret,
   });
   const userDirectory =

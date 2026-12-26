@@ -203,7 +203,7 @@ OMBI_API_KEY=
 ```
 
 - **Treat the key as an admin key.** Ombi's key plus `UserName` can act as any Ombi user. It lives only in the environment; Home Lobby never logs it or returns it from its API. Home Lobby also refuses to map a regular Home Lobby user to an Ombi administrator.
-- Ombi alone is enough to browse (trending, popular, upcoming movies, popular TV, search), open a title, request movies and shows (all seasons or chosen seasons), see "My Requests" and cancel a pending request. The Seerr-only extras (genres, networks, studios, watchlists, issues, person and collection pages, recommendations) need Seerr.
+- Ombi alone is enough to browse (trending, popular, upcoming movies, popular TV, search), open a title, request movies and shows (all seasons or chosen seasons), see "My Requests" and cancel a pending request. The watchlist is Home Lobby's own and works with either backend. The Seerr-only extras (genres, networks, studios, issues, person and collection pages, recommendations) need Seerr.
 - **Both Seerr and Ombi configured:** one backend is active for browse, requests, "My Requests" and cancel. Seerr is active unless you set `OMBI_PREFERRED=true`, which makes Ombi active. Both always feed the Recently Requested list, the "your request is available" notifications and the quota display.
 - Ombi's own limits are shown as **Movies & TV (Ombi)** on the account page and enforced by Ombi; a refused request shows Ombi's message.
 - Users can cancel their own request only while it is pending. Ombi does not let regular users delete requests, so Home Lobby checks ownership and deletes it with the service key.

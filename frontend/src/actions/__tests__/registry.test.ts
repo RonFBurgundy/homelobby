@@ -415,7 +415,7 @@ describe('createDefaultTitleActionRegistry glob auto-registration', () => {
       mediaBackend: {
         id: 'seerr',
         label: 'Seerr',
-        capabilities: { editSeasons: true, request4k: true, cancelOwn: true, watchlist: true },
+        capabilities: { editSeasons: true, request4k: true, cancelOwn: true },
         viewer: { request4kMovie: true, request4kTv: true },
       },
     });

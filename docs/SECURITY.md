@@ -16,7 +16,9 @@ Home Lobby is built to be the only internet-facing container in your media stack
 
 **Authenticator app codes.** People can add a time-based code (TOTP) app and get 10 single-use recovery codes. Admins can require it for admin accounts and can reset a person's enrolment. Wrong codes are limited to 10 in 15 minutes. When an OpenID Connect ID token reports a second factor (an `amr` value such as `mfa`, `otp`, or `hwk`, or an `acr` value the admin listed), Home Lobby skips its own code step for people who have enrolled, unless an admin turns that trust off.
 
-**Sealed secrets.** `SESSION_SECRET` signs cookies and also encrypts authenticator secrets, recovery codes, and the OpenID Connect client secret stored in the database. See the hardening checklist for what happens when it changes.
+**Sealed secrets.** `SESSION_SECRET` signs cookies and also encrypts authenticator secrets, recovery codes, the OpenID Connect client secret, and each Plex user's own plex.tv token stored in the database.
+
+**Plex user tokens.** When someone signs in with Plex, Home Lobby keeps the token plex.tv issues to them, sealed, so it can show and change their own Plex watchlist. It is stored only after sign-in fully succeeds (including any authenticator code), is never returned by the API or logged, and is deleted when the person is removed, signs out everywhere, or an admin revokes their sessions. If plex.tv rejects it, Home Lobby forgets it and asks the person to sign in with Plex again. See the hardening checklist for what happens when it changes.
 
 **Sessions.** Sessions are signed, `HttpOnly`, `SameSite=Lax` cookies backed by rows in SQLite, so a session can be revoked immediately. Cookies are `Secure` by default in production.
 
@@ -47,7 +49,7 @@ See the [roadmap](ROADMAP.md) for the full list of out-of-scope services.
 ## Hardening checklist
 
 - Serve Home Lobby over HTTPS only, and set `APP_ORIGIN` to the exact public URL.
-- Use a long random `SESSION_SECRET` (`openssl rand -hex 32`) and keep it stable. It seals authenticator secrets, recovery codes and the OIDC client secret: rotating it signs everyone out, invalidates authenticator enrolments (admins reset them in Settings > Users; people enrol again) and requires re-entering the OIDC client secret. A startup warning names these effects if stored secrets no longer open.
+- Use a long random `SESSION_SECRET` (`openssl rand -hex 32`) and keep it stable. It seals authenticator secrets, recovery codes, the OIDC client secret and Plex user tokens: rotating it signs everyone out, stops Plex watchlist sync until each person signs in with Plex again, invalidates authenticator enrolments (admins reset them in Settings > Users; people enrol again) and requires re-entering the OIDC client secret. A startup warning names these effects if stored secrets no longer open.
 - Keep every backend service on a private network. Give Home Lobby read-only accounts where an integration allows it.
 - Set `TRUST_PROXY` to your proxy's address, and nothing broader. Without it behind a reverse proxy every visitor shares the proxy's IP, so the per-IP limits become one bucket for everyone (a startup-time warning is logged once when `X-Forwarded-For` is seen). Username and password sign-ins are also limited per account (10 failures in 15 minutes), independent of source address.
 - Forward-auth (`/api/auth/verify`) applies the same admin authenticator policy as the admin routes: with "require for admins" on, an admin who has not enrolled gets `403`. Service allowlists are keyed by sign-in identity (`<provider>:<id>`), so Plex, Jellyfin, Emby and OIDC users can all be listed. `Remote-Email` is sent only when the provider verified the address.

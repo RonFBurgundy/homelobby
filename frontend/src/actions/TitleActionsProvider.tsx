@@ -16,8 +16,10 @@ import {
   type QuotaGroup,
   type SaveItemRequest,
   type SavedItem,
+  type SeerrMediaItem,
   type SendBookToEreaderRequest,
   type SendBookToEreaderResponse,
+  type WatchlistResponse,
 } from '@homelobby/shared';
 import type { DetailOpenExtras, DetailRef } from '../detail';
 import { useFeatureChecker } from '../features';
@@ -26,11 +28,11 @@ import {
   deleteSavedItem,
   fetchAccountSummary,
   fetchEreaderSettings,
-  addToSeerrWatchlist,
+  addToWatchlist,
   fetchMediaBackendInfo,
   fetchSavedItems,
-  fetchSeerrWatchlist,
-  removeFromSeerrWatchlist,
+  fetchWatchlist,
+  removeFromWatchlist,
   resolveTitleLinks,
   saveItem,
   sendBookToEreader,
@@ -57,6 +59,22 @@ import type {
   WatchlistApi,
 } from './types';
 
+interface WatchlistState {
+  readonly items: readonly SeerrMediaItem[];
+  readonly provider: WatchlistResponse['provider'] | null;
+  readonly relink: WatchlistResponse['relink'];
+  readonly keys: ReadonlySet<string>;
+  readonly loaded: boolean;
+}
+
+const EMPTY_WATCHLIST_STATE: WatchlistState = {
+  items: [],
+  provider: null,
+  relink: null,
+  keys: new Set(),
+  loaded: false,
+};
+
 interface TitleActionsStore {
   readonly registry: TitleActionRegistry;
   readonly context: TitleActionContext;
@@ -68,6 +86,8 @@ interface TitleActionsStore {
   readonly reloadEreaders: () => Promise<void>;
   readonly reloadEreadersIfStale: () => void;
   readonly applyEreaderSettings: (settings: EreaderSettingsResponse) => void;
+  readonly watchlist: WatchlistState;
+  readonly reloadWatchlist: () => Promise<void>;
 }
 
 const TitleActionsReactContext = createContext<TitleActionsStore | null>(null);
@@ -206,9 +226,11 @@ export function TitleActionsProvider({
     mediaBackendProp ?? null,
   );
   const [reportModal, setReportModal] = useState<ReportModalState | null>(null);
-  const [watchlistKeys, setWatchlistKeys] = useState<ReadonlySet<string>>(new Set());
+  const [watchlistState, setWatchlistState] = useState<WatchlistState>(EMPTY_WATCHLIST_STATE);
   const [busyWatchlistKeys, setBusyWatchlistKeys] = useState<ReadonlySet<string>>(new Set());
   const [titleLinkVersion, setTitleLinkVersion] = useState<number>(0);
+  const watchlistInFlightRef = useRef<Promise<void> | null>(null);
+  const watchlistSeqRef = useRef<number>(0);
 
   const issuesEnabled =
     !skipFetch &&
@@ -400,51 +422,92 @@ export function TitleActionsProvider({
     // The version bump after every settled batch hands consumers a fresh lookup so they re-resolve.
   }, [titleLinkVersion]);
 
-  // Load the viewer's watchlist once, only when the active media backend can write to it.
-  const watchlistSupported = loadedMediaBackend?.capabilities.watchlist === true;
+  // Load the viewer's watchlist once when signed in and movies/TV is available, and expose reload().
+  const loadWatchlist = useCallback(
+    async (force: boolean): Promise<void> => {
+      if (userId === null || !canUseMoviesTv) {
+        watchlistSeqRef.current += 1;
+        watchlistInFlightRef.current = null;
+        if (mountedRef.current) {
+          setWatchlistState(EMPTY_WATCHLIST_STATE);
+        }
+        return;
+      }
+      if (!force && watchlistInFlightRef.current !== null) {
+        return watchlistInFlightRef.current;
+      }
+      const seq = ++watchlistSeqRef.current;
+      const pending = fetchWatchlist()
+        .then((res) => {
+          if (!mountedRef.current || seq !== watchlistSeqRef.current) {
+            return;
+          }
+          setWatchlistState({
+            items: res.items,
+            provider: res.provider,
+            relink: res.relink,
+            keys: new Set(res.items.map((item) => `${item.mediaType}:${item.id}`)),
+            loaded: true,
+          });
+        })
+        .catch((err: unknown) => {
+          if (mountedRef.current && seq === watchlistSeqRef.current) {
+            console.warn('[TitleActionsProvider] Failed to load watchlist:', err);
+          }
+        })
+        .finally(() => {
+          if (watchlistInFlightRef.current === pending) {
+            watchlistInFlightRef.current = null;
+          }
+        });
+      watchlistInFlightRef.current = pending;
+      return pending;
+    },
+    [userId, canUseMoviesTv],
+  );
+
+  const reloadWatchlist = useCallback((): Promise<void> => loadWatchlist(false), [loadWatchlist]);
+
   useEffect(() => {
-    if (skipFetch || userId === null || !watchlistSupported) {
-      setWatchlistKeys(new Set());
+    if (skipFetch) {
       return;
     }
-    let cancelled = false;
-    void fetchSeerrWatchlist()
-      .then((res) => {
-        if (!cancelled) {
-          setWatchlistKeys(new Set(res.items.map((item) => `${item.mediaType}:${item.id}`)));
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) console.warn('[TitleActionsProvider] Failed to load watchlist:', err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, skipFetch, watchlistSupported]);
+    if (userId === null || !canUseMoviesTv) {
+      watchlistSeqRef.current += 1;
+      watchlistInFlightRef.current = null;
+      setWatchlistState(EMPTY_WATCHLIST_STATE);
+      return;
+    }
+    void reloadWatchlist();
+  }, [userId, canUseMoviesTv, skipFetch, reloadWatchlist]);
 
   const watchlistApi = useMemo<WatchlistApi>(() => {
-    if (!watchlistSupported) return EMPTY_WATCHLIST;
     const keyOf = (mediaType: 'movie' | 'tv', tmdbId: number): string => `${mediaType}:${tmdbId}`;
     return {
-      has: (mediaType, tmdbId) => watchlistKeys.has(keyOf(mediaType, tmdbId)),
+      has: (mediaType, tmdbId) => watchlistState.keys.has(keyOf(mediaType, tmdbId)),
       isBusy: (mediaType, tmdbId) => busyWatchlistKeys.has(keyOf(mediaType, tmdbId)),
-      toggle: async (mediaType, tmdbId): Promise<void> => {
+      toggle: async (mediaType, tmdbId, title): Promise<void> => {
         if (!csrfToken) return;
         const key = keyOf(mediaType, tmdbId);
-        const adding = !watchlistKeys.has(key);
+        const adding = !watchlistState.keys.has(key);
+        const clean = title?.trim().slice(0, 300);
         setBusyWatchlistKeys((prev) => new Set(prev).add(key));
         try {
           if (adding) {
-            await addToSeerrWatchlist({ tmdbId, mediaType }, csrfToken);
+            await addToWatchlist(
+              { tmdbId, mediaType, ...(clean ? { title: clean } : {}) },
+              csrfToken,
+            );
           } else {
-            await removeFromSeerrWatchlist(tmdbId, csrfToken);
+            await removeFromWatchlist(mediaType, tmdbId, csrfToken);
           }
-          setWatchlistKeys((prev) => {
-            const next = new Set(prev);
-            if (adding) next.add(key);
-            else next.delete(key);
-            return next;
+          setWatchlistState((prev) => {
+            const nextKeys = new Set(prev.keys);
+            if (adding) nextKeys.add(key);
+            else nextKeys.delete(key);
+            return { ...prev, keys: nextKeys };
           });
+          await loadWatchlist(true);
         } finally {
           setBusyWatchlistKeys((prev) => {
             const next = new Set(prev);
@@ -454,7 +517,7 @@ export function TitleActionsProvider({
         }
       },
     };
-  }, [watchlistSupported, watchlistKeys, busyWatchlistKeys, csrfToken]);
+  }, [watchlistState.keys, busyWatchlistKeys, csrfToken, loadWatchlist]);
 
   const savedKeySet = useMemo(
     () => new Set(savedItems.map((entry) => savedKey(entry.kind, entry.itemId))),
@@ -600,6 +663,8 @@ export function TitleActionsProvider({
       reloadEreaders,
       reloadEreadersIfStale,
       applyEreaderSettings,
+      watchlist: watchlistState,
+      reloadWatchlist,
     }),
     [
       registry,
@@ -608,6 +673,8 @@ export function TitleActionsProvider({
       reloadEreaders,
       reloadEreadersIfStale,
       applyEreaderSettings,
+      watchlistState,
+      reloadWatchlist,
     ],
   );
 
@@ -787,6 +854,34 @@ export function useSharedEreaders(): SharedEreadersState | null {
       devices: store.context.ereaders.devices,
       reload: store.reloadEreaders,
       applySettings: store.applyEreaderSettings,
+    };
+  }, [store]);
+}
+
+export interface SharedWatchlistState {
+  readonly items: readonly SeerrMediaItem[];
+  readonly provider: WatchlistResponse['provider'] | null;
+  readonly relink: WatchlistResponse['relink'];
+  readonly loaded: boolean;
+  readonly reload: () => Promise<void>;
+}
+
+/**
+ * Shared watchlist state owned by `TitleActionsProvider`, or `null` outside the provider.
+ * Used by `useWatchlistRow` so Discover and title windows read/write ONE state.
+ */
+export function useSharedWatchlist(): SharedWatchlistState | null {
+  const store = useContext(TitleActionsReactContext);
+  return useMemo(() => {
+    if (store === null) {
+      return null;
+    }
+    return {
+      items: store.watchlist.items,
+      provider: store.watchlist.provider,
+      relink: store.watchlist.relink,
+      loaded: store.watchlist.loaded,
+      reload: store.reloadWatchlist,
     };
   }, [store]);
 }

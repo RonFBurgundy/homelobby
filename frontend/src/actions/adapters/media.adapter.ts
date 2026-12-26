@@ -90,8 +90,7 @@ function isRequestItemWrapper(value: unknown): value is RequestItemActionPayload
 }
 
 /**
- * Watchlist toggle for title windows; offered only when the active backend
- * declares `capabilities.watchlist` and the viewer can mutate.
+ * Watchlist toggle for title windows; offered for every movie/TV title.
  */
 function buildWatchlistAction(
   mediaType: 'movie' | 'tv',
@@ -100,9 +99,6 @@ function buildWatchlistAction(
   ctx: TitleActionContext,
   surfaces: TitleActionItem['surfaces'],
 ): TitleActionItem | null {
-  if (ctx.mediaBackend?.capabilities.watchlist !== true) {
-    return null;
-  }
   const onWatchlist = ctx.watchlist.has(mediaType, tmdbId);
   return {
     id: 'save',
@@ -118,7 +114,7 @@ function buildWatchlistAction(
     group: 'tool',
     priority: 20,
     onRun: async () => {
-      await ctx.watchlist.toggle(mediaType, tmdbId);
+      await ctx.watchlist.toggle(mediaType, tmdbId, title);
       ctx.toast.success(onWatchlist ? 'Removed from watchlist.' : 'Added to watchlist.');
     },
   };
@@ -433,7 +429,7 @@ function resolveDetailActions(
     }
   }
 
-  // 5. Watchlist toggle (Row 2 icon key), only when the backend declares `capabilities.watchlist`.
+  // 5. Watchlist toggle (Row 2 icon key).
   const watchlist = buildWatchlistAction(
     detail.mediaType,
     detail.id,

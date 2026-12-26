@@ -67,6 +67,8 @@ export interface MediaRequestBackend {
   discover(params: MediaBackendDiscoverParams): Promise<SeerrDiscoverResponse>;
   discoverHome(): Promise<SeerrHomeResponse>;
   getMediaDetail(mediaType: MediaRequestType, mediaId: number): Promise<SeerrMediaDetail | null>;
+  /** Optional: detail without extras (e.g. recommendations), cached briefly for list enrichment. */
+  getMediaSummary?(mediaType: MediaRequestType, mediaId: number): Promise<SeerrMediaDetail | null>;
   /** Throws `MediaBackendRefusal` for a refusal the user should see. */
   createRequest(user: AuthUser, input: CreateMediaRequest): Promise<CreateMediaRequestResponse>;
   listRequests(
@@ -86,12 +88,6 @@ export interface MediaRequestBackend {
     requestId: number,
     seasons: ReadonlyArray<number>,
   ): Promise<SeerrRequestRecord>;
-  /** Optional: only backends with `capabilities.watchlist` implement these. */
-  addToWatchlist?(
-    user: AuthUser,
-    input: { readonly tmdbId: number; readonly mediaType: MediaRequestType },
-  ): Promise<{ readonly ok: true }>;
-  removeFromWatchlist?(user: AuthUser, tmdbId: number): Promise<{ readonly ok: true }>;
 }
 
 export interface MediaBackendRegistry {

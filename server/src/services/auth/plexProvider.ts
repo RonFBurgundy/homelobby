@@ -1,6 +1,7 @@
 import type { IdentitySignInPolicy } from '../../db/index.js';
 import { PLEX_INTEGRATION, upsertIdentity } from '../identity/index.js';
 import type { PlexAuthClient } from '../plexAuth.js';
+import type { PlexUserTokenStore } from '../plexUserTokens/index.js';
 import type { AuthProviderAdapter } from './types.js';
 
 export const PLEX_PROVIDER_ID = 'plex';
@@ -11,6 +12,7 @@ const PLEX_POLICY: IdentitySignInPolicy = { matchByVerifiedEmail: true, autoRegi
 export function createPlexAuthProvider(
   plexAuth: PlexAuthClient,
   isConfigured: () => boolean,
+  opts?: { readonly tokens?: PlexUserTokenStore },
 ): AuthProviderAdapter {
   return {
     id: PLEX_PROVIDER_ID,
@@ -35,6 +37,7 @@ export function createPlexAuthProvider(
         },
         logger,
       );
+      opts?.tokens?.commitPending(db, user);
     },
     async start({ forwardUrl }) {
       const pin = await plexAuth.createPin(forwardUrl ? { forwardUrl } : undefined);
@@ -59,6 +62,7 @@ export function createPlexAuthProvider(
       if (!access.allowed) {
         return { status: 'denied', reason: PLEX_DENIED_REASON };
       }
+      opts?.tokens?.stashPending(plexUser.plexUserId, authToken);
       return {
         status: 'ok',
         identity: {

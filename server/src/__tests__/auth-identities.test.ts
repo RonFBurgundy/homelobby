@@ -5,7 +5,6 @@ import {
   listUserIdentities,
   openDatabase,
   resolveIdentityUser,
-  runMigrations,
   runMigrationsUpTo,
   upsertUser,
   type ProviderIdentityInput,
@@ -52,7 +51,7 @@ describe('auth identities', () => {
     ).run(b);
     db.prepare(`INSERT INTO user_discover_layout (user_id, layout_json, updated_at) VALUES (?, '[]', 'x')`).run(a);
 
-    runMigrations(db);
+    runMigrationsUpTo(db, 31);
 
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
     expect(db.pragma('foreign_key_check')).toEqual([]);

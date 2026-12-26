@@ -1,7 +1,7 @@
 import type { MediaRequestProvider } from '../../../providers/index.js';
 import type { MediaRequestBackend } from '../types.js';
 
-/** Seerr stays the default: it also owns genres, networks, issues and watchlists. */
+/** Seerr stays the default: it also owns genres, networks and issues. */
 export const SEERR_MEDIA_BACKEND_PRIORITY = 10;
 
 export function createSeerrMediaBackend(seerr: MediaRequestProvider): MediaRequestBackend {
@@ -13,7 +13,6 @@ export function createSeerrMediaBackend(seerr: MediaRequestProvider): MediaReque
       editSeasons: true,
       request4k: true,
       cancelOwn: true,
-      watchlist: true,
     },
     viewerCapabilities: (user) =>
       seerr.getViewer4kCapabilities
@@ -46,6 +45,10 @@ export function createSeerrMediaBackend(seerr: MediaRequestProvider): MediaReque
     discover: (params) => seerr.discover(params),
     discoverHome: () => seerr.discoverHome(),
     getMediaDetail: (mediaType, mediaId) => seerr.getMediaDetail(mediaType, mediaId),
+    getMediaSummary: (mediaType, mediaId) =>
+      seerr.getMediaSummary
+        ? seerr.getMediaSummary(mediaType, mediaId)
+        : seerr.getMediaDetail(mediaType, mediaId),
     createRequest: (user, input) => seerr.createRequest(user, input),
     listRequests: (user, params) =>
       seerr.listRequests(user, {
@@ -55,7 +58,5 @@ export function createSeerrMediaBackend(seerr: MediaRequestProvider): MediaReque
     deleteRequest: (user, requestId) => seerr.deleteRequest(user, requestId),
     updateRequestSeasons: (user, requestId, seasons) =>
       seerr.updateRequestSeasons(user, requestId, seasons),
-    addToWatchlist: (user, input) => seerr.addToWatchlist(user, input),
-    removeFromWatchlist: (user, tmdbId) => seerr.removeFromWatchlist(user, tmdbId),
   };
 }

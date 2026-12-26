@@ -136,11 +136,11 @@ export interface TitleLinkLookup {
   readonly get: (target: TitleLinkTarget) => ResolvedTitleLink | null;
 }
 
-/** The viewer's watchlist on the active media backend (`capabilities.watchlist`). */
+/** The viewer's watchlist. */
 export interface WatchlistApi {
   readonly has: (mediaType: 'movie' | 'tv', tmdbId: number) => boolean;
   readonly isBusy: (mediaType: 'movie' | 'tv', tmdbId: number) => boolean;
-  readonly toggle: (mediaType: 'movie' | 'tv', tmdbId: number) => Promise<void>;
+  readonly toggle: (mediaType: 'movie' | 'tv', tmdbId: number, title?: string) => Promise<void>;
 }
 
 export type { MediaBackendCapabilities, MediaBackendInfo };

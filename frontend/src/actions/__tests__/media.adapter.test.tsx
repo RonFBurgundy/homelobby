@@ -37,7 +37,6 @@ const SEERR_BACKEND: MediaBackendInfo = {
     editSeasons: true,
     request4k: true,
     cancelOwn: true,
-    watchlist: true,
   },
   viewer: {
     request4kMovie: true,
@@ -52,7 +51,6 @@ const OMBI_BACKEND: MediaBackendInfo = {
     editSeasons: false,
     request4k: false,
     cancelOwn: true,
-    watchlist: false,
   },
   viewer: {
     request4kMovie: false,
@@ -308,7 +306,7 @@ describe('mediaAdapter capabilities (Seerr vs Ombi)', () => {
     expect(model.tools.map((t) => t.id)).toEqual(['save', 'trailer']);
   });
 
-  it('omits request-4k, edit-seasons, and watchlist on Ombi while keeping Requested split menu (View request, Cancel request)', () => {
+  it('omits request-4k and edit-seasons on Ombi while keeping Requested split menu (View request, Cancel request) and watchlist', () => {
     const ctx = makeContext({ mediaBackend: OMBI_BACKEND, username: 'alice' });
     const target = seerrMediaActionTarget(
       { ...TV_DETAIL, mediaDbId: undefined },
@@ -322,7 +320,7 @@ describe('mediaAdapter capabilities (Seerr vs Ombi)', () => {
     );
 
     const items = mediaAdapter.resolve(target, ctx);
-    expect(items.map((i) => i.id)).toEqual(['request', 'view-request', 'cancel-request']);
+    expect(items.map((i) => i.id)).toEqual(['request', 'view-request', 'cancel-request', 'save']);
     const model = buildWindowToolRows(items, ctx);
     expect(model.request?.primary.label).toBe('Requested');
     expect(model.request?.menuItems.map((m) => m.label)).toEqual([
@@ -331,7 +329,7 @@ describe('mediaAdapter capabilities (Seerr vs Ombi)', () => {
     ]);
     expect(items.find((i) => i.id === 'request-4k')).toBeUndefined();
     expect(items.find((i) => i.id === 'edit-seasons')).toBeUndefined();
-    expect(items.find((i) => i.id === 'save')).toBeUndefined();
+    expect(items.find((i) => i.id === 'save')).toBeDefined();
 
     // Non-pending Ombi request carries ombi quota
     const freshTarget = seerrMediaActionTarget({ ...MOVIE_DETAIL, mediaDbId: undefined });
@@ -451,7 +449,7 @@ describe('mediaAdapter capabilities (Seerr vs Ombi)', () => {
     const noCancelBackend: MediaBackendInfo = {
       id: 'custom-media',
       label: 'Custom',
-      capabilities: { editSeasons: false, request4k: false, cancelOwn: false, watchlist: false },
+      capabilities: { editSeasons: false, request4k: false, cancelOwn: false },
       viewer: { request4kMovie: false, request4kTv: false },
     };
     const ctx = makeContext({ mediaBackend: noCancelBackend });

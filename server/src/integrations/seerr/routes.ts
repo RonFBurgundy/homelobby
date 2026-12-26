@@ -27,8 +27,6 @@ import {
   SeerrStudiosResponseSchema,
   SeerrHomeResponseSchema,
   SeerrIssuesListResponseSchema,
-  SeerrWatchlistAddSchema,
-  SeerrWatchlistResponseSchema,
   SeerrCollectionSchema,
   SeerrMediaDetailSchema,
   SeerrPersonDetailSchema,
@@ -661,105 +659,6 @@ export async function registerSeerrRoutes(
           'Failed to fetch Seerr studio media',
         );
         return reply.code(502).send({ error: 'Unable to reach Seerr' });
-      }
-    },
-  );
-
-  app.get(
-    '/api/requests/media/watchlist',
-    {
-      preHandler: [requireAuth],
-    },
-    async (request, reply) => {
-      const authSession = requireSession(request, reply);
-      if (!authSession) return;
-
-      try {
-        const result = await seerr.listWatchlist(authSession.user);
-        reply.header('Cache-Control', 'private, max-age=60');
-        return SeerrWatchlistResponseSchema.parse(await core.mediaAvailability.overlayWatchlist(result));
-      } catch (err) {
-        request.log.warn(
-          { err: errorMessage(err) },
-          'Failed to fetch Seerr watchlist',
-        );
-        return reply.code(502).send({ error: 'Unable to reach Seerr' });
-      }
-    },
-  );
-
-  app.post(
-    '/api/requests/media/watchlist',
-    {
-      preHandler: [requireAuth, requireCsrf],
-    },
-    async (request, reply) => {
-      const authSession = requireSession(request, reply);
-      if (!authSession) return;
-
-      const parsed = SeerrWatchlistAddSchema.safeParse(request.body);
-      if (!parsed.success) {
-        return reply.code(400).send({ error: 'Invalid watchlist payload' });
-      }
-
-      const backend = media();
-      if (!backend.capabilities.watchlist || !backend.addToWatchlist) {
-        return reply.code(409).send({
-          error: `Watchlist is not supported by ${backend.label}`,
-        });
-      }
-
-      try {
-        const result = await backend.addToWatchlist(authSession.user, parsed.data);
-        invalidateMediaCaches();
-        return result;
-      } catch (err) {
-        if (err instanceof MediaBackendRefusal) {
-          return reply.code(err.status).send({ error: err.message, code: err.code });
-        }
-        request.log.warn(
-          { err: errorMessage(err), backend: backend.id },
-          'Failed to add item to watchlist',
-        );
-        return reply.code(502).send({ error: `Unable to update watchlist on ${backend.label}` });
-      }
-    },
-  );
-
-  app.delete<{ Params: { tmdbId: string } }>(
-    '/api/requests/media/watchlist/:tmdbId',
-    {
-      preHandler: [requireAuth, requireCsrf],
-    },
-    async (request, reply) => {
-      const authSession = requireSession(request, reply);
-      if (!authSession) return;
-
-      const tmdbId = parseRequestIdParam(request.params.tmdbId);
-      if (tmdbId === null) {
-        return reply.code(400).send({ error: 'Invalid TMDB id' });
-      }
-
-      const backend = media();
-      if (!backend.capabilities.watchlist || !backend.removeFromWatchlist) {
-        return reply.code(409).send({
-          error: `Watchlist is not supported by ${backend.label}`,
-        });
-      }
-
-      try {
-        const result = await backend.removeFromWatchlist(authSession.user, tmdbId);
-        invalidateMediaCaches();
-        return result;
-      } catch (err) {
-        if (err instanceof MediaBackendRefusal) {
-          return reply.code(err.status).send({ error: err.message, code: err.code });
-        }
-        request.log.warn(
-          { err: errorMessage(err), backend: backend.id },
-          'Failed to remove item from watchlist',
-        );
-        return reply.code(502).send({ error: `Unable to update watchlist on ${backend.label}` });
       }
     },
   );

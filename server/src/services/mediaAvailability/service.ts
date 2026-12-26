@@ -4,7 +4,6 @@ import type {
   SeerrHomeResponse,
   SeerrMediaDetail,
   SeerrPersonDetail,
-  SeerrWatchlistResponse,
 } from '@homelobby/shared';
 import {
   mediaAvailabilityKey,
@@ -26,7 +25,6 @@ export interface MediaAvailabilityService {
   overlayDetail(detail: SeerrMediaDetail): Promise<SeerrMediaDetail>;
   overlayPerson(person: SeerrPersonDetail): Promise<SeerrPersonDetail>;
   overlayCollection(collection: SeerrCollection): Promise<SeerrCollection>;
-  overlayWatchlist(response: SeerrWatchlistResponse): Promise<SeerrWatchlistResponse>;
   /** Items of a response carrying a `results` list (genre, network and studio browse). */
   overlayResults<R extends { readonly results: readonly MediaAvailabilityItem[] }>(response: R): Promise<R>;
 }
@@ -96,7 +94,6 @@ export function createMediaAvailabilityService(
     },
     overlayPerson: async (person) => ({ ...person, credits: await overlayItems(person.credits) }),
     overlayCollection: async (collection) => ({ ...collection, parts: await overlayItems(collection.parts) }),
-    overlayWatchlist: async (response) => ({ ...response, items: await overlayItems(response.items) }),
   };
   return service;
 }

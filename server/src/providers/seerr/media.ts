@@ -32,6 +32,7 @@ import {
 
 const DETAIL_CACHE_TTL_MS = 10 * 60 * 1000;
 const DETAIL_CACHE_MAX = 200;
+const SUMMARY_CACHE_MAX = 1000;
 const PERSON_CREDITS_CAP = 40;
 
 export interface SeerrMedia {
@@ -41,6 +42,7 @@ export interface SeerrMedia {
     includeExtras: boolean,
   ): Promise<SeerrMediaDetail | null>;
   getMediaDetail(mediaType: MediaRequestType, mediaId: number): Promise<SeerrMediaDetail | null>;
+  getMediaSummary(mediaType: MediaRequestType, mediaId: number): Promise<SeerrMediaDetail | null>;
   listRecommendations(
     mediaType: MediaRequestType,
     tmdbId: number,
@@ -49,12 +51,13 @@ export interface SeerrMedia {
   getCollection(collectionId: number): Promise<SeerrCollection | null>;
 }
 
-function setCached<V>(
-  cache: Map<number, { readonly atMs: number; readonly value: V }>,
-  key: number,
+function setCached<K, V>(
+  cache: Map<K, { readonly atMs: number; readonly value: V }>,
+  key: K,
   value: V,
+  maxSize = DETAIL_CACHE_MAX,
 ): void {
-  if (cache.size >= DETAIL_CACHE_MAX && !cache.has(key)) {
+  if (cache.size >= maxSize && !cache.has(key)) {
     const oldest = cache.keys().next();
     if (!oldest.done) {
       cache.delete(oldest.value);
@@ -68,6 +71,10 @@ export function createSeerrMedia(ctx: SeerrTransport): SeerrMedia {
   const collectionCache = new Map<
     number,
     { readonly atMs: number; readonly value: SeerrCollection }
+  >();
+  const summaryCache = new Map<
+    string,
+    { readonly atMs: number; readonly value: SeerrMediaDetail }
   >();
 
   async function listRecommendations(
@@ -407,9 +414,31 @@ export function createSeerrMedia(ctx: SeerrTransport): SeerrMedia {
     return fetchMediaDetail(mediaType, mediaId, true);
   }
 
+  async function getMediaSummary(
+    mediaType: MediaRequestType,
+    mediaId: number,
+  ): Promise<SeerrMediaDetail | null> {
+    if (!ctx.isConfigured) {
+      return null;
+    }
+    const key = `${mediaType}:${mediaId}`;
+    const cached = summaryCache.get(key);
+    if (cached && Date.now() - cached.atMs <= DETAIL_CACHE_TTL_MS) {
+      return cached.value;
+    }
+    const detail = await fetchMediaDetail(mediaType, mediaId, false);
+    if (detail !== null) {
+      setCached(summaryCache, key, detail, SUMMARY_CACHE_MAX);
+    } else if (cached) {
+      summaryCache.delete(key);
+    }
+    return detail;
+  }
+
   return {
     fetchMediaDetail,
     getMediaDetail,
+    getMediaSummary,
     listRecommendations,
     getPersonDetail,
     getCollection,

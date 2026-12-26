@@ -29,6 +29,11 @@ import type {
 import type { MusicLibrarySourceRegistry } from '../services/musicLibrary/types.js';
 import type { MediaAvailabilityService } from '../services/mediaAvailability/service.js';
 import type { MediaAvailabilitySourceRegistry } from '../services/mediaAvailability/types.js';
+import type {
+  WatchlistImportRegistry,
+  WatchlistService,
+  WatchlistSourceRegistry,
+} from '../services/watchlist/types.js';
 import type { IssueProviderRegistry } from '../services/issues/types.js';
 import type { LibraryIndexService } from '../services/libraryIndex/service.js';
 import type { LibraryTitleSourceRegistry } from '../services/libraryIndex/types.js';
@@ -38,6 +43,7 @@ import type { BookFulfilmentRegistry } from '../services/bookFulfilment/types.js
 import type { BannerRegistry } from '../services/banners/types.js';
 import type { AuthProviderRegistry } from '../services/auth/types.js';
 import type { PlexAuthClient } from '../services/plexAuth.js';
+import type { PlexUserTokenStore } from '../services/plexUserTokens/index.js';
 import type { UptimeSourceRegistry } from '../services/status/types.js';
 import type { CollectionGapSourceRegistry } from '../services/collectionGaps/types.js';
 import type { MusicTasteSourceRegistry } from '../services/musicTaste/types.js';
@@ -140,6 +146,10 @@ export interface CapabilityRegistries {
   readonly musicLibrarySources: MusicLibrarySourceRegistry;
   /** Libraries that can say which movies and shows they hold, whatever the request backend reports. */
   readonly mediaAvailability: MediaAvailabilitySourceRegistry;
+  /** Accounts whose watchlist HomeLobby mirrors (Plex, ...); the local HomeLobby list is the fallback. */
+  readonly watchlistSources: WatchlistSourceRegistry;
+  /** Sources that can hand over a user's old watchlist once into the local list (Seerr, ...). */
+  readonly watchlistImports: WatchlistImportRegistry;
   /** Services that can say which volumes of the library's series are missing. */
   readonly collectionGaps: CollectionGapSourceRegistry;
   readonly musicTaste: MusicTasteSourceRegistry;
@@ -182,10 +192,13 @@ export interface CoreServices {
   readonly mediaBackends: MediaBackendRegistry;
   /** Raises `unknown` movie/TV status to `available` from the registered libraries. */
   readonly mediaAvailability: MediaAvailabilityService;
+  readonly watchlist: WatchlistService;
   readonly requestStatusWatcher: AvailabilityWatcher;
   readonly features: FeatureService;
   /** plex.tv sign-in client; the Plex descriptor builds its sign-in adapter from it. */
   readonly plexAuth: PlexAuthClient;
+  /** Each Plex user's own plex.tv token, sealed; only for features acting on the user's own Plex account. */
+  readonly plexUserTokens: PlexUserTokenStore;
   /** Shared SWR caches for slow upstream list endpoints and their invalidation hooks. */
   readonly upstreamCaches?: UpstreamCaches;
   /** Clock override for tests. */

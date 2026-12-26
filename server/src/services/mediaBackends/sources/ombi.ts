@@ -141,7 +141,6 @@ export function createOmbiMediaBackend(
       editSeasons: false,
       request4k: false,
       cancelOwn: true,
-      watchlist: false,
     },
     viewerCapabilities: async () => ({ request4kMovie: false, request4kTv: false }),
     isConfigured: () => ombi.isConfigured,

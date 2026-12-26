@@ -54,8 +54,7 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
     listSeerrUsers: users.listSeerrUsers,
   });
   const watchlist = createSeerrWatchlist(ctx, {
-    resolveSeerrUserId: users.resolveSeerrUserId,
-    fetchMediaDetail: media.fetchMediaDetail,
+    resolveSeerrUserIdStrict: users.resolveSeerrUserIdStrict,
   });
   const issues = createSeerrIssues(ctx, { resolveSeerrUserId: users.resolveSeerrUserId });
   const account = createSeerrAccount(ctx, { resolveSeerrUserId: users.resolveSeerrUserId });
@@ -69,6 +68,7 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
     discover: discover.discover,
     discoverHome: discover.discoverHome,
     getMediaDetail: media.getMediaDetail,
+    getMediaSummary: media.getMediaSummary,
     listRecommendations: media.listRecommendations,
     getPersonDetail: media.getPersonDetail,
     getCollection: media.getCollection,
@@ -84,9 +84,7 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
     discoverStudio: discover.discoverStudio,
     discoverByGenre: discover.discoverByGenre,
     listMyIssues: issues.listMyIssues,
-    listWatchlist: watchlist.listWatchlist,
-    addToWatchlist: watchlist.addToWatchlist,
-    removeFromWatchlist: watchlist.removeFromWatchlist,
+    listWatchlistEntries: watchlist.listWatchlistEntries,
     ensureAccount: users.ensureAccount,
     createIssue: issues.createIssue,
     getIssueThread: issues.getIssueThread,

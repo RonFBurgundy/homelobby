@@ -64,7 +64,6 @@ import type {
   SeerrHomeResponse,
   WatchHistoryResponse,
   SeerrIssuesListResponse,
-  SeerrWatchlistResponse,
   SeerrCollection,
   SeerrMediaDetail,
   SeerrPersonDetail,
@@ -208,6 +207,7 @@ export interface MediaRequestProvider {
   discover(params: MediaDiscoverParams): Promise<SeerrDiscoverResponse>;
   discoverHome(): Promise<SeerrHomeResponse>;
   getMediaDetail(mediaType: MediaRequestType, mediaId: number): Promise<SeerrMediaDetail | null>;
+  getMediaSummary?(mediaType: MediaRequestType, mediaId: number): Promise<SeerrMediaDetail | null>;
   /** Titles similar to one movie/show (page 1 of Seerr's recommendations), with popularity. */
   listRecommendations(mediaType: MediaRequestType, tmdbId: number): Promise<SeerrRecommendation[]>;
   getPersonDetail(personId: number): Promise<SeerrPersonDetail | null>;
@@ -245,12 +245,15 @@ export interface MediaRequestProvider {
   ): Promise<SeerrDiscoverResponse>;
   /** `allUsers` is honoured for admins only; everyone else always gets their own issues. */
   listMyIssues(user: AuthUser, opts?: { readonly allUsers?: boolean }): Promise<SeerrIssuesListResponse>;
-  listWatchlist(user: AuthUser): Promise<SeerrWatchlistResponse>;
-  addToWatchlist(
+  listWatchlistEntries(
     user: AuthUser,
-    input: { readonly tmdbId: number; readonly mediaType: MediaRequestType },
-  ): Promise<{ readonly ok: true }>;
-  removeFromWatchlist(user: AuthUser, tmdbId: number): Promise<{ readonly ok: true }>;
+  ): Promise<
+    readonly {
+      readonly mediaType: MediaRequestType;
+      readonly tmdbId: number;
+      readonly title: string;
+    }[]
+  >;
   createIssue(
     user: AuthUser,
     input: CreateSeerrIssueRequest,

@@ -374,20 +374,29 @@ export const SeerrHomeResponseSchema = z.object({
 });
 export type SeerrHomeResponse = z.infer<typeof SeerrHomeResponseSchema>;
 
-export const SeerrWatchlistResponseSchema = z.object({
-  configured: z.boolean(),
-  items: z.array(SeerrMediaItemSchema),
-  totalResults: z.number().int().nonnegative(),
-});
-export type SeerrWatchlistResponse = z.infer<typeof SeerrWatchlistResponseSchema>;
-
-export const SeerrWatchlistAddSchema = z
+export const WatchlistMutationSchema = z
   .object({
     tmdbId: z.number().int().positive(),
     mediaType: MediaRequestTypeSchema,
+    title: z.string().trim().min(1).max(300).optional(),
   })
   .strict();
-export type SeerrWatchlistAdd = z.infer<typeof SeerrWatchlistAddSchema>;
+export type WatchlistMutation = z.infer<typeof WatchlistMutationSchema>;
+
+export const WatchlistProviderSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  synced: z.boolean(),
+});
+export type WatchlistProvider = z.infer<typeof WatchlistProviderSchema>;
+
+export const WatchlistResponseSchema = z.object({
+  provider: WatchlistProviderSchema,
+  items: z.array(SeerrMediaItemSchema),
+  totalResults: z.number().int().nonnegative(),
+  relink: z.object({ label: z.string().min(1) }).nullable().default(null),
+});
+export type WatchlistResponse = z.infer<typeof WatchlistResponseSchema>;
 
 export const SeerrSeasonInfoSchema = z.object({
   seasonNumber: z.number().int().nonnegative(),
@@ -714,7 +723,6 @@ export const MediaBackendCapabilitiesSchema = z.object({
   editSeasons: z.boolean(),
   request4k: z.boolean(),
   cancelOwn: z.boolean(),
-  watchlist: z.boolean(),
 });
 export type MediaBackendCapabilities = z.infer<typeof MediaBackendCapabilitiesSchema>;
 

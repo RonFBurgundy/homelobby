@@ -410,7 +410,7 @@ describe('a fake second media request backend needs no core change', () => {
     id,
     label: id,
     priority,
-    capabilities: { editSeasons: false, request4k: false, cancelOwn: true, watchlist: false },
+    capabilities: { editSeasons: false, request4k: false, cancelOwn: true },
     isConfigured: () => configured,
     discover: async (params) => ({ configured: true, feed: params.feed, query: '', page: 1, totalPages: 0, results: [] }),
     discoverHome: async () => ({ configured: true, rows: [] }),

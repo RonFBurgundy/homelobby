@@ -636,7 +636,7 @@ describe('Every title window has at most two tool rows, no header actions, and o
       {
         name: 'SeerrMediaDetailModal',
         primaryLabel: 'Request movie',
-        saveLabel: 'Save title',
+        saveLabel: 'Add The Matrix to watchlist',
         hasReport: true,
         element: (
           <SeerrMediaDetailModal
@@ -842,7 +842,7 @@ describe('Every title window has at most two tool rows, no header actions, and o
       mediaBackend: {
         id: 'seerr',
         label: 'Seerr',
-        capabilities: { editSeasons: true, request4k: true, cancelOwn: true, watchlist: true },
+        capabilities: { editSeasons: true, request4k: true, cancelOwn: true },
         viewer: { request4kMovie: true, request4kTv: true },
       },
       titleLinks: { get: () => null },

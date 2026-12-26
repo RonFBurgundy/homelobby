@@ -61,6 +61,7 @@ export {
   type FetchMusicRequestsParams,
 } from './api';
 export * from './seerrApi';
+export * from './watchlistApi';
 export * from './titleLinksApi';
 export * from './trackseerrApi';
 export * from './accountApi';

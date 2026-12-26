@@ -36,8 +36,10 @@ export {
   useMediaBackend,
   useQuotaLookup,
   useSharedEreaders,
+  useSharedWatchlist,
   useTitleActions,
   type SharedEreadersState,
+  type SharedWatchlistState,
   type TitleActionsProviderProps,
 } from './TitleActionsProvider';
 export {

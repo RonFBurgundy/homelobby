@@ -1,4 +1,6 @@
 import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
+import { useToast } from '../components/ui';
+import { postLogout } from '../services/api';
 import { MusicViewToggle } from '../components/music/tasteMap/MusicTasteMapSection';
 import { TasteMapLegend } from '../components/music/tasteMap/TasteMapLegend';
 import { shouldShowMusicViewToggle } from '../components/music/tasteMap/musicViewMode';
@@ -246,8 +248,10 @@ const watchlistProvider: DiscoverRowProvider = {
   id: 'watchlist',
   requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 20,
+  // Key kept for saved Discover layouts.
   declaredSlots: [{ key: 'seerr_watchlist', title: 'Your watchlist', density: 'poster', likelyPresent: false }],
   useProvider(ctx) {
+    const toast = useToast();
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
     const watchlistRow = useWatchlistRow();
     const { patched, markChanged, clear } = useSeerrPatchSet();
@@ -266,13 +270,29 @@ const watchlistProvider: DiscoverRowProvider = {
       () => patchSeerrItemList(watchlistRow.watchlist, patched),
       [watchlistRow.watchlist, patched],
     );
+    const signInAgain = useCallback(() => {
+      void (async () => {
+        if (!ctx.csrfToken) {
+          toast.error("Couldn't sign you out — try again");
+          return;
+        }
+        try {
+          await postLogout(ctx.csrfToken);
+          window.location.assign('/');
+        } catch (err) {
+          console.warn('[watchlist] sign-out failed', err);
+          toast.error("Couldn't sign you out — try again");
+        }
+      })();
+    }, [ctx.csrfToken, toast]);
     return {
       load,
-      configured: items.length > 0,
+      configured: items.length > 0 || watchlistRow.relink !== null,
       view: watchlistRow,
-      buildRows: (peers) =>
-        buildWatchlistRows(items, peers.view(SEERR_VIEW).configured, {
+      buildRows: () =>
+        buildWatchlistRows(items, watchlistRow.provider, watchlistRow.relink, {
           openSeerrDetail,
+          signInAgain,
         }),
       onItemChanged: markChanged,
     };
