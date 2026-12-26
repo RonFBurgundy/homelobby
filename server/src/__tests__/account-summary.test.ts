@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -89,7 +89,7 @@ function trackseerrStub(overrides: Partial<Record<'getScrobbleConfig' | 'getConc
 
 const USER = { id: 1, username: 'alice', role: 'user' } as unknown as AuthUser;
 
-function logger(): { warn: ReturnType<typeof vi.fn> } {
+function logger(): { warn: Mock<(obj: object, msg: string) => void> } {
   return { warn: vi.fn() };
 }
 

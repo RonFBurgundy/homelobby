@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { BookItem } from '@homelobby/shared';
 
 const h = vi.hoisted(() => ({
@@ -77,8 +77,8 @@ interface MockObserverRecord {
   readonly rootMargin: string | undefined;
   readonly callback: IntersectionObserverCallback;
   readonly observed: Set<Element>;
-  readonly disconnect: ReturnType<typeof vi.fn>;
-  readonly unobserve: ReturnType<typeof vi.fn>;
+  readonly disconnect: Mock<() => void>;
+  readonly unobserve: Mock<(el: Element) => void>;
 }
 
 function installMockIO(): MockObserverRecord[] {

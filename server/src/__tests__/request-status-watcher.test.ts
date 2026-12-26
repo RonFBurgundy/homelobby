@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { AuthUser, RequestStatus } from '@homelobby/shared';
 import { loadConfig } from '../config.js';
@@ -24,7 +24,7 @@ import {
 import { createDefaultNotificationSourceRegistry, createDefaultWatcherRegistry } from '../integrations/index.js';
 import { createTestShared } from './helpers/capabilityShared.js';
 
-const log: NotificationLogger & { debug: ReturnType<typeof vi.fn>; warn: ReturnType<typeof vi.fn> } = {
+const log: NotificationLogger & { debug: Mock<(obj: object, msg: string) => void>; warn: Mock<(obj: object, msg: string) => void> } = {
   info: vi.fn(),
   warn: vi.fn(),
   error: vi.fn(),
@@ -46,7 +46,7 @@ function fakeSource(
   id: string,
   items: () => WatchedRequest[] | Promise<WatchedRequest[]>,
   extra: Partial<RequestSource> = {},
-): RequestSource & { listForWatch: ReturnType<typeof vi.fn> } {
+): RequestSource & { listForWatch: Mock<() => Promise<WatchedRequest[]>> } {
   const listForWatch = vi.fn(async () => items());
   return {
     id,
@@ -58,7 +58,7 @@ function fakeSource(
     listRecent: vi.fn(async () => []),
     listForWatch,
     ...extra,
-  } as RequestSource & { listForWatch: ReturnType<typeof vi.fn> };
+  } as RequestSource & { listForWatch: Mock<() => Promise<WatchedRequest[]>> };
 }
 
 describe('request status watcher', () => {

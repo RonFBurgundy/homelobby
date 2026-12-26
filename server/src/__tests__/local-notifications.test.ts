@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import net from 'node:net';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -34,7 +34,7 @@ import { buildMimeTextMessage, createSmtpMailer, type SmtpMailer } from '../serv
 import { createDefaultNotificationSourceRegistry, createDefaultWatcherRegistry } from '../integrations/index.js';
 import { createTestShared } from './helpers/capabilityShared.js';
 
-const silentLogger: NotificationLogger & { warn: ReturnType<typeof vi.fn> } = {
+const silentLogger: NotificationLogger & { warn: Mock<(obj: object, msg: string) => void> } = {
   info: vi.fn(),
   warn: vi.fn(),
   error: vi.fn(),
