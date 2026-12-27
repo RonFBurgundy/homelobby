@@ -100,6 +100,7 @@ export {
   fetchHistoryImportSources,
   fetchHistoryImportStatus,
   fetchTasteMap,
+  fetchTasteMapTimeline,
   fetchTasteSettings,
   fetchTasteSources,
   finishHistoryImport,

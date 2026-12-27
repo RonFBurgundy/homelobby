@@ -6,6 +6,7 @@ import {
   StartHistoryImportResponseSchema,
   TasteFeedbackResponseSchema,
   TasteMapSchema,
+  TasteMapTimelineSchema,
   TasteSettingsSchema,
   type DiscoverItemEvent,
   type HistoryImportBatchRequest,
@@ -19,6 +20,7 @@ import {
   type TasteFeedbackRequest,
   type TasteFeedbackResponse,
   type TasteMap,
+  type TasteMapTimeline,
   type TasteMapWindow,
   type TasteSettings,
 } from '@homelobby/shared';
@@ -42,6 +44,14 @@ export async function fetchTasteMap(
     fetchImpl,
   );
   return TasteMapSchema.parse(data);
+}
+
+/** Monthly rolling-year genre and artist weights for scrubbing the All time taste map. */
+export async function fetchTasteMapTimeline(
+  fetchImpl: typeof fetch = fetch,
+): Promise<TasteMapTimeline> {
+  const data = await requestJson('/api/taste/map/timeline', { method: 'GET' }, fetchImpl);
+  return TasteMapTimelineSchema.parse(data);
 }
 
 export async function fetchTasteSettings(fetchImpl: typeof fetch = fetch): Promise<TasteSettings> {
