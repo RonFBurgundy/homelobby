@@ -14,6 +14,7 @@ heading becomes the version and date.
 ### Fixed
 
 - Scrubbing the All time taste map now shrinks and dims genres and artists by how much you listened that month, the same way TrackSeerr does.
+- Older months on the All time taste map are no longer too dark: each month shows its own top genres and artists at full brightness.
 
 ## [0.1.4] - 2026-12-27
 
