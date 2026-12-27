@@ -11,6 +11,8 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-27
+
 ### Added
 - Import your Spotify listening history from the ZIP Spotify emails you (Account data or Extended streaming history). It's read on your device and only the list of plays is sent; you can also send the plays to your ListenBrainz. Find it in Account → Music.
 - Spotify history guide: how to ask Spotify for your data and import it.
