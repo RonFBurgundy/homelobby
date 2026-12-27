@@ -4,6 +4,7 @@ export type EreaderGuideId = 'kindle' | 'kobo';
 export type StaticGuideId =
   | 'getting-started'
   | 'report-problems'
+  | 'spotify-history'
   | 'audio-players'
   | 'comic-readers'
   | 'subsonic-apps'
@@ -16,6 +17,7 @@ export type GuideActionId = 'open-ereaders' | 'open-security';
 export const GUIDE_IDS: ReadonlyArray<GuideId> = [
   'getting-started',
   'report-problems',
+  'spotify-history',
   'kindle',
   'kobo',
   'audio-players',
@@ -28,6 +30,7 @@ export const GUIDE_IDS: ReadonlyArray<GuideId> = [
 /** Page features that make a guide relevant; absent means the guide is for everyone. */
 export const GUIDE_FEATURES: Readonly<Partial<Record<GuideId, readonly string[]>>> = {
   'report-problems': ['issues'],
+  'spotify-history': ['music'],
   kindle: ['ereader_delivery'],
   kobo: ['ereader_delivery'],
   'audio-players': ['audiobooks', 'podcasts'],
@@ -245,6 +248,39 @@ const STATIC_STEPS: Readonly<Record<StaticGuideId, ReadonlyArray<GuideStep>>> = 
       id: 'rp-plex',
       title: 'Watching in Plex?',
       text: "Plex's own Report an issue button works too, and those reports show up here. Reporting in Home Lobby lets you pick the exact problem and keep a conversation going.",
+    },
+  ],
+  'spotify-history': [
+    {
+      id: 'sp-why',
+      title: 'Why bother',
+      text: 'Your Spotify history tells Home Lobby what you actually listen to, so Discover and your taste map start out knowing your music instead of guessing.',
+    },
+    {
+      id: 'sp-request',
+      title: 'Ask Spotify for your data',
+      text: "Open Spotify's privacy page and sign in. Under Download your data, tick Extended streaming history (your whole history) or Account data (the last year), then press Request data.",
+      links: [{ label: 'Spotify privacy page', url: 'https://www.spotify.com/account/privacy/' }],
+    },
+    {
+      id: 'sp-confirm',
+      title: 'Confirm the email',
+      text: 'Spotify sends an email to confirm the request. Open it and press the confirm button, or nothing happens.',
+    },
+    {
+      id: 'sp-wait',
+      title: 'Wait for the download',
+      text: "Account data usually takes a few days. Extended streaming history can take up to 30 days. Spotify emails you a download link when it's ready, and the link stops working after a couple of weeks.",
+    },
+    {
+      id: 'sp-download',
+      title: 'Download the ZIP',
+      text: "Open the email and download the ZIP. Keep it as it is; there's no need to unzip it. On a phone it goes to your Downloads or Files app.",
+    },
+    {
+      id: 'sp-upload',
+      title: 'Import it here',
+      text: "In Home Lobby, open Account, then Music, then Import your Spotify history, and pick the ZIP. It's read on your device and only the list of plays is sent. Importing the same file again adds nothing new.",
     },
   ],
   'audio-players': [

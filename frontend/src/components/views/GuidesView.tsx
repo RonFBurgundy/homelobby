@@ -6,6 +6,7 @@ import {
   Compass,
   Copy,
   Headphones,
+  History,
   Music,
   ShieldCheck,
   Smartphone,
@@ -53,6 +54,7 @@ const GUIDE_TABS: Readonly<Record<GuideId, GuideTab>> = {
     heading: 'Tell the admin when something is wrong',
     icon: TriangleAlert,
   },
+  'spotify-history': { label: 'Spotify history', heading: 'Bring your Spotify history', icon: History },
   kindle: { label: 'Kindle', heading: 'Send books to your Kindle', icon: BookOpen },
   kobo: { label: 'Kobo', heading: 'Send books to your Kobo', icon: TabletSmartphone },
   'audio-players': {

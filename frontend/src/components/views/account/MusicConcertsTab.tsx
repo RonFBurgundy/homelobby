@@ -16,7 +16,7 @@ import {
   updateTrackseerrLocation,
   updateTrackseerrScrobbles,
 } from '../../../services/accountApi';
-import { FavoriteArtistsSection, ListeningHistorySection } from '../../music';
+import { FavoriteArtistsSection, ListeningHistorySection, SpotifyHistoryImport } from '../../music';
 import { Field, Select, SettingsCard, TextInput, ToggleRow } from '../../ui';
 
 export interface MusicConcertsTabProps {
@@ -363,6 +363,10 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
           </button>
         </div>
       </SettingsCard>
+      <SpotifyHistoryImport
+        csrfToken={csrfToken}
+        canSendToListenbrainz={scrobbles?.listenbrainzConnected === true}
+      />
     </div>
   );
 }

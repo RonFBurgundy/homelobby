@@ -32,3 +32,20 @@ export {
   toggleGroupSelection,
   type SelectionState,
 } from './selection';
+export {
+  HistoryParseError,
+  MAX_MEMBER_BYTES,
+  MAX_MS_PLAYED,
+  MIN_PLAY_MS,
+  addJsonText,
+  addRows,
+  batchPlays,
+  emptyParsed,
+  isHistoryMember,
+  parseHistoryFile,
+  parseTime,
+  rowToPlay,
+  type CompactPlay,
+  type ParseProgress,
+  type ParsedHistory,
+} from './spotifyHistoryParse';

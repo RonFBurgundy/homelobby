@@ -303,6 +303,7 @@ export function useMusicDiscover(
   csrfToken: string | null,
   userId: number | null = null,
   musicFilterActive: boolean = false,
+  onOpenAccountMusic?: () => void,
 ): MusicDiscoverState {
   const toast = useToast();
   const [musicConfigured, setMusicConfigured] = useState<boolean>(false);
@@ -638,6 +639,7 @@ export function useMusicDiscover(
             onDismiss={() => void handleDismissPickBanner()}
             isDismissing={dismissingPicks}
             artUrls={artUrls}
+            {...(onOpenAccountMusic ? { onImportHistory: onOpenAccountMusic } : {})}
             {...(setupBanner.listenbrainz && setup
               ? { listenBrainz: { connected: setup.listenbrainzConnected, onSetup: openListenBrainz } }
               : {})}
@@ -647,6 +649,7 @@ export function useMusicDiscover(
           <PickArtistsBanner
             onDismiss={dismissLbPrompt}
             artUrls={artUrls}
+            {...(onOpenAccountMusic ? { onImportHistory: onOpenAccountMusic } : {})}
             {...(setupBanner.hasListens ? { message: LISTENBRAINZ_HISTORY_NUDGE } : {})}
             listenBrainz={{ connected: false, onSetup: openListenBrainz }}
           />

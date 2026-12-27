@@ -93,6 +93,15 @@ describe('taste setup rendering', () => {
     expect(html).toContain('Pick artists');
     expect(html).toContain('Connect ListenBrainz');
     expect(html).toContain('aria-label="Not now"');
+    const withImport = renderToStaticMarkup(
+      <PickArtistsBanner
+        onStart={() => undefined}
+        onDismiss={() => undefined}
+        artUrls={[]}
+        onImportHistory={() => undefined}
+      />,
+    );
+    expect(withImport).toContain('Import Spotify history');
     const nudge = renderToStaticMarkup(
       <PickArtistsBanner onDismiss={() => undefined} artUrls={[]} message={LISTENBRAINZ_HISTORY_NUDGE} />,
     );

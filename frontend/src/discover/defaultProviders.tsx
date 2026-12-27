@@ -448,7 +448,12 @@ const musicProvider: DiscoverRowProvider = {
   order: 50,
   useProvider(ctx) {
     const { openMusicDetail } = useDetailOpeners(ctx.openDetail);
-    const music = useMusicDiscover(ctx.csrfToken, ctx.userId, ctx.filter === DISCOVER_FILTER_MUSIC);
+    const music = useMusicDiscover(
+      ctx.csrfToken,
+      ctx.userId,
+      ctx.filter === DISCOVER_FILTER_MUSIC,
+      () => ctx.onNavigate('account:music'),
+    );
     return {
       load: defineLoad(music.load),
       configured: music.configured,

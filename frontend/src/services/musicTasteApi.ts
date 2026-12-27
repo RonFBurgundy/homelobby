@@ -1,10 +1,20 @@
 import {
+  HistoryImportBatchResponseSchema,
+  HistoryImportProgressSchema,
+  HistoryImportSourcesResponseSchema,
   MusicTasteSourcesResponseSchema,
+  StartHistoryImportResponseSchema,
   TasteFeedbackResponseSchema,
   TasteMapSchema,
   TasteSettingsSchema,
   type DiscoverItemEvent,
+  type HistoryImportBatchRequest,
+  type HistoryImportBatchResponse,
+  type HistoryImportProgress,
+  type HistoryImportSourcesResponse,
   type MusicTasteSourcesResponse,
+  type StartHistoryImportRequest,
+  type StartHistoryImportResponse,
   type TasteFeedbackKind,
   type TasteFeedbackRequest,
   type TasteFeedbackResponse,
@@ -99,4 +109,87 @@ export async function recordDiscoverEvent(
       err: err instanceof Error ? err.message : 'Unknown error',
     });
   }
+}
+
+/** History import sources the signed-in user can upload Spotify listening history into. */
+export async function fetchHistoryImportSources(
+  fetchImpl: typeof fetch = fetch,
+): Promise<HistoryImportSourcesResponse> {
+  const data = await requestJson('/api/taste/history-import/sources', { method: 'GET' }, fetchImpl);
+  return HistoryImportSourcesResponseSchema.parse(data);
+}
+
+/** Starts a new history import job on the given source. */
+export async function startHistoryImport(
+  sourceId: string,
+  request: StartHistoryImportRequest,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<StartHistoryImportResponse> {
+  const data = await requestJson(
+    `/api/taste/history-import/${encodeURIComponent(sourceId)}/jobs`,
+    { method: 'POST', headers: mutationHeaders(csrfToken), body: JSON.stringify(request) },
+    fetchImpl,
+  );
+  return StartHistoryImportResponseSchema.parse(data);
+}
+
+/** Uploads one batch of compact plays to an active history import job. */
+export async function sendHistoryImportPlays(
+  sourceId: string,
+  jobId: string,
+  request: HistoryImportBatchRequest,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<HistoryImportBatchResponse> {
+  const data = await requestJson(
+    `/api/taste/history-import/${encodeURIComponent(sourceId)}/jobs/${encodeURIComponent(jobId)}/plays`,
+    { method: 'POST', headers: mutationHeaders(csrfToken), body: JSON.stringify(request) },
+    fetchImpl,
+  );
+  return HistoryImportBatchResponseSchema.parse(data);
+}
+
+/** Marks all batches sent and tells the source to finalize the history import job. */
+export async function finishHistoryImport(
+  sourceId: string,
+  jobId: string,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<HistoryImportProgress> {
+  const data = await requestJson(
+    `/api/taste/history-import/${encodeURIComponent(sourceId)}/jobs/${encodeURIComponent(jobId)}/finish`,
+    { method: 'POST', headers: mutationHeaders(csrfToken, false) },
+    fetchImpl,
+  );
+  return HistoryImportProgressSchema.parse(data);
+}
+
+/** Aborts an in-progress history import job. */
+export async function abortHistoryImport(
+  sourceId: string,
+  jobId: string,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<HistoryImportProgress> {
+  const data = await requestJson(
+    `/api/taste/history-import/${encodeURIComponent(sourceId)}/jobs/${encodeURIComponent(jobId)}/abort`,
+    { method: 'POST', headers: mutationHeaders(csrfToken, false) },
+    fetchImpl,
+  );
+  return HistoryImportProgressSchema.parse(data);
+}
+
+/** Polls the current progress of a history import job. */
+export async function fetchHistoryImportStatus(
+  sourceId: string,
+  jobId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<HistoryImportProgress> {
+  const data = await requestJson(
+    `/api/taste/history-import/${encodeURIComponent(sourceId)}/jobs/${encodeURIComponent(jobId)}`,
+    { method: 'GET' },
+    fetchImpl,
+  );
+  return HistoryImportProgressSchema.parse(data);
 }
