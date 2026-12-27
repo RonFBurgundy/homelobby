@@ -86,16 +86,22 @@ function createDefaultRegistry(): IssueTargetSearchRegistry {
 /** App registry of reportable domains; built-ins load from `./searchers/*.searcher.ts`. */
 export const issueTargetSearchers: IssueTargetSearchRegistry = createDefaultRegistry();
 
-/** True when an issue provider in the searcher's domain accepts its kind. */
+function providerMatchesSearcher(
+  provider: IssueProviderInfo,
+  searcher: Pick<IssueTargetSearcher, 'providerDomain' | 'issueKind'>,
+): boolean {
+  if (provider.domain !== searcher.providerDomain) return false;
+  if (provider.capabilities.create !== true) return false;
+  if (searcher.issueKind === undefined || provider.kindDomains === undefined) return true;
+  return searcher.issueKind in provider.kindDomains;
+}
+
+/** True when a create-capable issue provider in the searcher's domain accepts its kind. */
 export function providerAcceptsSearcher(
   providers: readonly IssueProviderInfo[],
   searcher: IssueTargetSearcher,
 ): boolean {
-  return providers.some((provider) => {
-    if (provider.domain !== searcher.providerDomain) return false;
-    if (searcher.issueKind === undefined || provider.kindDomains === undefined) return true;
-    return searcher.issueKind in provider.kindDomains;
-  });
+  return providers.some((provider) => providerMatchesSearcher(provider, searcher));
 }
 
 /** Searchers the viewer can actually file a report through, in tab order. */
@@ -112,18 +118,12 @@ export function availableIssueSearchers(
     );
 }
 
-/** The issue provider id serving a searcher's domain (first match). */
+/** The create-capable issue provider id serving a searcher's domain (first match). */
 export function providerIdFor(
   providers: readonly IssueProviderInfo[],
   searcher: Pick<IssueTargetSearcher, 'providerDomain' | 'issueKind'>,
   fallback: string,
 ): string {
-  const found = providers.find(
-    (provider) =>
-      provider.domain === searcher.providerDomain &&
-      (searcher.issueKind === undefined ||
-        provider.kindDomains === undefined ||
-        searcher.issueKind in provider.kindDomains),
-  );
+  const found = providers.find((provider) => providerMatchesSearcher(provider, searcher));
   return found?.id ?? fallback;
 }

@@ -185,7 +185,9 @@ export function resolveMediaIssueProvider(
   target: TitleActionTarget,
   ctx?: Pick<TitleActionContext, 'issueProviders' | 'mediaBackend'>,
 ): string {
-  const fromIssueProviders = ctx?.issueProviders.find((p) => p.domain === 'media')?.id;
+  const fromIssueProviders = ctx?.issueProviders.find(
+    (p) => p.domain === 'media' && p.capabilities.create === true,
+  )?.id;
   if (fromIssueProviders) {
     return fromIssueProviders;
   }

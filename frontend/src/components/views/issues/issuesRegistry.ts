@@ -335,7 +335,7 @@ export function buildRequestIssueReport(
   if (item.domain === 'books') {
     const kind =
       item.mediaType === 'audiobook' || item.book?.kind === 'audiobook' ? 'audiobook' : 'book';
-    const id = item.externalId ?? (item.book ? String(item.book.requestId) : item.id);
+    const id = `request:${item.externalId ?? (item.book ? String(item.book.requestId) : item.id)}`;
     const author = item.book?.authors[0] ?? item.subtitle;
     return { descriptor: buildBookReport(kind, id, item.title, author) };
   }

@@ -72,4 +72,58 @@ describe('media issue target searcher', () => {
     expect(await media?.search('t', ctx([provider('seerr')]))).toEqual([]);
     expect(providerIdFor([], { providerDomain: 'media' }, 'seerr')).toBe('seerr');
   });
+
+  it('skips read-only providers in favour of create-capable ones for the same domain', async () => {
+    const plexReadOnly: IssueProviderInfo = {
+      id: 'plex',
+      label: 'Plex',
+      domain: 'media',
+      capabilities: { ...CAPS, create: false },
+      issueTypes: [],
+      detailFields: [],
+      maxMessageLength: 500,
+    };
+    const seerrWithFields: IssueProviderInfo = {
+      ...provider('seerr'),
+      detailFields: [
+        { key: 'problemSeason', label: 'Season', type: 'number', appliesTo: ['tv'], min: 0 },
+        { key: 'problemEpisode', label: 'Episode', type: 'number', appliesTo: ['tv'], min: 0 },
+      ],
+    };
+
+    expect(providerIdFor([plexReadOnly, seerrWithFields], { providerDomain: 'media' }, 'seerr')).toBe('seerr');
+
+    services.fetchMediaDiscover.mockResolvedValue({
+      configured: true,
+      results: [{ ...item(10, 'available'), mediaType: 'tv' as const }],
+    });
+    services.fetchSeerrMediaDetail.mockResolvedValue({ ...detail(88), mediaType: 'tv' });
+    const [tvHit] = (await media?.search('show', ctx([plexReadOnly, seerrWithFields]))) ?? [];
+    const desc = await tvHit?.toDescriptor();
+    expect(desc?.provider).toBe('seerr');
+    expect(desc?.target.kind).toBe('tv');
+    expect(desc?.target.id).toBe('88');
+
+    // Integration-agnostic: any non-creating provider listed first is skipped for a creating one.
+    const fakeReadOnly: IssueProviderInfo = {
+      id: 'fake-ro',
+      label: 'Fake RO',
+      domain: 'custom',
+      capabilities: { ...CAPS, create: false },
+      issueTypes: [],
+      detailFields: [],
+      maxMessageLength: 500,
+    };
+    const fakeWriter: IssueProviderInfo = {
+      id: 'fake-rw',
+      label: 'Fake RW',
+      domain: 'custom',
+      capabilities: { ...CAPS, create: true },
+      issueTypes: [],
+      detailFields: [],
+      maxMessageLength: 500,
+    };
+    expect(providerIdFor([fakeReadOnly, fakeWriter], { providerDomain: 'custom' }, 'fallback')).toBe('fake-rw');
+    expect(providerIdFor([fakeReadOnly], { providerDomain: 'custom' }, 'fallback')).toBe('fallback');
+  });
 });
