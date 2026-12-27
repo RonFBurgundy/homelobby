@@ -7,16 +7,20 @@ import { RequestListRow } from '../views/MyRequestsView';
 import { IssuesView, issueTitleTarget } from '../views/IssuesView';
 import { ToastProvider } from '../ui';
 import { ReportTargetPicker, ReportTargetResults } from '../views/issues/ReportTargetPicker';
+import { ReportIssueModal } from '../media/ReportIssueModal';
+import { resolveMediaIssueProvider } from '../../actions/adapters/reportIssue.adapter';
 import { issueTargetRefs } from '../views/issues/targetRefs';
 import {
   availableIssueSearchers,
   createIssueTargetSearchRegistry,
   issueTargetSearchers,
+  providerIdFor,
   type IssueTargetHit,
   type IssueTargetSearcher,
 } from '../views/issues/targetSearch';
 import {
   buildBookReport,
+  buildMediaReport,
   descriptor,
   sameOriginPoster,
   toCreateRequest,
@@ -313,5 +317,52 @@ describe('My Requests row through RowActions', () => {
     const html = wrap(<RequestListRow item={item} canReport={false} cancelling={false} />, new Set(['music']));
     expect(html).not.toContain('Report issue');
     expect(html).toContain('aria-label="Cancel"');
+  });
+
+  it('picks create-capable seerr over read-only plex so ReportIssueModal shows Season and Episode fields', () => {
+    const plexReadOnly: IssueProviderInfo = {
+      id: 'plex',
+      label: 'Plex',
+      domain: 'media',
+      capabilities: { ...CAPS, create: false },
+      issueTypes: [],
+      detailFields: [],
+      maxMessageLength: 500,
+    };
+    const seerrWithFields: IssueProviderInfo = {
+      id: 'seerr',
+      label: 'Movies & TV',
+      domain: 'media',
+      capabilities: CAPS,
+      issueTypes: [{ id: 'video', label: 'Video' }],
+      detailFields: [
+        { key: 'problemSeason', label: 'Season', type: 'number', appliesTo: ['tv'], min: 0 },
+        { key: 'problemEpisode', label: 'Episode', type: 'number', appliesTo: ['tv'], min: 0 },
+      ],
+      maxMessageLength: 2000,
+    };
+    const providers = [plexReadOnly, seerrWithFields];
+    const picked = providerIdFor(providers, { providerDomain: 'media' }, 'seerr');
+    expect(picked).toBe('seerr');
+    expect(
+      resolveMediaIssueProvider(
+        { kind: 'tv', integration: 'seerr', id: '42', title: 'Severance', payload: null },
+        { issueProviders: providers, mediaBackend: null },
+      ),
+    ).toBe('seerr');
+
+    const tvDescriptor = buildMediaReport(picked, 42, 'Severance', 'tv');
+    const html = wrap(
+      <ReportIssueModal
+        open
+        descriptor={tvDescriptor}
+        providers={providers}
+        csrfToken="csrf-1"
+        onClose={vi.fn()}
+      />,
+      new Set(['issues', 'movies_tv']),
+    );
+    expect(html).toContain('Season');
+    expect(html).toContain('Episode');
   });
 });

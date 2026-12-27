@@ -184,7 +184,7 @@ describe('report descriptors', () => {
     expect(buildRequestIssueReport(baseReq)).toEqual({
       descriptor: {
         provider: 'books',
-        target: { kind: 'book', id: 'ol-1', title: 'Dune', subtitle: 'Frank Herbert' },
+        target: { kind: 'book', id: 'request:ol-1', title: 'Dune', subtitle: 'Frank Herbert' },
       },
     });
     expect(
@@ -197,7 +197,7 @@ describe('report descriptors', () => {
     ).toEqual({
       descriptor: {
         provider: 'books',
-        target: { kind: 'audiobook', id: '9', title: 'Dune', subtitle: 'Frank Herbert' },
+        target: { kind: 'audiobook', id: 'request:9', title: 'Dune', subtitle: 'Frank Herbert' },
       },
     });
     expect(
