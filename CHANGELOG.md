@@ -11,6 +11,10 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+### Fixed
+
+- Scrubbing the All time taste map now shrinks and dims genres and artists by how much you listened that month, the same way TrackSeerr does.
+
 ## [0.1.4] - 2026-12-27
 
 ### Changed
