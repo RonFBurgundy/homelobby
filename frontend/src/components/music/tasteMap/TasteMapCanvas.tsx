@@ -31,6 +31,7 @@ export interface TasteMapCanvasProps {
   selection: TasteMapSelection | null;
   onSelect: (selection: TasteMapSelection | null) => void;
   ariaLabel: string;
+  timeTravel?: boolean;
 }
 
 interface PointerState {
@@ -61,6 +62,7 @@ export function TasteMapCanvas({
   selection,
   onSelect,
   ariaLabel,
+  timeTravel = false,
 }: TasteMapCanvasProps): JSX.Element {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -103,10 +105,11 @@ export function TasteMapCanvas({
       sprites: spritesRef.current,
       hotSprites: hotSpritesRef.current,
       textScale: 1,
+      timeTravel,
       pressedKey: pressedRef.current,
       labelsOut: labelsRef.current,
     };
-  }, [genres, artists, links, overview, selectedKey, selectedGenre]);
+  }, [genres, artists, links, overview, selectedKey, selectedGenre, timeTravel]);
   const buildRef = useRef(buildInput);
   buildRef.current = buildInput;
 

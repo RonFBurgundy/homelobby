@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TasteMapArtist, TasteMapGenre } from '@homelobby/shared';
 import {
   DETAIL_ZOOM,
@@ -6,6 +6,7 @@ import {
   MIN_ZOOM,
   TOP_LIGHTS,
   clampCamera,
+  drawMap,
   fitCamera,
   genreBounds,
   hitTest,
@@ -193,5 +194,92 @@ describe('hitTest', () => {
     const base = input([artist('a', 0, 0)], genres, labels);
     expect(hitTest(base, 40, 15)).toEqual({ kind: 'genre', name: 'rock' });
     expect(hitTest(base, 330, 255)).toEqual({ kind: 'artist', key: 'a' });
+  });
+});
+
+interface RecordedDraw {
+  arcRadii: number[];
+  fillStyles: string[];
+  globalAlphas: number[];
+}
+
+function makeStubContext(recorded: RecordedDraw): CanvasRenderingContext2D {
+  let currentAlpha = 1;
+  let currentFill = '';
+  const stub = {
+    setTransform: () => undefined,
+    clearRect: () => undefined,
+    beginPath: () => undefined,
+    arc: (_x: number, _y: number, r: number) => {
+      recorded.arcRadii.push(r);
+    },
+    fill: () => {
+      recorded.fillStyles.push(currentFill);
+      recorded.globalAlphas.push(currentAlpha);
+    },
+    stroke: () => undefined,
+    strokeText: () => undefined,
+    fillText: () => undefined,
+    drawImage: () => undefined,
+    measureText: (text: string) => ({ width: text.length * 7 }),
+    get globalAlpha() {
+      return currentAlpha;
+    },
+    set globalAlpha(value: number) {
+      currentAlpha = value;
+    },
+    get fillStyle() {
+      return currentFill;
+    },
+    set fillStyle(value: string) {
+      currentFill = value;
+    },
+    strokeStyle: '',
+    lineWidth: 1,
+    lineJoin: 'miter',
+    textAlign: 'center',
+    textBaseline: 'middle',
+    font: '',
+    globalCompositeOperation: 'source-over',
+  };
+  return stub as unknown as CanvasRenderingContext2D;
+}
+
+function parseRgbaAlpha(style: string): number {
+  const match = /rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\)/.exec(style);
+  return match ? Number(match[1]) : 1;
+}
+
+describe('drawMap timeTravel mode', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'Path2D',
+      class {
+        moveTo(): void {}
+        lineTo(): void {}
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('shrinks and dims low-weight genre haze when timeTravel is true and keeps full radius when false', () => {
+    const lowGenre: TasteMapGenre = { ...genre('ambient', 0, 0, 100), weight: 0.2 };
+    const normalRecorded: RecordedDraw = { arcRadii: [], fillStyles: [], globalAlphas: [] };
+    const travelRecorded: RecordedDraw = { arcRadii: [], fillStyles: [], globalAlphas: [] };
+
+    const base = input([], [lowGenre]);
+    drawMap(makeStubContext(normalRecorded), { ...base, timeTravel: false });
+    drawMap(makeStubContext(travelRecorded), { ...base, timeTravel: true });
+
+    const expectedFullRadius = lowGenre.radius * base.cam.scale;
+    expect(normalRecorded.arcRadii[0]).toBeCloseTo(expectedFullRadius);
+    expect(travelRecorded.arcRadii[0]).toBeLessThan(normalRecorded.arcRadii[0]!);
+
+    const normalFillAlpha = parseRgbaAlpha(normalRecorded.fillStyles[0] ?? '');
+    const travelFillAlpha = parseRgbaAlpha(travelRecorded.fillStyles[0] ?? '');
+    expect(travelFillAlpha).toBeLessThan(normalFillAlpha);
   });
 });
