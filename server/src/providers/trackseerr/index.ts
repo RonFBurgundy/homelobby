@@ -118,6 +118,7 @@ export function createTrackseerrClient(
     fetchShowCalendar: concerts.fetchShowCalendar,
     getStoreLinks: concerts.getStoreLinks,
     getTasteMap: taste.getTasteMap,
+    getTasteMapTimeline: taste.getTasteMapTimeline,
     getTasteSettings: taste.getTasteSettings,
     putTasteGenres: taste.putTasteGenres,
     postTasteFeedback: taste.postTasteFeedback,

@@ -15,6 +15,7 @@ import {
   TasteFeedbackResponseSchema,
   TasteGenresUpdateSchema,
   TasteMapSchema,
+  TasteMapTimelineSchema,
   TasteMapWindowSchema,
   TasteSettingsSchema,
 } from '@homelobby/shared';
@@ -85,6 +86,20 @@ export async function registerMusicTasteRoutes(
       if (!window.success) return reply.code(400).send({ error: 'Window must be 30d, 365d or all' });
       try {
         return TasteMapSchema.parse(await service.tasteMap(user, window.data));
+      } catch (err) {
+        return sendError(reply, err);
+      }
+    },
+  );
+
+  app.get(
+    '/api/taste/map/timeline',
+    { preHandler: [requireAuth], config: READ_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      try {
+        return TasteMapTimelineSchema.parse(await service.tasteMapTimeline(user));
       } catch (err) {
         return sendError(reply, err);
       }
