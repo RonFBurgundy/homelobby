@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  abortHistoryImport,
+  fetchHistoryImportSources,
+  fetchHistoryImportStatus,
   fetchTasteMap,
   fetchTasteSources,
+  finishHistoryImport,
   recordDiscoverEvent,
+  sendHistoryImportPlays,
   sendTasteFeedback,
+  startHistoryImport,
   undoTasteFeedback,
 } from '../musicTasteApi';
 
@@ -63,5 +69,53 @@ describe('musicTasteApi', () => {
       recordDiscoverEvent({ row: 'gems', artist: 'Beck', event: 'shown' }, 'tok', f),
     ).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalled();
+  });
+
+  it('calls the six history-import endpoints with CSRF on POSTs', async () => {
+    const progress = {
+      jobId: 'job/1',
+      parsed: 2,
+      imported: 2,
+      duplicates: 0,
+      skippedShort: 0,
+      sentToListenbrainz: 1,
+      totalPlays: 2,
+      status: 'completed' as const,
+      message: null,
+    };
+    const f = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(ok({ sources: [{ id: 'trackseerr', label: 'TrackSeerr' }] }))
+      .mockResolvedValueOnce(ok({ jobId: 'job/1' }))
+      .mockResolvedValueOnce(ok({ accepted: 2, duplicates: 0, rejected: 0 }))
+      .mockResolvedValueOnce(ok(progress))
+      .mockResolvedValueOnce(ok(progress))
+      .mockResolvedValueOnce(ok({ ...progress, status: 'failed', message: 'Aborted' }));
+
+    expect((await fetchHistoryImportSources(f)).sources).toEqual([{ id: 'trackseerr', label: 'TrackSeerr' }]);
+    expect((await startHistoryImport('trackseerr', { sendToListenbrainz: true, totalPlays: 2 }, 'csrf-1', f)).jobId).toBe('job/1');
+    expect(
+      await sendHistoryImportPlays(
+        'trackseerr',
+        'job/1',
+        { plays: [{ a: 'A', t: 'T', l: null, p: '2024-01-01T00:00:00Z', ms: 60_000 }], batchNo: 0 },
+        'csrf-1',
+        f,
+      ),
+    ).toEqual({ accepted: 2, duplicates: 0, rejected: 0 });
+    expect((await fetchHistoryImportStatus('trackseerr', 'job/1', f)).status).toBe('completed');
+    expect((await finishHistoryImport('trackseerr', 'job/1', 'csrf-1', f)).imported).toBe(2);
+    expect((await abortHistoryImport('trackseerr', 'job/1', 'csrf-1', f)).status).toBe('failed');
+
+    expect(String(f.mock.calls[0]?.[0])).toBe('/api/taste/history-import/sources');
+    expect(String(f.mock.calls[1]?.[0])).toBe('/api/taste/history-import/trackseerr/jobs');
+    expect(new Headers(f.mock.calls[1]?.[1]?.headers).get('X-CSRF-Token')).toBe('csrf-1');
+    expect(String(f.mock.calls[2]?.[0])).toBe('/api/taste/history-import/trackseerr/jobs/job%2F1/plays');
+    expect(new Headers(f.mock.calls[2]?.[1]?.headers).get('X-CSRF-Token')).toBe('csrf-1');
+    expect(String(f.mock.calls[3]?.[0])).toBe('/api/taste/history-import/trackseerr/jobs/job%2F1');
+    expect(String(f.mock.calls[4]?.[0])).toBe('/api/taste/history-import/trackseerr/jobs/job%2F1/finish');
+    expect(new Headers(f.mock.calls[4]?.[1]?.headers).get('X-CSRF-Token')).toBe('csrf-1');
+    expect(String(f.mock.calls[5]?.[0])).toBe('/api/taste/history-import/trackseerr/jobs/job%2F1/abort');
+    expect(new Headers(f.mock.calls[5]?.[1]?.headers).get('X-CSRF-Token')).toBe('csrf-1');
   });
 });

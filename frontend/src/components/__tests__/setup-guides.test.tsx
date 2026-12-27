@@ -17,6 +17,7 @@ import {
 const STATIC_GUIDES: ReadonlyArray<StaticGuideId> = [
   'getting-started',
   'report-problems',
+  'spotify-history',
   'audio-players',
   'comic-readers',
   'subsonic-apps',
@@ -87,6 +88,8 @@ describe('availableGuideIds', () => {
     expect(availableGuideIds(new Set(['audiobooks']), false, false)).toContain('audio-players');
     expect(availableGuideIds(new Set(['comics']), false, false)).toContain('comic-readers');
     expect(availableGuideIds(new Set(['music_library']), false, false)).toContain('subsonic-apps');
+    expect(availableGuideIds(new Set(), false, false)).not.toContain('spotify-history');
+    expect(availableGuideIds(new Set(['music']), false, false)).toContain('spotify-history');
     expect(availableGuideIds(new Set(), true, true)).toEqual(['getting-started', 'authenticator', 'quick-connect']);
     expect(availableGuideIds(new Set(), true, false)).toEqual(['getting-started', 'quick-connect']);
   });
@@ -123,6 +126,11 @@ describe('static guides', () => {
     expect(reportProblems).toContain('Report a problem');
     expect(reportProblems).toContain('Tell the admin when something is wrong');
     expect(reportProblems).toContain('Report it here');
+
+    const spotifyHistory = renderGuide('spotify-history');
+    expect(spotifyHistory).toContain('Spotify history');
+    expect(spotifyHistory).toContain('Bring your Spotify history');
+    expect(spotifyHistory).toContain('Why bother');
   });
 
   it('lists the recommended apps with official links', () => {

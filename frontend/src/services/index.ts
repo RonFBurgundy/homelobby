@@ -96,11 +96,17 @@ export {
 export type { FetchMusicLibraryParams } from './musicLibraryApi';
 export { fetchCollectionGaps, refreshCollectionGaps } from './collectionGapsApi';
 export {
+  abortHistoryImport,
+  fetchHistoryImportSources,
+  fetchHistoryImportStatus,
   fetchTasteMap,
   fetchTasteSettings,
   fetchTasteSources,
+  finishHistoryImport,
   recordDiscoverEvent,
   saveTasteGenres,
+  sendHistoryImportPlays,
   sendTasteFeedback,
+  startHistoryImport,
   undoTasteFeedback,
 } from './musicTasteApi';

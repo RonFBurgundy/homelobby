@@ -1,4 +1,4 @@
-import { Check, Heart, Radio, X } from 'lucide-react';
+import { Check, Heart, Radio, Upload, X } from 'lucide-react';
 
 export interface PickArtistsBannerProps {
   readonly onStart?: () => void;
@@ -6,6 +6,7 @@ export interface PickArtistsBannerProps {
   readonly isDismissing?: boolean;
   readonly artUrls: readonly string[];
   readonly listenBrainz?: { readonly connected: boolean; readonly onSetup: () => void };
+  readonly onImportHistory?: () => void;
   /** Replaces the default blurb under the title. */
   readonly message?: string;
 }
@@ -17,6 +18,7 @@ export function PickArtistsBanner({
   isDismissing = false,
   artUrls,
   listenBrainz,
+  onImportHistory,
   message,
 }: PickArtistsBannerProps): JSX.Element {
   const tiles = artUrls.slice(0, 4);
@@ -70,14 +72,12 @@ export function PickArtistsBanner({
                 : 'Connect ListenBrainz and your listening will shape your picks and mixes.')}
           </p>
         </div>
-        <div className="col-span-2 mt-2 grid grid-cols-2 gap-2 sm:mt-3">
+        <div className="col-span-2 mt-2 flex flex-col gap-2 sm:mt-3 sm:flex-row">
           {onStart ? (
             <button
               type="button"
               onClick={onStart}
-              className={`tape-deck-btn min-h-[44px] w-full justify-center px-3 text-micro text-amber sm:min-h-[32px] ${
-                listenBrainz ? '' : 'col-span-2'
-              }`}
+              className="tape-deck-btn min-h-[44px] w-full flex-1 justify-center px-3 text-micro text-amber sm:min-h-[32px]"
             >
               <Heart className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Pick artists</span>
@@ -88,9 +88,7 @@ export function PickArtistsBanner({
               <button
                 type="button"
                 disabled
-                className={`tape-deck-btn min-h-[44px] w-full justify-center px-3 text-micro opacity-70 sm:min-h-[32px] ${
-                  onStart ? '' : 'col-span-2'
-                }`}
+                className="tape-deck-btn min-h-[44px] w-full flex-1 justify-center px-3 text-micro opacity-70 sm:min-h-[32px]"
               >
                 <Check className="h-3.5 w-3.5 text-status-success" aria-hidden="true" />
                 <span className="overflow-hidden whitespace-nowrap">
@@ -102,9 +100,7 @@ export function PickArtistsBanner({
               <button
                 type="button"
                 onClick={listenBrainz.onSetup}
-                className={`tape-deck-btn min-h-[44px] w-full justify-center px-3 text-micro text-ink/90 sm:min-h-[32px] ${
-                  onStart ? '' : 'col-span-2'
-                }`}
+                className="tape-deck-btn min-h-[44px] w-full flex-1 justify-center px-3 text-micro text-ink/90 sm:min-h-[32px]"
               >
                 <Radio className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="overflow-hidden whitespace-nowrap">
@@ -113,6 +109,16 @@ export function PickArtistsBanner({
                 </span>
               </button>
             )
+          ) : null}
+          {onImportHistory ? (
+            <button
+              type="button"
+              onClick={onImportHistory}
+              className="tape-deck-btn min-h-[44px] w-full flex-1 justify-center px-3 text-micro text-ink/90 sm:min-h-[32px]"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Import Spotify history</span>
+            </button>
           ) : null}
         </div>
       </div>

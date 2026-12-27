@@ -107,3 +107,12 @@ export {
   type UseMediaRequestOptionsParams,
   type UseMediaRequestOptionsResult,
 } from './useMediaRequestOptions';
+export {
+  HISTORY_IMPORT_POLL_MS,
+  isImportBusy,
+  useSpotifyHistoryImport,
+  type HistoryImportApi,
+  type HistoryImportPhase,
+  type UseSpotifyHistoryImportOptions,
+  type UseSpotifyHistoryImportResult,
+} from './useSpotifyHistoryImport';
