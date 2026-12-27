@@ -11,6 +11,14 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-27
+
+### Added
+- On the All time taste map, a scrubber along the right edge moves through the months: genres and artists grow and fade to show what you listened to in the 12 months ending at each month. Works with touch, mouse and keyboard.
+
+### Changed
+- Updated dependencies and CI actions.
+
 ## [0.1.2] - 2026-12-27
 
 ### Fixed
