@@ -1,4 +1,12 @@
-export { TasteMapPanel, applyTimelineWeights, capitalizeGenre, type TasteMapPanelProps } from './TasteMapPanel';
+export {
+  TasteMapPanel,
+  applyTimelineWeights,
+  capitalizeGenre,
+  normalizeMapWeights,
+  timelineMonthTotal,
+  timelineStatusText,
+  type TasteMapPanelProps,
+} from './TasteMapPanel';
 export { TasteMapLegend } from './TasteMapLegend';
 export { TasteMapCanvas, type TasteMapCanvasProps } from './TasteMapCanvas';
 export { genreKey } from './genreKey';

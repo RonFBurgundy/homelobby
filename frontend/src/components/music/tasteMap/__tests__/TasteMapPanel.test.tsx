@@ -68,7 +68,11 @@ vi.mock('../TasteMapCanvas', () => ({
   },
 }));
 
-import { TasteMapPanel } from '../TasteMapPanel';
+import {
+  TasteMapPanel,
+  applyTimelineWeights,
+  normalizeMapWeights,
+} from '../TasteMapPanel';
 import { TimeScrubber } from '../TimeScrubber';
 import { TasteMapCanvas } from '../TasteMapCanvas';
 
@@ -248,20 +252,35 @@ describe('TasteMapPanel timeline scrubbing', () => {
     expect(scrubber).not.toBeNull();
     const scrubberProps = scrubber?.props as unknown as TimeScrubberProps;
     expect(scrubberProps.value).toBe(2);
-    expect(collectText(tree)).not.toContain('Showing the 12 months ending');
+    const statusAtLatest = findElement(tree, (el) => el.props['role'] === 'status');
+    expect(statusAtLatest).not.toBeNull();
+    expect(collectText(statusAtLatest)).toBe('Showing all your listening.');
 
-    // At the last month, original genres/artists are passed untouched
+    // At the last month, normalised map weights (0..1) are passed to the canvas
     let canvas = findElement(tree, (el) => el.type === TasteMapCanvas);
     let canvasProps = canvas?.props as unknown as TasteMapCanvasProps;
-    expect(canvasProps.genres.map((g) => g.weight)).toEqual([0.9, 0.7]);
-    expect(canvasProps.artists.map((a) => a.weight)).toEqual([0.95, 0.6, 0.42]);
+    expect(canvasProps.genres.map((g) => g.weight)).toEqual([1, 0.7 / 0.9]);
+    expect(canvasProps.artists.map((a) => a.weight)).toEqual([1, 0.6 / 0.95, 0.42 / 0.95]);
 
-    // Scrub to index 0 ("2022-01" -> "Jan 2022")
+    // Scrub to index 1 ("2022-08" -> "Aug 2022"): artist total 0.6 >= 25% of 0.95
+    scrubberProps.onChange(1);
+    tree = renderPanel(taste);
+    flushEffects();
+    const statusAtMid = findElement(tree, (el) => el.props['role'] === 'status');
+    expect(statusAtMid).not.toBeNull();
+    expect(collectText(statusAtMid)).toBe('Showing the 12 months ending Aug 2022.');
+    expect(statusAtMid?.props['className']).toBe(statusAtLatest?.props['className']);
+
+    // Scrub to index 0 ("2022-01" -> "Jan 2022"): artist total 0.15 < 25% of 0.95 (thin month)
     scrubberProps.onChange(0);
     tree = renderPanel(taste);
     flushEffects();
 
-    expect(collectText(tree)).toContain('Showing the 12 months ending Jan 2022.');
+    const statusAtThin = findElement(tree, (el) => el.props['role'] === 'status');
+    expect(statusAtThin).not.toBeNull();
+    expect(collectText(statusAtThin)).toBe('Not much listening recorded in the 12 months ending Jan 2022.');
+    expect(statusAtThin?.props['className']).toBe(statusAtLatest?.props['className']);
+
     canvas = findElement(tree, (el) => el.type === TasteMapCanvas);
     canvasProps = canvas?.props as unknown as TasteMapCanvasProps;
 
@@ -270,11 +289,11 @@ describe('TasteMapPanel timeline scrubbing', () => {
       { name: 'Nu-Disco', weight: 0.25 },
       { name: 'Ambient', weight: 0 },
     ]);
-    // Daft Punk -> 0.15; Unknown Artist absent -> 0; Discover Me (non-null reason) keeps 0.42
+    // Daft Punk -> 0.15; Unknown Artist absent -> 0; Discover Me (non-null reason) keeps normalised 0.42 / 0.95
     expect(canvasProps.artists.map((a) => ({ key: a.key, weight: a.weight }))).toEqual([
       { key: 'daft-punk', weight: 0.15 },
       { key: 'unknown-artist', weight: 0 },
-      { key: 'discover-me', weight: 0.42 },
+      { key: 'discover-me', weight: 0.42 / 0.95 },
     ]);
 
     // Switching away to 365d and back to all resets selection to the last month
@@ -354,5 +373,143 @@ describe('TasteMapPanel timeline scrubbing', () => {
 
     const tree = renderPanel(taste);
     expect(findElement(tree, (el) => el.type === TimeScrubber)).not.toBeNull();
+  });
+
+  it('keeps steady brightness across thin, over-bright, and all-zero months without removing items', () => {
+    const timeline: TasteMapTimeline = {
+      months: ['2021-01', '2021-06', '2022-01', '2023-03'],
+      genres: {
+        // month 0: all zero; month 1: thin (0.4 vs 1.2); month 2: brighter than now (1.8 vs 1.2)
+        'nu disco': [0, 0.4, 1.0, 0.7],
+        ambient: [0, 0, 0.8, 0.5],
+      },
+      artists: {
+        // month 0: all zero; month 1: one artist at 1.0 (total 1.0 vs now 1.6); month 2: brighter than now (2.0 vs 1.6)
+        'daft-punk': [0, 1.0, 1.0, 0.9],
+        'unknown-artist': [0, 0, 1.0, 0.7],
+      },
+      builtAt: '2023-03-01T00:00:00Z',
+      status: 'ready',
+    };
+
+    const normalised = normalizeMapWeights(SAMPLE_GENRES, SAMPLE_ARTISTS);
+
+    // Thin month (one artist at 1.0, total below now = 1.6): sum stays <= latest month total and weights stay in 0..1
+    const thin = applyTimelineWeights(normalised.genres, normalised.artists, timeline, 1);
+    const thinArtistSum = thin.artists
+      .filter((a) => a.reason === null)
+      .reduce((sum, a) => sum + a.weight, 0);
+    expect(thinArtistSum).toBeLessThanOrEqual(1.6);
+    expect(thinArtistSum).toBeCloseTo(1.0);
+    expect(thin.genres.every((g) => g.weight >= 0 && g.weight <= 1)).toBe(true);
+    expect(thin.artists.every((a) => a.weight >= 0 && a.weight <= 1)).toBe(true);
+
+    // Over-bright month (total 2.0 > now 1.6 for artists, 1.8 > 1.2 for genres): scaled down so sum <= now
+    const bright = applyTimelineWeights(normalised.genres, normalised.artists, timeline, 2);
+    const brightArtistSum = bright.artists
+      .filter((a) => a.reason === null)
+      .reduce((sum, a) => sum + a.weight, 0);
+    const brightGenreSum = bright.genres.reduce((sum, g) => sum + g.weight, 0);
+    expect(brightArtistSum).toBeCloseTo(1.6);
+    expect(brightGenreSum).toBeCloseTo(1.2);
+    expect(bright.artists.find((a) => a.key === 'daft-punk')?.weight).toBeCloseTo(0.8);
+    expect(bright.genres.find((g) => g.name === 'Nu-Disco')?.weight).toBeCloseTo(1.2 / 1.8);
+
+    // All-zero month: every genre and owned artist gets weight 0 and nothing is removed
+    const zero = applyTimelineWeights(normalised.genres, normalised.artists, timeline, 0);
+    expect(zero.genres).toHaveLength(SAMPLE_GENRES.length);
+    expect(zero.artists).toHaveLength(SAMPLE_ARTISTS.length);
+    expect(zero.genres.every((g) => g.weight === 0)).toBe(true);
+    expect(zero.artists.filter((a) => a.reason === null).every((a) => a.weight === 0)).toBe(true);
+  });
+
+  it('uses one normalised 0..1 scale across All time latest month, 365d, and 30d windows, leaving all-zero maps unchanged', async () => {
+    mocks.fetchTasteMapTimeline.mockResolvedValue(THREE_MONTH_TIMELINE);
+
+    const allTaste = makeTaste('all');
+    renderPanel(allTaste);
+    flushEffects();
+    await flushMicrotasks();
+    const allTree = renderPanel(allTaste);
+    const allCanvas = findElement(allTree, (el) => el.type === TasteMapCanvas)?.props as unknown as TasteMapCanvasProps;
+
+    resetHarness();
+    const yearTree = renderPanel(makeTaste('365d'));
+    const yearCanvas = findElement(yearTree, (el) => el.type === TasteMapCanvas)?.props as unknown as TasteMapCanvasProps;
+
+    resetHarness();
+    const monthTree = renderPanel(makeTaste('30d'));
+    const monthCanvas = findElement(monthTree, (el) => el.type === TasteMapCanvas)?.props as unknown as TasteMapCanvasProps;
+
+    const expected = normalizeMapWeights(SAMPLE_GENRES, SAMPLE_ARTISTS);
+    expect(allCanvas.genres.map((g) => g.weight)).toEqual(expected.genres.map((g) => g.weight));
+    expect(allCanvas.artists.map((a) => a.weight)).toEqual(expected.artists.map((a) => a.weight));
+    expect(yearCanvas.genres.map((g) => g.weight)).toEqual(allCanvas.genres.map((g) => g.weight));
+    expect(yearCanvas.artists.map((a) => a.weight)).toEqual(allCanvas.artists.map((a) => a.weight));
+    expect(monthCanvas.genres.map((g) => g.weight)).toEqual(allCanvas.genres.map((g) => g.weight));
+    expect(monthCanvas.artists.map((a) => a.weight)).toEqual(allCanvas.artists.map((a) => a.weight));
+
+    // Max 0 leaves weights as-is
+    const zeroGenres = SAMPLE_GENRES.map((g) => ({ ...g, weight: 0 }));
+    const zeroArtists = SAMPLE_ARTISTS.map((a) => ({ ...a, weight: 0 }));
+    const zeroNormalised = normalizeMapWeights(zeroGenres, zeroArtists);
+    expect(zeroNormalised.genres).toBe(zeroGenres);
+    expect(zeroNormalised.artists).toBe(zeroArtists);
+  });
+
+  it('renders the status line with constant container classes across latest, normal, thin, and zero months', async () => {
+    const statusTimeline: TasteMapTimeline = {
+      months: ['2025-01', '2026-08', '2026-09', '2026-10'],
+      genres: {
+        'nu disco': [0, 0.2, 0.8, 1.0],
+      },
+      artists: {
+        'daft-punk': [0, 0.1, 0.6, 1.0],
+        'unknown-artist': [0, 0.1, 0.4, 1.0],
+      },
+      builtAt: '2026-10-01T00:00:00Z',
+      status: 'ready',
+    };
+    mocks.fetchTasteMapTimeline.mockResolvedValue(statusTimeline);
+    const taste = makeTaste('all');
+
+    renderPanel(taste);
+    flushEffects();
+    await flushMicrotasks();
+
+    const readStatus = (): { text: string; className: unknown } => {
+      const tree = renderPanel(taste);
+      flushEffects();
+      const status = findElement(tree, (el) => el.props['role'] === 'status');
+      expect(status).not.toBeNull();
+      return { text: collectText(status), className: status?.props['className'] };
+    };
+
+    const initialTree = renderPanel(taste);
+    flushEffects();
+    const scrubberProps = findElement(initialTree, (el) => el.type === TimeScrubber)
+      ?.props as unknown as TimeScrubberProps;
+
+    // Latest month (index 3)
+    const latest = readStatus();
+    expect(latest.text).toBe('Showing all your listening.');
+
+    // Normal earlier month (index 2: total 1.0 vs now 2.0 = 50% >= 25%)
+    scrubberProps.onChange(2);
+    const normal = readStatus();
+    expect(normal.text).toBe('Showing the 12 months ending Sep 2026.');
+    expect(normal.className).toBe(latest.className);
+
+    // Thin month (index 1: total 0.2 vs now 2.0 = 10% < 25%)
+    scrubberProps.onChange(1);
+    const thin = readStatus();
+    expect(thin.text).toBe('Not much listening recorded in the 12 months ending Aug 2026.');
+    expect(thin.className).toBe(latest.className);
+
+    // All-zero month (index 0: total 0)
+    scrubberProps.onChange(0);
+    const zero = readStatus();
+    expect(zero.text).toBe('Not much listening recorded in the 12 months ending Jan 2025.');
+    expect(zero.className).toBe(latest.className);
   });
 });

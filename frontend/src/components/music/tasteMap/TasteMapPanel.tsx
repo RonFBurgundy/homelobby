@@ -17,10 +17,16 @@ const WINDOW_OPTIONS: ReadonlyArray<{ id: TasteMapWindow; label: string }> = [
 /** Keyboard users cannot aim at canvas lights, so the strongest ones are also offered as focusable buttons. */
 const KEYBOARD_ARTIST_LIMIT = 40;
 const WEIGHT_BLEND_MS = 200;
+const THIN_MONTH_RATIO = 0.25;
 
 interface WeightedMapData {
   readonly genres: readonly TasteMapGenre[];
   readonly artists: readonly TasteMapArtist[];
+}
+
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
 }
 
 function prefersReducedMotion(): boolean {
@@ -31,8 +37,56 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+/** Sums all positive finite weights for a given month index across a timeline series map. */
+export function timelineMonthTotal(
+  seriesMap: Readonly<Record<string, readonly number[]>>,
+  monthIndex: number,
+): number {
+  if (monthIndex < 0) return 0;
+  let total = 0;
+  for (const series of Object.values(seriesMap)) {
+    const value = series[monthIndex] ?? 0;
+    if (Number.isFinite(value) && value > 0) {
+      total += value;
+    }
+  }
+  return total;
+}
+
+/**
+ * Normalises a map's genre and artist weights to 0..1 by dividing each set by its max weight
+ * (separately for genres and artists; leaves values as-is when max is 0).
+ */
+export function normalizeMapWeights(
+  genres: readonly TasteMapGenre[],
+  artists: readonly TasteMapArtist[],
+): WeightedMapData {
+  const maxGenre = genres.reduce((max, g) => (Number.isFinite(g.weight) ? Math.max(max, g.weight) : max), 0);
+  const maxArtist = artists.reduce((max, a) => (Number.isFinite(a.weight) ? Math.max(max, a.weight) : max), 0);
+
+  const nextGenres =
+    maxGenre > 0
+      ? genres.map((g) => {
+          const weight = clamp01(g.weight / maxGenre);
+          return weight === g.weight ? g : { ...g, weight };
+        })
+      : genres;
+
+  const nextArtists =
+    maxArtist > 0
+      ? artists.map((a) => {
+          const weight = clamp01(a.weight / maxArtist);
+          return weight === a.weight ? a : { ...a, weight };
+        })
+      : artists;
+
+  return { genres: nextGenres, artists: nextArtists };
+}
+
 /**
  * Derives weight-overridden genres and artists for a given timeline month index.
+ * Scales each month's weights by `min(1, totalNow / totalMonth)` separately for genres and artists
+ * to keep total brightness steady, clamping final weights to 0..1.
  * Genres match by `genreKey(name)`, artists by `key`; absent keys become 0 and
  * artists with a non-null `reason` ("to discover") keep their own weight.
  */
@@ -42,18 +96,45 @@ export function applyTimelineWeights(
   timeline: TasteMapTimeline,
   monthIndex: number,
 ): WeightedMapData {
+  const lastMonthIndex = timeline.months.length - 1;
+  const genreTotalMonth = timelineMonthTotal(timeline.genres, monthIndex);
+  const genreTotalNow = timelineMonthTotal(timeline.genres, lastMonthIndex);
+  const genreScale = genreTotalMonth > 0 && genreTotalNow > 0 ? Math.min(1, genreTotalNow / genreTotalMonth) : 0;
+
+  const artistTotalMonth = timelineMonthTotal(timeline.artists, monthIndex);
+  const artistTotalNow = timelineMonthTotal(timeline.artists, lastMonthIndex);
+  const artistScale = artistTotalMonth > 0 && artistTotalNow > 0 ? Math.min(1, artistTotalNow / artistTotalMonth) : 0;
+
   const nextGenres = genres.map((g) => {
     const series = timeline.genres[genreKey(g.name)];
-    const weight = series?.[monthIndex] ?? 0;
+    const raw = series?.[monthIndex] ?? 0;
+    const weight = clamp01(raw * genreScale);
     return weight === g.weight ? g : { ...g, weight };
   });
   const nextArtists = artists.map((a) => {
     if (a.reason !== null) return a;
     const series = timeline.artists[a.key];
-    const weight = series?.[monthIndex] ?? 0;
+    const raw = series?.[monthIndex] ?? 0;
+    const weight = clamp01(raw * artistScale);
     return weight === a.weight ? a : { ...a, weight };
   });
   return { genres: nextGenres, artists: nextArtists };
+}
+
+/** Status copy for the All time map status row across latest, normal, and thin months. */
+export function timelineStatusText(timeline: TasteMapTimeline, monthIndex: number): string {
+  const lastMonthIndex = timeline.months.length - 1;
+  if (monthIndex >= lastMonthIndex) {
+    return 'Showing all your listening.';
+  }
+  const activeMonth = timeline.months[monthIndex] ?? '';
+  const monthLabel = formatMonthBalloon(activeMonth);
+  const artistTotalMonth = timelineMonthTotal(timeline.artists, monthIndex);
+  const artistTotalNow = timelineMonthTotal(timeline.artists, lastMonthIndex);
+  if (artistTotalMonth === 0 || artistTotalMonth < artistTotalNow * THIN_MONTH_RATIO) {
+    return `Not much listening recorded in the 12 months ending ${monthLabel}.`;
+  }
+  return `Showing the 12 months ending ${monthLabel}.`;
 }
 
 function interpolateWeights(from: WeightedMapData, to: WeightedMapData, t: number): WeightedMapData {
@@ -61,13 +142,13 @@ function interpolateWeights(from: WeightedMapData, to: WeightedMapData, t: numbe
   const fromArtistWeights = new Map(from.artists.map((a) => [a.key, a.weight]));
   const genres = to.genres.map((g) => {
     const start = fromGenreWeights.get(g.name) ?? g.weight;
-    const weight = start + (g.weight - start) * t;
+    const weight = clamp01(start + (g.weight - start) * t);
     return weight === g.weight ? g : { ...g, weight };
   });
   const artists = to.artists.map((a) => {
     if (a.reason !== null) return a;
     const start = fromArtistWeights.get(a.key) ?? a.weight;
-    const weight = start + (a.weight - start) * t;
+    const weight = clamp01(start + (a.weight - start) * t);
     return weight === a.weight ? a : { ...a, weight };
   });
   return { genres, artists };
@@ -145,12 +226,17 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
   }, [data, genres, hiddenArtists]);
   const links = data?.links ?? [];
 
+  const normalizedMap = useMemo(
+    () => normalizeMapWeights(genres, artists),
+    [genres, artists],
+  );
+
   const targetData = useMemo<WeightedMapData>(() => {
     if (!isScrubbed || !timeline) {
-      return { genres, artists };
+      return normalizedMap;
     }
-    return applyTimelineWeights(genres, artists, timeline, activeMonthIndex);
-  }, [isScrubbed, timeline, genres, artists, activeMonthIndex]);
+    return applyTimelineWeights(normalizedMap.genres, normalizedMap.artists, timeline, activeMonthIndex);
+  }, [isScrubbed, timeline, normalizedMap, activeMonthIndex]);
 
   const displayedRef = useRef<WeightedMapData>(targetData);
   const prevBlendKeyRef = useRef<{ readonly data: typeof data; readonly index: number }>({
@@ -218,7 +304,7 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
   const showGenre = selectedGenre && genres.some((g) => g.name === selectedGenre.name) ? selectedGenre : null;
   const isBuilding = taste.isBuilding;
   const isEmpty = data !== null && !isBuilding && genres.length === 0;
-  const activeMonth = timeline?.months[activeMonthIndex] ?? '';
+  const scrubberVisible = showScrubber && timeline !== null && data !== null && !isBuilding && !isEmpty;
 
   const hideArtist = (artist: TasteMapArtist): void => {
     void taste.sendFeedback('hide_artist', artist.name);
@@ -245,9 +331,9 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
           </button>
         ))}
       </div>
-      {isScrubbed && activeMonth && (
-        <p role="status" className="font-mono text-xs text-ink-secondary">
-          Showing the 12 months ending {formatMonthBalloon(activeMonth)}.
+      {scrubberVisible && (
+        <p role="status" className="h-5 truncate font-mono text-xs leading-5 text-ink-secondary">
+          {timelineStatusText(timeline, activeMonthIndex)}
         </p>
       )}
       <div className="relative flex min-h-[320px] flex-1 gap-2">
@@ -344,7 +430,7 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
             </ul>
           )}
         </div>
-        {showScrubber && timeline && data !== null && !isBuilding && !isEmpty && (
+        {scrubberVisible && (
           <TimeScrubber
             months={timeline.months}
             value={activeMonthIndex}
