@@ -113,8 +113,7 @@ export function normalizeMapWeights(
 
 /**
  * Derives weight-overridden genres and artists for a given timeline month index from already-normalised
- * map arrays. Scales each month's weights by `min(1, now / month)` (with a 1 fallback when month total is 0)
- * over map nodes only, clamping final weights to 0..1.
+ * map arrays. Month values arrive already normalised per month (top = 1) and are used as-is, clamped to 0..1.
  * Genres match by `genreKey(name)`, artists by `key` (including artists with a non-null `reason`); absent keys become 0.
  */
 export function applyTimelineWeights(
@@ -123,25 +122,16 @@ export function applyTimelineWeights(
   timeline: TasteMapTimeline,
   monthIndex: number,
 ): WeightedMapData {
-  const { nowGenres, nowArtists, monthGenres, monthArtists } = timelineMonthTotals(
-    genres,
-    artists,
-    timeline,
-    monthIndex,
-  );
-  const genreScale = monthGenres > 0 ? Math.min(1, nowGenres / monthGenres) : 1;
-  const artistScale = monthArtists > 0 ? Math.min(1, nowArtists / monthArtists) : 1;
-
   const nextGenres = genres.map((g) => {
     const series = timeline.genres[genreKey(g.name)];
     const raw = series?.[monthIndex] ?? 0;
-    const weight = clamp01(raw * genreScale);
+    const weight = clamp01(raw);
     return weight === g.weight ? g : { ...g, weight };
   });
   const nextArtists = artists.map((a) => {
     const series = timeline.artists[a.key];
     const raw = series?.[monthIndex] ?? 0;
-    const weight = clamp01(raw * artistScale);
+    const weight = clamp01(raw);
     return weight === a.weight ? a : { ...a, weight };
   });
   return { genres: nextGenres, artists: nextArtists };

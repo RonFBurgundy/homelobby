@@ -201,6 +201,7 @@ interface RecordedDraw {
   arcRadii: number[];
   fillStyles: string[];
   globalAlphas: number[];
+  imageAlphas?: number[];
 }
 
 function makeStubContext(recorded: RecordedDraw): CanvasRenderingContext2D {
@@ -220,7 +221,9 @@ function makeStubContext(recorded: RecordedDraw): CanvasRenderingContext2D {
     stroke: () => undefined,
     strokeText: () => undefined,
     fillText: () => undefined,
-    drawImage: () => undefined,
+    drawImage: () => {
+      recorded.imageAlphas?.push(currentAlpha);
+    },
     measureText: (text: string) => ({ width: text.length * 7 }),
     get globalAlpha() {
       return currentAlpha;
@@ -278,8 +281,24 @@ describe('drawMap timeTravel mode', () => {
     expect(normalRecorded.arcRadii[0]).toBeCloseTo(expectedFullRadius);
     expect(travelRecorded.arcRadii[0]).toBeLessThan(normalRecorded.arcRadii[0]!);
 
+    expect(travelRecorded.arcRadii[0]).toBeCloseTo(expectedFullRadius * (0.5 + 0.5 * 0.2));
+
     const normalFillAlpha = parseRgbaAlpha(normalRecorded.fillStyles[0] ?? '');
     const travelFillAlpha = parseRgbaAlpha(travelRecorded.fillStyles[0] ?? '');
     expect(travelFillAlpha).toBeLessThan(normalFillAlpha);
+    expect(travelFillAlpha).toBeCloseTo(normalFillAlpha * (0.45 + 0.55 * 0.2));
+  });
+
+  it('draws owned artist lights at the same alpha in time travel and normal mode', () => {
+    const sprite = { width: 1024 } as unknown as HTMLCanvasElement;
+    const owned = artist('a', 0, 0, { owned: true, weight: 0.5 });
+    const base = { ...input([owned], [genre('rock', 0, 0, 100)]), sprites: [sprite], hotSprites: [sprite] };
+    const normalRecorded: RecordedDraw = { arcRadii: [], fillStyles: [], globalAlphas: [], imageAlphas: [] };
+    const travelRecorded: RecordedDraw = { arcRadii: [], fillStyles: [], globalAlphas: [], imageAlphas: [] };
+    drawMap(makeStubContext(normalRecorded), { ...base, timeTravel: false });
+    drawMap(makeStubContext(travelRecorded), { ...base, timeTravel: true });
+    expect(normalRecorded.imageAlphas).toHaveLength(1);
+    expect(travelRecorded.imageAlphas).toEqual(normalRecorded.imageAlphas);
+    expect(normalRecorded.imageAlphas?.[0]).toBeCloseTo(0.3 + 0.7 * 0.5);
   });
 });
