@@ -178,3 +178,13 @@ export const HistoryImportSourcesResponseSchema = z.object({
   sources: z.array(MusicTasteSourceInfoSchema),
 });
 export type HistoryImportSourcesResponse = z.infer<typeof HistoryImportSourcesResponseSchema>;
+
+/** Rolling-year taste per month for the All time map; weights 0..1 in the same order as `months`. */
+export const TasteMapTimelineSchema = z.object({
+  months: z.array(z.string().regex(/^\d{4}-\d{2}$/)).max(1200),
+  genres: z.record(z.string().max(300), z.array(z.number().min(0).max(1)).max(1200)),
+  artists: z.record(z.string().max(300), z.array(z.number().min(0).max(1)).max(1200)),
+  builtAt: z.string().max(40).nullable(),
+  status: z.enum(['ready', 'building']),
+});
+export type TasteMapTimeline = z.infer<typeof TasteMapTimelineSchema>;

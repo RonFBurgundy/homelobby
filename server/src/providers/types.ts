@@ -441,6 +441,7 @@ export interface MusicRequestProvider {
   ): Promise<TrackseerrStoreLinksResponse>;
   isTasteAvailableFor(user: AuthUser): boolean;
   getTasteMap(user: AuthUser, window: TasteMapWindow): Promise<TasteMap>;
+  getTasteMapTimeline(user: AuthUser): Promise<import('@homelobby/shared').TasteMapTimeline>;
   getTasteSettings(user: AuthUser): Promise<TasteSettings>;
   putTasteGenres(
     user: AuthUser,

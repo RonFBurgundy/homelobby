@@ -160,6 +160,7 @@ GET /api/status
 GET /api/taste/history-import/:sourceId/jobs/:jobId
 GET /api/taste/history-import/sources
 GET /api/taste/map
+GET /api/taste/map/timeline
 GET /api/taste/settings
 GET /api/taste/sources
 GET /api/theme

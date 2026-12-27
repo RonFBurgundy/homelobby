@@ -1,5 +1,6 @@
-import type {
-  AuthUser,
+import {
+  TasteMapTimelineSchema,
+  type AuthUser,
   DiscoverItemEventKind,
   HistoryImportBatchRequest,
   HistoryImportBatchResponse,
@@ -12,6 +13,7 @@ import type {
   TasteFeedbackRequest,
   TasteFeedbackResponse,
   TasteMap,
+  type TasteMapTimeline,
   TasteMapWindow,
   TasteSettings,
 } from '@homelobby/shared';
@@ -150,6 +152,39 @@ function normalizeTasteMap(raw: unknown): TasteMap {
   };
 }
 
+function normalizeWeightSeries(raw: unknown, maxLen: number): Record<string, number[]> {
+  const rec = asRec(raw);
+  if (!rec) return {};
+  const out: Record<string, number[]> = {};
+  for (const [key, val] of Object.entries(rec)) {
+    if (!Array.isArray(val)) continue;
+    const weights: number[] = [];
+    for (const item of val) {
+      if (weights.length >= maxLen) break;
+      if (typeof item === 'number' && Number.isFinite(item)) {
+        weights.push(Math.min(1, Math.max(0, item)));
+      }
+    }
+    out[key] = weights;
+  }
+  return out;
+}
+
+function normalizeTasteMapTimeline(raw: unknown): TasteMapTimeline {
+  const rec = asRec(raw) ?? {};
+  const months: string[] = [];
+  for (const m of Array.isArray(rec['months']) ? rec['months'] : []) {
+    if (typeof m === 'string') months.push(m);
+  }
+  return TasteMapTimelineSchema.parse({
+    months,
+    genres: normalizeWeightSeries(rec['genres'], months.length),
+    artists: normalizeWeightSeries(rec['artists'], months.length),
+    builtAt: tasteString(rec['built_at'], 40),
+    status: rec['status'] === 'building' ? 'building' : 'ready',
+  });
+}
+
 function normalizeTasteFeedback(raw: unknown): TasteFeedbackResponse {
   const rec = asRec(raw) ?? {};
   const effect = asRec(rec['effect']) ?? {};
@@ -173,6 +208,11 @@ export function createTrackseerrTaste(ctx: TrackseerrContext) {
       searchParams: { window },
     });
     return normalizeTasteMap(raw);
+  }
+
+  async function getTasteMapTimeline(user: AuthUser): Promise<TasteMapTimeline> {
+    const raw = await ctx.requestJson<unknown>(user, '/api/discovery/map/timeline');
+    return normalizeTasteMapTimeline(raw);
   }
 
   async function getTasteSettings(user: AuthUser): Promise<TasteSettings> {
@@ -314,6 +354,7 @@ export function createTrackseerrTaste(ctx: TrackseerrContext) {
 
   return {
     getTasteMap,
+    getTasteMapTimeline,
     getTasteSettings,
     putTasteGenres,
     postTasteFeedback,

@@ -11,6 +11,7 @@ import type {
   TasteFeedbackRequest,
   TasteFeedbackResponse,
   TasteMap,
+  TasteMapTimeline,
   TasteMapWindow,
   TasteSettings,
 } from '@homelobby/shared';
@@ -31,6 +32,7 @@ export interface MusicTasteService {
   /** Sources that are set up and hold data for `user`, in registration order. */
   sources(user: AuthUser): MusicTasteSourceInfo[];
   tasteMap(user: AuthUser, window: TasteMapWindow): Promise<TasteMap>;
+  tasteMapTimeline(user: AuthUser): Promise<TasteMapTimeline>;
   tasteSettings(user: AuthUser): Promise<TasteSettings>;
   setLikedGenres(
     user: AuthUser,
@@ -126,6 +128,14 @@ export function createMusicTasteService(options: CreateMusicTasteServiceOptions)
     tasteMap(user, window) {
       const source = pick(user);
       return call(source, 'tasteMap', () => source.tasteMap(user, window));
+    },
+    async tasteMapTimeline(user) {
+      const source = pick(user);
+      const getTimeline = source.tasteMapTimeline;
+      if (!getTimeline) {
+        return { months: [], genres: {}, artists: {}, builtAt: null, status: 'ready' };
+      }
+      return call(source, 'tasteMapTimeline', () => getTimeline.call(source, user));
     },
     tasteSettings(user) {
       const source = pick(user);

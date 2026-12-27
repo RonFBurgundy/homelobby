@@ -11,6 +11,7 @@ import type {
   TasteFeedbackRequest,
   TasteFeedbackResponse,
   TasteMap,
+  TasteMapTimeline,
   TasteMapWindow,
   TasteSettings,
 } from '@homelobby/shared';
@@ -92,6 +93,7 @@ export interface MusicTasteSource {
   /** Whether this source holds data for `user` (for example, the user is linked to it). */
   isAvailableFor(user: AuthUser): boolean;
   tasteMap(user: AuthUser, window: TasteMapWindow): Promise<TasteMap>;
+  tasteMapTimeline?(user: AuthUser): Promise<TasteMapTimeline>;
   tasteSettings(user: AuthUser): Promise<TasteSettings>;
   setLikedGenres(
     user: AuthUser,

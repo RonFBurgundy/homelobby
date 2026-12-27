@@ -75,6 +75,7 @@ export function createTrackseerrMusicTasteSource(trackseerr: MusicRequestProvide
     isConfigured: () => trackseerr.isConfigured,
     isAvailableFor: (user: AuthUser) => trackseerr.isConfigured && trackseerr.isTasteAvailableFor(user),
     tasteMap: (user, window) => guard(() => trackseerr.getTasteMap(user, window)),
+    tasteMapTimeline: (user) => guard(() => trackseerr.getTasteMapTimeline(user)),
     tasteSettings: (user) => guard(() => trackseerr.getTasteSettings(user)),
     setLikedGenres: (user, liked, hidden) =>
       guard(() => trackseerr.putTasteGenres(user, liked, hidden)),
