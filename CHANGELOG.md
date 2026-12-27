@@ -11,6 +11,11 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-27
+
+### Changed
+- The taste map's time scrubber is easier to read: quarterly month labels, a dotted rail with the current month marked, a large month read-out while scrubbing, and room for labels on phones.
+
 ## [0.1.3] - 2026-12-27
 
 ### Added
