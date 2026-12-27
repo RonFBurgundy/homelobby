@@ -43,6 +43,7 @@ vi.mock('react', async () => {
 });
 
 import {
+  BALLOON_LINGER_MS,
   TimeScrubber,
   formatMonthRailLabel,
   layoutMonthStops,
@@ -90,6 +91,19 @@ function collectText(node: ReactNode): string[] {
   return collectText(props['children'] as ReactNode);
 }
 
+function buildMonths(startYear: number, startMonth: number, count: number): string[] {
+  const result: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const total = startYear * 12 + (startMonth - 1) + i;
+    const year = Math.floor(total / 12);
+    const month = (total % 12) + 1;
+    result.push(`${year}-${String(month).padStart(2, '0')}`);
+  }
+  return result;
+}
+
+const MONTHS_66 = buildMonths(2021, 7, 66); // 2021-07 .. 2026-12
+
 const MONTHS_15 = [
   '2021-07',
   '2021-08',
@@ -115,6 +129,7 @@ describe('TimeScrubber', () => {
 
   afterEach(() => {
     resetHarness();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -162,22 +177,54 @@ describe('TimeScrubber', () => {
     expect(onChange).toHaveBeenLastCalledWith(14);
   });
 
-  it('shows the year on January and on the first and last stops only', () => {
-    expect(formatMonthRailLabel('2021-07', true)).toBe('Jul 2021');
-    expect(formatMonthRailLabel('2021-08', false)).toBe('Aug');
-    expect(formatMonthRailLabel('2022-01', false)).toBe('Jan 2022');
-    expect(formatMonthRailLabel('2022-02', false)).toBe('Feb');
-    expect(formatMonthRailLabel('2022-09', true)).toBe('Sep 2022');
+  it('labels quarter months and the last stop without years, falling back on short rails', () => {
+    expect(formatMonthRailLabel('2021-07')).toBe('Jul');
+    expect(formatMonthRailLabel('2021-08')).toBe('Aug');
+    expect(formatMonthRailLabel('2022-01')).toBe('Jan');
+    expect(formatMonthRailLabel('2022-12')).toBe('Dec');
 
+    expect(MONTHS_66[0]).toBe('2021-07');
+    expect(MONTHS_66[65]).toBe('2026-12');
+
+    // Tall rail: labels every Jan/Apr/Jul/Oct plus the last stop ("Dec"), with no years in rail text.
+    const tallStops = layoutMonthStops(MONTHS_66, 660, 16);
+    const tallLabels = tallStops
+      .filter((s) => s.kind === 'label')
+      .map((s) => ({ month: MONTHS_66[s.index], text: formatMonthRailLabel(MONTHS_66[s.index] ?? '') }));
+    const expectedQuarterMonths = MONTHS_66.filter((ym, idx) => {
+      const m = Number.parseInt(ym.slice(5), 10);
+      return idx === MONTHS_66.length - 1 || m === 1 || m === 4 || m === 7 || m === 10;
+    });
+    expect(tallLabels.map((l) => l.month)).toEqual(expectedQuarterMonths);
+    expect(tallLabels[tallLabels.length - 1]).toEqual({ month: '2026-12', text: 'Dec' });
+    expect(tallLabels.every((l) => !/\d/.test(l.text))).toBe(true);
+
+    // Phone-height rail (~7px/month): drops 2026-10 because it is <16px from 2026-12, keeping Dec.
+    const phoneStops = layoutMonthStops(MONTHS_66, 462, 16);
+    const phoneLabelMonths = phoneStops.filter((s) => s.kind === 'label').map((s) => MONTHS_66[s.index]);
+    expect(phoneLabelMonths).not.toContain('2026-10');
+    expect(phoneLabelMonths[phoneLabelMonths.length - 1]).toBe('2026-12');
+
+    // Medium-short rail (4px/month): quarterly is too dense, falls back to 6-month (Jan/Jul) + Dec.
+    const halfYearStops = layoutMonthStops(MONTHS_66, 264, 16);
+    const halfYearMonths = halfYearStops.filter((s) => s.kind === 'label').map((s) => MONTHS_66[s.index]);
+    expect(halfYearMonths.slice(0, -1).every((ym) => ym?.endsWith('-01') || ym?.endsWith('-07'))).toBe(true);
+    expect(halfYearMonths[halfYearMonths.length - 1]).toBe('2026-12');
+
+    // Short rail (2.5px/month): falls back to yearly (January only) + Dec, dropping non-Jan first stop when crowded.
+    const yearlyStops = layoutMonthStops(MONTHS_66, 165, 16);
+    const yearlyMonths = yearlyStops.filter((s) => s.kind === 'label').map((s) => MONTHS_66[s.index]);
+    expect(yearlyMonths).toEqual(['2022-01', '2023-01', '2024-01', '2025-01', '2026-01', '2026-12']);
+
+    // Non-quarter first stop is dropped when right next to a quarter month, kept when there is room.
+    const crowdedFirst = layoutMonthStops(['2021-09', '2021-10', '2021-11', '2021-12'], 40, 16);
+    expect(crowdedFirst.map((s) => s.kind)).toEqual(['dot', 'label', 'dot', 'label']);
+    const roomyFirst = layoutMonthStops(['2021-08', '2021-09', '2021-10', '2021-11', '2021-12'], 100, 16);
+    expect(roomyFirst.map((s) => s.kind)).toEqual(['label', 'dot', 'label', 'dot', 'label']);
+
+    // Rendered rail text contains only short months without years.
     const tree = renderScrubber({ months: ['2021-12', '2022-01', '2022-02', '2022-03'], value: 3, onChange: vi.fn() });
-    const labels = collectText(tree);
-    expect(labels).toEqual(['Dec 2021', 'Jan 2022', 'Feb', 'Mar 2022']);
-
-    // Crowded rail: first and last stay labelled, intermediate stops <16px apart collapse to dots.
-    const crowded = layoutMonthStops(10, 40, 16);
-    expect(crowded[0]).toEqual({ index: 0, kind: 'label' });
-    expect(crowded[9]).toEqual({ index: 9, kind: 'label' });
-    expect(crowded.some((s) => s.kind === 'dot')).toBe(true);
+    expect(collectText(tree)).toEqual(['Dec', 'Jan', 'Mar']);
   });
 
   it('selects the nearest month on pointer down using getBoundingClientRect and vibrates on touch', () => {
@@ -220,13 +267,84 @@ describe('TimeScrubber', () => {
     expect(vibrate).toHaveBeenCalledTimes(2);
   });
 
-  it('renders cleanly to static markup with focus ring and touch-none on the rail', () => {
+  it('shows the "May 2025" balloon while dragging and after a keyboard step, then hides after linger', () => {
+    vi.useFakeTimers();
+    const mayIdx = MONTHS_66.indexOf('2025-05');
+    let current = mayIdx - 1;
+    const onChange = vi.fn((next: number) => {
+      current = next;
+    });
+
+    // Dragging shows the balloon for May 2025 and hides it BALLOON_LINGER_MS after release.
+    let tree = renderScrubber({ months: MONTHS_66, value: mayIdx, onChange });
+    const slider = findElement(tree, (el) => el.props['role'] === 'slider');
+    const trackRef = hookHarness.slots[0] as {
+      current: { getBoundingClientRect: () => { top: number; height: number } } | null;
+    };
+    trackRef.current = { getBoundingClientRect: () => ({ top: 0, height: 660 }) };
+
+    const onPointerDown = slider?.props['onPointerDown'] as (e: Record<string, unknown>) => void;
+    const onPointerUp = slider?.props['onPointerUp'] as (e: Record<string, unknown>) => void;
+    onPointerDown({
+      pointerType: 'mouse',
+      pointerId: 1,
+      button: 0,
+      clientY: (mayIdx + 0.5) * 10,
+      currentTarget: { setPointerCapture: vi.fn() },
+    });
+
+    tree = renderScrubber({ months: MONTHS_66, value: mayIdx, onChange });
+    expect(collectText(tree)).toContain('May 2025');
+
+    const releaseSlider = findElement(tree, (el) => el.props['role'] === 'slider');
+    const releasePointerUp = releaseSlider?.props['onPointerUp'] as (e: Record<string, unknown>) => void;
+    releasePointerUp({
+      pointerType: 'mouse',
+      pointerId: 1,
+      currentTarget: { hasPointerCapture: () => true, releasePointerCapture: vi.fn() },
+    });
+
+    // Still visible just before BALLOON_LINGER_MS elapses.
+    vi.advanceTimersByTime(BALLOON_LINGER_MS - 1);
+    tree = renderScrubber({ months: MONTHS_66, value: mayIdx, onChange });
+    expect(collectText(tree)).toContain('May 2025');
+
+    // Hidden once BALLOON_LINGER_MS elapses.
+    vi.advanceTimersByTime(1);
+    tree = renderScrubber({ months: MONTHS_66, value: mayIdx, onChange });
+    expect(collectText(tree)).not.toContain('May 2025');
+
+    // Keyboard step also shows the balloon briefly and hides after BALLOON_LINGER_MS.
+    const kbSlider = findElement(tree, (el) => el.props['role'] === 'slider');
+    const onKeyDown = kbSlider?.props['onKeyDown'] as (e: { key: string; preventDefault: () => void }) => void;
+    current = mayIdx - 1;
+    tree = renderScrubber({ months: MONTHS_66, value: current, onChange });
+    const stepSlider = findElement(tree, (el) => el.props['role'] === 'slider');
+    (stepSlider?.props['onKeyDown'] as typeof onKeyDown)({ key: 'ArrowDown', preventDefault: vi.fn() });
+    expect(current).toBe(mayIdx);
+
+    tree = renderScrubber({ months: MONTHS_66, value: current, onChange });
+    expect(collectText(tree)).toContain('May 2025');
+
+    vi.advanceTimersByTime(BALLOON_LINGER_MS);
+    tree = renderScrubber({ months: MONTHS_66, value: current, onChange });
+    expect(collectText(tree)).not.toContain('May 2025');
+
+    expect(typeof onPointerUp).toBe('function');
+  });
+
+  it('renders cleanly to static markup with transparent 44px rail, dotted stops, focus ring, and touch-none', () => {
     const html = renderToStaticMarkup(
       <TimeScrubber months={['2021-07', '2022-01', '2023-03']} value={2} onChange={() => undefined} />,
     );
     expect(html).toContain('role="slider"');
     expect(html).toContain('aria-label="Scrub through time"');
     expect(html).toContain('touch-none');
+    expect(html).toContain('w-[44px]');
+    expect(html).toContain('bg-transparent');
+    expect(html).not.toContain('bg-obsidian');
     expect(html).toContain('focus-visible:outline-amber');
+    expect(html).toContain('bg-ink-muted/60');
+    expect(html).toContain('h-[5px] w-[5px] bg-amber shadow-led-amber');
   });
 });

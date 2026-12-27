@@ -46,12 +46,11 @@ function parseYearMonth(ym: string): { year: string; monthIndex: number } | null
   return { year, monthIndex: monthNum - 1 };
 }
 
-/** Short month label for the rail, including the year on January and on the first/last stop. */
-export function formatMonthRailLabel(ym: string, isEdge: boolean): string {
+/** Short month label for the rail (e.g. "Jan", "Apr", "Jul", "Oct", "Dec"), without year. */
+export function formatMonthRailLabel(ym: string): string {
   const parsed = parseYearMonth(ym);
   if (!parsed) return ym;
-  const short = SHORT_MONTHS[parsed.monthIndex] ?? ym;
-  return isEdge || parsed.monthIndex === 0 ? `${short} ${parsed.year}` : short;
+  return SHORT_MONTHS[parsed.monthIndex] ?? ym;
 }
 
 /** Short month + year for the scrubber balloon and the map banner (e.g. "Mar 2023"). */
@@ -70,36 +69,76 @@ export function formatMonthFull(ym: string): string {
   return `${full} ${parsed.year}`;
 }
 
+function cadenceStepForSlot(slotPx: number, minLabelGapPx: number): 3 | 6 | 12 {
+  if (3 * slotPx >= minLabelGapPx) return 3;
+  if (6 * slotPx >= minLabelGapPx) return 6;
+  return 12;
+}
+
+function matchesCadence(ym: string, cadenceStep: 3 | 6 | 12): boolean {
+  const parsed = parseYearMonth(ym);
+  if (!parsed) return false;
+  if (cadenceStep === 3) return parsed.monthIndex % 3 === 0;
+  if (cadenceStep === 6) return parsed.monthIndex % 6 === 0;
+  return parsed.monthIndex === 0;
+}
+
 /**
  * Decides which stops get a label and which collapse to a dot.
- * First and last stops always keep a label; intermediate stops get a label
- * only when at least `minLabelGapPx` from both the previous label and the last stop.
+ * Labels quarter months (Jan/Apr/Jul/Oct) and the last stop; falls back to every 6 months
+ * (Jan/Jul) then yearly (Jan) when the rail is too short for quarterly spacing. Drops any later
+ * cadence label that would land closer than `minLabelGapPx` to the previous label or the last stop.
+ * The first stop is labelled only if it matches the active cadence or has room before the next label.
  */
 export function layoutMonthStops(
-  count: number,
+  months: readonly string[],
   heightPx: number,
   minLabelGapPx: number = MIN_LABEL_GAP_PX,
 ): MonthStop[] {
+  const count = months.length;
   if (count <= 0) return [];
   if (count === 1) return [{ index: 0, kind: 'label' }];
+
   const safeHeight = heightPx > 0 ? heightPx : count * minLabelGapPx;
   const slot = safeHeight / count;
-  const lastY = (count - 0.5) * slot;
-  const stops: MonthStop[] = [{ index: 0, kind: 'label' }];
-  let lastLabelY = 0.5 * slot;
+  const yOf = (i: number): number => (i + 0.5) * slot;
+  const lastIndex = count - 1;
+  const lastY = yOf(lastIndex);
+  const cadenceStep = cadenceStepForSlot(slot, minLabelGapPx);
 
-  for (let i = 1; i < count - 1; i += 1) {
-    const y = (i + 0.5) * slot;
-    if (y - lastLabelY >= minLabelGapPx && lastY - y >= minLabelGapPx) {
-      stops.push({ index: i, kind: 'label' });
-      lastLabelY = y;
-    } else {
-      stops.push({ index: i, kind: 'dot' });
+  const labelIndices = new Set<number>([lastIndex]);
+
+  let firstSubsequentAnchor = lastIndex;
+  for (let i = 1; i < lastIndex; i += 1) {
+    if (matchesCadence(months[i] ?? '', cadenceStep)) {
+      firstSubsequentAnchor = i;
+      break;
     }
   }
 
-  stops.push({ index: count - 1, kind: 'label' });
-  return stops;
+  let lastLabelY = Number.NEGATIVE_INFINITY;
+  const firstMatchesCadence = matchesCadence(months[0] ?? '', cadenceStep);
+  if (
+    lastY - yOf(0) >= minLabelGapPx &&
+    (firstMatchesCadence || yOf(firstSubsequentAnchor) - yOf(0) >= minLabelGapPx)
+  ) {
+    labelIndices.add(0);
+    lastLabelY = yOf(0);
+  }
+
+  for (let i = 1; i < lastIndex; i += 1) {
+    if (!matchesCadence(months[i] ?? '', cadenceStep)) continue;
+    const y = yOf(i);
+    if (y - lastLabelY >= minLabelGapPx && lastY - y >= minLabelGapPx) {
+      labelIndices.add(i);
+      lastLabelY = y;
+    }
+  }
+
+  return months.map((_, index) => ({
+    index,
+    kind: labelIndices.has(index) ? 'label' : 'dot',
+  }));
 }
 
 /** Maps a pointer `clientY` inside `rect` to the nearest month index (top = 0, bottom = count - 1). */
@@ -121,7 +160,7 @@ function vibrateTouch(): void {
 
 /**
  * Vertical time-travel rail for the All time taste map.
- * Desktop (`sm:`+): 44px column beside the map. Phone: 24px overlay on the map's right edge.
+ * Desktop (`sm:`+): transparent 44px column beside the map. Phone: transparent 44px overlay on the map's right edge.
  */
 export function TimeScrubber({ months, value, onChange }: TimeScrubberProps): JSX.Element {
   const count = months.length;
@@ -160,8 +199,8 @@ export function TimeScrubber({ months, value, onChange }: TimeScrubberProps): JS
   );
 
   const stops = useMemo(
-    () => layoutMonthStops(count, height > 0 ? height : count * MIN_LABEL_GAP_PX, MIN_LABEL_GAP_PX),
-    [count, height],
+    () => layoutMonthStops(months, height > 0 ? height : count * MIN_LABEL_GAP_PX, MIN_LABEL_GAP_PX),
+    [months, count, height],
   );
 
   const clearLingerTimer = (): void => {
@@ -169,6 +208,14 @@ export function TimeScrubber({ months, value, onChange }: TimeScrubberProps): JS
       globalThis.clearTimeout(lingerTimerRef.current);
       lingerTimerRef.current = null;
     }
+  };
+
+  const scheduleBalloonHide = (): void => {
+    clearLingerTimer();
+    lingerTimerRef.current = globalThis.setTimeout(() => {
+      lingerTimerRef.current = null;
+      setBalloonVisible(false);
+    }, BALLOON_LINGER_MS);
   };
 
   const selectAtClientY = (clientY: number, pointerType: string): void => {
@@ -213,11 +260,7 @@ export function TimeScrubber({ months, value, onChange }: TimeScrubberProps): JS
     } catch {
       // Capture may already have been released on cancel.
     }
-    clearLingerTimer();
-    lingerTimerRef.current = globalThis.setTimeout(() => {
-      lingerTimerRef.current = null;
-      setBalloonVisible(false);
-    }, BALLOON_LINGER_MS);
+    scheduleBalloonHide();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -247,6 +290,8 @@ export function TimeScrubber({ months, value, onChange }: TimeScrubberProps): JS
     e.preventDefault();
     const clamped = clamp(next, 0, maxIndex);
     if (clamped !== clampedValue) {
+      setBalloonVisible(true);
+      scheduleBalloonHide();
       onChange(clamped);
     }
   };
@@ -255,7 +300,7 @@ export function TimeScrubber({ months, value, onChange }: TimeScrubberProps): JS
   const pct = count > 0 ? ((clampedValue + 0.5) / count) * 100 : 0;
 
   return (
-    <div className="absolute inset-y-0 right-0 z-10 w-6 sm:static sm:z-auto sm:h-full sm:w-[44px] sm:shrink-0">
+    <div className="absolute inset-y-0 right-0 z-10 w-[44px] sm:static sm:z-auto sm:h-full sm:w-[44px] sm:shrink-0">
       <div
         role="slider"
         tabIndex={0}
@@ -270,15 +315,11 @@ export function TimeScrubber({ months, value, onChange }: TimeScrubberProps): JS
         onPointerMove={onPointerMove}
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
-        className={`h-full w-full select-none touch-none rounded-r-ctl bg-obsidian/70 py-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber sm:rounded-card sm:border sm:border-line-subtle sm:bg-obsidian ${
+        className={`h-full w-full select-none touch-none rounded-ctl bg-transparent py-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber ${
           dragging ? 'cursor-grabbing' : 'cursor-pointer'
         }`}
       >
         <div ref={trackRef} className="relative h-full w-full">
-          <div
-            aria-hidden="true"
-            className="absolute inset-y-0 right-1 w-px bg-line sm:hidden"
-          />
           {count > 0 && (
             <div
               aria-hidden="true"
@@ -289,34 +330,31 @@ export function TimeScrubber({ months, value, onChange }: TimeScrubberProps): JS
           {stops.map((stop) => {
             const stopPct = ((stop.index + 0.5) / count) * 100;
             const active = stop.index === clampedValue;
-            if (stop.kind === 'dot') {
-              return (
-                <span
-                  key={stop.index}
-                  aria-hidden="true"
-                  className={`absolute right-[3px] h-[3px] w-[3px] -translate-y-1/2 rounded-full sm:right-2 ${
-                    active ? 'bg-amber shadow-led-amber' : 'bg-ink-muted/60'
-                  }`}
-                  style={{ top: `${stopPct.toFixed(2)}%` }}
-                />
-              );
-            }
             const ym = months[stop.index] ?? '';
-            const isEdge = stop.index === 0 || stop.index === count - 1;
             return (
               <div
                 key={stop.index}
                 aria-hidden="true"
-                className="absolute inset-x-0 flex -translate-y-1/2 items-center justify-end pr-1"
+                className="absolute inset-x-0 flex -translate-y-1/2 items-center justify-end pr-3.5"
                 style={{ top: `${stopPct.toFixed(2)}%` }}
               >
+                {stop.kind === 'label' && (
+                  <span
+                    className={`whitespace-nowrap font-mono text-micro leading-none tracking-wide ${
+                      active ? 'text-amber' : 'text-amber/80'
+                    }`}
+                    style={{ textShadow: '0 1px 3px rgb(var(--c-black) / 0.9)' }}
+                  >
+                    {formatMonthRailLabel(ym)}
+                  </span>
+                )}
                 <span
-                  className={`whitespace-nowrap font-mono text-micro font-semibold leading-none ${
-                    active ? 'text-amber' : 'text-ink-secondary'
+                  className={`absolute right-1.5 top-1/2 -translate-y-1/2 translate-x-1/2 rounded-full ${
+                    active
+                      ? 'h-[5px] w-[5px] bg-amber shadow-led-amber'
+                      : 'h-[3px] w-[3px] bg-ink-muted/60'
                   }`}
-                >
-                  {formatMonthRailLabel(ym, isEdge)}
-                </span>
+                />
               </div>
             );
           })}
@@ -326,12 +364,14 @@ export function TimeScrubber({ months, value, onChange }: TimeScrubberProps): JS
       {balloonVisible && currentMonth && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-full top-0 z-30 mr-2 -translate-y-1/2"
-          style={{ top: `${pct.toFixed(2)}%` }}
+          className="pointer-events-none absolute right-full z-30 mr-2.5 -translate-y-1/2"
+          style={{ top: `clamp(2rem, ${pct.toFixed(2)}%, calc(100% - 2rem))` }}
         >
-          <div className="relative whitespace-nowrap rounded-card border border-line bg-surface px-2.5 py-1.5 font-mono text-xs font-semibold leading-none text-amber shadow-lg">
+          <div className="relative whitespace-nowrap rounded-card border border-line bg-surface/95 px-5 py-3 font-mono text-3xl font-bold leading-none text-amber shadow-lg">
             <span className="absolute inset-x-0 top-0 h-[2px] bg-amber shadow-led-amber" />
             {formatMonthBalloon(currentMonth)}
+            <span className="absolute left-full top-1/2 h-0 w-0 -translate-y-1/2 border-y-[7px] border-l-[7px] border-y-transparent border-l-line" />
+            <span className="absolute left-full top-1/2 -ml-px h-0 w-0 -translate-y-1/2 border-y-[6px] border-l-[6px] border-y-transparent border-l-surface/95" />
           </div>
         </div>
       )}
