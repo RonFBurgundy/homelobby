@@ -68,6 +68,11 @@ export {
   type UseTasteMapReturn,
 } from './useTasteMap';
 export {
+  TIMELINE_POLL_MS,
+  useTasteMapTimeline,
+  type UseTasteMapTimelineReturn,
+} from './useTasteMapTimeline';
+export {
   VISIBLE_RATIO,
   createDiscoverEventReporter,
   notifyItemRequested,
