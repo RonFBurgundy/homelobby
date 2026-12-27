@@ -21,6 +21,13 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: fastify
         update-types: ["version-update:semver-major"]
+      # Held: the dev host's Node 20.18 can't run Vite 7+, and better-sqlite3 13 needs Node 22+.
+      - dependency-name: vite
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitejs/plugin-react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: better-sqlite3
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
