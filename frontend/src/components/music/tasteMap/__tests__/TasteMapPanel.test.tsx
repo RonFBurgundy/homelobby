@@ -396,31 +396,26 @@ describe('TasteMapPanel timeline scrubbing', () => {
     };
 
     const normalised = normalizeMapWeights(SAMPLE_GENRES, SAMPLE_ARTISTS);
-    const nowArtistSum = normalised.artists.filter((a) => a.owned).reduce((sum, a) => sum + a.weight, 0);
-    const nowGenreSum = normalised.genres.reduce((sum, g) => sum + g.weight, 0);
 
     // Thin month (one artist at 1.0, total below nowArtistSum): sum stays <= nowArtistSum and weights stay in 0..1
     const thin = applyTimelineWeights(normalised.genres, normalised.artists, timeline, 1);
     const thinArtistSum = thin.artists
       .filter((a) => a.owned)
       .reduce((sum, a) => sum + a.weight, 0);
-    expect(thinArtistSum).toBeLessThanOrEqual(nowArtistSum);
     expect(thinArtistSum).toBeCloseTo(1.0);
     expect(thin.genres.every((g) => g.weight >= 0 && g.weight <= 1)).toBe(true);
     expect(thin.artists.every((a) => a.weight >= 0 && a.weight <= 1)).toBe(true);
 
-    // Over-bright month (total 2.0 > nowArtistSum, 1.8 > nowGenreSum): scaled down so sum <= now
+    // Over-bright month: raw values are used as-is (clamped), not scaled down to the current map totals
     const bright = applyTimelineWeights(normalised.genres, normalised.artists, timeline, 2);
-    const brightArtistSum = bright.artists
-      .filter((a) => a.owned)
-      .reduce((sum, a) => sum + a.weight, 0);
-    const brightGenreSum = bright.genres.reduce((sum, g) => sum + g.weight, 0);
-    expect(brightArtistSum).toBeCloseTo(nowArtistSum);
-    expect(brightGenreSum).toBeCloseTo(nowGenreSum);
-    expect(bright.artists.find((a) => a.key === 'daft-punk')?.weight).toBeCloseTo(nowArtistSum / 2);
-    expect(bright.genres.find((g) => g.name === 'Nu-Disco')?.weight).toBeCloseTo(nowGenreSum / 1.8);
+    expect(bright.artists.find((a) => a.key === 'daft-punk')?.weight).toBe(1);
+    expect(bright.genres.find((g) => g.name === 'Nu-Disco')?.weight).toBe(1);
+    expect(bright.genres.every((g) => g.weight >= 0 && g.weight <= 1)).toBe(true);
 
-    // All-zero month: scale falls back to 1, every genre and artist gets weight 0 (no NaN), nothing is removed
+    // Thin month keeps its raw top value of 1.0 even though the current-map total is larger
+    expect(thin.artists.find((a) => a.key === 'daft-punk')?.weight).toBe(1);
+
+    // All-zero month: every genre and artist gets weight 0 (no NaN), nothing is removed
     const zero = applyTimelineWeights(normalised.genres, normalised.artists, timeline, 0);
     expect(zero.genres).toHaveLength(SAMPLE_GENRES.length);
     expect(zero.artists).toHaveLength(SAMPLE_ARTISTS.length);

@@ -379,7 +379,7 @@ function drawGenreLabels(
   for (const it of items) {
     if (!kept.has(it.candidate.key)) continue;
     const c = it.candidate;
-    ctx.globalAlpha = input.timeTravel ? baseAlpha * (0.35 + 0.65 * it.weight) : baseAlpha;
+    ctx.globalAlpha = input.timeTravel ? baseAlpha * (0.5 + 0.5 * it.weight) : baseAlpha;
     ctx.fillStyle = it.liked ? `rgba(${palette.hot}, 0.95)` : rgba(palette.dim, 0.85);
     haloText(ctx, it.text, c.x, c.y);
   }
@@ -394,8 +394,8 @@ function drawHaze(ctx: CanvasRenderingContext2D, input: DrawInput): void {
   for (const g of input.genres) {
     const { sx, sy } = toScreen(input.cam, input.view, g.x, g.y);
     const w = clamp01(g.weight);
-    const r = (input.timeTravel ? g.radius * (0.35 + 0.65 * w) : g.radius) * input.cam.scale;
-    const dim = input.timeTravel ? 0.25 + 0.75 * w : 1;
+    const r = (input.timeTravel ? g.radius * (0.5 + 0.5 * w) : g.radius) * input.cam.scale;
+    const dim = input.timeTravel ? 0.45 + 0.55 * w : 1;
     const picked = g.name === input.selectedGenre;
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, Math.PI * 2);
@@ -446,8 +446,7 @@ function drawLights(ctx: CanvasRenderingContext2D, input: DrawInput, shown: read
     const sprite = pickSprite(a.liked ? input.hotSprites : input.sprites, diameter * dpr);
     if (!sprite) continue;
     const normalAlpha = a.liked ? 0.6 + 0.4 * w : 0.3 + 0.7 * w;
-    const travelAlpha = a.liked ? 0.22 + 0.78 * w : 0.12 + 0.88 * w;
-    ctx.globalAlpha = input.timeTravel ? Math.min(travelAlpha, normalAlpha) : normalAlpha;
+    ctx.globalAlpha = normalAlpha;
     ctx.drawImage(sprite, sx - diameter / 2, sy - diameter / 2, diameter, diameter);
   }
   ctx.globalAlpha = 1;
