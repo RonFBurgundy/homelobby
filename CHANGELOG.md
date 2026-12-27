@@ -11,6 +11,12 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-27
+
+### Fixed
+- Reporting a problem from the Issues page offers the season and episode for TV shows again.
+- Book issues reported from a request's window no longer open an unrelated library book.
+
 ## [0.1.1] - 2026-12-27
 
 ### Added
