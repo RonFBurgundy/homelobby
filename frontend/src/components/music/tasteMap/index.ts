@@ -3,9 +3,10 @@ export {
   applyTimelineWeights,
   capitalizeGenre,
   normalizeMapWeights,
-  timelineMonthTotal,
+  timelineMonthTotals,
   timelineStatusText,
   type TasteMapPanelProps,
+  type TimelineMonthTotals,
 } from './TasteMapPanel';
 export { TasteMapLegend } from './TasteMapLegend';
 export { TasteMapCanvas, type TasteMapCanvasProps } from './TasteMapCanvas';

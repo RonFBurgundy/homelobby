@@ -72,6 +72,7 @@ import {
   TasteMapPanel,
   applyTimelineWeights,
   normalizeMapWeights,
+  timelineStatusText,
 } from '../TasteMapPanel';
 import { TimeScrubber } from '../TimeScrubber';
 import { TasteMapCanvas } from '../TasteMapCanvas';
@@ -256,13 +257,14 @@ describe('TasteMapPanel timeline scrubbing', () => {
     expect(statusAtLatest).not.toBeNull();
     expect(collectText(statusAtLatest)).toBe('Showing all your listening.');
 
-    // At the last month, normalised map weights (0..1) are passed to the canvas
+    // At the last month, normalised map weights (0..1) are passed to the canvas and timeTravel is false
     let canvas = findElement(tree, (el) => el.type === TasteMapCanvas);
     let canvasProps = canvas?.props as unknown as TasteMapCanvasProps;
+    expect(canvasProps.timeTravel).toBe(false);
     expect(canvasProps.genres.map((g) => g.weight)).toEqual([1, 0.7 / 0.9]);
     expect(canvasProps.artists.map((a) => a.weight)).toEqual([1, 0.6 / 0.95, 0.42 / 0.95]);
 
-    // Scrub to index 1 ("2022-08" -> "Aug 2022"): artist total 0.6 >= 25% of 0.95
+    // Scrub to index 1 ("2022-08" -> "Aug 2022"): artist total 0.6 >= 5% of nowArtists
     scrubberProps.onChange(1);
     tree = renderPanel(taste);
     flushEffects();
@@ -271,29 +273,30 @@ describe('TasteMapPanel timeline scrubbing', () => {
     expect(collectText(statusAtMid)).toBe('Showing the 12 months ending Aug 2022.');
     expect(statusAtMid?.props['className']).toBe(statusAtLatest?.props['className']);
 
-    // Scrub to index 0 ("2022-01" -> "Jan 2022"): artist total 0.15 < 25% of 0.95 (thin month)
+    // Scrub to index 0 ("2022-01" -> "Jan 2022"): artist total 0.15 >= 5% of nowArtists (~1.63)
     scrubberProps.onChange(0);
     tree = renderPanel(taste);
     flushEffects();
 
-    const statusAtThin = findElement(tree, (el) => el.props['role'] === 'status');
-    expect(statusAtThin).not.toBeNull();
-    expect(collectText(statusAtThin)).toBe('Not much listening recorded in the 12 months ending Jan 2022.');
-    expect(statusAtThin?.props['className']).toBe(statusAtLatest?.props['className']);
+    const statusAtEarliest = findElement(tree, (el) => el.props['role'] === 'status');
+    expect(statusAtEarliest).not.toBeNull();
+    expect(collectText(statusAtEarliest)).toBe('Showing the 12 months ending Jan 2022.');
+    expect(statusAtEarliest?.props['className']).toBe(statusAtLatest?.props['className']);
 
     canvas = findElement(tree, (el) => el.type === TasteMapCanvas);
     canvasProps = canvas?.props as unknown as TasteMapCanvasProps;
+    expect(canvasProps.timeTravel).toBe(true);
 
     // Nu-Disco matched via genreKey -> 0.25; Ambient absent -> 0; never removed
     expect(canvasProps.genres.map((g) => ({ name: g.name, weight: g.weight }))).toEqual([
       { name: 'Nu-Disco', weight: 0.25 },
       { name: 'Ambient', weight: 0 },
     ]);
-    // Daft Punk -> 0.15; Unknown Artist absent -> 0; Discover Me (non-null reason) keeps normalised 0.42 / 0.95
+    // Daft Punk -> 0.15; Unknown Artist absent -> 0; Discover Me (non-null reason) also takes timeline weight (0)
     expect(canvasProps.artists.map((a) => ({ key: a.key, weight: a.weight }))).toEqual([
       { key: 'daft-punk', weight: 0.15 },
       { key: 'unknown-artist', weight: 0 },
-      { key: 'discover-me', weight: 0.42 / 0.95 },
+      { key: 'discover-me', weight: 0 },
     ]);
 
     // Switching away to 365d and back to all resets selection to the last month
@@ -393,34 +396,88 @@ describe('TasteMapPanel timeline scrubbing', () => {
     };
 
     const normalised = normalizeMapWeights(SAMPLE_GENRES, SAMPLE_ARTISTS);
+    const nowArtistSum = normalised.artists.filter((a) => a.owned).reduce((sum, a) => sum + a.weight, 0);
+    const nowGenreSum = normalised.genres.reduce((sum, g) => sum + g.weight, 0);
 
-    // Thin month (one artist at 1.0, total below now = 1.6): sum stays <= latest month total and weights stay in 0..1
+    // Thin month (one artist at 1.0, total below nowArtistSum): sum stays <= nowArtistSum and weights stay in 0..1
     const thin = applyTimelineWeights(normalised.genres, normalised.artists, timeline, 1);
     const thinArtistSum = thin.artists
-      .filter((a) => a.reason === null)
+      .filter((a) => a.owned)
       .reduce((sum, a) => sum + a.weight, 0);
-    expect(thinArtistSum).toBeLessThanOrEqual(1.6);
+    expect(thinArtistSum).toBeLessThanOrEqual(nowArtistSum);
     expect(thinArtistSum).toBeCloseTo(1.0);
     expect(thin.genres.every((g) => g.weight >= 0 && g.weight <= 1)).toBe(true);
     expect(thin.artists.every((a) => a.weight >= 0 && a.weight <= 1)).toBe(true);
 
-    // Over-bright month (total 2.0 > now 1.6 for artists, 1.8 > 1.2 for genres): scaled down so sum <= now
+    // Over-bright month (total 2.0 > nowArtistSum, 1.8 > nowGenreSum): scaled down so sum <= now
     const bright = applyTimelineWeights(normalised.genres, normalised.artists, timeline, 2);
     const brightArtistSum = bright.artists
-      .filter((a) => a.reason === null)
+      .filter((a) => a.owned)
       .reduce((sum, a) => sum + a.weight, 0);
     const brightGenreSum = bright.genres.reduce((sum, g) => sum + g.weight, 0);
-    expect(brightArtistSum).toBeCloseTo(1.6);
-    expect(brightGenreSum).toBeCloseTo(1.2);
-    expect(bright.artists.find((a) => a.key === 'daft-punk')?.weight).toBeCloseTo(0.8);
-    expect(bright.genres.find((g) => g.name === 'Nu-Disco')?.weight).toBeCloseTo(1.2 / 1.8);
+    expect(brightArtistSum).toBeCloseTo(nowArtistSum);
+    expect(brightGenreSum).toBeCloseTo(nowGenreSum);
+    expect(bright.artists.find((a) => a.key === 'daft-punk')?.weight).toBeCloseTo(nowArtistSum / 2);
+    expect(bright.genres.find((g) => g.name === 'Nu-Disco')?.weight).toBeCloseTo(nowGenreSum / 1.8);
 
-    // All-zero month: every genre and owned artist gets weight 0 and nothing is removed
+    // All-zero month: scale falls back to 1, every genre and artist gets weight 0 (no NaN), nothing is removed
     const zero = applyTimelineWeights(normalised.genres, normalised.artists, timeline, 0);
     expect(zero.genres).toHaveLength(SAMPLE_GENRES.length);
     expect(zero.artists).toHaveLength(SAMPLE_ARTISTS.length);
-    expect(zero.genres.every((g) => g.weight === 0)).toBe(true);
-    expect(zero.artists.filter((a) => a.reason === null).every((a) => a.weight === 0)).toBe(true);
+    expect(zero.genres.every((g) => g.weight === 0 && !Number.isNaN(g.weight))).toBe(true);
+    expect(zero.artists.every((a) => a.weight === 0 && !Number.isNaN(a.weight))).toBe(true);
+  });
+
+  it('ignores timeline keys not on the map, updates reason !== null artists, and uses the 5% thin-month rule over map nodes', () => {
+    const normalised = normalizeMapWeights(SAMPLE_GENRES, SAMPLE_ARTISTS);
+    const baseTimeline: TasteMapTimeline = {
+      months: ['2022-01', '2022-06', '2023-03'],
+      genres: {
+        'nu disco': [0.8, 0.8, 0.9],
+        ambient: [0.6, 0.6, 0.7],
+      },
+      artists: {
+        // nowArtists = 1 + 0.6 / 0.95 = 1.6315789; 5% = 0.0815789
+        // month 0: 0.08 (just below 5%); month 1: 0.09 (just above 5%)
+        'daft-punk': [0.08, 0.09, 0.95],
+        'discover-me': [0.5, 0.5, 0.42],
+      },
+      builtAt: '2023-03-01T00:00:00Z',
+      status: 'ready',
+    };
+    const withExtraKeys: TasteMapTimeline = {
+      ...baseTimeline,
+      genres: {
+        ...baseTimeline.genres,
+        polka: [1.0, 1.0, 1.0],
+      },
+      artists: {
+        ...baseTimeline.artists,
+        'off-map-artist': [5.0, 5.0, 5.0],
+      },
+    };
+
+    const withoutExtra = applyTimelineWeights(normalised.genres, normalised.artists, baseTimeline, 0);
+    const withExtra = applyTimelineWeights(normalised.genres, normalised.artists, withExtraKeys, 0);
+    expect(withExtra.genres.map((g) => g.weight)).toEqual(withoutExtra.genres.map((g) => g.weight));
+    expect(withExtra.artists.map((a) => a.weight)).toEqual(withoutExtra.artists.map((a) => a.weight));
+
+    // Artist with reason !== null takes the month's weight (0.5 when present, 0 when absent)
+    expect(withExtra.artists.find((a) => a.key === 'discover-me')?.weight).toBe(0.5);
+    const withoutDiscoverTimeline: TasteMapTimeline = {
+      ...baseTimeline,
+      artists: { 'daft-punk': [0.5, 0.5, 0.95] },
+    };
+    const discoverAbsent = applyTimelineWeights(normalised.genres, normalised.artists, withoutDiscoverTimeline, 0);
+    expect(discoverAbsent.artists.find((a) => a.key === 'discover-me')?.weight).toBe(0);
+
+    // Thin-month 5% threshold over map nodes only (ignoring off-map-artist = 5.0)
+    expect(timelineStatusText(withExtraKeys, 0, normalised.genres, normalised.artists)).toBe(
+      'Not much listening recorded in the 12 months ending Jan 2022.',
+    );
+    expect(timelineStatusText(withExtraKeys, 1, normalised.genres, normalised.artists)).toBe(
+      'Showing the 12 months ending Jun 2022.',
+    );
   });
 
   it('uses one normalised 0..1 scale across All time latest month, 365d, and 30d windows, leaving all-zero maps unchanged', async () => {
@@ -464,8 +521,8 @@ describe('TasteMapPanel timeline scrubbing', () => {
         'nu disco': [0, 0.2, 0.8, 1.0],
       },
       artists: {
-        'daft-punk': [0, 0.1, 0.6, 1.0],
-        'unknown-artist': [0, 0.1, 0.4, 1.0],
+        'daft-punk': [0, 0.02, 0.6, 1.0],
+        'unknown-artist': [0, 0.02, 0.4, 1.0],
       },
       builtAt: '2026-10-01T00:00:00Z',
       status: 'ready',
@@ -500,7 +557,7 @@ describe('TasteMapPanel timeline scrubbing', () => {
     expect(normal.text).toBe('Showing the 12 months ending Sep 2026.');
     expect(normal.className).toBe(latest.className);
 
-    // Thin month (index 1: total 0.2 vs now 2.0 = 10% < 25%)
+    // Thin month (index 1: total 0.04 vs nowArtists ~1.63 < 5%)
     scrubberProps.onChange(1);
     const thin = readStatus();
     expect(thin.text).toBe('Not much listening recorded in the 12 months ending Aug 2026.');
