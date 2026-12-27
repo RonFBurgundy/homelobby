@@ -11,6 +11,14 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+### Added
+- Import your Spotify listening history from the ZIP Spotify emails you (Account data or Extended streaming history). It's read on your device and only the list of plays is sent; you can also send the plays to your ListenBrainz. Find it in Account → Music.
+- Spotify history guide: how to ask Spotify for your data and import it.
+
+### Changed
+- Runs on Node 26 (Node 20 is no longer supported upstream).
+- Updated dependencies, CI actions and the container base image.
+
 ## [0.1.0] - 2026-12-26
 
 The first release.
