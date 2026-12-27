@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HistoryImportProgress, MusicTasteSourceInfo } from '@homelobby/shared';
+import type { HistoryImportProgress, HistoryImportSourceInfo } from '@homelobby/shared';
 import {
   abortHistoryImport,
   fetchHistoryImportSources,
@@ -141,7 +141,9 @@ function makeSpotifyJsonFile(count: number): File {
 }
 
 function renderBody(overrides: Partial<SpotifyHistoryImportBodyProps> = {}): string {
-  const sources: readonly MusicTasteSourceInfo[] = overrides.sources ?? [{ id: 'trackseerr', label: 'TrackSeerr' }];
+  const sources: readonly HistoryImportSourceInfo[] = overrides.sources ?? [
+    { id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] },
+  ];
   return renderToStaticMarkup(
     <SpotifyHistoryImportBody
       sources={sources}
@@ -165,15 +167,26 @@ describe('SpotifyHistoryImportBody rendering', () => {
     expect(renderBody({ sources: [] })).toBe('');
   });
 
-  it('renders the idle instructions, labelled file input, guide link, and hides ListenBrainz/select when not applicable', () => {
+  it('renders the idle instructions, labelled file input, guide links, and hides ListenBrainz/select when not applicable', () => {
     const html = renderBody();
-    expect(html).toContain('Import your Spotify history');
-    expect(html).toContain('Ask Spotify for your data on its privacy page');
+    expect(html).toContain('Import your listening history');
+    expect(html).toContain('Pick the ZIP Spotify or Google Takeout emailed you.');
     expect(html).toContain('accept=".zip,.json"');
     expect(html).toContain('How to get your Spotify data');
     expect(html).toContain('#/guides?guide=spotify-history');
+    expect(html).toContain('How to get your YouTube Music data');
+    expect(html).toContain('#/guides?guide=ytmusic-history');
     expect(html).not.toContain('Also send to my ListenBrainz');
     expect(html).not.toContain('<select');
+  });
+
+  it('hides the YouTube Music guide link when no source lists ytmusic', () => {
+    const html = renderBody({
+      sources: [{ id: 'fake', label: 'Fake', formats: ['spotify'] }],
+    });
+    expect(html).toContain('How to get your Spotify data');
+    expect(html).not.toContain('How to get your YouTube Music data');
+    expect(html).not.toContain('#/guides?guide=ytmusic-history');
   });
 
   it('shows ListenBrainz checkbox (off by default) when connected and source select when multiple sources exist', () => {
@@ -181,8 +194,8 @@ describe('SpotifyHistoryImportBody rendering', () => {
       canSendToListenbrainz: true,
       sendToListenbrainz: false,
       sources: [
-        { id: 'trackseerr', label: 'TrackSeerr' },
-        { id: 'local', label: 'Local Taste' },
+        { id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] },
+        { id: 'local', label: 'Local Taste', formats: ['spotify'] },
       ],
       selectedSourceId: 'local',
     });
@@ -207,6 +220,7 @@ describe('SpotifyHistoryImportBody rendering', () => {
     const doneNoLb = renderBody({
       phase: {
         kind: 'done',
+        format: 'spotify',
         imported: 10,
         sentToListenbrainz: 0,
         duplicates: 2,
@@ -221,6 +235,7 @@ describe('SpotifyHistoryImportBody rendering', () => {
     const doneWithLb = renderBody({
       phase: {
         kind: 'done',
+        format: 'spotify',
         imported: 10,
         sentToListenbrainz: 8,
         duplicates: 2,
@@ -230,6 +245,21 @@ describe('SpotifyHistoryImportBody rendering', () => {
     });
     expect(doneWithLb).toContain('Done. 10 added, 8 sent to ListenBrainz, 2 already here.');
     expect(doneWithLb).not.toContain('plays under 30 seconds were skipped');
+
+    const doneYtMusic = renderBody({
+      phase: {
+        kind: 'done',
+        format: 'ytmusic',
+        imported: 5,
+        sentToListenbrainz: 0,
+        duplicates: 1,
+        skippedShort: 0,
+        listenbrainzRequested: false,
+      },
+    });
+    expect(doneYtMusic).toContain('Done. 5 added, 1 already here.');
+    expect(doneYtMusic).not.toContain('under 30 seconds');
+    expect(doneYtMusic).toContain('YouTube Music doesn&#x27;t record how long a song played');
 
     const err = renderBody({ phase: { kind: 'error', message: 'An import is already running.' } });
     expect(err).toContain('role="alert"');
@@ -276,7 +306,9 @@ describe('useSpotifyHistoryImport interactive lifecycle', () => {
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
       const url = String(input);
       if (url === '/api/taste/history-import/sources') {
-        return jsonResponse({ sources: [{ id: 'trackseerr', label: 'TrackSeerr' }] });
+        return jsonResponse({
+          sources: [{ id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] }],
+        });
       }
       if (url === '/api/taste/history-import/trackseerr/jobs' && init?.method === 'POST') {
         return jsonResponse({ jobId: 'job-1' }, 202);
@@ -324,6 +356,7 @@ describe('useSpotifyHistoryImport interactive lifecycle', () => {
     hook = renderHook(opts);
     expect(hook.phase).toEqual({
       kind: 'done',
+      format: 'spotify',
       imported: 5000,
       sentToListenbrainz: 5000,
       duplicates: 2,
@@ -333,6 +366,7 @@ describe('useSpotifyHistoryImport interactive lifecycle', () => {
 
     const startCall = fetchMock.mock.calls[1];
     expect(JSON.parse(String(startCall?.[1]?.body))).toEqual({
+      format: 'spotify',
       sendToListenbrainz: true,
       totalPlays: 5002,
     });
@@ -349,8 +383,8 @@ describe('useSpotifyHistoryImport interactive lifecycle', () => {
       if (url === '/api/taste/history-import/sources') {
         return jsonResponse({
           sources: [
-            { id: 'trackseerr', label: 'TrackSeerr' },
-            { id: 'alt-source', label: 'Alt Source' },
+            { id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] },
+            { id: 'alt-source', label: 'Alt Source', formats: ['spotify'] },
           ],
         });
       }
@@ -399,6 +433,7 @@ describe('useSpotifyHistoryImport interactive lifecycle', () => {
     expect(playAttempts).toBe(2);
     expect(hook.phase).toEqual({
       kind: 'done',
+      format: 'spotify',
       imported: 2,
       sentToListenbrainz: 0,
       duplicates: 0,
@@ -418,7 +453,9 @@ describe('useSpotifyHistoryImport interactive lifecycle', () => {
     const fetchMock = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
       if (url === '/api/taste/history-import/sources') {
-        return jsonResponse({ sources: [{ id: 'trackseerr', label: 'TrackSeerr' }] });
+        return jsonResponse({
+          sources: [{ id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] }],
+        });
       }
       if (url === '/api/taste/history-import/trackseerr/jobs') {
         return jsonResponse({ error: 'An import is already running for this account.' }, 409);
@@ -449,7 +486,11 @@ describe('useSpotifyHistoryImport interactive lifecycle', () => {
     const fetchMock = vi.fn<typeof fetch>((input) => {
       const url = String(input);
       if (url === '/api/taste/history-import/sources') {
-        return Promise.resolve(jsonResponse({ sources: [{ id: 'trackseerr', label: 'TrackSeerr' }] }));
+        return Promise.resolve(
+          jsonResponse({
+            sources: [{ id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] }],
+          }),
+        );
       }
       if (url === '/api/taste/history-import/trackseerr/jobs') {
         return Promise.resolve(jsonResponse({ jobId: 'job-cancel' }, 202));
@@ -508,7 +549,11 @@ describe('useSpotifyHistoryImport interactive lifecycle', () => {
     const fetchMock = vi.fn<typeof fetch>((input) => {
       const url = String(input);
       if (url === '/api/taste/history-import/sources') {
-        return Promise.resolve(jsonResponse({ sources: [{ id: 'trackseerr', label: 'TrackSeerr' }] }));
+        return Promise.resolve(
+          jsonResponse({
+            sources: [{ id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] }],
+          }),
+        );
       }
       if (url === '/api/taste/history-import/trackseerr/jobs') {
         return Promise.resolve(jsonResponse({ jobId: 'job-unmount' }, 202));
@@ -564,7 +609,9 @@ describe('useSpotifyHistoryImport interactive lifecycle', () => {
     const failBatchFetch = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
       if (url === '/api/taste/history-import/sources') {
-        return jsonResponse({ sources: [{ id: 'trackseerr', label: 'TrackSeerr' }] });
+        return jsonResponse({
+          sources: [{ id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] }],
+        });
       }
       if (url === '/api/taste/history-import/trackseerr/jobs') {
         return jsonResponse({ jobId: 'job-fail' }, 202);
@@ -607,7 +654,9 @@ describe('useSpotifyHistoryImport interactive lifecycle', () => {
     const pollFailFetch = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
       if (url === '/api/taste/history-import/sources') {
-        return jsonResponse({ sources: [{ id: 'trackseerr', label: 'TrackSeerr' }] });
+        return jsonResponse({
+          sources: [{ id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] }],
+        });
       }
       if (url === '/api/taste/history-import/trackseerr/jobs') {
         return jsonResponse({ jobId: 'job-poll-fail' }, 202);
@@ -659,5 +708,166 @@ describe('useSpotifyHistoryImport interactive lifecycle', () => {
     await p;
     hook = renderHook(opts2);
     expect(hook.phase).toEqual({ kind: 'error', message: 'TrackSeerr import timed out.' });
+  });
+
+  it('sends format ytmusic and renders the YouTube Music note without skipped-short copy', async () => {
+    const startJob = vi.fn<HistoryImportApi['startJob']>().mockResolvedValue({ jobId: 'yt-job' });
+    const sendPlays = vi
+      .fn<HistoryImportApi['sendPlays']>()
+      .mockResolvedValue({ accepted: 1, duplicates: 0, rejected: 0 });
+    const finishJob = vi.fn<HistoryImportApi['finishJob']>().mockResolvedValue({
+      jobId: 'yt-job',
+      parsed: 1,
+      imported: 1,
+      duplicates: 0,
+      skippedShort: 0,
+      sentToListenbrainz: 0,
+      totalPlays: 1,
+      status: 'completed',
+      message: null,
+    });
+    const api: HistoryImportApi = {
+      fetchSources: () =>
+        Promise.resolve({
+          sources: [{ id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] }],
+        }),
+      startJob,
+      sendPlays,
+      finishJob,
+      abortJob: vi.fn<HistoryImportApi['abortJob']>(),
+      getStatus: vi.fn<HistoryImportApi['getStatus']>(),
+    };
+    const parseFile = vi.fn().mockResolvedValue({
+      service: 'ytmusic',
+      plays: [{ a: 'Artist', t: 'Song', l: null, p: '2024-03-01T12:00:00Z', v: 'dQw4w9WgXcQ' }],
+      rowsSeen: 1,
+      skippedShort: 0,
+      skippedOther: 0,
+      filesRead: 1,
+    });
+
+    const opts: UseSpotifyHistoryImportOptions = {
+      csrfToken: 'csrf-tok',
+      canSendToListenbrainz: false,
+      api,
+      parseFile,
+    };
+
+    let hook = renderHook(opts);
+    await flushEffects();
+    hook = renderHook(opts);
+    await hook.startImport(new File(['[]'], 'watch-history.json', { type: 'application/json' }));
+    hook = renderHook(opts);
+
+    expect(startJob).toHaveBeenCalledWith(
+      'trackseerr',
+      { format: 'ytmusic', sendToListenbrainz: false, totalPlays: 1 },
+      'csrf-tok',
+    );
+    expect(hook.phase).toEqual({
+      kind: 'done',
+      format: 'ytmusic',
+      imported: 1,
+      sentToListenbrainz: 0,
+      duplicates: 0,
+      skippedShort: 0,
+      listenbrainzRequested: false,
+    });
+
+    const html = renderBody({ sources: hook.sources, phase: hook.phase });
+    expect(html).not.toContain('under 30 seconds');
+    expect(html).toContain('YouTube Music doesn&#x27;t record how long a song played');
+  });
+
+  it('rejects an unsupported format for the selected source without calling startJob, and allows supported formats on it', async () => {
+    const startJob = vi.fn<HistoryImportApi['startJob']>().mockResolvedValue({ jobId: 'fake-job' });
+    const sendPlays = vi
+      .fn<HistoryImportApi['sendPlays']>()
+      .mockResolvedValue({ accepted: 1, duplicates: 0, rejected: 0 });
+    const finishJob = vi.fn<HistoryImportApi['finishJob']>().mockResolvedValue({
+      jobId: 'fake-job',
+      parsed: 1,
+      imported: 1,
+      duplicates: 0,
+      skippedShort: 0,
+      sentToListenbrainz: 0,
+      totalPlays: 1,
+      status: 'completed',
+      message: null,
+    });
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/taste/history-import/sources') {
+        return jsonResponse({
+          sources: [
+            { id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] },
+            { id: 'fake', label: 'Fake', formats: ['spotify'] },
+          ],
+        });
+      }
+      if (url === '/api/taste/history-import/fake/jobs' && init?.method === 'POST') {
+        const res = await startJob('fake', JSON.parse(String(init.body)), 'csrf-tok');
+        return jsonResponse(res, 202);
+      }
+      if (url === '/api/taste/history-import/fake/jobs/fake-job/plays') {
+        return jsonResponse(
+          await sendPlays('fake', 'fake-job', JSON.parse(String(init?.body)), 'csrf-tok'),
+        );
+      }
+      if (url === '/api/taste/history-import/fake/jobs/fake-job/finish') {
+        return jsonResponse(await finishJob('fake', 'fake-job', 'csrf-tok'));
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    const parseFile = vi
+      .fn()
+      .mockResolvedValueOnce({
+        service: 'ytmusic',
+        plays: [{ a: 'Artist', t: 'Song', l: null, p: '2024-03-01T12:00:00Z' }],
+        rowsSeen: 1,
+        skippedShort: 0,
+        skippedOther: 0,
+        filesRead: 1,
+      })
+      .mockResolvedValueOnce({
+        service: 'spotify',
+        plays: [{ a: 'Artist', t: 'Song', l: 'Album', p: '2024-03-01T12:00:00Z', ms: 60_000 }],
+        rowsSeen: 1,
+        skippedShort: 0,
+        skippedOther: 0,
+        filesRead: 1,
+      });
+
+    const opts: UseSpotifyHistoryImportOptions = {
+      csrfToken: 'csrf-tok',
+      canSendToListenbrainz: false,
+      api: createFetchApi(fetchMock),
+      parseFile,
+    };
+
+    let hook = renderHook(opts);
+    await flushEffects();
+    hook = renderHook(opts);
+    hook.setSelectedSourceId('fake');
+    hook = renderHook(opts);
+
+    await hook.startImport(new File(['[]'], 'watch-history.json', { type: 'application/json' }));
+    hook = renderHook(opts);
+    expect(hook.phase).toEqual({
+      kind: 'error',
+      message: "Fake can't import YouTube Music history.",
+    });
+    expect(startJob).not.toHaveBeenCalled();
+
+    await hook.startImport(makeSpotifyJsonFile(1));
+    hook = renderHook(opts);
+    expect(startJob).toHaveBeenCalledWith(
+      'fake',
+      { format: 'spotify', sendToListenbrainz: false, totalPlays: 1 },
+      'csrf-tok',
+    );
+    expect(fetchMock.mock.calls.some((c) => String(c[0]) === '/api/taste/history-import/fake/jobs')).toBe(true);
+    expect(hook.phase.kind).toBe('done');
   });
 });

@@ -95,6 +95,7 @@ export function createTrackseerrMusicTasteSource(trackseerr: MusicRequestProvide
     recordEvent: (user, event) =>
       trackseerr.postDiscoverEvent(user, { row: event.row, artist: event.artist, event: event.event }),
     historyImport: {
+      formats: ['spotify', 'ytmusic'],
       start: (user, request) =>
         guardHistoryImport(() => trackseerr.startHistoryImport(user, request)),
       sendBatch: (user, jobId, request) =>

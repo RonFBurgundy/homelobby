@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  HistoryFormat,
   HistoryImportBatchRequest,
   HistoryImportBatchResponse,
   HistoryImportProgress,
+  HistoryImportSourceInfo,
   HistoryImportSourcesResponse,
-  MusicTasteSourceInfo,
   StartHistoryImportRequest,
   StartHistoryImportResponse,
 } from '@homelobby/shared';
@@ -27,13 +28,14 @@ export type HistoryImportPhase =
   | { readonly kind: 'finishing'; readonly imported: number; readonly totalPlays: number }
   | {
       readonly kind: 'done';
+      readonly format: HistoryFormat;
       readonly imported: number;
       readonly sentToListenbrainz: number;
       readonly duplicates: number;
       readonly skippedShort: number;
       readonly listenbrainzRequested: boolean;
     }
-  | { readonly kind: 'empty'; readonly skippedShort: number }
+  | { readonly kind: 'empty'; readonly format: HistoryFormat; readonly skippedShort: number }
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'error'; readonly message: string };
 
@@ -82,7 +84,7 @@ export interface UseSpotifyHistoryImportOptions {
 }
 
 export interface UseSpotifyHistoryImportResult {
-  readonly sources: readonly MusicTasteSourceInfo[];
+  readonly sources: readonly HistoryImportSourceInfo[];
   readonly sourcesLoaded: boolean;
   readonly selectedSourceId: string;
   readonly setSelectedSourceId: (sourceId: string) => void;
@@ -116,7 +118,7 @@ export function useSpotifyHistoryImport({
   parseFile = parseHistoryFile,
   pollIntervalMs = HISTORY_IMPORT_POLL_MS,
 }: UseSpotifyHistoryImportOptions): UseSpotifyHistoryImportResult {
-  const [sources, setSources] = useState<readonly MusicTasteSourceInfo[]>([]);
+  const [sources, setSources] = useState<readonly HistoryImportSourceInfo[]>([]);
   const [sourcesLoaded, setSourcesLoaded] = useState<boolean>(false);
   const [selectedSourceId, setSelectedSourceId] = useState<string>('');
   const [sendToListenbrainz, setSendToListenbrainz] = useState<boolean>(false);
@@ -218,15 +220,25 @@ export function useSpotifyHistoryImport({
         });
         if (isStopped()) return;
 
+        const selectedSource = sources.find((s) => s.id === sourceId);
+        if (selectedSource && !selectedSource.formats.includes(parsed.service)) {
+          const formatLabel = parsed.service === 'ytmusic' ? 'YouTube Music' : 'Spotify';
+          setPhase({
+            kind: 'error',
+            message: `${selectedSource.label} can't import ${formatLabel} history.`,
+          });
+          return;
+        }
+
         if (parsed.plays.length === 0) {
-          setPhase({ kind: 'empty', skippedShort: parsed.skippedShort });
+          setPhase({ kind: 'empty', format: parsed.service, skippedShort: parsed.skippedShort });
           return;
         }
 
         const batches = batchPlays(parsed.plays);
         const { jobId } = await api.startJob(
           sourceId,
-          { sendToListenbrainz: lbRequested, totalPlays: parsed.plays.length },
+          { format: parsed.service, sendToListenbrainz: lbRequested, totalPlays: parsed.plays.length },
           csrfToken,
         );
 
@@ -277,6 +289,7 @@ export function useSpotifyHistoryImport({
         if (progress.status === 'completed') {
           setPhase({
             kind: 'done',
+            format: parsed.service,
             imported: progress.imported,
             sentToListenbrainz: progress.sentToListenbrainz,
             duplicates: progress.duplicates,
@@ -298,7 +311,7 @@ export function useSpotifyHistoryImport({
         setPhase({ kind: 'error', message });
       }
     },
-    [api, canSendToListenbrainz, csrfToken, parseFile, selectedSourceId, sendToListenbrainz, sleepPoll],
+    [api, canSendToListenbrainz, csrfToken, parseFile, selectedSourceId, sendToListenbrainz, sleepPoll, sources],
   );
 
   return {

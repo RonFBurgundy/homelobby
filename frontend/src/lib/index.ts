@@ -40,12 +40,16 @@ export {
   addJsonText,
   addRows,
   batchPlays,
+  clean,
   emptyParsed,
   isHistoryMember,
+  isRecord,
   parseHistoryFile,
   parseTime,
   rowToPlay,
   type CompactPlay,
+  type HistoryService,
   type ParseProgress,
   type ParsedHistory,
 } from './spotifyHistoryParse';
+export { addTakeoutRows, isTakeoutHistory } from './ytmusicHistoryParse';

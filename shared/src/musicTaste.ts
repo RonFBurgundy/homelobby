@@ -125,20 +125,25 @@ export const MusicTasteSourcesResponseSchema = z.object({
 });
 export type MusicTasteSourcesResponse = z.infer<typeof MusicTasteSourcesResponseSchema>;
 
+export const HistoryFormatSchema = z.enum(['spotify', 'ytmusic']);
+export type HistoryFormat = z.infer<typeof HistoryFormatSchema>;
+
 export const HistoryPlaySchema = z.object({
   a: z.string().min(1).max(500),
   t: z.string().min(1).max(500),
   l: z.string().max(500).nullable(),
   p: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
-  ms: z.number().int().min(0).max(86_400_000),
+  ms: z.number().int().min(0).max(86_400_000).optional(),
+  v: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
 });
 export type HistoryPlay = z.infer<typeof HistoryPlaySchema>;
 
 export const StartHistoryImportRequestSchema = z.object({
+  format: HistoryFormatSchema.default('spotify'),
   sendToListenbrainz: z.boolean().default(false),
   totalPlays: z.number().int().min(0).max(1_000_000),
 });
-export type StartHistoryImportRequest = z.infer<typeof StartHistoryImportRequestSchema>;
+export type StartHistoryImportRequest = z.input<typeof StartHistoryImportRequestSchema>;
 
 export const StartHistoryImportResponseSchema = z.object({
   jobId: z.string(),
@@ -174,8 +179,13 @@ export const HistoryImportProgressSchema = z.object({
 });
 export type HistoryImportProgress = z.infer<typeof HistoryImportProgressSchema>;
 
+export const HistoryImportSourceInfoSchema = MusicTasteSourceInfoSchema.extend({
+  formats: z.array(HistoryFormatSchema).min(1),
+});
+export type HistoryImportSourceInfo = z.infer<typeof HistoryImportSourceInfoSchema>;
+
 export const HistoryImportSourcesResponseSchema = z.object({
-  sources: z.array(MusicTasteSourceInfoSchema),
+  sources: z.array(HistoryImportSourceInfoSchema),
 });
 export type HistoryImportSourcesResponse = z.infer<typeof HistoryImportSourcesResponseSchema>;
 

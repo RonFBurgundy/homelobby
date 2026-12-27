@@ -195,7 +195,7 @@ describe('listening-history import routes', () => {
       });
       expect(sources.statusCode).toBe(200);
       expect(sources.json<HistoryImportSourcesResponse>()).toEqual({
-        sources: [{ id: 'trackseerr', label: 'TrackSeerr' }],
+        sources: [{ id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] }],
       });
 
       const start = await app!.inject({
@@ -278,8 +278,66 @@ describe('listening-history import routes', () => {
       for (const c of calls) {
         expect(c.apiUser).toBe('55601');
       }
-      expect(calls[0]?.body).toEqual({ send_to_listenbrainz: true, total_plays: 1 });
+      expect(calls[0]?.body).toEqual({
+        service: 'spotify',
+        send_to_listenbrainz: true,
+        total_plays: 1,
+      });
       expect(calls[1]?.body).toEqual({ plays: [samplePlay], batch_no: 0 });
+    });
+
+    it('relays ytmusic format as service and passes v and ms: 0 through unchanged', async () => {
+      const calls: { path: string; body: unknown }[] = [];
+      const f = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+        const url = new URL(String(input));
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ path: url.pathname, body });
+
+        if (url.pathname === '/api/account/spotify-history/jobs') {
+          return json({ job_id: 'yt_job_1' }, 202);
+        }
+        if (url.pathname === '/api/account/spotify-history/jobs/yt_job_1/plays') {
+          return json({ accepted: 1, duplicates: 0, rejected: 0 });
+        }
+        return json({ detail: 'unexpected' }, 500);
+      });
+
+      const s = await setup({ trackseerrFetch: f });
+
+      const start = await app!.inject({
+        method: 'POST',
+        url: '/api/taste/history-import/trackseerr/jobs',
+        headers: headers(s),
+        payload: { format: 'ytmusic', sendToListenbrainz: false, totalPlays: 1 },
+      });
+      expect(start.statusCode).toBe(202);
+
+      const ytPlay = {
+        a: 'Aphex Twin',
+        t: 'Avril 14th',
+        l: null,
+        p: '2024-05-01T12:34:56Z',
+        ms: 0,
+        v: 'MBFXDa2_0-k',
+      };
+      const batch = await app!.inject({
+        method: 'POST',
+        url: '/api/taste/history-import/trackseerr/jobs/yt_job_1/plays',
+        headers: headers(s),
+        payload: { plays: [ytPlay], batchNo: 0 },
+      });
+      expect(batch.statusCode).toBe(200);
+
+      expect(calls).toEqual([
+        {
+          path: '/api/account/spotify-history/jobs',
+          body: { service: 'ytmusic', send_to_listenbrainz: false, total_plays: 1 },
+        },
+        {
+          path: '/api/account/spotify-history/jobs/yt_job_1/plays',
+          body: { plays: [ytPlay], batch_no: 0 },
+        },
+      ]);
     });
 
     it('maps 409, 429, 403, 400 and 5xx to fixed user-facing messages and never echoes upstream bodies', async () => {
@@ -385,7 +443,45 @@ describe('listening-history import routes', () => {
       });
       expect(unknownSource.statusCode).toBe(404);
 
+      const badFormat = await app!.inject({
+        method: 'POST',
+        url: '/api/taste/history-import/trackseerr/jobs',
+        headers: headers(s),
+        payload: { format: 'deezer', totalPlays: 10 },
+      });
+      expect(badFormat.statusCode).toBe(400);
+
+      const badVideoId = await app!.inject({
+        method: 'POST',
+        url: '/api/taste/history-import/trackseerr/jobs/job1/plays',
+        headers: headers(s),
+        payload: {
+          plays: [{ ...samplePlay, v: 'bad id!' }],
+          batchNo: 0,
+        },
+      });
+      expect(badVideoId.statusCode).toBe(400);
+
       expect(f).not.toHaveBeenCalled();
+    });
+
+    it('accepts a 12-char video id in plays', async () => {
+      const f = vi.fn<typeof fetch>().mockResolvedValueOnce(
+        json({ accepted: 1, duplicates: 0, rejected: 0 }),
+      );
+      const s = await setup({ trackseerrFetch: f });
+
+      const okVideoId = await app!.inject({
+        method: 'POST',
+        url: '/api/taste/history-import/trackseerr/jobs/job1/plays',
+        headers: headers(s),
+        payload: {
+          plays: [{ ...samplePlay, v: 'abcdefghijkl' }],
+          batchNo: 0,
+        },
+      });
+      expect(okVideoId.statusCode).toBe(200);
+      expect(f).toHaveBeenCalledTimes(1);
     });
 
     it('requires authentication on every route and CSRF on every POST', async () => {
@@ -473,6 +569,7 @@ describe('listening-history import routes', () => {
         label: 'Fake FM',
         isAvailableFor: (user: AuthUser) => user.username === 'alice',
         historyImport: {
+          formats: ['spotify'],
           start: async (_user, req) => {
             events.push(`start:${req.totalPlays}:${req.sendToListenbrainz}`);
             return { jobId: 'fake-job-1' };
@@ -537,10 +634,22 @@ describe('listening-history import routes', () => {
       expect(sources.statusCode).toBe(200);
       expect(sources.json<HistoryImportSourcesResponse>()).toEqual({
         sources: [
-          { id: 'trackseerr', label: 'TrackSeerr' },
-          { id: 'fakefm', label: 'Fake FM' },
+          { id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] },
+          { id: 'fakefm', label: 'Fake FM', formats: ['spotify'] },
         ],
       });
+
+      const rejectedFormat = await app!.inject({
+        method: 'POST',
+        url: '/api/taste/history-import/fakefm/jobs',
+        headers: headers(s),
+        payload: { format: 'ytmusic', totalPlays: 1 },
+      });
+      expect(rejectedFormat.statusCode).toBe(400);
+      expect(rejectedFormat.json()).toEqual({
+        error: 'This source does not accept that kind of file',
+      });
+      expect(events).toEqual([]);
 
       const unsupported = await app!.inject({
         method: 'POST',

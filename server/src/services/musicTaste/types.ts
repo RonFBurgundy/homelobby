@@ -1,6 +1,7 @@
 import type {
   AuthUser,
   DiscoverItemEvent,
+  HistoryFormat,
   HistoryImportBatchRequest,
   HistoryImportBatchResponse,
   HistoryImportProgress,
@@ -68,6 +69,7 @@ export class MusicHistoryImportError extends Error {
 
 /** Optional capability for a taste source that accepts compact listening-history imports. */
 export interface MusicHistoryImporter {
+  readonly formats: readonly HistoryFormat[];
   start(user: AuthUser, request: StartHistoryImportRequest): Promise<StartHistoryImportResponse>;
   sendBatch(
     user: AuthUser,

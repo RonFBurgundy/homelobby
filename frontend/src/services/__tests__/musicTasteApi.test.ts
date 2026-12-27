@@ -85,15 +85,21 @@ describe('musicTasteApi', () => {
     };
     const f = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(ok({ sources: [{ id: 'trackseerr', label: 'TrackSeerr' }] }))
+      .mockResolvedValueOnce(
+        ok({ sources: [{ id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] }] }),
+      )
       .mockResolvedValueOnce(ok({ jobId: 'job/1' }))
       .mockResolvedValueOnce(ok({ accepted: 2, duplicates: 0, rejected: 0 }))
       .mockResolvedValueOnce(ok(progress))
       .mockResolvedValueOnce(ok(progress))
       .mockResolvedValueOnce(ok({ ...progress, status: 'failed', message: 'Aborted' }));
 
-    expect((await fetchHistoryImportSources(f)).sources).toEqual([{ id: 'trackseerr', label: 'TrackSeerr' }]);
-    expect((await startHistoryImport('trackseerr', { sendToListenbrainz: true, totalPlays: 2 }, 'csrf-1', f)).jobId).toBe('job/1');
+    expect((await fetchHistoryImportSources(f)).sources).toEqual([
+      { id: 'trackseerr', label: 'TrackSeerr', formats: ['spotify', 'ytmusic'] },
+    ]);
+    expect(
+      (await startHistoryImport('trackseerr', { format: 'ytmusic', sendToListenbrainz: true, totalPlays: 2 }, 'csrf-1', f)).jobId,
+    ).toBe('job/1');
     expect(
       await sendHistoryImportPlays(
         'trackseerr',
@@ -110,6 +116,11 @@ describe('musicTasteApi', () => {
     expect(String(f.mock.calls[0]?.[0])).toBe('/api/taste/history-import/sources');
     expect(String(f.mock.calls[1]?.[0])).toBe('/api/taste/history-import/trackseerr/jobs');
     expect(new Headers(f.mock.calls[1]?.[1]?.headers).get('X-CSRF-Token')).toBe('csrf-1');
+    expect(JSON.parse(String(f.mock.calls[1]?.[1]?.body))).toEqual({
+      format: 'ytmusic',
+      sendToListenbrainz: true,
+      totalPlays: 2,
+    });
     expect(String(f.mock.calls[2]?.[0])).toBe('/api/taste/history-import/trackseerr/jobs/job%2F1/plays');
     expect(new Headers(f.mock.calls[2]?.[1]?.headers).get('X-CSRF-Token')).toBe('csrf-1');
     expect(String(f.mock.calls[3]?.[0])).toBe('/api/taste/history-import/trackseerr/jobs/job%2F1');

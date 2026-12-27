@@ -5,6 +5,7 @@ export type StaticGuideId =
   | 'getting-started'
   | 'report-problems'
   | 'spotify-history'
+  | 'ytmusic-history'
   | 'audio-players'
   | 'comic-readers'
   | 'subsonic-apps'
@@ -18,6 +19,7 @@ export const GUIDE_IDS: ReadonlyArray<GuideId> = [
   'getting-started',
   'report-problems',
   'spotify-history',
+  'ytmusic-history',
   'kindle',
   'kobo',
   'audio-players',
@@ -31,6 +33,7 @@ export const GUIDE_IDS: ReadonlyArray<GuideId> = [
 export const GUIDE_FEATURES: Readonly<Partial<Record<GuideId, readonly string[]>>> = {
   'report-problems': ['issues'],
   'spotify-history': ['music'],
+  'ytmusic-history': ['music'],
   kindle: ['ereader_delivery'],
   kobo: ['ereader_delivery'],
   'audio-players': ['audiobooks', 'podcasts'],
@@ -280,7 +283,40 @@ const STATIC_STEPS: Readonly<Record<StaticGuideId, ReadonlyArray<GuideStep>>> = 
     {
       id: 'sp-upload',
       title: 'Import it here',
-      text: "In Home Lobby, open Account, then Music, then Import your Spotify history, and pick the ZIP. It's read on your device and only the list of plays is sent. Importing the same file again adds nothing new.",
+      text: "In Home Lobby, open Account, then Music, then Import your listening history, and pick the ZIP. It's read on your device and only the list of plays is sent. Importing the same file again adds nothing new.",
+    },
+  ],
+  'ytmusic-history': [
+    {
+      id: 'yt-takeout',
+      title: 'Open Google Takeout',
+      text: 'Open Google Takeout signed in to the Google account you use for YouTube Music. Press Deselect all, then tick YouTube and YouTube Music.',
+      links: [{ label: 'Google Takeout', url: 'https://takeout.google.com/' }],
+    },
+    {
+      id: 'yt-history',
+      title: 'Pick only history',
+      text: 'Press All YouTube data included. In the box that opens, press Deselect all, tick only history, and press OK.',
+    },
+    {
+      id: 'yt-json',
+      title: 'Choose JSON',
+      text: "Press Multiple formats. Next to History, change HTML to JSON and press OK. This one matters: the HTML version can't be imported.",
+    },
+    {
+      id: 'yt-export',
+      title: 'Create the export',
+      text: 'Press Next step. Choose Send download link via email, Export once and .zip, then press Create export. It usually takes minutes, sometimes a few hours.',
+    },
+    {
+      id: 'yt-upload',
+      title: 'Import it here',
+      text: "When Google's email arrives, download the ZIP. In Home Lobby, open Account, then Music, then Import your listening history, and pick it. Picking just watch-history.json from inside the ZIP works too. Importing the same file again adds nothing new.",
+    },
+    {
+      id: 'yt-notes',
+      title: 'Good to know',
+      text: "History only goes back to when YouTube watch history was turned on. YouTube Music doesn't record how long a song played, so skips count as listens. If you already imported Spotify history for the same years, both are kept; leave Also send to my ListenBrainz off this time if you don't want doubles there.",
     },
   ],
   'audio-players': [

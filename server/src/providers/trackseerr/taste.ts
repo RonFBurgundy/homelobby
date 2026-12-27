@@ -286,7 +286,8 @@ export function createTrackseerrTaste(ctx: TrackseerrContext) {
     const raw = await ctx.requestJson<unknown>(user, '/api/account/spotify-history/jobs', {
       method: 'POST',
       body: {
-        send_to_listenbrainz: request.sendToListenbrainz,
+        service: request.format ?? 'spotify',
+        send_to_listenbrainz: request.sendToListenbrainz ?? false,
         total_plays: request.totalPlays,
       },
     });

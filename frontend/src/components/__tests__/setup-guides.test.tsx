@@ -18,6 +18,7 @@ const STATIC_GUIDES: ReadonlyArray<StaticGuideId> = [
   'getting-started',
   'report-problems',
   'spotify-history',
+  'ytmusic-history',
   'audio-players',
   'comic-readers',
   'subsonic-apps',
@@ -90,6 +91,8 @@ describe('availableGuideIds', () => {
     expect(availableGuideIds(new Set(['music_library']), false, false)).toContain('subsonic-apps');
     expect(availableGuideIds(new Set(), false, false)).not.toContain('spotify-history');
     expect(availableGuideIds(new Set(['music']), false, false)).toContain('spotify-history');
+    expect(availableGuideIds(new Set(), false, false)).not.toContain('ytmusic-history');
+    expect(availableGuideIds(new Set(['music']), false, false)).toContain('ytmusic-history');
     expect(availableGuideIds(new Set(), true, true)).toEqual(['getting-started', 'authenticator', 'quick-connect']);
     expect(availableGuideIds(new Set(), true, false)).toEqual(['getting-started', 'quick-connect']);
   });
@@ -131,6 +134,11 @@ describe('static guides', () => {
     expect(spotifyHistory).toContain('Spotify history');
     expect(spotifyHistory).toContain('Bring your Spotify history');
     expect(spotifyHistory).toContain('Why bother');
+
+    const ytmusicHistory = renderGuide('ytmusic-history');
+    expect(ytmusicHistory).toContain('YouTube Music history');
+    expect(ytmusicHistory).toContain('Bring your YouTube Music history');
+    expect(ytmusicHistory).toContain('Open Google Takeout');
   });
 
   it('lists the recommended apps with official links', () => {

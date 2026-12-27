@@ -4,6 +4,7 @@ import type {
   HistoryImportBatchRequest,
   HistoryImportBatchResponse,
   HistoryImportProgress,
+  HistoryImportSourceInfo,
   MusicTasteSourceInfo,
   StartHistoryImportRequest,
   StartHistoryImportResponse,
@@ -44,7 +45,7 @@ export interface MusicTasteService {
   /** Fire-and-forget: an upstream failure is logged and swallowed, so it never blocks the UI. */
   recordEvent(user: AuthUser, event: DiscoverItemEvent): Promise<void>;
   /** Configured sources available for `user` that support listening-history import. */
-  historyImportSources(user: AuthUser): MusicTasteSourceInfo[];
+  historyImportSources(user: AuthUser): HistoryImportSourceInfo[];
   startHistoryImport(
     user: AuthUser,
     sourceId: string,
@@ -170,11 +171,15 @@ export function createMusicTasteService(options: CreateMusicTasteServiceOptions)
       }
     },
     historyImportSources: (user) =>
-      available(user)
-        .filter((s) => s.historyImport !== undefined)
-        .map((s) => ({ id: s.id, label: s.label })),
+      available(user).flatMap((s) =>
+        s.historyImport ? [{ id: s.id, label: s.label, formats: [...s.historyImport.formats] }] : [],
+      ),
     startHistoryImport(user, sourceId, request) {
       const { source, importer } = pickHistoryImporter(user, sourceId);
+      const format = request.format ?? 'spotify';
+      if (!importer.formats.includes(format)) {
+        throw new MusicHistoryImportError(400, 'This source does not accept that kind of file');
+      }
       return call(source, 'historyImport.start', () => importer.start(user, request));
     },
     sendHistoryImportBatch(user, sourceId, jobId, request) {

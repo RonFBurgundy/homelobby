@@ -173,6 +173,7 @@ describe('spotifyHistoryParse', () => {
     const parsed = await parseHistoryFile(zipFile, (p) => progressUpdates.push(p));
 
     expect(parsed.filesRead).toBe(1);
+    expect(parsed.service).toBe('spotify');
     expect(parsed.plays).toEqual([
       {
         a: 'Burial',
@@ -182,7 +183,7 @@ describe('spotifyHistoryParse', () => {
         ms: 180_000,
       },
     ]);
-    expect(progressUpdates).toEqual([{ filesRead: 1, playsFound: 1 }]);
+    expect(progressUpdates).toEqual([{ filesRead: 1, playsFound: 1, service: 'spotify' }]);
   });
 
   it('batchPlays respects 5000 plays and 800 KB JSON limits', () => {
@@ -217,11 +218,95 @@ describe('spotifyHistoryParse', () => {
     }
 
     expect(emptyParsed()).toEqual({
+      service: 'spotify',
       plays: [],
       rowsSeen: 0,
       skippedShort: 0,
       skippedOther: 0,
       filesRead: 0,
     });
+  });
+
+  it('detects YouTube Music Takeout JSON and ZIPs and refuses HTML or mixed exports', async () => {
+    const takeout = [
+      {
+        header: 'YouTube Music',
+        title: 'Watched Tongues & Teeth',
+        titleUrl: 'https://music.youtube.com/watch?v=abc_-123456',
+        time: '2024-03-01T18:22:05.123Z',
+        subtitles: [{ name: 'The Crane Wives - Topic' }],
+      },
+      {
+        header: 'YouTube',
+        title: 'Watched Cat',
+        titleUrl: 'https://www.youtube.com/watch?v=x',
+        time: '2024-03-01T18:30:00Z',
+        subtitles: [{ name: 'Cats' }],
+      },
+    ];
+
+    // Bare JSON file -> service: 'ytmusic'
+    const jsonFile = new File([JSON.stringify(takeout)], 'watch-history.json', {
+      type: 'application/json',
+    });
+    const jsonOut = await parseHistoryFile(jsonFile);
+    expect(jsonOut.service).toBe('ytmusic');
+    expect(jsonOut.plays).toEqual([
+      {
+        a: 'The Crane Wives',
+        t: 'Tongues & Teeth',
+        l: null,
+        p: '2024-03-01T18:22:05Z',
+        v: 'abc_-123456',
+      },
+    ]);
+
+    // In-memory ZIP with Takeout/YouTube and YouTube Music/history/watch-history.json -> service: 'ytmusic'
+    const takeoutZip = zipSync({
+      'Takeout/YouTube and YouTube Music/history/watch-history.json': strToU8(JSON.stringify(takeout)),
+      'Takeout/YouTube and YouTube Music/history/search-history.json': strToU8(JSON.stringify([{ x: 1 }])),
+    });
+    const zipOut = await parseHistoryFile(new File([Uint8Array.from(takeoutZip)], 'takeout.zip'));
+    expect(zipOut.service).toBe('ytmusic');
+    expect(zipOut.plays).toHaveLength(1);
+
+    // HTML file (bare with BOM and inside ZIP) -> HTML message
+    const htmlMessage =
+      "That's the HTML version of your Google Takeout history. Export it again and choose JSON as the format for YouTube history.";
+    const htmlFile = new File(['\uFEFF  <html><body></body></html>'], 'watch-history.html', {
+      type: 'text/html',
+    });
+    await expect(parseHistoryFile(htmlFile)).rejects.toThrow(htmlMessage);
+
+    const htmlZip = zipSync({
+      'Takeout/YouTube and YouTube Music/history/watch-history.html': strToU8('<html></html>'),
+    });
+    await expect(
+      parseHistoryFile(new File([Uint8Array.from(htmlZip)], 'takeout-html.zip')),
+    ).rejects.toThrow(htmlMessage);
+
+    // Spotify + Takeout files together -> mixed message
+    const spotifyRows = [
+      {
+        ts: '2024-06-01T15:00:00Z',
+        ms_played: 180_000,
+        master_metadata_track_name: 'Archangel',
+        master_metadata_album_artist_name: 'Burial',
+        master_metadata_album_album_name: 'Untrue',
+      },
+    ];
+    const mixedZip = zipSync({
+      'Spotify/Streaming_History_Audio_2024.json': strToU8(JSON.stringify(spotifyRows)),
+      'Takeout/YouTube and YouTube Music/history/watch-history.json': strToU8(JSON.stringify(takeout)),
+    });
+    await expect(
+      parseHistoryFile(new File([Uint8Array.from(mixedZip)], 'mixed.zip')),
+    ).rejects.toThrow('Pick Spotify files or YouTube Music files, not both at once.');
+
+    // Spotify JSON -> service: 'spotify'
+    const spotifyOut = await parseHistoryFile(
+      new File([JSON.stringify(spotifyRows)], 'Streaming_History_Audio_2024.json'),
+    );
+    expect(spotifyOut.service).toBe('spotify');
   });
 });

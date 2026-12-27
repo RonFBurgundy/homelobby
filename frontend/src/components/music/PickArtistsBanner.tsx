@@ -117,7 +117,7 @@ export function PickArtistsBanner({
               className="tape-deck-btn min-h-[44px] w-full flex-1 justify-center px-3 text-micro text-ink/90 sm:min-h-[32px]"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Import Spotify history</span>
+              <span>Import listening history</span>
             </button>
           ) : null}
         </div>

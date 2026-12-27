@@ -121,7 +121,7 @@ export async function recordDiscoverEvent(
   }
 }
 
-/** History import sources the signed-in user can upload Spotify listening history into. */
+/** History import sources the signed-in user can upload listening history into. */
 export async function fetchHistoryImportSources(
   fetchImpl: typeof fetch = fetch,
 ): Promise<HistoryImportSourcesResponse> {

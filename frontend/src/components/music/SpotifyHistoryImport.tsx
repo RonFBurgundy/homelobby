@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Upload, X } from 'lucide-react';
-import type { MusicTasteSourceInfo } from '@homelobby/shared';
+import type { HistoryImportSourceInfo } from '@homelobby/shared';
 import {
   isImportBusy,
   useSpotifyHistoryImport,
@@ -15,7 +15,7 @@ export interface SpotifyHistoryImportProps {
 }
 
 export interface SpotifyHistoryImportBodyProps {
-  readonly sources: readonly MusicTasteSourceInfo[];
+  readonly sources: readonly HistoryImportSourceInfo[];
   readonly selectedSourceId: string;
   readonly onSourceChange: (sourceId: string) => void;
   readonly canSendToListenbrainz: boolean;
@@ -25,7 +25,7 @@ export interface SpotifyHistoryImportBodyProps {
   readonly disabled: boolean;
   readonly onSelectFile: (file: File) => void;
   readonly onCancel: () => void;
-  readonly onOpenGuide: () => void;
+  readonly onOpenGuide: (guideId: 'spotify-history' | 'ytmusic-history') => void;
 }
 
 export function formatImportDoneMessage(
@@ -86,30 +86,52 @@ export function SpotifyHistoryImportBody({
   }
 
   const busy = isImportBusy(phase);
-  const fileInputId = `${formId}-spotify-file`;
+  const fileInputId = `${formId}-history-file`;
   const sourceSelectId = `${formId}-history-source`;
   const lbCheckboxId = `${formId}-send-lb`;
   const percent = importProgressPercent(phase);
+  const supportsSpotify = sources.some((s) => s.formats.includes('spotify'));
+  const supportsYtMusic = sources.some((s) => s.formats.includes('ytmusic'));
 
   return (
     <SettingsCard
       className="xl:col-span-2"
       icon={<Upload className="h-4 w-4 text-amber" aria-hidden="true" />}
-      title="Import your Spotify history"
+      title="Import your listening history"
     >
       <div className="space-y-3">
         <p className="text-xs leading-relaxed text-ink-secondary">
-          Ask Spotify for your data on its privacy page (Account data or Extended streaming history). It can take up to 30 days. Then pick the ZIP Spotify emailed you.{' '}
-          <a
-            href="#/guides?guide=spotify-history"
-            onClick={(e) => {
-              e.preventDefault();
-              onOpenGuide();
-            }}
-            className="text-amber underline underline-offset-2 hover:text-ink"
-          >
-            How to get your Spotify data
-          </a>
+          Pick the ZIP Spotify or Google Takeout emailed you. It&apos;s read on your device and only the list of plays is sent.
+          {supportsSpotify ? (
+            <>
+              {' '}
+              <a
+                href="#/guides?guide=spotify-history"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onOpenGuide('spotify-history');
+                }}
+                className="text-amber underline underline-offset-2 hover:text-ink"
+              >
+                How to get your Spotify data
+              </a>
+            </>
+          ) : null}
+          {supportsYtMusic ? (
+            <>
+              {' '}
+              <a
+                href="#/guides?guide=ytmusic-history"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onOpenGuide('ytmusic-history');
+                }}
+                className="text-amber underline underline-offset-2 hover:text-ink"
+              >
+                How to get your YouTube Music data
+              </a>
+            </>
+          ) : null}
         </p>
 
         {sources.length > 1 ? (
@@ -149,11 +171,11 @@ export function SpotifyHistoryImportBody({
 
         <div>
           <label htmlFor={fileInputId} className={fieldLabelClass}>
-            Spotify history file (.zip or .json)
+            Listening history file (.zip or .json)
           </label>
           <input
             id={fileInputId}
-            name="spotifyHistoryFile"
+            name="historyFile"
             type="file"
             accept=".zip,.json"
             disabled={disabled || busy}
@@ -183,7 +205,7 @@ export function SpotifyHistoryImportBody({
             </div>
             <div
               role="progressbar"
-              aria-label="Spotify history import progress"
+              aria-label="Listening history import progress"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={percent}
@@ -203,8 +225,13 @@ export function SpotifyHistoryImportBody({
             className="space-y-1 rounded-ctl border border-status-success/40 bg-status-success/10 px-3 py-2 text-xs text-ink"
           >
             <p>{formatImportDoneMessage(phase)}</p>
-            {formatSkippedShortMessage(phase.skippedShort) ? (
+            {phase.format === 'spotify' && formatSkippedShortMessage(phase.skippedShort) ? (
               <p className="text-ink-secondary">{formatSkippedShortMessage(phase.skippedShort)}</p>
+            ) : null}
+            {phase.format === 'ytmusic' ? (
+              <p className="text-ink-secondary">
+                YouTube Music doesn&apos;t record how long a song played, so every song you started counts, skips included.
+              </p>
             ) : null}
           </div>
         ) : null}
@@ -214,10 +241,16 @@ export function SpotifyHistoryImportBody({
             role="status"
             className="space-y-1 rounded-ctl border border-line-subtle bg-card px-3 py-2 text-xs text-ink-secondary"
           >
-            <p>No plays of 30 seconds or longer were found.</p>
-            {formatSkippedShortMessage(phase.skippedShort) ? (
-              <p>{formatSkippedShortMessage(phase.skippedShort)}</p>
-            ) : null}
+            {phase.format === 'spotify' ? (
+              <>
+                <p>No plays of 30 seconds or longer were found.</p>
+                {formatSkippedShortMessage(phase.skippedShort) ? (
+                  <p>{formatSkippedShortMessage(phase.skippedShort)}</p>
+                ) : null}
+              </>
+            ) : (
+              <p>No YouTube Music plays were found.</p>
+            )}
           </div>
         ) : null}
 
@@ -262,7 +295,7 @@ export function SpotifyHistoryImport({
         void state.startImport(file);
       }}
       onCancel={state.cancelImport}
-      onOpenGuide={() => openOnboardingGuide('spotify-history')}
+      onOpenGuide={(guideId) => openOnboardingGuide(guideId)}
     />
   );
 }

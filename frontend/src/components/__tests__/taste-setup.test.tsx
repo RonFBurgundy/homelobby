@@ -101,7 +101,7 @@ describe('taste setup rendering', () => {
         onImportHistory={() => undefined}
       />,
     );
-    expect(withImport).toContain('Import Spotify history');
+    expect(withImport).toContain('Import listening history');
     const nudge = renderToStaticMarkup(
       <PickArtistsBanner onDismiss={() => undefined} artUrls={[]} message={LISTENBRAINZ_HISTORY_NUDGE} />,
     );
