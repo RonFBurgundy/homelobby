@@ -1,9 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HealthResponseSchema } from '@homelobby/shared';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { openDatabase } from '../db/index.js';
+import { APP_VERSION } from '../version.js';
 import type { FastifyInstance } from 'fastify';
+
+const EXPECTED_VERSION = (
+  JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+    version: string;
+  }
+).version;
 
 describe('GET /api/health', () => {
   let app: FastifyInstance | undefined;
@@ -30,6 +38,8 @@ describe('GET /api/health', () => {
     const body = HealthResponseSchema.parse(res.json());
     expect(body.status).toBe('ok');
     expect(body.service).toBe('homelobby');
+    expect(APP_VERSION).toBe(EXPECTED_VERSION);
+    expect(body.version).toBe(EXPECTED_VERSION);
     expect(body.appName).toBe('Home Lobby');
     expect(body.appLogoUrl).toBeNull();
     expect(body.landingPage).toBeNull();
