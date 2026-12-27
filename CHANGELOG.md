@@ -11,6 +11,10 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+### Added
+
+- The listening history import now also takes YouTube Music history from Google Takeout, using the same file picker as Spotify, with a new guide on getting the export.
+
 ### Fixed
 
 - Scrubbing the All time taste map now shrinks and dims genres and artists by how much you listened that month, the same way TrackSeerr does.
