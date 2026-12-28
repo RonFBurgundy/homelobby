@@ -74,6 +74,8 @@ export function useAccount(
 ): UseAccountResult {
   const loadEreaders = options.loadEreaders ?? true;
   const sharedEreaders = useSharedEreaders();
+  const sharedEreadersRef = useRef(sharedEreaders);
+  sharedEreadersRef.current = sharedEreaders;
   const [summary, setSummary] = useState<AccountSummaryResponse | null>(null);
   const [localEreaderDevices, setLocalEreaderDevices] = useState<EreaderDevice[]>([]);
   const [localSmtpConfigured, setLocalSmtpConfigured] = useState<boolean>(false);
@@ -157,8 +159,9 @@ export function useAccount(
     }
 
     if (ereaderRes.status === 'fulfilled' && ereaderRes.value !== null) {
-      if (sharedEreaders !== null) {
-        sharedEreaders.applySettings(ereaderRes.value);
+      const ereaders = sharedEreadersRef.current;
+      if (ereaders !== null) {
+        ereaders.applySettings(ereaderRes.value);
       } else {
         setLocalEreaderDevices(ereaderRes.value.devices);
         setLocalSmtpConfigured(ereaderRes.value.smtpConfigured);
@@ -166,7 +169,7 @@ export function useAccount(
     }
 
     setLoading(false);
-  }, [userId, loadEreaders, sharedEreaders]);
+  }, [userId, loadEreaders]);
 
   useEffect(() => {
     if (!active || userId === null) {

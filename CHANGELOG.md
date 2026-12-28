@@ -17,6 +17,8 @@ heading becomes the version and date.
 
 ### Fixed
 
+- The Account page no longer reloads itself over and over, which made the refresh button flicker and could use up your request allowance so other pages refused to load.
+- Reloading the page after hitting the request limit now shows the app instead of a raw error message.
 - Scrubbing the All time taste map now shrinks and dims genres and artists by how much you listened that month, the same way TrackSeerr does.
 - Older months on the All time taste map are no longer too dark: each month shows its own top genres and artists at full brightness.
 

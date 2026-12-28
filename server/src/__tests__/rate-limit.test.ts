@@ -10,6 +10,7 @@ import type { PlexAuthClient } from '../services/plexAuth.js';
 import {
   createRateLimitOptions,
   ipOnlyRateLimit,
+  isRateLimitExempt,
   SIGNED_IN_MAX,
   SIGNED_OUT_MAX,
 } from '../security/rateLimit.js';
@@ -58,14 +59,17 @@ async function limitedApp(): Promise<{ app: FastifyInstance; db: Database.Databa
   });
   await server.register(cookie, { secret: SECRET });
   await server.register(rateLimit, createRateLimitOptions(database, SECRET));
-  server.get('/ping', async () => ({ ok: true }));
+  server.get('/', async () => ({ ok: true }));
+  server.post('/', async () => ({ ok: true }));
+  server.get('/assets/app.js', async () => ({ ok: true }));
+  server.get('/api/ping', async () => ({ ok: true }));
   server.get(
-    '/signin',
+    '/api/signin',
     { config: { rateLimit: ipOnlyRateLimit(3, '1 minute') } },
     async () => ({ ok: true }),
   );
   server.get(
-    '/tight',
+    '/api/tight',
     { config: { rateLimit: { max: 3, timeWindow: '1 minute' } } },
     async () => ({ ok: true }),
   );
@@ -112,18 +116,18 @@ describe('rate limit keying', () => {
     const { app: server, db: database } = await limitedApp();
     const a = addSession(database, addUser(database, 'a'));
     const b = addSession(database, addUser(database, 'b'));
-    await exhaust(server, '/tight', IP_A, 4, a);
-    expect(await hit(server, '/tight', IP_A, a)).toBe(429);
-    expect(await hit(server, '/tight', IP_A, b)).toBe(200);
+    await exhaust(server, '/api/tight', IP_A, 4, a);
+    expect(await hit(server, '/api/tight', IP_A, a)).toBe(429);
+    expect(await hit(server, '/api/tight', IP_A, b)).toBe(200);
   });
 
   it('shares one budget for one user across two IPs', async () => {
     const { app: server, db: database } = await limitedApp();
     const a = addSession(database, addUser(database, 'a'));
-    await exhaust(server, '/tight', IP_A, 2, a);
-    await exhaust(server, '/tight', IP_B, 1, a);
-    expect(await hit(server, '/tight', IP_B, a)).toBe(429);
-    expect(await hit(server, '/tight', IP_A, a)).toBe(429);
+    await exhaust(server, '/api/tight', IP_A, 2, a);
+    await exhaust(server, '/api/tight', IP_B, 1, a);
+    expect(await hit(server, '/api/tight', IP_B, a)).toBe(429);
+    expect(await hit(server, '/api/tight', IP_A, a)).toBe(429);
   });
 
   it('shares one budget for two sessions of one user', async () => {
@@ -131,25 +135,25 @@ describe('rate limit keying', () => {
     const userId = addUser(database, 'a');
     const s1 = addSession(database, userId);
     const s2 = addSession(database, userId);
-    await exhaust(server, '/tight', IP_A, 2, s1);
-    await exhaust(server, '/tight', IP_A, 1, s2);
-    expect(await hit(server, '/tight', IP_A, s1)).toBe(429);
-    expect(await hit(server, '/tight', IP_A, s2)).toBe(429);
+    await exhaust(server, '/api/tight', IP_A, 2, s1);
+    await exhaust(server, '/api/tight', IP_A, 1, s2);
+    expect(await hit(server, '/api/tight', IP_A, s1)).toBe(429);
+    expect(await hit(server, '/api/tight', IP_A, s2)).toBe(429);
   });
 
   it('allows a signed-in user past 120 and refuses after 600', async () => {
     const { app: server, db: database } = await limitedApp();
     const a = addSession(database, addUser(database, 'a'));
-    await exhaust(server, '/ping', IP_A, 599, a);
-    expect(await hit(server, '/ping', IP_A, a)).toBe(200); // 600th
-    expect(await hit(server, '/ping', IP_A, a)).toBe(429); // 601st
+    await exhaust(server, '/api/ping', IP_A, 599, a);
+    expect(await hit(server, '/api/ping', IP_A, a)).toBe(200); // 600th
+    expect(await hit(server, '/api/ping', IP_A, a)).toBe(429); // 601st
   });
 
   it('refuses a signed-out IP after 120', async () => {
     const { app: server } = await limitedApp();
-    await exhaust(server, '/ping', IP_A, 120);
-    expect(await hit(server, '/ping', IP_A)).toBe(429);
-    expect(await hit(server, '/ping', IP_B)).toBe(200);
+    await exhaust(server, '/api/ping', IP_A, 120);
+    expect(await hit(server, '/api/ping', IP_A)).toBe(429);
+    expect(await hit(server, '/api/ping', IP_B)).toBe(200);
   });
 
   it('counts forged, expired and revoked cookies against the IP', async () => {
@@ -163,48 +167,78 @@ describe('rate limit keying', () => {
     revokeSession(database, revoked, SECRET);
 
     for (const token of ['forged-token', expired, revoked]) {
-      expect(await hit(server, '/tight', '10.9.9.9', token)).toBe(200);
+      expect(await hit(server, '/api/tight', '10.9.9.9', token)).toBe(200);
     }
     // three requests so far from that IP; the fourth (any bad cookie) is refused
-    expect(await hit(server, '/tight', '10.9.9.9', 'another-forged')).toBe(429);
+    expect(await hit(server, '/api/tight', '10.9.9.9', 'another-forged')).toBe(429);
   });
 
   it('is not bypassed by rotating forged cookies', async () => {
     const { app: server } = await limitedApp();
     for (let i = 0; i < SIGNED_OUT_MAX; i += 1) {
-      expect(await hit(server, '/ping', IP_A, `forged-${i}`)).toBe(200);
+      expect(await hit(server, '/api/ping', IP_A, `forged-${i}`)).toBe(200);
     }
-    expect(await hit(server, '/ping', IP_A, 'forged-fresh')).toBe(429);
+    expect(await hit(server, '/api/ping', IP_A, 'forged-fresh')).toBe(429);
   });
 
   it('keeps a signed-in user working after their IP signed-out budget is spent', async () => {
     const { app: server, db: database } = await limitedApp();
     const a = addSession(database, addUser(database, 'a'));
-    await exhaust(server, '/ping', IP_A, 121);
-    expect(await hit(server, '/ping', IP_A)).toBe(429);
-    expect(await hit(server, '/ping', IP_A, a)).toBe(200);
+    await exhaust(server, '/api/ping', IP_A, 121);
+    expect(await hit(server, '/api/ping', IP_A)).toBe(429);
+    expect(await hit(server, '/api/ping', IP_A, a)).toBe(200);
   });
 
   it('counts ip-only routes by IP even with a valid session', async () => {
     const { app: server, db: database } = await limitedApp();
     const a = addSession(database, addUser(database, 'a'));
     const b = addSession(database, addUser(database, 'b'));
-    await exhaust(server, '/signin', IP_A, 2, a);
-    await exhaust(server, '/signin', IP_A, 1, b);
-    expect(await hit(server, '/signin', IP_A, a)).toBe(429);
-    expect(await hit(server, '/signin', IP_A, b)).toBe(429);
-    expect(await hit(server, '/signin', IP_B, a)).toBe(200);
+    await exhaust(server, '/api/signin', IP_A, 2, a);
+    await exhaust(server, '/api/signin', IP_A, 1, b);
+    expect(await hit(server, '/api/signin', IP_A, a)).toBe(429);
+    expect(await hit(server, '/api/signin', IP_A, b)).toBe(429);
+    expect(await hit(server, '/api/signin', IP_B, a)).toBe(200);
   });
 
   it('answers 429 with the app error shape and Retry-After', async () => {
     const { app: server } = await limitedApp();
-    await exhaust(server, '/tight', IP_A, 3);
-    const res = await server.inject({ method: 'GET', url: '/tight', remoteAddress: IP_A });
+    await exhaust(server, '/api/tight', IP_A, 3);
+    const res = await server.inject({ method: 'GET', url: '/api/tight', remoteAddress: IP_A });
     expect(res.statusCode).toBe(429);
     expect(res.json()).toEqual({
       error: expect.stringMatching(/^Too many requests\. Try again in \d+ seconds?\.$/),
     });
     expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('exempts non-API GET/HEAD (SPA shell and static assets) even after IP budget is exhausted', async () => {
+    const { app: server } = await limitedApp();
+    await exhaust(server, '/api/ping', IP_A, SIGNED_OUT_MAX);
+    expect(await hit(server, '/api/ping', IP_A)).toBe(429);
+    expect(await hit(server, '/', IP_A)).toBe(200);
+    expect(await hit(server, '/assets/app.js', IP_A)).toBe(200);
+    await exhaust(server, '/', IP_A, 200);
+    expect(await hit(server, '/', IP_A)).toBe(200);
+  });
+
+  it('does not exempt POST / from an exhausted IP', async () => {
+    const { app: server } = await limitedApp();
+    await exhaust(server, '/api/ping', IP_A, SIGNED_OUT_MAX);
+    const res = await server.inject({ method: 'POST', url: '/', remoteAddress: IP_A });
+    expect(res.statusCode).toBe(429);
+  });
+});
+
+describe('isRateLimitExempt', () => {
+  it('exempts only non-API GET and HEAD requests', () => {
+    const req = (method: string, url: string) => ({ method, url }) as Parameters<typeof isRateLimitExempt>[0];
+    expect(isRateLimitExempt(req('GET', '/api/x'))).toBe(false);
+    expect(isRateLimitExempt(req('GET', '/api'))).toBe(false);
+    expect(isRateLimitExempt(req('GET', '/api/x?y=1'))).toBe(false);
+    expect(isRateLimitExempt(req('GET', '/apix'))).toBe(true);
+    expect(isRateLimitExempt(req('GET', '/books?x=1'))).toBe(true);
+    expect(isRateLimitExempt(req('HEAD', '/'))).toBe(true);
+    expect(isRateLimitExempt(req('POST', '/books'))).toBe(false);
   });
 });
 

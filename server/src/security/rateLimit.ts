@@ -26,9 +26,22 @@ export function ipOnlyRateLimit(max: number, timeWindow: string): RateLimitRoute
 }
 
 /**
+ * Returns true for non-API GET/HEAD requests (SPA shell, static assets) so page loads and
+ * static files never consume the API rate-limit budget.
+ */
+export function isRateLimitExempt(request: FastifyRequest): boolean {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return false;
+  }
+  const qIdx = request.url.indexOf('?');
+  const path = qIdx === -1 ? request.url : request.url.slice(0, qIdx);
+  return path !== '/api' && !path.startsWith('/api/');
+}
+
+/**
  * Global `@fastify/rate-limit` options: a valid session counts against its user, anything else
- * (no cookie, forged, expired or revoked) against the client IP. Routes that set their own `max`
- * keep it and inherit the same key.
+ * (no cookie, forged, expired or revoked) against the client IP. Non-API GET/HEAD (SPA shell,
+ * static assets) is exempt. Routes that set their own `max` keep it and inherit the same key.
  */
 export function createRateLimitOptions(db: Database.Database, sessionSecret: string) {
   // One session lookup per request, shared by `max` and `keyGenerator`.
@@ -51,6 +64,7 @@ export function createRateLimitOptions(db: Database.Database, sessionSecret: str
     max: (request: FastifyRequest): number =>
       userIdFor(request) === null ? SIGNED_OUT_MAX : SIGNED_IN_MAX,
     timeWindow: '1 minute',
+    allowList: (request: FastifyRequest): boolean => isRateLimitExempt(request),
     keyGenerator: (request: FastifyRequest): string => {
       const userId = userIdFor(request);
       return userId === null ? ipKey(request) : `user:${userId}`;
