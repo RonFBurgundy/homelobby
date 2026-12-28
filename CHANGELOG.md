@@ -14,6 +14,11 @@ heading becomes the version and date.
 ### Added
 
 - The listening history import now also takes YouTube Music history from Google Takeout, using the same file picker as Spotify, with a new guide on getting the export.
+- The taste map has a new Timeline view: drag through your history three months at a time and watch old genres come back and current ones fade.
+
+### Changed
+
+- The taste map's All time view is now called Lifetime. It sizes every genre by how much you've played it, and the time scrubber has moved to Timeline.
 
 ### Fixed
 
