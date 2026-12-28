@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Window a taste map is built over. */
-export const TasteMapWindowSchema = z.enum(['30d', '365d', 'all']);
+export const TasteMapWindowSchema = z.enum(['30d', '365d', 'all', 'time']);
 export type TasteMapWindow = z.infer<typeof TasteMapWindowSchema>;
 
 const NameSchema = z.string().trim().min(1).max(300);
@@ -46,6 +46,8 @@ export const TasteMapSchema = z.object({
   builtAt: z.string().max(64),
   /** `building`: the source is still computing it; ask again shortly. */
   status: z.enum(['ready', 'building']),
+  /** How the source built the map: `history` (plays), `library` or `personal`; absent when the source does not say. */
+  profileSource: z.string().max(32).optional(),
   name: z.string().max(300),
   deezerId: z.string().max(100),
   imageUrl: z.string().max(2000),

@@ -281,12 +281,12 @@ describe('drawMap timeTravel mode', () => {
     expect(normalRecorded.arcRadii[0]).toBeCloseTo(expectedFullRadius);
     expect(travelRecorded.arcRadii[0]).toBeLessThan(normalRecorded.arcRadii[0]!);
 
-    expect(travelRecorded.arcRadii[0]).toBeCloseTo(expectedFullRadius * (0.5 + 0.5 * 0.2));
+    expect(travelRecorded.arcRadii[0]).toBeCloseTo(expectedFullRadius * (0.35 + 0.65 * 0.2));
 
     const normalFillAlpha = parseRgbaAlpha(normalRecorded.fillStyles[0] ?? '');
     const travelFillAlpha = parseRgbaAlpha(travelRecorded.fillStyles[0] ?? '');
     expect(travelFillAlpha).toBeLessThan(normalFillAlpha);
-    expect(travelFillAlpha).toBeCloseTo(normalFillAlpha * (0.45 + 0.55 * 0.2));
+    expect(travelFillAlpha).toBeCloseTo(normalFillAlpha * (0.25 + 0.75 * 0.2));
   });
 
   it('draws owned artist lights at the same alpha in time travel and normal mode', () => {

@@ -139,6 +139,7 @@ function normalizeTasteMap(raw: unknown): TasteMap {
     if (!l || a === null || b === null) continue;
     links.push({ a, b, score: tasteNum(l['score']) });
   }
+  const profileSource = tasteString(rec['profile_source'], 32);
   return {
     genres,
     artists,
@@ -146,6 +147,7 @@ function normalizeTasteMap(raw: unknown): TasteMap {
     window: tasteString(rec['window'], 32) ?? '',
     builtAt: tasteString(rec['built_at'], 64) ?? '',
     status: rec['status'] === 'building' ? 'building' : 'ready',
+    ...(profileSource !== null ? { profileSource } : {}),
     name: tasteString(rec['name']) ?? '',
     deezerId: tasteString(rec['deezer_id'], 100) ?? '',
     imageUrl: tasteString(rec['image_url'], 2000) ?? '',

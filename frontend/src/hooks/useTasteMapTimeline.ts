@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { TasteMapTimeline, TasteMapWindow } from '@homelobby/shared';
 import { fetchTasteMapTimeline } from '../services/musicTasteApi';
 
-/** Delay between polls while the server is still building the All time timeline. */
+/** Delay between polls while the server is still building the Timeline. */
 export const TIMELINE_POLL_MS = 10_000;
 
 export interface UseTasteMapTimelineReturn {
@@ -11,9 +11,9 @@ export interface UseTasteMapTimelineReturn {
 }
 
 /**
- * Loads the monthly rolling-year timeline while the taste map is on the `'all'` window.
+ * Loads the 3-month-window timeline while the taste map is on the `'time'` (Timeline) window.
  * Polls every 10 s while `status === 'building'` and stops immediately when the window
- * changes away from `'all'` or on unmount.
+ * changes away from `'time'` or on unmount.
  */
 export function useTasteMapTimeline(
   window: TasteMapWindow,
@@ -23,7 +23,7 @@ export function useTasteMapTimeline(
   const [loading, setLoading] = useState<boolean>(false);
 
   useEffect(() => {
-    if (window !== 'all') {
+    if (window !== 'time') {
       setLoading(false);
       return undefined;
     }

@@ -8,6 +8,7 @@ import type {
 } from '@homelobby/shared';
 import { fetchTasteMap, sendTasteFeedback } from '../services/musicTasteApi';
 import { tasteMapCache } from '../components/music/tasteMap/tasteMapCache';
+import { setTasteMapWindow } from '../components/music/tasteMap/tasteMapWindowStore';
 import { tasteHiddenStore, useTasteHidden } from '../components/music/tasteHiddenStore';
 
 /** What the card under the map is showing. */
@@ -104,7 +105,14 @@ export function useTasteMap(
     };
   }, [enabled, window, reloadNonce, fetchMap, userId]);
 
-  const setWindow = useCallback((next: TasteMapWindow): void => setWindowState(next), []);
+  useEffect(() => {
+    setTasteMapWindow(window);
+  }, [window]);
+
+  const setWindow = useCallback((next: TasteMapWindow): void => {
+    setTasteMapWindow(next);
+    setWindowState(next);
+  }, []);
   const reload = useCallback((): void => {
     tasteMapCache.invalidate(userId, window);
     setReloadNonce((n) => n + 1);

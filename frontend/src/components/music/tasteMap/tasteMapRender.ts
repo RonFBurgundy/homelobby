@@ -394,8 +394,8 @@ function drawHaze(ctx: CanvasRenderingContext2D, input: DrawInput): void {
   for (const g of input.genres) {
     const { sx, sy } = toScreen(input.cam, input.view, g.x, g.y);
     const w = clamp01(g.weight);
-    const r = (input.timeTravel ? g.radius * (0.5 + 0.5 * w) : g.radius) * input.cam.scale;
-    const dim = input.timeTravel ? 0.45 + 0.55 * w : 1;
+    const r = (input.timeTravel ? g.radius * (0.35 + 0.65 * w) : g.radius) * input.cam.scale;
+    const dim = input.timeTravel ? 0.25 + 0.75 * w : 1;
     const picked = g.name === input.selectedGenre;
     ctx.beginPath();
     ctx.arc(sx, sy, r, 0, Math.PI * 2);

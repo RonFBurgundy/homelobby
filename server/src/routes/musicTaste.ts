@@ -83,7 +83,7 @@ export async function registerMusicTasteRoutes(
       const user = request.authSession?.user;
       if (!user) return reply.code(401).send({ error: 'Authentication required' });
       const window = TasteMapWindowSchema.safeParse(request.query.window ?? '365d');
-      if (!window.success) return reply.code(400).send({ error: 'Window must be 30d, 365d or all' });
+      if (!window.success) return reply.code(400).send({ error: 'Window must be 30d, 365d, all or time' });
       try {
         return TasteMapSchema.parse(await service.tasteMap(user, window.data));
       } catch (err) {

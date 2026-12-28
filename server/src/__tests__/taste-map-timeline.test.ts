@@ -264,4 +264,72 @@ describe('taste map timeline', () => {
       expect(f).not.toHaveBeenCalled();
     });
   });
+
+  describe('taste map window=time and profileSource', () => {
+    it('accepts window=time, forwards it upstream, and passes through profile_source when present', async () => {
+      const f = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+        const url = new URL(String(input));
+        expect(url.pathname).toBe('/api/discovery/map');
+        expect(url.searchParams.get('window')).toBe('time');
+        return json({
+          genres: [],
+          artists: [],
+          links: [],
+          window: 'time',
+          built_at: '2026-01-01T00:00:00Z',
+          status: 'ready',
+          profile_source: 'library',
+          name: '',
+          deezer_id: '',
+          image_url: '',
+        });
+      });
+      const cookie = await setup({ trackseerrFetch: f });
+      const res = await app!.inject({
+        method: 'GET',
+        url: '/api/taste/map?window=time',
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().profileSource).toBe('library');
+      expect(f).toHaveBeenCalledTimes(1);
+    });
+
+    it('omits profileSource when profile_source is absent upstream', async () => {
+      const f = vi.fn<typeof fetch>().mockImplementation(async () =>
+        json({
+          genres: [],
+          artists: [],
+          links: [],
+          window: '365d',
+          built_at: '2026-01-01T00:00:00Z',
+          status: 'ready',
+          name: '',
+          deezer_id: '',
+          image_url: '',
+        }),
+      );
+      const cookie = await setup({ trackseerrFetch: f });
+      const res = await app!.inject({
+        method: 'GET',
+        url: '/api/taste/map?window=365d',
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().profileSource).toBeUndefined();
+    });
+
+    it('returns 400 with updated message for invalid window', async () => {
+      const f = vi.fn<typeof fetch>();
+      const cookie = await setup({ trackseerrFetch: f });
+      const res = await app!.inject({
+        method: 'GET',
+        url: '/api/taste/map?window=forever',
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toEqual({ error: 'Window must be 30d, 365d, all or time' });
+      expect(f).not.toHaveBeenCalled();
+    });
+  });
 });

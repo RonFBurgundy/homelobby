@@ -11,13 +11,13 @@ import { genreKey } from './genreKey';
 const WINDOW_OPTIONS: ReadonlyArray<{ id: TasteMapWindow; label: string }> = [
   { id: '30d', label: '30 days' },
   { id: '365d', label: 'This year' },
-  { id: 'all', label: 'All time' },
+  { id: 'all', label: 'Lifetime' },
+  { id: 'time', label: 'Timeline' },
 ];
 
 /** Keyboard users cannot aim at canvas lights, so the strongest ones are also offered as focusable buttons. */
 const KEYBOARD_ARTIST_LIMIT = 40;
 const WEIGHT_BLEND_MS = 200;
-const THIN_MONTH_RATIO = 0.05;
 
 interface WeightedMapData {
   readonly genres: readonly TasteMapGenre[];
@@ -35,47 +35,6 @@ function prefersReducedMotion(): boolean {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
-}
-
-export interface TimelineMonthTotals {
-  readonly nowGenres: number;
-  readonly nowArtists: number;
-  readonly monthGenres: number;
-  readonly monthArtists: number;
-}
-
-/**
- * Sums normalized current weights and raw timeline month weights over nodes present on the map
- * (all shown genres and owned shown artists).
- */
-export function timelineMonthTotals(
-  genres: readonly TasteMapGenre[],
-  artists: readonly TasteMapArtist[],
-  timeline: TasteMapTimeline,
-  monthIndex: number,
-): TimelineMonthTotals {
-  let nowGenres = 0;
-  let monthGenres = 0;
-  for (const g of genres) {
-    if (Number.isFinite(g.weight) && g.weight > 0) nowGenres += g.weight;
-    if (monthIndex >= 0) {
-      const value = timeline.genres[genreKey(g.name)]?.[monthIndex] ?? 0;
-      if (Number.isFinite(value) && value > 0) monthGenres += value;
-    }
-  }
-
-  let nowArtists = 0;
-  let monthArtists = 0;
-  for (const a of artists) {
-    if (!a.owned) continue;
-    if (Number.isFinite(a.weight) && a.weight > 0) nowArtists += a.weight;
-    if (monthIndex >= 0) {
-      const value = timeline.artists[a.key]?.[monthIndex] ?? 0;
-      if (Number.isFinite(value) && value > 0) monthArtists += value;
-    }
-  }
-
-  return { nowGenres, nowArtists, monthGenres, monthArtists };
 }
 
 /**
@@ -137,33 +96,39 @@ export function applyTimelineWeights(
   return { genres: nextGenres, artists: nextArtists };
 }
 
-/** Status copy for the All time map status row across latest, normal, and thin months. */
-export function timelineStatusText(
-  timeline: TasteMapTimeline,
-  monthIndex: number,
-  genres: readonly TasteMapGenre[],
-  artists: readonly TasteMapArtist[],
-): string {
-  const lastMonthIndex = timeline.months.length - 1;
-  if (monthIndex >= lastMonthIndex) {
-    return 'Showing all your listening.';
-  }
+/** Status copy for the Timeline map status row across active and empty 3-month windows. */
+export function timelineStatusText(timeline: TasteMapTimeline, monthIndex: number): string {
   const activeMonth = timeline.months[monthIndex] ?? '';
-  const monthLabel = formatMonthBalloon(activeMonth);
-  const { nowGenres, nowArtists, monthGenres, monthArtists } = timelineMonthTotals(
-    genres,
-    artists,
-    timeline,
-    monthIndex,
-  );
-  const thin =
-    nowArtists > 0
-      ? monthArtists < nowArtists * THIN_MONTH_RATIO
-      : nowGenres > 0 && monthGenres < nowGenres * THIN_MONTH_RATIO;
-  if (thin) {
-    return `Not much listening recorded in the 12 months ending ${monthLabel}.`;
+  const label = formatMonthBalloon(activeMonth);
+  const hasListening = Object.values(timeline.genres).some((series) => {
+    const value = series[monthIndex];
+    return typeof value === 'number' && Number.isFinite(value) && value > 0;
+  });
+  return hasListening
+    ? `Showing the 3 months ending ${label}.`
+    : `No listening recorded in the 3 months ending ${label}.`;
+}
+
+export type TimelineCaptionState = 'ready' | 'building' | 'loading';
+
+/** Status row caption for the active taste map window. */
+export function mapCaption(
+  window: TasteMapWindow,
+  profileSource: string | undefined,
+  timeline: TasteMapTimeline | null,
+  monthIndex: number,
+  timelineState?: TimelineCaptionState,
+): string {
+  if (window === 'time') {
+    const ready = timeline !== null && timeline.months.length >= 1 && timelineState !== 'building';
+    return ready ? timelineStatusText(timeline, monthIndex) : 'Building your timeline…';
   }
-  return `Showing the 12 months ending ${monthLabel}.`;
+  if (window === 'all') {
+    if (profileSource === 'library') return 'Built from your library until plays are recorded.';
+    if (profileSource === 'personal') return '';
+    return "Every play you've recorded, brightest = most played.";
+  }
+  return '';
 }
 
 function interpolateWeights(from: WeightedMapData, to: WeightedMapData, t: number): WeightedMapData {
@@ -232,12 +197,14 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
     }
   }, [taste.notice, toast]);
 
+  const onTimeline = taste.window === 'time';
+  const timelineReady = onTimeline && timeline !== null && timeline.months.length >= 1;
   const monthCount = timeline?.months.length ?? 0;
   const lastMonthIndex = Math.max(0, monthCount - 1);
-  const showScrubber = taste.window === 'all' && timeline !== null && monthCount >= 2;
+  const showScrubber = onTimeline && timeline !== null && monthCount >= 2;
   const activeMonthIndex =
     !showScrubber || selectedMonth === null ? lastMonthIndex : Math.min(Math.max(selectedMonth, 0), lastMonthIndex);
-  const isScrubbed = showScrubber && activeMonthIndex < lastMonthIndex;
+  const timeTravel = timelineReady;
 
   useEffect(() => {
     setSelectedMonth(null);
@@ -261,11 +228,17 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
   );
 
   const targetData = useMemo<WeightedMapData>(() => {
-    if (!isScrubbed || !timeline) {
-      return normalizedMap;
+    if (timelineReady) {
+      return applyTimelineWeights(normalizedMap.genres, normalizedMap.artists, timeline, activeMonthIndex);
     }
-    return applyTimelineWeights(normalizedMap.genres, normalizedMap.artists, timeline, activeMonthIndex);
-  }, [isScrubbed, timeline, normalizedMap, activeMonthIndex]);
+    if (onTimeline) {
+      return {
+        genres: normalizedMap.genres,
+        artists: normalizedMap.artists.map((a) => (a.weight === 0.5 ? a : { ...a, weight: 0.5 })),
+      };
+    }
+    return normalizedMap;
+  }, [timelineReady, onTimeline, timeline, normalizedMap, activeMonthIndex]);
 
   const displayedRef = useRef<WeightedMapData>(targetData);
   const prevBlendKeyRef = useRef<{ readonly data: typeof data; readonly index: number }>({
@@ -334,6 +307,16 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
   const isBuilding = taste.isBuilding;
   const isEmpty = data !== null && !isBuilding && genres.length === 0;
   const scrubberVisible = showScrubber && timeline !== null && data !== null && !isBuilding && !isEmpty;
+  const caption =
+    data !== null && !isBuilding && !isEmpty
+      ? mapCaption(
+          taste.window,
+          data.profileSource,
+          timeline,
+          activeMonthIndex,
+          timelineReady ? 'ready' : 'building',
+        )
+      : '';
 
   const hideArtist = (artist: TasteMapArtist): void => {
     void taste.sendFeedback('hide_artist', artist.name);
@@ -360,11 +343,9 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
           </button>
         ))}
       </div>
-      {scrubberVisible && (
-        <p role="status" className="h-5 truncate font-mono text-xs leading-5 text-ink-secondary">
-          {timelineStatusText(timeline, activeMonthIndex, normalizedMap.genres, normalizedMap.artists)}
-        </p>
-      )}
+      <p role="status" className="h-5 truncate font-mono text-xs leading-5 text-ink-secondary">
+        {caption}
+      </p>
       <div className="relative flex min-h-[320px] flex-1 gap-2">
         <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-card border border-line-subtle bg-obsidian">
           {data !== null && !isBuilding && !isEmpty && (
@@ -375,7 +356,7 @@ export function TasteMapPanel({ taste, onOpenArtist }: TasteMapPanelProps): JSX.
               selection={selection}
               onSelect={setSelection}
               ariaLabel={ariaLabel}
-              timeTravel={isScrubbed}
+              timeTravel={timeTravel}
             />
           )}
           {(isBuilding || (data === null && taste.isLoading)) && (
