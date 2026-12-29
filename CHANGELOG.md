@@ -11,10 +11,12 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-29
+
 ### Added
 
 - The listening history import now also takes YouTube Music history from Google Takeout, using the same file picker as Spotify, with a new guide on getting the export.
-- The taste map has a new Timeline view: drag through your history three months at a time and watch old genres come back and current ones fade.
+- The taste map has a new Timeline view: drag through your history three months at a time and watch old genres come back and current ones fade. Genres and artists shrink and dim by how much you listened in each stretch, the way TrackSeerr does, and older stretches show their own top picks at full brightness instead of going dark.
 
 ### Changed
 
@@ -24,8 +26,6 @@ heading becomes the version and date.
 
 - The Account page no longer reloads itself over and over, which made the refresh button flicker and could use up your request allowance so other pages refused to load.
 - Reloading the page after hitting the request limit now shows the app instead of a raw error message.
-- Scrubbing the All time taste map now shrinks and dims genres and artists by how much you listened that month, the same way TrackSeerr does.
-- Older months on the All time taste map are no longer too dark: each month shows its own top genres and artists at full brightness.
 
 ## [0.1.4] - 2026-12-27
 
