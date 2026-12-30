@@ -17,6 +17,7 @@ heading becomes the version and date.
 - Admins open Stats to a server-wide view with totals by type, service and person, and can pick anyone to see their page the way they see it.
 - A Setup section on Stats shows which onboarding steps you've finished or dismissed, which services your account is linked to, and whether you've added an e-reader, a webhook or an authenticator app. Admins get a table of this for everyone.
 - Audiobook, comic and podcast downloads are now recorded per person, like ebook downloads already were.
+- "More by" and "Series" in book and audiobook windows open a page for that author or series, with what's in your library and what you can request.
 
 ### Changed
 
@@ -27,6 +28,10 @@ heading becomes the version and date.
 - Requesting something that's already been requested now says so, instead of showing a generic error. Quota and permission refusals show the reason too.
 - Watch history no longer fails for people with a stream in progress.
 - Recommendations stop asking Tautulli about removed library items again and again.
+- Books and audiobooks found by searching Discover can be opened and requested again.
+- Saved books and saved audiobooks open when clicked.
+- The movie Request button switches to requested after you request, so it can't be pressed twice.
+- Books with several authors listed together are split into separate authors.
 
 ## [0.1.5] - 2026-12-29
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { BookOpen } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
 import { useInViewOnce } from '../../hooks';
@@ -54,6 +54,7 @@ export interface BookCoverCardProps {
   readonly book: BookItem;
   readonly onOpen: (book: BookItem) => void;
   readonly showFormats?: boolean;
+  readonly tag?: ReactNode;
   readonly size?: BookCoverSize;
   readonly priority?: boolean;
   readonly className?: string;
@@ -66,10 +67,24 @@ export function BookCoverCard({
   book,
   onOpen,
   showFormats = true,
+  tag,
   size = 'thumb',
   priority = false,
   className = '',
 }: BookCoverCardProps): JSX.Element {
+  const resolvedTag =
+    tag !== undefined
+      ? tag
+      : showFormats && book.formats.length > 0
+        ? (
+          <>
+            {book.formats.map((fmt) => (
+              <StatusChip key={fmt.format} tone="neutral" label={fmt.format} />
+            ))}
+          </>
+        )
+        : undefined;
+
   return (
     <ArtCard
       aspect="book"
@@ -79,15 +94,7 @@ export function BookCoverCard({
       title={book.title}
       subtitle={book.authors.join(', ') || 'Unknown author'}
       priority={priority}
-      tag={
-        showFormats && book.formats.length > 0 ? (
-          <>
-            {book.formats.map((fmt) => (
-              <StatusChip key={fmt.format} tone="neutral" label={fmt.format} />
-            ))}
-          </>
-        ) : undefined
-      }
+      tag={resolvedTag}
       onOpen={() => onOpen(book)}
       className={className}
     />

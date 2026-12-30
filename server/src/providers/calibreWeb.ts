@@ -186,9 +186,14 @@ export function parseOpdsFeed(xml: string): {
     const authorRegex = /<author\b[^>]*>([\s\S]*?)<\/author>/gi;
     let authorMatch: RegExpExecArray | null = authorRegex.exec(entryXml);
     while (authorMatch !== null) {
-      const name = extractTagText(authorMatch[1] ?? '', 'name');
-      if (name && !authors.includes(name)) {
-        authors.push(name);
+      const rawName = extractTagText(authorMatch[1] ?? '', 'name');
+      if (rawName) {
+        for (const part of rawName.split(';')) {
+          const name = part.trim();
+          if (name.length > 0 && !authors.includes(name)) {
+            authors.push(name);
+          }
+        }
       }
       authorMatch = authorRegex.exec(entryXml);
     }

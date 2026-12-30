@@ -97,6 +97,28 @@ function asFilter(value: string | undefined): DiscoverFilter {
 const BROWSE_SOURCE_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 const BROWSE_ENTITY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
+/** True when a browse ref has valid source and entity identifiers. */
+export function isValidBrowseRef(ref: BrowseRef): boolean {
+  return BROWSE_SOURCE_PATTERN.test(ref.sourceId) && BROWSE_ENTITY_PATTERN.test(ref.entityId);
+}
+
+/**
+ * Parses an internal view-navigation target of the form `browse:<sourceId>/<entityId>`,
+ * preserving case on `entityId` while normalizing `sourceId` to lowercase.
+ */
+export function parseBrowseTarget(target: string): BrowseRef | null {
+  const trimmed = target.trim();
+  if (trimmed.slice(0, 7).toLowerCase() !== 'browse:') return null;
+  const rest = trimmed.slice(7);
+  const slash = rest.indexOf('/');
+  if (slash <= 0 || rest.indexOf('/', slash + 1) !== -1) return null;
+  const ref: BrowseRef = {
+    sourceId: rest.slice(0, slash).toLowerCase(),
+    entityId: rest.slice(slash + 1),
+  };
+  return isValidBrowseRef(ref) ? ref : null;
+}
+
 function parseBrowse(hash: string): BrowseRef | null {
   const raw = hash.replace(/^#\/?/, '').split('/');
   if (raw[0]?.toLowerCase() !== 'discover' || raw[1]?.toLowerCase() !== 'browse') return null;
@@ -108,8 +130,8 @@ function parseBrowse(hash: string): BrowseRef | null {
   } catch {
     return null;
   }
-  if (!BROWSE_SOURCE_PATTERN.test(sourceId) || !BROWSE_ENTITY_PATTERN.test(entityId)) return null;
-  return { sourceId, entityId };
+  const ref: BrowseRef = { sourceId, entityId };
+  return isValidBrowseRef(ref) ? ref : null;
 }
 
 /**

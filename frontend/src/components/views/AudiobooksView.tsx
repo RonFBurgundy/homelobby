@@ -17,6 +17,7 @@ import {
   useSavedItems,
 } from '../../hooks';
 import { fetchAudiobooks } from '../../services';
+import { openSavedLibraryItem } from './savedLibraryOpener';
 import { fetchAudiobookCollections } from '../../services/collectionsApi';
 import { AudiobookCoverCard, AudiobookDetailModal, AudiobookIcon } from '../media';
 import { sortAudiobooksBySeriesPosition } from '../media/AudiobookDetailModal';
@@ -72,6 +73,7 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
   const [audiobookQuery, setAudiobookQuery] = useState<string>('');
   const [audiobooksRefreshTick, setAudiobooksRefreshTick] = useState<number>(0);
   const [selectedAudiobook, setSelectedAudiobook] = useState<AudiobookItem | null>(null);
+  const openSavedAudiobookReqIdRef = useRef<number>(0);
   const [authorAudiobooks, setAuthorAudiobooks] = useState<AudiobookItem[]>([]);
   const [audiobookCollections, setAudiobookCollections] = useState<AudiobookCollection[]>([]);
   const [audiobookSeries, setAudiobookSeries] = useState<AudiobookCollection[]>([]);
@@ -236,6 +238,20 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
 
   const toast = useToast();
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+
+  const handleOpenSavedAudiobook = useCallback(
+    (itemId: string) => {
+      void openSavedLibraryItem({
+        target: { sourceId: 'audiobookshelf', format: 'audiobook', onOpen: setSelectedAudiobook },
+        externalId: itemId,
+        latestReqIdRef: openSavedAudiobookReqIdRef,
+        errorMessage: 'Could not open this audiobook.',
+        logTag: '[AudiobooksView]',
+        onErrorToast: toast.error,
+      });
+    },
+    [toast],
+  );
 
   useEffect(() => {
     if (savedError && (!showSaved || savedItems.length > 0)) {
@@ -450,7 +466,7 @@ export function AudiobooksView({ userId, csrfToken, isAdmin = false }: Audiobook
         ) : showGaps ? (
           <SeriesGapsPanel format="audiobook" csrfToken={csrfToken ?? null} isAdmin={isAdmin} />
         ) : showSaved ? (
-          <SavedAudiobooksGrid items={savedItems} />
+          <SavedAudiobooksGrid items={savedItems} onOpen={handleOpenSavedAudiobook} />
         ) : showGenres && audiobooksConfigured !== false ? (
           <LibraryGenresPanel
             format="audiobook"
@@ -771,10 +787,12 @@ function AudiobookCollectionView({
 
 export interface SavedAudiobooksGridProps {
   readonly items: readonly SavedItem[];
+  readonly onOpen: (itemId: string) => void;
 }
 
 export function SavedAudiobooksGrid({
   items,
+  onOpen,
 }: SavedAudiobooksGridProps): JSX.Element {
   const density = useDensity();
   if (items.length === 0) {
@@ -801,6 +819,7 @@ export function SavedAudiobooksGrid({
           title={item.title}
           subtitle={item.authors.join(', ') || 'Unknown author'}
           priority={index < 6}
+          onOpen={() => onOpen(item.itemId)}
           tag={<StatusChip tone="neutral" label="AUDIOBOOK" />}
         />
       ))}

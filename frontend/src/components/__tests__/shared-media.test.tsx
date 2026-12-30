@@ -33,8 +33,9 @@ import {
 } from '../media';
 import { buildSearchState } from './search-test-utils';
 import { createEscapeKeyHandler } from '../media/AudiobookDetailModal';
-import { AudiobooksView } from '../views/AudiobooksView';
-import { BooksView } from '../views/BooksView';
+import { AudiobooksView, SavedAudiobooksGrid } from '../views/AudiobooksView';
+import { BooksView, SavedBooksGrid } from '../views/BooksView';
+import { openSavedLibraryItem } from '../views/savedLibraryOpener';
 import { DiscoverBookPosterCard } from '../../discover/DiscoverBookPosterCard';
 import { FeaturesProvider } from '../../features';
 import { createDefaultSearchRegistry } from '../../search';
@@ -1643,5 +1644,135 @@ describe('More in this series row in detail modals', () => {
     expect(discoverLocal).toContain('loading="eager"');
     expect(discoverLocal).toContain('fetchpriority="high"');
     expect(discoverLocal).toContain('decoding="async"');
+  });
+
+  it('clicking a saved book card calls fetchLibraryItem("calibre-web", "<id>") and opens the detail', async () => {
+    const setSelectedBook = vi.fn();
+    const onErrorToast = vi.fn();
+    const latestReqIdRef = { current: 0 };
+    const fetchItem = vi.fn().mockResolvedValue({
+      format: 'ebook',
+      item: {
+        id: 77,
+        title: 'Hyperion',
+        authors: ['Dan Simmons'],
+        summary: null,
+        published: '1989',
+        categories: [],
+        hasCover: true,
+        formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
+      },
+    });
+
+    const onOpen = vi.fn((bookId: number) => {
+      void openSavedLibraryItem({
+        target: { sourceId: 'calibre-web', format: 'ebook', onOpen: setSelectedBook },
+        externalId: String(bookId),
+        latestReqIdRef,
+        errorMessage: 'Could not open this book.',
+        logTag: '[BooksView]',
+        onErrorToast,
+        fetchItem,
+      });
+    });
+
+    const html = renderToStaticMarkup(
+      <SavedBooksGrid
+        bookmarks={[
+          {
+            bookId: 77,
+            title: 'Hyperion',
+            authors: ['Dan Simmons'],
+            hasCover: true,
+            formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]}
+        onDownloadClick={vi.fn()}
+        onOpen={onOpen}
+      />,
+    );
+
+    expect(html).toContain('<button type="button"');
+    expect(html).toContain('aria-label="Hyperion"');
+
+    onOpen(77);
+    await vi.waitFor(() => {
+      expect(fetchItem).toHaveBeenCalledWith('calibre-web', '77');
+      expect(setSelectedBook).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 77, title: 'Hyperion' }),
+      );
+    });
+    expect(onErrorToast).not.toHaveBeenCalled();
+  });
+
+  it('clicking a saved audiobook card calls fetchLibraryItem("audiobookshelf", "<id>") and opens the detail', async () => {
+    const setSelectedAudiobook = vi.fn();
+    const onErrorToast = vi.fn();
+    const latestReqIdRef = { current: 0 };
+    const fetchItem = vi.fn().mockResolvedValue({
+      format: 'audiobook',
+      item: {
+        id: 'abs-99',
+        libraryId: 'lib-1',
+        title: 'The Fall of Hyperion',
+        subtitle: null,
+        authors: ['Dan Simmons'],
+        narrators: ['Victor Bevine'],
+        seriesName: 'Hyperion Cantos #2',
+        publishedYear: '1990',
+        description: null,
+        genres: ['Sci-Fi'],
+        durationSeconds: 42000,
+        numChapters: 30,
+        addedAt: '2026-01-01T00:00:00.000Z',
+        coverUrl: '/api/audiobooks/abs-99/cover',
+        downloadUrl: '/api/audiobooks/abs-99/download',
+      },
+    });
+
+    const onOpen = vi.fn((itemId: string) => {
+      void openSavedLibraryItem({
+        target: {
+          sourceId: 'audiobookshelf',
+          format: 'audiobook',
+          onOpen: setSelectedAudiobook,
+        },
+        externalId: itemId,
+        latestReqIdRef,
+        errorMessage: 'Could not open this audiobook.',
+        logTag: '[AudiobooksView]',
+        onErrorToast,
+        fetchItem,
+      });
+    });
+
+    const html = renderToStaticMarkup(
+      <SavedAudiobooksGrid
+        items={[
+          {
+            kind: 'audiobook',
+            itemId: 'abs-99',
+            title: 'The Fall of Hyperion',
+            authors: ['Dan Simmons'],
+            coverUrl: '/api/audiobooks/abs-99/cover',
+            savedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]}
+        onOpen={onOpen}
+      />,
+    );
+
+    expect(html).toContain('<button type="button"');
+    expect(html).toContain('aria-label="The Fall of Hyperion"');
+
+    onOpen('abs-99');
+    await vi.waitFor(() => {
+      expect(fetchItem).toHaveBeenCalledWith('audiobookshelf', 'abs-99');
+      expect(setSelectedAudiobook).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'abs-99', title: 'The Fall of Hyperion' }),
+      );
+    });
+    expect(onErrorToast).not.toHaveBeenCalled();
   });
 });

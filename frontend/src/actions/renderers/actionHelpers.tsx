@@ -113,7 +113,7 @@ export interface WindowToolRowsModel {
   readonly tools: readonly TitleActionItem[];
 }
 
-function actionToMenuItem(
+export function actionToMenuItem(
   item: TitleActionItem,
   ctx: Pick<TitleActionContext, 'toast'>,
 ): OverflowMenuItem {
@@ -157,7 +157,7 @@ function collapseSplitGroup(
     if (!firstDisabled) {
       return null;
     }
-    return { group, primary: firstDisabled, menuItems: [], menuLabel };
+    return { group, primary: firstDisabled, menuItems: firstDisabled.menuItems ?? [], menuLabel };
   }
 
   let primary = enabled[0]!;

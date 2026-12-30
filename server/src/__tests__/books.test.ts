@@ -54,6 +54,33 @@ describe('Calibre-Web OPDS parser and client', () => {
     });
   });
 
+  it('splits semicolon-separated Calibre author strings, trims, drops empties, and deduplicates in order', () => {
+    const multiAuthorXml = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Calibre-Web Multi-Author</title>
+  <entry>
+    <title>Destination: Void</title>
+    <author><name>Frank Herbert; John R. Edwardson</name></author>
+    <link rel="http://opds-spec.org/acquisition" href="/opds/download/99/epub/" type="application/epub+zip"/>
+  </entry>
+  <entry>
+    <title>Co-Authored Edge Cases</title>
+    <author><name>  Frank Herbert ; ; John R. Edwardson ; </name></author>
+    <author><name>Frank Herbert; Brian Herbert</name></author>
+    <link rel="http://opds-spec.org/acquisition" href="/opds/download/100/epub/" type="application/epub+zip"/>
+  </entry>
+</feed>`;
+
+    const parsed = parseOpdsFeed(multiAuthorXml);
+    expect(parsed.books).toHaveLength(2);
+    expect(parsed.books[0]?.authors).toEqual(['Frank Herbert', 'John R. Edwardson']);
+    expect(parsed.books[1]?.authors).toEqual([
+      'Frank Herbert',
+      'John R. Edwardson',
+      'Brian Herbert',
+    ]);
+  });
+
   it('lists every book from the letter/00 acquisition feed and follows rel=next offsets', async () => {
     const page = (next: string | null) => `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -20,6 +20,7 @@ import type {
 import { AUDIOBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
 import type { BooksTabMode, UseBooksResult } from '../../hooks';
 import { fetchBooks, getBookCoverUrl, getBookDownloadUrl } from '../../services';
+import { openSavedLibraryItem } from './savedLibraryOpener';
 import { fetchBookCollectionItems, fetchBookCollections } from '../../services/collectionsApi';
 import { BookCoverCard, BookDetailModal } from '../media';
 import { sortBooksBySeriesPosition } from '../media/BookDetailModal';
@@ -57,6 +58,7 @@ export function BooksView({
   const density = useDensity();
   const toast = useToast();
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const openSavedBookReqIdRef = useRef<number>(0);
   const [selectedBook, setSelectedBook] = useState<BookItem | null>(null);
   const [bookShelves, setBookShelves] = useState<BookCollectionSummary[]>([]);
   const [bookSeries, setBookSeries] = useState<BookCollectionSummary[]>([]);
@@ -306,6 +308,20 @@ export function BooksView({
     }, 900);
   };
 
+  const handleOpenSavedBook = useCallback(
+    (bookId: number) => {
+      void openSavedLibraryItem({
+        target: { sourceId: 'calibre-web', format: 'ebook', onOpen: setSelectedBook },
+        externalId: String(bookId),
+        latestReqIdRef: openSavedBookReqIdRef,
+        errorMessage: 'Could not open this book.',
+        logTag: '[BooksView]',
+        onErrorToast: toast.error,
+      });
+    },
+    [toast],
+  );
+
   const hasLoadedContent =
     state.books.length > 0 || state.bookmarks.length > 0 || state.downloads.length > 0;
 
@@ -477,6 +493,7 @@ export function BooksView({
           <SavedBooksGrid
             bookmarks={state.bookmarks}
             onDownloadClick={handleDownloadClick}
+            onOpen={handleOpenSavedBook}
           />
         ) : isDownloadsView ? (
           <DownloadHistoryList
@@ -945,11 +962,13 @@ function BookCollectionView({
   );
 }
 
-function SavedBooksGrid({
+export function SavedBooksGrid({
   bookmarks,
+  onOpen,
 }: {
   readonly bookmarks: BookBookmark[];
   readonly onDownloadClick: () => void;
+  readonly onOpen: (bookId: number) => void;
 }): JSX.Element {
   const density = useDensity();
   if (bookmarks.length === 0) {
@@ -976,6 +995,7 @@ function SavedBooksGrid({
           title={item.title}
           subtitle={item.authors.join(', ') || 'Unknown author'}
           priority={index < 6}
+          onOpen={() => onOpen(item.bookId)}
           tag={
             item.formats.length > 0 ? (
               <>

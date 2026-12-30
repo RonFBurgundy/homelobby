@@ -36,9 +36,11 @@ import {
   formatRoute,
   initHistory,
   navigate,
+  parseBrowseTarget,
   parseRoute,
   setHomeRoute,
   type BrowseRef,
+  type NavRoute,
   subscribe,
 } from './navigation';
 import {
@@ -71,6 +73,17 @@ export function resolveInitialTab(hash: string, search: string): string {
 
 export function parseTabFromHash(hash: string): string {
   return parseRoute(hash).tab;
+}
+
+/** Handles `browse:<sourceId>/<entityId>` view targets while preserving entity case. */
+export function tryNavigateBrowseTarget(
+  target: string,
+  navigateFn: (route: NavRoute) => void = navigate,
+): boolean {
+  const browse = parseBrowseTarget(target);
+  if (!browse) return false;
+  navigateFn({ tab: 'discover', filter: 'all', browse });
+  return true;
 }
 
 /** How long the landing page waits for the health answer before opening on the automatic page. */
@@ -261,6 +274,10 @@ export function App(): JSX.Element {
   };
 
   const navigateFromView = (target: string): void => {
+    if (tryNavigateBrowseTarget(target)) {
+      setMenuOpen(false);
+      return;
+    }
     const normalized = target.trim().toLowerCase();
     if (normalized === 'movies') {
       navigate(

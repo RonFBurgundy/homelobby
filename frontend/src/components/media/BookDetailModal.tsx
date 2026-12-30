@@ -150,7 +150,7 @@ export function BookDetailModal({
     onRequestAudiobook: csrfToken ? handleRequestAudiobook : undefined,
     onAudiobookRequested,
     onDownloadClick,
-    seriesName: seriesTitle ?? null,
+    seriesName: seriesTitle ?? book.seriesName ?? null,
     onBeforeNavigate: onClose,
   });
 

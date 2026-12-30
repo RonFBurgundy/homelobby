@@ -24,6 +24,7 @@ import {
 } from '@homelobby/shared';
 import { safeHref } from '../../lib';
 import { getBookCoverUrl, getBookDownloadUrl, postBookRequest } from '../../services';
+import { encodeNameEntity } from '../../components/browse/nameEntity';
 import { AudiobookIcon } from '../../components/media/AudiobookIcon';
 import type { OverflowMenuItem } from '../../components/ui';
 import { isRecordOwnedByViewer } from '../ownership';
@@ -419,7 +420,6 @@ export function extractEreaderBookInfo(target: TitleActionTarget): EreaderBookIn
 }
 
 function buildNavigationActions(
-  routeTarget: 'books' | 'audiobooks',
   seriesName: string | null | undefined,
   authors: readonly string[],
   onOpenSeries: (() => void) | undefined,
@@ -445,7 +445,7 @@ function buildNavigationActions(
           return;
         }
         onBeforeNavigate?.();
-        ctx.navigate(routeTarget);
+        ctx.navigate(`browse:book-series/${encodeNameEntity(trimmedSeries)}`);
       },
     });
   }
@@ -467,7 +467,7 @@ function buildNavigationActions(
           return;
         }
         onBeforeNavigate?.();
-        ctx.navigate(routeTarget);
+        ctx.navigate(`browse:book-author/${encodeNameEntity(firstAuthor)}`);
       },
     });
   }
@@ -578,8 +578,7 @@ function resolveOwnedBookActions(
 
   items.push(
     ...buildNavigationActions(
-      'books',
-      payload.seriesName,
+      payload.seriesName ?? book.seriesName,
       book.authors,
       payload.onOpenSeries,
       payload.onOpenAuthor,
@@ -692,10 +691,11 @@ function resolveOwnedAudiobookActions(
     });
   }
 
+  const cleanAudiobookSeries = item.seriesName?.replace(/\s+#[\d.]+$/, '').trim() || null;
+
   items.push(
     ...buildNavigationActions(
-      'audiobooks',
-      item.seriesName,
+      cleanAudiobookSeries,
       item.authors,
       payload.onOpenSeries,
       payload.onOpenAuthor,
@@ -869,7 +869,6 @@ function resolveDiscoverBookActions(
 
   items.push(
     ...buildNavigationActions(
-      'books',
       book.seriesName,
       book.authors,
       payload.onOpenSeries,
@@ -962,7 +961,6 @@ function resolveBookSearchActions(
 
   items.push(
     ...buildNavigationActions(
-      preferredKind === 'audiobook' ? 'audiobooks' : 'books',
       book.seriesName,
       book.authors,
       undefined,

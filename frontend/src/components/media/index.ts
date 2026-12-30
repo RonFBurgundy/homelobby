@@ -16,6 +16,11 @@ export {
   type BookCoverProps,
   type BookCoverCardProps,
 } from './BookCoverCard';
+export {
+  RequestableBookCard,
+  buildRequestableBookCardProps,
+  type RequestableBookCardProps,
+} from './RequestableBookCard';
 export * from './libraryFormats';
 export { BookDetailModal, type BookDetailModalProps } from './BookDetailModal';
 export { BookRequestModal, type BookExistingRequest, type BookRequestModalProps } from './BookRequestModal';

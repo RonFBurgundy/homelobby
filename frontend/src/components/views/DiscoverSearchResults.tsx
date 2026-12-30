@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { Loader2, SearchX } from 'lucide-react';
 import type {
   AudiobookItem,
+  BookDiscoverItem,
   BookItem,
   BookRequestKind,
   BookSearchResult,
@@ -58,6 +59,7 @@ export interface DiscoverSearchResultsProps {
   readonly onOpenAudiobook: (item: AudiobookItem) => void;
   readonly onOpenComic?: (series: ComicSeries) => void;
   readonly onOpenPodcast?: (podcast: PodcastSummary) => void;
+  readonly onOpenDiscoverBook?: (book: BookDiscoverItem, kind: BookRequestKind) => void;
   readonly onRequestBook: (book: BookSearchResult, kind: BookRequestKind) => Promise<void>;
   readonly requestingBookId: string | null;
   readonly requestedBookIds: ReadonlySet<string>;
@@ -83,6 +85,7 @@ export function DiscoverSearchResults({
   onOpenAudiobook,
   onOpenComic,
   onOpenPodcast,
+  onOpenDiscoverBook,
   onRequestBook,
   requestingBookId,
   requestedBookIds,
@@ -163,6 +166,7 @@ export function DiscoverSearchResults({
     onOpenAudiobook,
     onOpenComic,
     onOpenPodcast,
+    onOpenDiscoverBook,
     onRequestBook,
     requestingBookId,
     requestedBookIds,

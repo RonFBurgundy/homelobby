@@ -1,4 +1,4 @@
-import { createRef } from 'react';
+import { createRef, isValidElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type {
@@ -8,7 +8,14 @@ import type {
   MusicDiscoveryItem,
   SeerrMediaItem,
 } from '@homelobby/shared';
-import { createDefaultSearchRegistry, executeSearch, type SearchProviderDeps } from '../../search';
+import {
+  bookSearchResultToDiscoverItem,
+  createDefaultSearchRegistry,
+  executeSearch,
+  type SearchProviderDeps,
+  type SearchRenderContext,
+} from '../../search';
+import { ArtCard } from '../ui';
 import { DiscoverSearchResults } from '../views/DiscoverSearchResults';
 import { DiscoverView } from '../views/DiscoverView';
 import { buildSearchState } from './search-test-utils';
@@ -455,5 +462,117 @@ describe('DiscoverView & DiscoverSearchResults unified search UI', () => {
     expect(html).not.toContain('Book request service unavailable');
     expect(html).not.toContain('role="alert"');
     expect(html).toContain('Children of Dune');
+  });
+
+  it('converts BookSearchResult via bookSearchResultToDiscoverItem (provider, rating parsing, nulls)', () => {
+    const hardcover = bookSearchResultToDiscoverItem(
+      makeRequestableBook({
+        externalId: 'hc-123',
+        provider: 'Hardcover',
+        rating: '4.35',
+        description: 'Sandworms.',
+        seriesName: 'Dune',
+        seriesPosition: 3,
+      }),
+    );
+    expect(hardcover).toEqual({
+      id: 'hc-123',
+      title: 'Children of Dune',
+      authors: ['Frank Herbert'],
+      year: 1976,
+      coverUrl: 'https://covers.example.org/dune.jpg',
+      description: 'Sandworms.',
+      rating: 4.35,
+      isbn: '9780441104024',
+      seriesName: 'Dune',
+      seriesPosition: 3,
+      provider: 'hardcover',
+    });
+
+    const openLibraryNulls = bookSearchResultToDiscoverItem(
+      makeRequestableBook({
+        provider: null,
+        rating: 'not-a-number',
+        description: undefined,
+        seriesName: undefined,
+        seriesPosition: undefined,
+      }),
+    );
+    expect(openLibraryNulls.provider).toBe('openlibrary');
+    expect(openLibraryNulls.rating).toBeNull();
+    expect(openLibraryNulls.description).toBeNull();
+    expect(openLibraryNulls.seriesName).toBeNull();
+    expect(openLibraryNulls.seriesPosition).toBeNull();
+
+    const blankRating = bookSearchResultToDiscoverItem(
+      makeRequestableBook({ rating: '   ' }),
+    );
+    expect(blankRating.rating).toBeNull();
+  });
+
+  it('opens the title window for a requestable book search result', async () => {
+    const book = makeRequestableBook({ provider: 'hardcover', rating: '4.2' });
+    const searchState = await buildSearchState(
+      createDefaultSearchRegistry(fakeDeps({ requestable: [book] })),
+    );
+    const bookGroup = searchState.groups.find((g) => g.id === 'requestable-books');
+    expect(bookGroup).toBeDefined();
+
+    const onOpenDiscoverBook = vi.fn();
+    const baseCtx: SearchRenderContext = {
+      domainFilter: 'all',
+      focusedKey: null,
+      registerRowRef: vi.fn(),
+      canRequest: true,
+      onOpenSeerrDetail: vi.fn(),
+      onOpenMusicDetail: vi.fn(),
+      onRequestMusicItem: vi.fn().mockResolvedValue(undefined),
+      musicRequestingId: null,
+      onOpenLibraryBook: vi.fn(),
+      onOpenAudiobook: vi.fn(),
+      onOpenDiscoverBook,
+      onRequestBook: vi.fn().mockResolvedValue(undefined),
+      requestingBookId: null,
+      requestedBookIds: new Set(),
+    };
+
+    const findFirstArtCard = (node: unknown): ReactElement | null => {
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const found = findFirstArtCard(child);
+          if (found) return found;
+        }
+        return null;
+      }
+      if (!isValidElement(node)) {
+        return null;
+      }
+      if (node.type === ArtCard) {
+        return node;
+      }
+      const props: unknown = node.props;
+      if (typeof props === 'object' && props !== null && 'children' in props) {
+        return findFirstArtCard((props as { readonly children?: unknown }).children);
+      }
+      return null;
+    };
+
+    const ebookCard = findFirstArtCard(bookGroup?.render(baseCtx));
+    expect(ebookCard).not.toBeNull();
+    const ebookProps = ebookCard?.props as { readonly onOpen?: () => void };
+    expect(typeof ebookProps.onOpen).toBe('function');
+    ebookProps.onOpen?.();
+
+    const expectedItem = bookSearchResultToDiscoverItem(book);
+    expect(onOpenDiscoverBook).toHaveBeenCalledWith(expectedItem, 'ebook');
+
+    onOpenDiscoverBook.mockClear();
+    const audiobookCard = findFirstArtCard(
+      bookGroup?.render({ ...baseCtx, domainFilter: 'audiobooks' }),
+    );
+    expect(audiobookCard).not.toBeNull();
+    const audiobookProps = audiobookCard?.props as { readonly onOpen?: () => void };
+    audiobookProps.onOpen?.();
+    expect(onOpenDiscoverBook).toHaveBeenCalledWith(expectedItem, 'audiobook');
   });
 });

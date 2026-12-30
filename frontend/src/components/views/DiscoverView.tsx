@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import {
   FEATURE_IDS,
+  type BookDiscoverItem,
+  type BookRequestKind,
   type CreateMusicRequest,
   type DiscoverLayoutRowPref,
   type MusicDiscoveryItem,
@@ -32,6 +34,7 @@ import { DiscoverSearchResults, type SearchDomainFilter } from './DiscoverSearch
 import { DiscoverCustomizeModal, type DiscoverRowOption } from './DiscoverCustomizeModal';
 import { computeFilterRowKeys, RECENT_ROW_KEY } from '../../discover/activeRowKeys';
 import { createDetailOpeners } from '../../discover/detailOpeners';
+import { discoverBookRef } from '../../detail';
 import { AUDIOBOOKS_VIEW, BOOKS_VIEW, MUSIC_VIEW } from '../../discover/defaultProviders';
 import type { DiscoverFilter } from '../../discover/filters';
 import { defineLoad } from '../../discover/registryTypes';
@@ -465,6 +468,13 @@ export function DiscoverView({
     openPodcast,
   } = useMemo(
     () => createDetailOpeners(openDetail),
+    [openDetail],
+  );
+
+  const handleOpenDiscoverBook = useCallback(
+    (book: BookDiscoverItem, kind: BookRequestKind) => {
+      openDetail(discoverBookRef(book, kind));
+    },
     [openDetail],
   );
 
@@ -927,6 +937,7 @@ export function DiscoverView({
             onOpenAudiobook={openAudiobook}
             onOpenComic={openComic}
             onOpenPodcast={openPodcast}
+            onOpenDiscoverBook={handleOpenDiscoverBook}
             onRequestBook={books?.handleRequestBook ?? noopAsync}
             requestingBookId={books?.requestingBookId ?? null}
             requestedBookIds={books?.requestedBookIds ?? NO_REQUESTED_BOOKS}

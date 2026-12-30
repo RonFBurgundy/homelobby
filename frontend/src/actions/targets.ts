@@ -148,6 +148,7 @@ export interface MediaDetailActionOptions {
   readonly onSubmitRequest?: (
     input: CreateMediaRequest,
   ) => Promise<CreateMediaRequestResponse | null>;
+  readonly onRequested?: (is4k: boolean) => void;
   readonly onChooseSeasons?: () => void;
   readonly onChooseOptions?: () => void;
   readonly onViewRequest?: () => void;

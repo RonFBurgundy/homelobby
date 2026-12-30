@@ -1,6 +1,6 @@
-import { BookOpen } from 'lucide-react';
 import type {
   AudiobookItem,
+  BookDiscoverItem,
   BookItem,
   BookRequestKind,
   BookSearchResult,
@@ -17,7 +17,6 @@ import {
   fetchBooks,
   fetchMediaDiscover,
   searchRequestableBooks,
-  withBookCoverSize,
 } from '../services/api';
 import { fetchComics } from '../services/comicsApi';
 import {
@@ -26,14 +25,14 @@ import {
 } from '../services/musicLibraryApi';
 import { fetchPodcasts } from '../services/podcastsApi';
 import { searchMusicUnified } from '../services/trackseerrApi';
-import { ArtCard, StatusChip, StatusLed } from '../components/ui';
+import { ArtCard, StatusLed } from '../components/ui';
 import { FeedRowFrame } from '../components/ui/FeedRowFrame';
 import {
   AudiobookCoverCard,
-  AudiobookIcon,
   BookCoverCard,
   MediaPosterCard,
   MusicCoverCard,
+  buildRequestableBookCardProps,
   resolveMusicDetailTarget,
 } from '../components/media';
 import { ComicSeriesCard } from '../components/views/comics/ComicParts';
@@ -327,15 +326,33 @@ function audiobookshelfProvider(deps: SearchProviderDeps): SearchProvider {
   };
 }
 
+export function bookSearchResultToDiscoverItem(book: BookSearchResult): BookDiscoverItem {
+  const rawRating = book.rating?.trim();
+  const parsedRating =
+    rawRating !== undefined && rawRating.length > 0 ? Number(rawRating) : Number.NaN;
+  return {
+    id: book.externalId,
+    title: book.title,
+    authors: book.authors,
+    year: book.publishYear,
+    coverUrl: book.coverUrl,
+    description: book.description ?? null,
+    rating: Number.isFinite(parsedRating) ? parsedRating : null,
+    isbn: book.isbn,
+    seriesName: book.seriesName ?? null,
+    seriesPosition: book.seriesPosition ?? null,
+    provider: (book.provider ?? '').toLowerCase().includes('hardcover')
+      ? 'hardcover'
+      : 'openlibrary',
+  };
+}
+
 function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext): JSX.Element {
   const kind: BookRequestKind =
     ctx.domainFilter === 'audiobooks' ? 'audiobook' : inferBookKind(book);
-  const isAudiobook = kind === 'audiobook';
   const isRequested = ctx.requestedBookIds.has(book.externalId);
   const hasEbook = ctx.libraryFormats?.has(book.title, EBOOK_FORMAT, book.authors) ?? false;
   const hasAudiobook = ctx.libraryFormats?.has(book.title, AUDIOBOOK_FORMAT, book.authors) ?? false;
-  const authorText = book.authors.length > 0 ? book.authors.join(', ') : 'Unknown author';
-  const coverUrl = withBookCoverSize(book.coverUrl, 'thumb');
 
   const statusLed =
     hasEbook || hasAudiobook ? (
@@ -353,30 +370,16 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
       <StatusLed state="pending" label="Requested" />
     ) : undefined;
 
-  return (
-    <ArtCard
-      key={`search-req-book-${book.externalId}`}
-      aspect="book"
-      imageUrl={coverUrl}
-      imageAlt={`Cover for ${book.title}`}
-      placeholderIcon={
-        isAudiobook ? (
-          <AudiobookIcon className="h-8 w-8 text-amber/60" aria-hidden="true" />
-        ) : (
-          <BookOpen className="h-8 w-8 text-amber/60" aria-hidden="true" />
-        )
-      }
-      title={book.title}
-      subtitle={authorText}
-      meta={
-        book.publishYear !== null ? (
-          <p className="font-mono text-micro">{book.publishYear}</p>
-        ) : undefined
-      }
-      tag={<StatusChip tone="neutral" label={isAudiobook ? 'Audio' : 'Ebook'} />}
-      status={statusLed}
-    />
-  );
+  const cardProps = buildRequestableBookCardProps({
+    book,
+    kind,
+    status: statusLed,
+    onOpen: ctx.onOpenDiscoverBook
+      ? () => ctx.onOpenDiscoverBook?.(bookSearchResultToDiscoverItem(book), kind)
+      : undefined,
+  });
+
+  return <ArtCard key={`search-req-book-${book.externalId}`} {...cardProps} />;
 }
 
 function bookRequestsProvider(deps: SearchProviderDeps): SearchProvider {

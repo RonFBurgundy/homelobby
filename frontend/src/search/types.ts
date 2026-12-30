@@ -3,6 +3,7 @@ import type { FeatureRequirement } from '../features/availability';
 import type { LibraryFormatsLookup } from '../hooks/useLibraryFormats';
 import type {
   AudiobookItem,
+  BookDiscoverItem,
   BookItem,
   BookRequestKind,
   BookSearchResult,
@@ -30,6 +31,7 @@ export interface SearchRenderContext {
   readonly onOpenAudiobook: (item: AudiobookItem) => void;
   readonly onOpenComic?: (series: ComicSeries) => void;
   readonly onOpenPodcast?: (podcast: PodcastSummary) => void;
+  readonly onOpenDiscoverBook?: (book: BookDiscoverItem, kind: BookRequestKind) => void;
   readonly onRequestBook: (book: BookSearchResult, kind: BookRequestKind) => Promise<void>;
   readonly requestingBookId: string | null;
   readonly requestedBookIds: ReadonlySet<string>;

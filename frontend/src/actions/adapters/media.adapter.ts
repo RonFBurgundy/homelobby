@@ -21,7 +21,8 @@ import {
 } from '@homelobby/shared';
 import { safeHref } from '../../lib';
 import { seerrRef } from '../../detail';
-import { cancelSeerrRequest, submitSeerrMediaRequest } from '../../services';
+import { ApiError, cancelSeerrRequest, submitSeerrMediaRequest } from '../../services';
+import { actionToMenuItem } from '../renderers/actionHelpers';
 import { isRecordOwnedByViewer } from '../ownership';
 import type {
   MediaDetailActionPayload,
@@ -164,23 +165,30 @@ function resolveDetailActions(
 
   const submitRequest = async (is4k: boolean): Promise<void> => {
     const input = buildRequestPayload(is4k);
-    if (payload.onSubmitRequest) {
-      const result = await payload.onSubmitRequest(input);
-      if (result) {
-        ctx.toast.success(is4k ? '4K request submitted.' : 'Request submitted.');
-        void ctx.quotas.refresh();
-      } else {
-        ctx.toast.error('Unable to submit request. Please try again.');
-      }
-      return;
-    }
-    if (!ctx.csrfToken) {
+    const csrfToken = ctx.csrfToken;
+    if (!payload.onSubmitRequest && !csrfToken) {
       ctx.toast.error('Session CSRF token missing. Please refresh.');
       return;
     }
-    await submitSeerrMediaRequest(input, ctx.csrfToken);
-    ctx.toast.success(is4k ? '4K request submitted.' : 'Request submitted.');
-    void ctx.quotas.refresh();
+    try {
+      const result = payload.onSubmitRequest
+        ? await payload.onSubmitRequest(input)
+        : csrfToken
+          ? await submitSeerrMediaRequest(input, csrfToken)
+          : null;
+      if (result) {
+        ctx.toast.success(is4k ? '4K request submitted.' : 'Request submitted.');
+        void ctx.quotas.refresh();
+        payload.onRequested?.(is4k);
+      } else {
+        ctx.toast.error('Unable to submit request. Please try again.');
+      }
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'already_requested') {
+        payload.onRequested?.(is4k);
+      }
+      throw err;
+    }
   };
 
   const items: TitleActionItem[] = [];
@@ -348,84 +356,137 @@ function resolveDetailActions(
       });
     }
   } else {
-    // 2. Standard request option for movies / seasonless TV (omitted when already available or non-requestable)
-    if (stdRequestable) {
-      const stdLabel = detail.mediaType === 'tv' ? 'Request series' : 'Request';
-
-      items.push({
-        id: 'request',
-        label: submitting ? 'Submitting\u2026' : stdLabel,
-        ariaLabel: detail.mediaType === 'movie' ? 'Request movie' : stdLabel,
-        icon: Plus,
-        variant: 'accent',
-        busy: submitting,
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'request',
-        priority: 10,
-        quota: { integration: quotaIntegration, kind: detail.mediaType },
-        ...(payload.requestButtonRef !== undefined
-          ? { buttonRef: payload.requestButtonRef }
-          : {}),
-        onRun: () => submitRequest(false),
-      });
-    }
-
-    // 3. 4K request option (only when backend supports 4K and 4K is still requestable)
-    if (fourKRequestable) {
-      items.push({
-        id: 'request-4k',
-        label: submitting ? 'Submitting\u2026' : 'Request in 4K',
-        ariaLabel: 'Request in 4K',
-        icon: Sparkles,
-        variant: stdRequestable ? 'default' : 'accent',
-        busy: submitting,
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'request',
-        priority: 20,
-        ...(stdRequestable ? {} : { quota: { integration: quotaIntegration, kind: detail.mediaType } }),
-        ...(!stdRequestable && payload.requestButtonRef !== undefined
-          ? { buttonRef: payload.requestButtonRef }
-          : {}),
-        onRun: () => submitRequest(true),
-      });
-    }
-
-    // 3b. Seerr-style advanced options panel trigger (only when caller supplies onChooseOptions for advanced viewers)
-    if ((stdRequestable || fourKRequestable) && payload.onChooseOptions !== undefined) {
-      items.push({
-        id: 'request-options',
-        label: 'Advanced options\u2026',
-        ariaLabel: 'Advanced request options',
-        icon: SlidersHorizontal,
-        variant: 'default',
-        active: Boolean(payload.requestOptionsOpen),
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'request',
-        priority: 25,
-        onRun: payload.onChooseOptions,
-      });
-    }
-
-    // 4. View request (when this request belongs to the viewer or viewer is an admin)
+    const stdPending = detail.status === 'pending';
+    const fourKPending = canRequest4k && detail.status4k === 'pending';
     const canViewRequest =
       payload.onViewRequest !== undefined &&
       (existing === undefined ? ctx.username !== null : ctx.isAdmin || isOwnExisting);
-    if (canViewRequest && payload.onViewRequest !== undefined) {
+
+    const request4kItem: TitleActionItem | null = fourKRequestable
+      ? {
+          id: 'request-4k',
+          label: submitting ? 'Submitting\u2026' : 'Request in 4K',
+          ariaLabel: 'Request in 4K',
+          icon: Sparkles,
+          variant: stdRequestable ? 'default' : 'accent',
+          busy: submitting,
+          availability: { state: 'enabled' },
+          surfaces: ['window'],
+          group: 'request',
+          priority: 20,
+          ...(stdRequestable
+            ? {}
+            : { quota: { integration: quotaIntegration, kind: detail.mediaType } }),
+          ...(!stdRequestable && payload.requestButtonRef !== undefined
+            ? { buttonRef: payload.requestButtonRef }
+            : {}),
+          onRun: () => submitRequest(true),
+        }
+      : null;
+
+    const optionsItem: TitleActionItem | null =
+      (stdRequestable || fourKRequestable) && payload.onChooseOptions !== undefined
+        ? {
+            id: 'request-options',
+            label: 'Advanced options\u2026',
+            ariaLabel: 'Advanced request options',
+            icon: SlidersHorizontal,
+            variant: 'default',
+            active: Boolean(payload.requestOptionsOpen),
+            availability: { state: 'enabled' },
+            surfaces: ['window'],
+            group: 'request',
+            priority: 25,
+            onRun: payload.onChooseOptions,
+          }
+        : null;
+
+    const viewRequestItem: TitleActionItem | null =
+      canViewRequest && payload.onViewRequest !== undefined
+        ? {
+            id: 'view-request',
+            label: 'View request',
+            ariaLabel: 'View request',
+            icon: ExternalLink,
+            variant: !stdRequestable && !fourKRequestable ? 'accent' : 'default',
+            availability: { state: 'enabled' },
+            surfaces: ['window'],
+            group: 'request',
+            priority: 40,
+            onRun: payload.onViewRequest,
+          }
+        : null;
+
+    if (stdPending) {
+      // Standard title already requested: keep primary Requested key disabled while leaving 4K/options in the menu.
+      const menuActions = [request4kItem, optionsItem, viewRequestItem].filter(
+        (entry): entry is TitleActionItem => entry !== null,
+      );
+      const menuItems = menuActions.map((entry) => actionToMenuItem(entry, ctx));
       items.push({
-        id: 'view-request',
-        label: 'View request',
-        ariaLabel: 'View request',
-        icon: ExternalLink,
-        variant: !stdRequestable && !fourKRequestable ? 'accent' : 'default',
-        availability: { state: 'enabled' },
+        id: 'request',
+        label: 'Requested',
+        ariaLabel: 'Requested',
+        icon: Check,
+        variant: 'accent',
+        active: true,
+        availability: { state: 'disabled', reason: 'Already requested' },
         surfaces: ['window'],
         group: 'request',
-        priority: 40,
-        onRun: payload.onViewRequest,
+        priority: 10,
+        ...(menuItems.length > 0 ? { menuItems } : {}),
       });
+    } else {
+      // 2. Standard request option for movies / seasonless TV (omitted when already available or non-requestable)
+      if (stdRequestable) {
+        const stdLabel = detail.mediaType === 'tv' ? 'Request series' : 'Request';
+
+        items.push({
+          id: 'request',
+          label: submitting ? 'Submitting\u2026' : stdLabel,
+          ariaLabel: detail.mediaType === 'movie' ? 'Request movie' : stdLabel,
+          icon: Plus,
+          variant: 'accent',
+          busy: submitting,
+          availability: { state: 'enabled' },
+          surfaces: ['window'],
+          group: 'request',
+          priority: 10,
+          quota: { integration: quotaIntegration, kind: detail.mediaType },
+          ...(payload.requestButtonRef !== undefined
+            ? { buttonRef: payload.requestButtonRef }
+            : {}),
+          onRun: () => submitRequest(false),
+        });
+      }
+
+      // 3. 4K request option (only when backend supports 4K and 4K is still requestable or pending standalone)
+      if (request4kItem !== null) {
+        items.push(request4kItem);
+      } else if (!stdRequestable && fourKPending) {
+        items.push({
+          id: 'request-4k',
+          label: '4K requested',
+          ariaLabel: '4K requested',
+          icon: Check,
+          variant: 'accent',
+          active: true,
+          availability: { state: 'disabled', reason: '4K already requested' },
+          surfaces: ['window'],
+          group: 'request',
+          priority: 20,
+        });
+      }
+
+      // 3b. Seerr-style advanced options panel trigger (only when caller supplies onChooseOptions for advanced viewers)
+      if (optionsItem !== null) {
+        items.push(optionsItem);
+      }
+
+      // 4. View request (when this request belongs to the viewer or viewer is an admin)
+      if (viewRequestItem !== null) {
+        items.push(viewRequestItem);
+      }
     }
   }
 

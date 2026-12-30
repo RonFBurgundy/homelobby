@@ -35,7 +35,7 @@ import {
 } from '../../../actions';
 import { useMediaRequestOptions } from '../../../hooks';
 import { keepInView, revealElementInView } from '../../../lib';
-import { cancelSeerrRequest } from '../../../services';
+import { ApiError, cancelSeerrRequest } from '../../../services';
 
 export interface SeerrMediaDetailModalProps {
   readonly open: boolean;
@@ -221,6 +221,10 @@ export function SeerrMediaDetailModal({
   const [requestedSeasonOverrides, setRequestedSeasonOverrides] = useState<ReadonlySet<number>>(
     () => new Set(),
   );
+  const [requestedMovieOverrides, setRequestedMovieOverrides] = useState<{
+    readonly standard: boolean;
+    readonly fourK: boolean;
+  }>({ standard: false, fourK: false });
   const [cancelling, setCancelling] = useState<boolean>(false);
   const [editingSeasons, setEditingSeasons] = useState<boolean>(false);
   const requestButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -231,19 +235,42 @@ export function SeerrMediaDetailModal({
     if (!detail) {
       return null;
     }
-    if (detail.mediaType !== 'tv' || requestedSeasonOverrides.size === 0) {
+    if (detail.mediaType === 'tv') {
+      if (requestedSeasonOverrides.size === 0) {
+        return detail;
+      }
+      return {
+        ...detail,
+        seasons: detail.seasons.map((season) =>
+          requestedSeasonOverrides.has(season.seasonNumber) &&
+          isSeasonStandardRequestable(season.status)
+            ? { ...season, status: 'pending' as const }
+            : season,
+        ),
+      };
+    }
+    if (!requestedMovieOverrides.standard && !requestedMovieOverrides.fourK) {
+      return detail;
+    }
+    const nextStatus =
+      requestedMovieOverrides.standard &&
+      (detail.status === 'unknown' || detail.status === 'partially_available')
+        ? ('pending' as const)
+        : detail.status;
+    const nextStatus4k =
+      requestedMovieOverrides.fourK &&
+      (detail.status4k === 'unknown' || detail.status4k === 'partially_available')
+        ? ('pending' as const)
+        : detail.status4k;
+    if (nextStatus === detail.status && nextStatus4k === detail.status4k) {
       return detail;
     }
     return {
       ...detail,
-      seasons: detail.seasons.map((season) =>
-        requestedSeasonOverrides.has(season.seasonNumber) &&
-        isSeasonStandardRequestable(season.status)
-          ? { ...season, status: 'pending' as const }
-          : season,
-      ),
+      status: nextStatus,
+      status4k: nextStatus4k,
     };
-  }, [detail, requestedSeasonOverrides]);
+  }, [detail, requestedSeasonOverrides, requestedMovieOverrides]);
 
   const supports4kTv =
     mediaBackend?.capabilities.request4k === true &&
@@ -314,6 +341,7 @@ export function SeerrMediaDetailModal({
     setSeasonPickerOpen(initialSeasonPickerOpen);
     setMovieOptionsOpen(initialMovieOptionsOpen);
     setRequestedSeasonOverrides(new Set());
+    setRequestedMovieOverrides({ standard: false, fourK: false });
     setPersonId(null);
     setCancelling(false);
     setEditingSeasons(false);
@@ -425,6 +453,18 @@ export function SeerrMediaDetailModal({
     });
   }, [effectiveDetail, supports4kMovie, requestOpts]);
 
+  const handleMovieRequested = useCallback((is4k: boolean): void => {
+    setRequestedMovieOverrides((prev) =>
+      is4k
+        ? prev.fourK
+          ? prev
+          : { ...prev, fourK: true }
+        : prev.standard
+          ? prev
+          : { ...prev, standard: true },
+    );
+  }, []);
+
   const actionTarget = useMemo(() => {
     if (!effectiveDetail) {
       return null;
@@ -439,6 +479,7 @@ export function SeerrMediaDetailModal({
       requestButtonRef,
       ...(existingRequest ? { existingRequest } : {}),
       onSubmitRequest,
+      onRequested: handleMovieRequested,
       onChooseSeasons: handleOpenSeasonPicker,
       ...(effectiveDetail.mediaType === 'movie' && canUseAdvancedOptions
         ? { onChooseOptions: handleOpenMovieOptions }
@@ -463,6 +504,7 @@ export function SeerrMediaDetailModal({
     existingRequest,
     existingRequestId,
     onSubmitRequest,
+    handleMovieRequested,
     handleOpenSeasonPicker,
     canUseAdvancedOptions,
     handleOpenMovieOptions,
@@ -585,11 +627,16 @@ export function SeerrMediaDetailModal({
       if (res) {
         toast.success(effectiveIs4k ? '4K request submitted.' : 'Request submitted.');
         void quotas.refresh();
+        handleMovieRequested(effectiveIs4k);
         setMovieOptionsOpen(false);
       } else {
         toast.error('Unable to submit request. Please try again.');
       }
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'already_requested') {
+        handleMovieRequested(effectiveIs4k);
+        setMovieOptionsOpen(false);
+      }
       toast.error(
         err instanceof Error ? err.message : 'Unable to submit request. Please try again.',
       );
