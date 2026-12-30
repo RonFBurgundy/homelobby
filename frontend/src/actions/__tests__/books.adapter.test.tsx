@@ -501,10 +501,14 @@ describe('booksAdapter', () => {
 describe('BookDetailModal opened via DetailHost', () => {
   it('renders Send to e-Reader when opened from Discover/Search via DetailHost', () => {
     const detailRegistry = createDefaultDetailRegistry();
+    const entry = { ref: bookRef(SAMPLE_SINGLE_FORMAT_BOOK), extras: {} };
     const state: DetailHostState = {
-      current: { ref: bookRef(SAMPLE_SINGLE_FORMAT_BOOK), extras: {} },
+      current: entry,
+      stack: [entry],
       openDetail: vi.fn(),
       closeDetail: vi.fn(),
+      closeAll: vi.fn(),
+      replaceDetail: vi.fn(),
     };
 
     const html = renderToStaticMarkup(

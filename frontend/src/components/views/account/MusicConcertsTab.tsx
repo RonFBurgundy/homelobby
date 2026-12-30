@@ -17,7 +17,7 @@ import {
   updateTrackseerrScrobbles,
 } from '../../../services/accountApi';
 import { FavoriteArtistsSection, ListeningHistorySection, SpotifyHistoryImport } from '../../music';
-import { Field, Select, SettingsCard, TextInput, ToggleRow } from '../../ui';
+import { ConfirmButton, Field, Select, SettingsCard, TextInput, ToggleRow } from '../../ui';
 
 export interface MusicConcertsTabProps {
   /** `summary.integrations.trackseerr`; undefined when the integration is not configured. */
@@ -235,14 +235,15 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
                 <span className="rounded-ctl border border-status-success/40 bg-status-success/10 px-2 py-0.5 text-micro font-semibold uppercase text-status-success">
                   {scrobbles.lastfmUsername ? `Connected as ${scrobbles.lastfmUsername}` : 'Connected'}
                 </span>
-                <button
-                  type="button"
+                <ConfirmButton
+                  variant="danger"
                   disabled={saving}
-                  onClick={() => void handleUnlinkLastfm()}
+                  ariaLabel="Unlink"
+                  onConfirm={handleUnlinkLastfm}
                   className="text-tiny text-ink-secondary underline hover:text-ink disabled:opacity-50"
                 >
                   Unlink
-                </button>
+                </ConfirmButton>
               </span>
             ) : (
               <span className="text-tiny text-ink-muted">Connect Last.fm in TrackSeerr</span>
@@ -272,15 +273,18 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
                 <span className="ml-2 text-ink-secondary">({location.radiusKm} km radius)</span>
               )}
             </div>
-            <button
-              type="button"
+            <ConfirmButton
+              variant="danger"
               disabled={saving}
-              onClick={() => void clearLocation()}
+              ariaLabel="Clear"
+              onConfirm={async () => {
+                await clearLocation();
+              }}
               className="inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-tiny text-status-error hover:bg-elevated disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               Clear
-            </button>
+            </ConfirmButton>
           </div>
         ) : (
           <p className="mb-3 text-xs text-ink-muted">No concert location configured yet.</p>

@@ -938,6 +938,7 @@ export function DiscoverView({
             onOpenComic={openComic}
             onOpenPodcast={openPodcast}
             onOpenDiscoverBook={handleOpenDiscoverBook}
+            onOpenPerson={openDetail}
             onRequestBook={books?.handleRequestBook ?? noopAsync}
             requestingBookId={books?.requestingBookId ?? null}
             requestedBookIds={books?.requestedBookIds ?? NO_REQUESTED_BOOKS}

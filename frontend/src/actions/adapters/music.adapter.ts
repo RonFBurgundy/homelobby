@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Bookmark,
   BookmarkCheck,
+  Check,
   ExternalLink,
   EyeOff,
   Plus,
@@ -384,8 +385,10 @@ function resolveDetailActions(
         quota: { integration: 'trackseerr', kind: 'albums' },
         onRun: async () => {
           if (payload.onRequestAlbum) {
-            await payload.onRequestAlbum();
-            void ctx.quotas.refresh();
+            const ok = await payload.onRequestAlbum();
+            if (ok !== false) {
+              void ctx.quotas.refresh();
+            }
             return;
           }
           if (!ctx.csrfToken) return;
@@ -404,6 +407,19 @@ function resolveDetailActions(
           ctx.toast.success(`Requested "${detail.title}".`);
           void ctx.quotas.refresh();
         },
+      });
+    } else if (payload.requestedLocally || statusInfo.label === 'Requested') {
+      items.push({
+        id: 'request',
+        label: 'Requested',
+        ariaLabel: 'Requested',
+        icon: Check,
+        variant: 'accent',
+        active: true,
+        availability: { state: 'disabled', reason: 'Already requested' },
+        surfaces: ['window'],
+        group: 'request',
+        priority: 10,
       });
     }
 
@@ -498,8 +514,10 @@ function resolveDetailTrackActions(
       quota: { integration: 'trackseerr', kind: 'tracks' },
       onRun: async () => {
         if (payload.onRequest) {
-          await payload.onRequest();
-          void ctx.quotas.refresh();
+          const ok = await payload.onRequest();
+          if (ok !== false) {
+            void ctx.quotas.refresh();
+          }
           return;
         }
         if (!ctx.csrfToken) return;
@@ -518,6 +536,18 @@ function resolveDetailTrackActions(
         ctx.toast.success(`Requested "${track.title}".`);
         void ctx.quotas.refresh();
       },
+    });
+  } else if (payload.requested || statusInfo.label === 'Requested') {
+    items.push({
+      id: 'request',
+      label: 'Requested',
+      ariaLabel: `Track ${track.title} requested`,
+      icon: Check,
+      variant: 'accent',
+      active: true,
+      availability: { state: 'disabled', reason: 'Already requested' },
+      surfaces: ['row-tools'],
+      priority: 20,
     });
   }
 

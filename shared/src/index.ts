@@ -28,6 +28,7 @@ export * from './connections.js';
 export * from './collectionGaps.js';
 export * from './savedItems.js';
 export * from './activity.js';
+export * from './people.js';
 export * from './banners.js';
 export * from './titleLinks.js';
 

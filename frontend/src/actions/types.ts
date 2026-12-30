@@ -75,6 +75,8 @@ export interface TitleActionItem {
   readonly ariaLabel?: string;
   readonly icon: ComponentType<{ className?: string }>;
   readonly variant?: 'default' | 'accent' | 'danger';
+  readonly confirm?: boolean;
+  readonly confirmLabel?: string;
   readonly active?: boolean;
   readonly busy?: boolean;
   readonly availability: ActionAvailability;

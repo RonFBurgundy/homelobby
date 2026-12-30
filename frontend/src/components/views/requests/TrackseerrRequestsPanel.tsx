@@ -9,13 +9,16 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { MusicPlaylist, MusicPlaylistTrack } from '@homelobby/shared';
+import { useOpenTitleDetail } from '../../../actions';
+import { musicRef } from '../../../detail';
 import {
   useTrackseerrRequests,
   type PlaylistTracksTotals,
   type TrackseerrSubTab,
 } from '../../../hooks';
 import { keepInView, safeHref } from '../../../lib';
-import { OnboardingBanner, ViewToolbar, useToast } from '../../../components/ui';
+import { fetchAccountSummary } from '../../../services/accountApi';
+import { ConfirmButton, OnboardingBanner, ViewToolbar, useToast } from '../../../components/ui';
 import { consumeRequestsFocus } from '../../../navigation/requestsFocus';
 import { AddPlaylistModal } from './AddPlaylistModal';
 import { MusicDetailModal } from './MusicDetailModal';
@@ -51,17 +54,59 @@ const SUB_TABS: ReadonlyArray<{
   { id: 'concerts', label: 'Concerts' },
 ];
 
-function NotConfiguredCard(): JSX.Element {
+type UnavailableReason = 'checking' | 'unlinked' | 'unconfigured' | 'unknown';
+
+/**
+ * The music endpoints answer `configured: false` both when TrackSeerr is not set up and when this
+ * account is not linked to it. The account summary only lists integrations that are set up, so it
+ * tells the two apart.
+ */
+function NotConfiguredCard({ isAdmin }: { readonly isAdmin: boolean }): JSX.Element {
+  const [reason, setReason] = useState<UnavailableReason>('checking');
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAccountSummary()
+      .then((summary) => {
+        if (cancelled) return;
+        setReason(summary.integrations.trackseerr === undefined ? 'unconfigured' : 'unlinked');
+      })
+      .catch((err: unknown) => {
+        console.warn(
+          'Could not check the TrackSeerr account link',
+          err instanceof Error ? err.message : err,
+        );
+        if (!cancelled) setReason('unknown');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
-    <div className="rounded-card border border-line bg-card p-6 text-center">
+    <div
+      aria-busy={reason === 'checking' ? 'true' : undefined}
+      className="min-h-[8rem] rounded-card border border-line bg-card p-6 text-center"
+    >
       <Music className="mx-auto h-8 w-8 text-amber/70" aria-hidden="true" />
-      <p className="mt-2 text-sm font-medium text-ink">
-        TrackSeerr is not configured yet
-      </p>
-      <p className="mt-1 text-xs text-ink-secondary">
-        Set TRACKSEERR_URL and TRACKSEERR_API_KEY on the Home Lobby container to browse playlists
-        and concerts here.
-      </p>
+      {reason === 'unlinked' ? (
+        <p className="mt-2 text-sm font-medium text-ink">
+          Your account isn&apos;t linked to TrackSeerr yet. Ask the server admin to add you.
+        </p>
+      ) : reason === 'unconfigured' ? (
+        <>
+          <p className="mt-2 text-sm font-medium text-ink">TrackSeerr is not configured yet</p>
+          <p className="mt-1 text-xs text-ink-secondary">
+            {isAdmin
+              ? 'Set TRACKSEERR_URL and TRACKSEERR_API_KEY on the Home Lobby container to browse playlists and concerts here.'
+              : 'Ask the server admin to set it up.'}
+          </p>
+        </>
+      ) : reason === 'unknown' ? (
+        <p className="mt-2 text-sm font-medium text-ink">
+          Music is unavailable for your account right now.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -296,18 +341,16 @@ function MusicPlaylistsSection({
                     )}
                     <span>{pl.enabled ? 'Pause' : 'Resume'}</span>
                   </button>
-                  <button
-                    type="button"
+                  <ConfirmButton
+                    variant="danger"
                     disabled={mutating}
-                    onClick={() => {
-                      void onDeletePlaylist(pl.id);
-                    }}
-                    aria-label={`Delete ${pl.name}`}
-                    className="tape-deck-btn h-7 px-2 text-micro text-status-error"
+                    onConfirm={() => onDeletePlaylist(pl.id)}
+                    ariaLabel={`Delete ${pl.name}`}
+                    className="tape-deck-btn inline-flex h-7 items-center gap-1 px-2 text-micro text-status-error disabled:opacity-50"
                   >
                     <Trash2 className="h-3 w-3" aria-hidden="true" />
                     <span>Delete</span>
-                  </button>
+                  </ConfirmButton>
                 </div>
 
                 {isSelected && (
@@ -368,11 +411,13 @@ function MusicPlaylistsSection({
 
 export function TrackseerrRequestsPanel({
   active,
+  isAdmin = false,
   csrfToken,
   userId,
   onOpenAccount,
 }: TrackseerrRequestsPanelProps): JSX.Element {
   const toast = useToast();
+  const openTitleDetail = useOpenTitleDetail();
   const state = useTrackseerrRequests(active, csrfToken, userId);
   const [addPlaylistOpen, setAddPlaylistOpen] = useState<boolean>(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -486,7 +531,7 @@ export function TrackseerrRequestsPanel({
       )}
 
       {state.configured === false ? (
-        <NotConfiguredCard />
+        <NotConfiguredCard isAdmin={isAdmin} />
       ) : activeTab === 'playlists' ? (
         <MusicPlaylistsSection
           playlists={state.playlists}
@@ -538,8 +583,16 @@ export function TrackseerrRequestsPanel({
         requestingId={state.requestingId}
         csrfToken={csrfToken}
         onClose={state.closeDetail}
-        onOpenAlbum={(albumId) => state.openDetail('album', albumId)}
-        onOpenArtist={(artistId) => state.openDetail('artist', artistId)}
+        onOpenAlbum={(albumId) =>
+          openTitleDetail
+            ? openTitleDetail(musicRef('album', albumId))
+            : state.openDetail('album', albumId)
+        }
+        onOpenArtist={(artistId) =>
+          openTitleDetail
+            ? openTitleDetail(musicRef('artist', artistId))
+            : state.openDetail('artist', artistId)
+        }
         onRequestDiscoveryItem={state.submitRequest}
         onRequestCustom={state.submitCustomRequest}
       />

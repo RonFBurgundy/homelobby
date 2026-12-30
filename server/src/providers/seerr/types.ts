@@ -164,10 +164,26 @@ export interface RawSeerrPersonPayload {
 
 export interface RawSeerrCreditEntry extends RawSeerrResult {
   readonly popularity?: number;
+  readonly character?: string | null;
+}
+
+export interface RawSeerrCrewEntry extends RawSeerrCreditEntry {
+  readonly job?: string;
+  readonly department?: string;
 }
 
 export interface RawSeerrCombinedCredits {
   readonly cast?: RawSeerrCreditEntry[];
+  readonly crew?: RawSeerrCrewEntry[];
+}
+
+export interface RawSeerrSearchPerson {
+  readonly id?: number;
+  readonly mediaType?: string;
+  readonly name?: string;
+  readonly profilePath?: string | null;
+  readonly knownForDepartment?: string | null;
+  readonly knownFor?: RawSeerrResult[];
 }
 
 export interface RawSeerrCollectionPayload {

@@ -101,7 +101,15 @@ const fakeSource: RequestDetailSource = {
 };
 
 function hostState(ref: ReturnType<typeof requestGroupRef>): DetailHostState {
-  return { current: { ref, extras: {} }, openDetail: vi.fn(), closeDetail: vi.fn() };
+  const entry = { ref, extras: {} };
+  return {
+    current: entry,
+    stack: [entry],
+    openDetail: vi.fn(),
+    closeDetail: vi.fn(),
+    closeAll: vi.fn(),
+    replaceDetail: vi.fn(),
+  };
 }
 
 function renderRef(

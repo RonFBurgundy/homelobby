@@ -16,6 +16,19 @@ export function seerrRef(mediaType: 'movie' | 'tv', id: number): DetailRef {
   return { provider: 'seerr', kind: mediaType, id: String(id) };
 }
 
+/** Detail ref for a person window backed by `/api/people/:sourceId/:id`. */
+export function personRef(sourceId: string, id: string): DetailRef {
+  return { provider: 'people', kind: sourceId, id };
+}
+
+/** Splits library author/narrator lists (which may pack multiple names with `;`) into trimmed display names. */
+export function splitPersonNames(values: readonly string[]): string[] {
+  return values
+    .flatMap((value) => value.split(';'))
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0);
+}
+
 export function musicRef(kind: 'album' | 'artist', id: string): DetailRef {
   return { provider: 'trackseerr', kind, id };
 }

@@ -47,6 +47,7 @@ import {
   updateAdminOnboardingTemplate,
 } from '../../services/onboardingApi';
 import {
+  ConfirmButton,
   ConfirmDialog,
   Field,
   ListRow,
@@ -396,7 +397,6 @@ export function TemplateEditor({
   const [draft, setDraft] = useState<TemplateDraft>(() => draftFromTemplate(template));
   const [saving, setSaving] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<boolean>(false);
-  const [confirmingDelete, setConfirmingDelete] = useState<boolean>(false);
 
   useEffect(() => {
     setDraft(draftFromTemplate(template));
@@ -440,18 +440,16 @@ export function TemplateEditor({
     setDraft({ ...draft, placements: [...draft.placements, placement] });
   };
 
-  const handleDelete = (): void => {
-    if (!csrfToken || !template.custom) return;
+  const handleDelete = (): Promise<void> => {
+    if (!csrfToken || !template.custom) return Promise.resolve();
     setDeleting(true);
-    deleteAdminOnboardingTemplate(template.id, csrfToken)
+    return deleteAdminOnboardingTemplate(template.id, csrfToken)
       .then(() => {
-        setConfirmingDelete(false);
         toast.success('Onboarding card deleted');
         onDeleted();
       })
       .catch((err: unknown) => {
         toast.error(err instanceof Error ? err.message : 'Unable to delete this card.');
-        setConfirmingDelete(false);
       })
       .finally(() => setDeleting(false));
   };
@@ -624,14 +622,17 @@ export function TemplateEditor({
         </p>
         <div className="flex flex-wrap items-center justify-end gap-2">
           {template.custom && (
-            <button
-              type="button"
-              onClick={() => setConfirmingDelete(true)}
+            <ConfirmButton
+              size="md"
+              variant="danger"
+              onConfirm={handleDelete}
               disabled={deleting || saving || !csrfToken}
+              busy={deleting}
+              busyLabel="Deleting…"
               className="tape-deck-btn h-9 px-4 text-xs text-status-error disabled:opacity-50"
             >
               {deleting ? 'Deleting…' : 'Delete'}
-            </button>
+            </ConfirmButton>
           )}
           <button
             type="button"
@@ -644,15 +645,6 @@ export function TemplateEditor({
           </button>
         </div>
       </div>
-
-      <ConfirmDialog
-        open={confirmingDelete}
-        title="Delete custom card"
-        message={`Delete custom card "${template.title}"?`}
-        busy={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setConfirmingDelete(false)}
-      />
     </div>
   );
 }

@@ -13,7 +13,7 @@ import {
   type UpgradeGoalStatus,
 } from '@homelobby/shared';
 import {
-  ConfirmDialog,
+  ConfirmButton,
   Field,
   Modal,
   Select,
@@ -59,10 +59,6 @@ interface DonationFormState {
   url: string;
   description: string;
 }
-
-type DeleteTarget =
-  | { readonly kind: 'goal'; readonly item: UpgradeGoal }
-  | { readonly kind: 'donation'; readonly item: DonationLink };
 
 const DEFAULT_GOAL_FORM: GoalFormState = {
   title: '',
@@ -194,8 +190,6 @@ export function AdminUpgradesPanel({
   const [frozenDonationIds, setFrozenDonationIds] = useState<readonly number[] | null>(null);
   const [donationForm, setDonationForm] = useState<DonationFormState>(DEFAULT_DONATION_FORM);
   const [donationFormError, setDonationFormError] = useState<string | null>(null);
-
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const goalRowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
   const donationRowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
@@ -411,40 +405,31 @@ export function AdminUpgradesPanel({
     }
   };
 
-  const confirmDelete = async (): Promise<void> => {
-    if (!deleteTarget) {
-      return;
-    }
-    const target = deleteTarget;
-
+  const handleDeleteGoal = async (goal: UpgradeGoal): Promise<void> => {
     try {
-      if (target.kind === 'goal') {
-        await onDeleteGoal(target.item.id);
-        toast.success(`Removed ${target.item.title}`);
-        if (editingGoalId === target.item.id) {
-          setEditingGoalId(null);
-          setFrozenGoalIds(null);
-          resetGoalForm();
-        }
-      } else {
-        await onDeleteDonation(target.item.id);
-        toast.success(`Removed ${target.item.label}`);
-        if (editingDonationId === target.item.id) {
-          setEditingDonationId(null);
-          setFrozenDonationIds(null);
-          resetDonationForm();
-        }
+      await onDeleteGoal(goal.id);
+      toast.success(`Removed ${goal.title}`);
+      if (editingGoalId === goal.id) {
+        setEditingGoalId(null);
+        setFrozenGoalIds(null);
+        resetGoalForm();
       }
-      setDeleteTarget(null);
     } catch (err: unknown) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : target.kind === 'goal'
-            ? 'Failed to delete upgrade goal.'
-            : 'Failed to delete donation link.',
-      );
-      setDeleteTarget(null);
+      toast.error(err instanceof Error ? err.message : 'Failed to delete upgrade goal.');
+    }
+  };
+
+  const handleDeleteDonation = async (link: DonationLink): Promise<void> => {
+    try {
+      await onDeleteDonation(link.id);
+      toast.success(`Removed ${link.label}`);
+      if (editingDonationId === link.id) {
+        setEditingDonationId(null);
+        setFrozenDonationIds(null);
+        resetDonationForm();
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete donation link.');
     }
   };
 
@@ -837,14 +822,19 @@ export function AdminUpgradesPanel({
                           disabled={mutating}
                           onClick={() => toggleEditGoal(goal)}
                         />
-                        <ToolButton
-                          icon={<Trash2 className="h-3.5 w-3.5" />}
-                          label="Delete"
-                          ariaLabel={`Delete ${goal.title}`}
+                        <ConfirmButton
+                          size="md"
                           variant="danger"
                           disabled={mutating}
-                          onClick={() => setDeleteTarget({ kind: 'goal', item: goal })}
-                        />
+                          ariaLabel={`Delete ${goal.title}`}
+                          onConfirm={() => handleDeleteGoal(goal)}
+                          className="tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 min-h-[40px] sm:min-h-0 px-2.5 py-1 text-ink-secondary hover:text-status-error"
+                        >
+                          <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </span>
+                          <span className="hidden sm:inline">Delete</span>
+                        </ConfirmButton>
                       </ToolTray>
                     </div>
                     {isEditing ? renderGoalForm(false) : null}
@@ -936,14 +926,19 @@ export function AdminUpgradesPanel({
                           disabled={mutating}
                           onClick={() => toggleEditDonation(link)}
                         />
-                        <ToolButton
-                          icon={<Trash2 className="h-3.5 w-3.5" />}
-                          label="Delete"
-                          ariaLabel={`Delete ${link.label}`}
+                        <ConfirmButton
+                          size="md"
                           variant="danger"
                           disabled={mutating}
-                          onClick={() => setDeleteTarget({ kind: 'donation', item: link })}
-                        />
+                          ariaLabel={`Delete ${link.label}`}
+                          onConfirm={() => handleDeleteDonation(link)}
+                          className="tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 min-h-[40px] sm:min-h-0 px-2.5 py-1 text-ink-secondary hover:text-status-error"
+                        >
+                          <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </span>
+                          <span className="hidden sm:inline">Delete</span>
+                        </ConfirmButton>
                       </ToolTray>
                     </div>
                     {isEditing ? renderDonationForm(false) : null}
@@ -1034,24 +1029,6 @@ export function AdminUpgradesPanel({
       >
         {renderDonationForm(true)}
       </Modal>
-
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title={deleteTarget?.kind === 'donation' ? 'Delete donation link' : 'Delete upgrade goal'}
-        message={
-          deleteTarget
-            ? `Are you sure you want to remove ${
-                deleteTarget.kind === 'goal' ? deleteTarget.item.title : deleteTarget.item.label
-              }? This action cannot be undone.`
-            : ''
-        }
-        confirmLabel={mutating ? 'Deleting…' : 'Delete'}
-        busy={mutating}
-        onConfirm={() => {
-          void confirmDelete();
-        }}
-        onCancel={() => setDeleteTarget(null)}
-      />
     </div>
   );
 }

@@ -175,7 +175,7 @@ export function EreaderSendPanel({
             How do I set up my Kindle or Kobo?
           </button>
 
-          <Field label="Device label">
+          <Field label="Device label" htmlFor={`${formId}-label`}>
             <TextInput
               id={`${formId}-label`}
               name="ereaderLabel"
@@ -188,7 +188,7 @@ export function EreaderSendPanel({
             />
           </Field>
 
-          <Field label="Send-to-Kindle / Device Email">
+          <Field label="Send-to-Kindle / Device Email" htmlFor={`${formId}-email`}>
             <TextInput
               id={`${formId}-email`}
               name="ereaderEmail"

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import { BookOpen, Star } from 'lucide-react';
 import {
   REQUEST_STATUS_LABELS,
@@ -8,8 +8,9 @@ import {
   type LibraryItemResponse,
   type RequestStatus,
 } from '@homelobby/shared';
-import { fetchAudiobooks, fetchBooks, postBookRequest } from '../../services';
-import { TitleToolRow, bookDiscoverActionTarget } from '../../actions';
+import { ApiError, fetchAudiobooks, fetchBooks, postBookRequest } from '../../services';
+import { TitleToolRow, bookDiscoverActionTarget, useOpenTitleDetail } from '../../actions';
+import { personRef, splitPersonNames, type DetailRef } from '../../detail';
 import { Modal, StatusChip, toneForRequestStatus, useToast } from '../ui';
 import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
 
@@ -24,6 +25,7 @@ export interface BookExistingRequest {
 export interface BookRequestModalProps {
   readonly book: BookDiscoverItem | null;
   readonly csrfToken: string | null;
+  readonly onOpenDetail?: (ref: DetailRef) => void;
   readonly canRequest?: boolean;
   readonly hasEbook?: boolean;
   readonly hasAudiobook?: boolean;
@@ -52,6 +54,7 @@ function formatSeriesBadge(name: string, position: number | null): string {
 export function BookRequestModal({
   book,
   csrfToken,
+  onOpenDetail,
   canRequest = true,
   hasEbook = false,
   hasAudiobook = false,
@@ -63,6 +66,8 @@ export function BookRequestModal({
 }: BookRequestModalProps): JSX.Element | null {
   const noteInputId = useId();
   const toast = useToast();
+  const contextOpenDetail = useOpenTitleDetail();
+  const openDetail = onOpenDetail ?? contextOpenDetail;
 
   const [note, setNote] = useState<string>('');
   const [coverFailed, setCoverFailed] = useState<boolean>(false);
@@ -134,14 +139,17 @@ export function BookRequestModal({
     return null;
   }
 
-  const handleRequest = async (kind: BookRequestKind): Promise<void> => {
+  const handleRequest = async (kind: BookRequestKind): Promise<boolean> => {
+    if (submittingKind !== null || requestedKinds.has(kind)) {
+      return false;
+    }
     if (!csrfToken) {
       toast.error('Session CSRF token missing. Please refresh.');
-      return;
+      return false;
     }
     if (!canRequest) {
       toast.error('Book requests are currently unavailable.');
-      return;
+      return false;
     }
     setSubmittingKind(kind);
     try {
@@ -173,8 +181,17 @@ export function BookRequestModal({
           : 'Audiobook request submitted.',
       );
       onRequested?.(kind, book);
+      return true;
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'already_requested') {
+        setRequestedKinds((prev) => {
+          const next = new Set(prev);
+          next.add(kind);
+          return next;
+        });
+      }
       toast.error(err instanceof Error ? err.message : 'Unable to submit book request.');
+      return false;
     } finally {
       setSubmittingKind(null);
     }
@@ -182,6 +199,7 @@ export function BookRequestModal({
 
   const ebookRequested = requestedKinds.has('ebook');
   const audiobookRequested = requestedKinds.has('audiobook');
+  const authors = splitPersonNames(book.authors);
 
   const actionTarget = bookDiscoverActionTarget(book, {
     canRequest,
@@ -196,6 +214,12 @@ export function BookRequestModal({
     onRequest: handleRequest,
     onRequested,
     existingRequest,
+    ...(onOpenDetail
+      ? {
+          onOpenAuthor: (author: string) =>
+            onOpenDetail(personRef('book-authors', encodeURIComponent(author))),
+        }
+      : {}),
     onBeforeNavigate: onClose,
   });
 
@@ -236,7 +260,23 @@ export function BookRequestModal({
               {book.title}
             </h4>
             <p className="mt-0.5 text-xs text-amber">
-              {book.authors.length > 0 ? book.authors.join(', ') : 'Unknown author'}
+              {authors.length > 0
+                ? authors.map((author, idx) => (
+                    <Fragment key={`${author}-${idx}`}>
+                      {idx > 0 && ', '}
+                      <button
+                        type="button"
+                        aria-label={`Open ${author}`}
+                        onClick={() =>
+                          openDetail?.(personRef('book-authors', encodeURIComponent(author)))
+                        }
+                        className="text-left text-xs text-amber underline decoration-amber/40 underline-offset-2 transition-colors hover:text-ink hover:decoration-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
+                      >
+                        {author}
+                      </button>
+                    </Fragment>
+                  ))
+                : 'Unknown author'}
             </p>
             {book.year !== null && (
               <p className="mt-0.5 text-micro text-ink-muted">

@@ -14,6 +14,11 @@ export {
 } from './host';
 export { createDefaultDetailRegistry, type DefaultDetailDeps } from './providers';
 export {
+  createPeopleProvider,
+  PersonDetailModal,
+  type PersonDetailModalProps,
+} from './peopleProvider';
+export {
   audiobookIdRef,
   audiobookRef,
   bookIdRef,
@@ -28,6 +33,7 @@ export {
   musicLibraryArtistRef,
   musicLibraryArtistRefFromAlbum,
   musicRef,
+  personRef,
   podcastEpisodeRef,
   podcastIdRef,
   podcastRef,
@@ -37,6 +43,7 @@ export {
   requestItemIdRef,
   requestTrackRef,
   seerrRef,
+  splitPersonNames,
 } from './refs';
 export {
   createDefaultRecentRequestRefRegistry,

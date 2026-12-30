@@ -7,7 +7,13 @@ import type {
   SeerrPersonDetail,
   SeerrSeasonInfo,
 } from '@homelobby/shared';
-import type { SeerrRecommendation } from '../types.js';
+import type {
+  MediaBackendPersonCastCredit,
+  MediaBackendPersonCredits,
+  MediaBackendPersonCrewCredit,
+  MediaBackendPersonSearchHit,
+  SeerrRecommendation,
+} from '../types.js';
 import {
   TMDB_BACKDROP_BASE,
   TMDB_POSTER_BASE,
@@ -24,16 +30,35 @@ import {
   type RawSeerrCollectionPayload,
   type RawSeerrCombinedCredits,
   type RawSeerrCreditEntry,
+  type RawSeerrCrewEntry,
   type RawSeerrDetailPayload,
   type RawSeerrDiscoverPayload,
   type RawSeerrPersonPayload,
   type RawSeerrRelatedVideo,
+  type RawSeerrSearchPerson,
 } from './types.js';
 
 const DETAIL_CACHE_TTL_MS = 10 * 60 * 1000;
 const DETAIL_CACHE_MAX = 200;
 const SUMMARY_CACHE_MAX = 1000;
 const PERSON_CREDITS_CAP = 40;
+const PERSON_CREW_CAP = 40;
+const SEARCH_PEOPLE_CAP = 8;
+const SEARCH_PEOPLE_KNOWN_FOR_CAP = 3;
+
+const CREW_JOB_MAP: Readonly<Record<string, 'director' | 'writer'>> = {
+  director: 'director',
+  writer: 'writer',
+  screenplay: 'writer',
+  creator: 'writer',
+  novel: 'writer',
+  story: 'writer',
+};
+
+function mapCrewJob(job: string | undefined): 'director' | 'writer' | null {
+  if (typeof job !== 'string') return null;
+  return CREW_JOB_MAP[job.trim().toLowerCase()] ?? null;
+}
 
 export interface SeerrMedia {
   fetchMediaDetail(
@@ -48,6 +73,8 @@ export interface SeerrMedia {
     tmdbId: number,
   ): Promise<SeerrRecommendation[]>;
   getPersonDetail(personId: number): Promise<SeerrPersonDetail | null>;
+  getPersonCredits(personId: number): Promise<MediaBackendPersonCredits | null>;
+  searchPeople(query: string): Promise<MediaBackendPersonSearchHit[]>;
   getCollection(collectionId: number): Promise<SeerrCollection | null>;
 }
 
@@ -67,7 +94,10 @@ function setCached<K, V>(
 }
 
 export function createSeerrMedia(ctx: SeerrTransport): SeerrMedia {
-  const personCache = new Map<number, { readonly atMs: number; readonly value: SeerrPersonDetail }>();
+  const personCache = new Map<
+    number,
+    { readonly atMs: number; readonly value: MediaBackendPersonCredits }
+  >();
   const collectionCache = new Map<
     number,
     { readonly atMs: number; readonly value: SeerrCollection }
@@ -286,7 +316,7 @@ export function createSeerrMedia(ctx: SeerrTransport): SeerrMedia {
     };
   }
 
-  async function getPersonDetail(personId: number): Promise<SeerrPersonDetail | null> {
+  async function getPersonCredits(personId: number): Promise<MediaBackendPersonCredits | null> {
     if (!ctx.isConfigured) {
       return null;
     }
@@ -314,25 +344,9 @@ export function createSeerrMedia(ctx: SeerrTransport): SeerrMedia {
       return null;
     }
 
-    const seen = new Set<string>();
-    const unique: RawSeerrCreditEntry[] = [];
-    for (const entry of Array.isArray(credits.cast) ? credits.cast : []) {
-      if (
-        (entry.mediaType !== 'movie' && entry.mediaType !== 'tv') ||
-        typeof entry.id !== 'number'
-      ) {
-        continue;
-      }
-      const key = `${entry.mediaType}:${entry.id}`;
-      if (seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      unique.push(entry);
-    }
     const dateOf = (entry: RawSeerrCreditEntry): string =>
       entry.releaseDate || entry.firstAirDate || '';
-    unique.sort((a, b) => {
+    const compareCredits = (a: RawSeerrCreditEntry, b: RawSeerrCreditEntry): number => {
       const byPopularity = (b.popularity ?? 0) - (a.popularity ?? 0);
       if (byPopularity !== 0) {
         return byPopularity;
@@ -342,9 +356,73 @@ export function createSeerrMedia(ctx: SeerrTransport): SeerrMedia {
         return byVote;
       }
       return dateOf(b).localeCompare(dateOf(a));
-    });
+    };
 
-    const result: SeerrPersonDetail = {
+    const seenCast = new Set<string>();
+    const uniqueCast: RawSeerrCreditEntry[] = [];
+    for (const entry of Array.isArray(credits.cast) ? credits.cast : []) {
+      if (
+        (entry.mediaType !== 'movie' && entry.mediaType !== 'tv') ||
+        typeof entry.id !== 'number'
+      ) {
+        continue;
+      }
+      const key = `${entry.mediaType}:${entry.id}`;
+      if (seenCast.has(key)) {
+        continue;
+      }
+      seenCast.add(key);
+      uniqueCast.push(entry);
+    }
+    uniqueCast.sort(compareCredits);
+
+    const cappedCast = uniqueCast.slice(0, PERSON_CREDITS_CAP);
+    const castItems: SeerrMediaItem[] = [];
+    const cast: MediaBackendPersonCastCredit[] = [];
+    for (const entry of cappedCast) {
+      const normalized = normalizeMediaItems([entry], null)[0];
+      if (!normalized) continue;
+      castItems.push(normalized);
+      cast.push({
+        ...normalized,
+        character: nullableText(entry.character),
+      });
+    }
+
+    const seenCrew = new Set<string>();
+    const uniqueCrew: Array<{ readonly entry: RawSeerrCrewEntry; readonly job: 'director' | 'writer' }> = [];
+    for (const entry of Array.isArray(credits.crew) ? credits.crew : []) {
+      if (
+        (entry.mediaType !== 'movie' && entry.mediaType !== 'tv') ||
+        typeof entry.id !== 'number'
+      ) {
+        continue;
+      }
+      const mappedJob = mapCrewJob(entry.job);
+      if (mappedJob === null) {
+        continue;
+      }
+      const key = `${entry.mediaType}:${entry.id}:${mappedJob}`;
+      if (seenCrew.has(key)) {
+        continue;
+      }
+      seenCrew.add(key);
+      uniqueCrew.push({ entry, job: mappedJob });
+    }
+    uniqueCrew.sort((a, b) => compareCredits(a.entry, b.entry));
+
+    const crew: MediaBackendPersonCrewCredit[] = [];
+    for (const { entry, job } of uniqueCrew.slice(0, PERSON_CREW_CAP)) {
+      const normalized = normalizeMediaItems([entry], null)[0];
+      if (!normalized) continue;
+      crew.push({
+        ...normalized,
+        job,
+        jobTitle: nullableText(entry.job),
+      });
+    }
+
+    const personDetail: SeerrPersonDetail = {
       id: typeof person.id === 'number' && person.id > 0 ? person.id : personId,
       name,
       biography: typeof person.biography === 'string' ? person.biography.trim() : '',
@@ -353,10 +431,70 @@ export function createSeerrMedia(ctx: SeerrTransport): SeerrMedia {
       placeOfBirth: nullableText(person.placeOfBirth),
       knownForDepartment: nullableText(person.knownForDepartment),
       profileUrl: resolveTmdbImageUrl(person.profilePath, TMDB_PROFILE_BASE),
-      credits: normalizeMediaItems(unique.slice(0, PERSON_CREDITS_CAP), null),
+      credits: castItems,
+    };
+
+    const result: MediaBackendPersonCredits = {
+      person: personDetail,
+      cast,
+      crew,
     };
     setCached(personCache, personId, result);
     return result;
+  }
+
+  async function getPersonDetail(personId: number): Promise<SeerrPersonDetail | null> {
+    const data = await getPersonCredits(personId);
+    return data?.person ?? null;
+  }
+
+  async function searchPeople(query: string): Promise<MediaBackendPersonSearchHit[]> {
+    if (!ctx.isConfigured) {
+      return [];
+    }
+    const trimmed = query.trim();
+    if (trimmed.length === 0) {
+      return [];
+    }
+    const payload = await ctx.requestJson<{ readonly results?: RawSeerrSearchPerson[] }>(
+      '/api/v1/search',
+      { searchParams: { query: trimmed, page: '1' } },
+    );
+    const rawResults = Array.isArray(payload.results) ? payload.results : [];
+    const seen = new Set<number>();
+    const hits: MediaBackendPersonSearchHit[] = [];
+    for (const entry of rawResults) {
+      if (hits.length >= SEARCH_PEOPLE_CAP) break;
+      if (
+        entry.mediaType !== 'person' ||
+        typeof entry.id !== 'number' ||
+        !Number.isInteger(entry.id) ||
+        entry.id <= 0
+      ) {
+        continue;
+      }
+      const name = (entry.name ?? '').trim();
+      if (name.length === 0 || seen.has(entry.id)) {
+        continue;
+      }
+      seen.add(entry.id);
+      const knownFor: string[] = [];
+      for (const item of Array.isArray(entry.knownFor) ? entry.knownFor : []) {
+        if (knownFor.length >= SEARCH_PEOPLE_KNOWN_FOR_CAP) break;
+        const title = (item.title ?? item.name ?? '').trim();
+        if (title.length > 0) {
+          knownFor.push(title);
+        }
+      }
+      hits.push({
+        id: entry.id,
+        name,
+        profileUrl: resolveTmdbImageUrl(entry.profilePath, TMDB_PROFILE_BASE),
+        knownForDepartment: nullableText(entry.knownForDepartment),
+        knownFor,
+      });
+    }
+    return hits;
   }
 
   async function getCollection(collectionId: number): Promise<SeerrCollection | null> {
@@ -441,6 +579,8 @@ export function createSeerrMedia(ctx: SeerrTransport): SeerrMedia {
     getMediaSummary,
     listRecommendations,
     getPersonDetail,
+    getPersonCredits,
+    searchPeople,
     getCollection,
   };
 }

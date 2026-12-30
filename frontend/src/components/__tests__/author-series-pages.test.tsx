@@ -137,8 +137,9 @@ describe('nameEntity encoding', () => {
 });
 
 describe('title window navigation buttons', () => {
-  it('More by <author> and Series: <name> in a library book window close the window and navigate to the author/series page', async () => {
+  it('More by <author> opens the author person window and Series: <name> navigates to the series page', async () => {
     const navigate = vi.fn();
+    const openDetail = vi.fn();
     const onClose = vi.fn();
     const book = makeBook({ id: 42, authors: ['Andy Weir'], seriesName: 'Hail Mary' });
 
@@ -149,6 +150,7 @@ describe('title window navigation buttons', () => {
           userId={1}
           isAdmin={false}
           navigate={navigate}
+          openDetail={openDetail}
           skipFetch
         >
           <BookDetailModal
@@ -161,9 +163,15 @@ describe('title window navigation buttons', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'More by Andy Weir' }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith(`browse:book-author/${encodeNameEntity('Andy Weir')}`);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(openDetail).toHaveBeenCalledWith({
+      provider: 'people',
+      kind: 'book-authors',
+      id: encodeURIComponent('Andy Weir'),
+    });
 
+    openDetail.mockClear();
     onClose.mockClear();
     navigate.mockClear();
 
@@ -174,6 +182,7 @@ describe('title window navigation buttons', () => {
 
   it('More by <author> and Series: <name> work in audiobook and discover-book windows too', async () => {
     const navigate = vi.fn();
+    const openDetail = vi.fn();
     const onClose = vi.fn();
     const audiobook = makeAudiobook({
       authors: ['Frank Herbert'],
@@ -200,6 +209,7 @@ describe('title window navigation buttons', () => {
           userId={1}
           isAdmin={false}
           navigate={navigate}
+          openDetail={openDetail}
           skipFetch
         >
           <AudiobookDetailModal item={audiobook} onClose={onClose} />
@@ -223,6 +233,7 @@ describe('title window navigation buttons', () => {
           userId={1}
           isAdmin={false}
           navigate={navigate}
+          openDetail={openDetail}
           skipFetch
         >
           <BookRequestModal book={discoverBook} csrfToken="csrf-1" onClose={onClose} />
@@ -231,10 +242,13 @@ describe('title window navigation buttons', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'More by Frank Herbert' }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith(
-      `browse:book-author/${encodeNameEntity('Frank Herbert')}`,
-    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(openDetail).toHaveBeenCalledWith({
+      provider: 'people',
+      kind: 'book-authors',
+      id: encodeURIComponent('Frank Herbert'),
+    });
   });
 });
 

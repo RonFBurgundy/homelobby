@@ -17,14 +17,19 @@ heading becomes the version and date.
 - Admins open Stats to a server-wide view with totals by type, service and person, and can pick anyone to see their page the way they see it.
 - A Setup section on Stats shows which onboarding steps you've finished or dismissed, which services your account is linked to, and whether you've added an e-reader, a webhook or an authenticator app. Admins get a table of this for everyone.
 - Audiobook, comic and podcast downloads are now recorded per person, like ebook downloads already were.
-- "More by" and "Series" in book and audiobook windows open a page for that author or series, with what's in your library and what you can request.
+- Author pages show a photo and short biography where Hardcover or Open Library has one, with the books you own first and the rest available to request.
+- "Series" in book and audiobook windows opens a page for that series, with what's in your library and what you can request.
+- People: search an actor, director, author, narrator or music artist in Discover and they show up in a People row. Their page has a photo and bio where available, then what's in your library first and what you can request. Cast in movie and TV windows, authors, narrators and "More by" all open it.
+- Windows stack: opening a person from a movie, or a movie from a person, opens on top, and Back or the X takes you back to where you were.
 
 ### Changed
 
 - Stats is now available to everyone, even without a watch-stats service set up.
+- Anything that can't be undone, like cancelling a request or deleting a playlist, now takes a second tap to confirm, the same way Seerr does it. Pop-up confirmations are gone.
 
 ### Fixed
 
+- The Music page no longer tells someone whose account isn't linked to TrackSeerr to set server settings. It asks them to contact the server admin instead.
 - Requesting something that's already been requested now says so, instead of showing a generic error. Quota and permission refusals show the reason too.
 - Watch history no longer fails for people with a stream in progress.
 - Recommendations stop asking Tautulli about removed library items again and again.
@@ -32,6 +37,8 @@ heading becomes the version and date.
 - Saved books and saved audiobooks open when clicked.
 - The movie Request button switches to requested after you request, so it can't be pressed twice.
 - Books with several authors listed together are split into separate authors.
+- Request buttons for books, audiobooks and music can't send the same request twice, switch to requested after you request (also when the server says it was already requested), and don't vanish once something is requested.
+- Adding an e-reader with a blank label now says what's wrong instead of doing nothing, and the send-to-e-reader form labels work with screen readers.
 
 ## [0.1.5] - 2026-12-29
 

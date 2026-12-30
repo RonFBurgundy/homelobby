@@ -1,17 +1,19 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { BookOpen, Clock, Layers, User } from 'lucide-react';
 import type { AudiobookItem } from '@homelobby/shared';
-import { postBookRequest } from '../../services';
+import { ApiError, postBookRequest } from '../../services';
 import { AudiobookCover, AudiobookCoverCard, formatAudiobookDuration } from './AudiobookCoverCard';
 import { AudiobookIcon } from './AudiobookIcon';
 import { Modal, useToast } from '../ui';
 import { cleanDescription } from './descriptionText';
 import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
-import { TitleToolRow, audiobookActionTarget } from '../../actions';
+import { TitleToolRow, audiobookActionTarget, useOpenTitleDetail } from '../../actions';
+import { personRef, splitPersonNames, type DetailRef } from '../../detail';
 
 export interface AudiobookDetailModalProps {
   readonly item: AudiobookItem | null;
   readonly onClose: () => void;
+  readonly onOpenDetail?: (ref: DetailRef) => void;
   readonly csrfToken?: string | null;
   readonly hasEbook?: boolean;
   /** True while the cross-format lookup is unresolved; hides the request button. */
@@ -85,6 +87,7 @@ export function createEscapeKeyHandler(
 export function AudiobookDetailModal({
   item,
   onClose,
+  onOpenDetail,
   csrfToken = null,
   hasEbook = false,
   ebookLookupPending = false,
@@ -96,6 +99,8 @@ export function AudiobookDetailModal({
   onOpenSimilarItem,
 }: AudiobookDetailModalProps): JSX.Element | null {
   const toast = useToast();
+  const contextOpenDetail = useOpenTitleDetail();
+  const openDetail = onOpenDetail ?? contextOpenDetail;
   const [requestingEbook, setRequestingEbook] = useState<boolean>(false);
   const [ebookRequested, setEbookRequested] = useState<boolean>(false);
 
@@ -123,12 +128,14 @@ export function AudiobookDetailModal({
   const relatedSimilarItems = (similarItems ?? []).filter(
     (candidate) => candidate.id !== item.id && !seriesIdSet.has(candidate.id),
   );
-  const firstAuthor = item.authors[0]?.trim() ?? '';
+  const authors = splitPersonNames(item.authors);
+  const narrators = splitPersonNames(item.narrators);
+  const firstAuthor = authors[0] ?? '';
   const similarHeading = firstAuthor ? `More by ${firstAuthor}` : 'More by this author';
 
-  const handleRequestEbook = async (): Promise<void> => {
+  const handleRequestEbook = async (): Promise<boolean> => {
     if (!csrfToken || requestingEbook || ebookRequested) {
-      return;
+      return false;
     }
     setRequestingEbook(true);
     try {
@@ -152,8 +159,13 @@ export function AudiobookDetailModal({
       setEbookRequested(true);
       toast.success('eBook request submitted.');
       onEbookRequested?.();
+      return true;
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'already_requested') {
+        setEbookRequested(true);
+      }
       toast.error(err instanceof Error ? err.message : 'Unable to submit ebook request.');
+      return false;
     } finally {
       setRequestingEbook(false);
     }
@@ -166,6 +178,12 @@ export function AudiobookDetailModal({
     ebookRequested,
     onRequestEbook: csrfToken ? handleRequestEbook : undefined,
     onEbookRequested,
+    ...(onOpenDetail
+      ? {
+          onOpenAuthor: (author: string) =>
+            onOpenDetail(personRef('book-authors', encodeURIComponent(author))),
+        }
+      : {}),
     onBeforeNavigate: onClose,
   });
 
@@ -211,13 +229,48 @@ export function AudiobookDetailModal({
             {item.subtitle && (
               <p className="mt-0.5 text-xs text-ink-secondary">{item.subtitle}</p>
             )}
-            {item.authors.length > 0 && (
-              <p className="mt-1 text-xs text-amber">{item.authors.join(', ')}</p>
+            {authors.length > 0 && (
+              <p className="mt-1 text-xs text-amber">
+                {authors.map((author, idx) => (
+                  <Fragment key={`${author}-${idx}`}>
+                    {idx > 0 && ', '}
+                    <button
+                      type="button"
+                      aria-label={`Open ${author}`}
+                      onClick={() =>
+                        openDetail?.(personRef('book-authors', encodeURIComponent(author)))
+                      }
+                      className="text-left text-xs text-amber underline decoration-amber/40 underline-offset-2 transition-colors hover:text-ink hover:decoration-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
+                    >
+                      {author}
+                    </button>
+                  </Fragment>
+                ))}
+              </p>
             )}
-            {item.narrators.length > 0 && (
-              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-secondary">
+            {narrators.length > 0 && (
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-ink-secondary">
                 <AudiobookIcon className="h-3 w-3 shrink-0 text-ink-muted" aria-hidden="true" />
-                <span>Narrated by {item.narrators.join(', ')}</span>
+                <span>
+                  Narrated by{' '}
+                  {narrators.map((narrator, idx) => (
+                    <Fragment key={`${narrator}-${idx}`}>
+                      {idx > 0 && ', '}
+                      <button
+                        type="button"
+                        aria-label={`Open ${narrator}`}
+                        onClick={() =>
+                          openDetail?.(
+                            personRef('audiobook-narrators', encodeURIComponent(narrator)),
+                          )
+                        }
+                        className="text-left text-xs text-ink-secondary underline decoration-line underline-offset-2 transition-colors hover:text-amber hover:decoration-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
+                      >
+                        {narrator}
+                      </button>
+                    </Fragment>
+                  ))}
+                </span>
               </p>
             )}
           </div>

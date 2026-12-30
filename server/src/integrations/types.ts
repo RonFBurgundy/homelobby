@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
+import type { BookMetadataProvider } from '../providers/types.js';
 import type {
   ConnectionDetail,
   ConnectionEnvKind,
@@ -42,6 +43,7 @@ import type { BookReconciler } from '../services/bookReconcile.js';
 import type { BookFulfilmentRegistry } from '../services/bookFulfilment/types.js';
 import type { BannerRegistry } from '../services/banners/types.js';
 import type { AuthProviderRegistry } from '../services/auth/types.js';
+import type { PersonSourceRegistry } from '../services/people/types.js';
 import type { PlexAuthClient } from '../services/plexAuth.js';
 import type { PlexUserTokenStore } from '../services/plexUserTokens/index.js';
 import type { UptimeSourceRegistry } from '../services/status/types.js';
@@ -159,6 +161,8 @@ export interface CapabilityRegistries {
   readonly bannerSources: BannerRegistry;
   /** Sign-in methods on the login page, in registration order (Plex, Jellyfin, Emby, OIDC, ...). */
   readonly authProviders: AuthProviderRegistry;
+  /** Sources contributing person search results and person detail pages (Seerr, ...). */
+  readonly personSources: PersonSourceRegistry;
 }
 
 /** Minimal logger the capability hooks may use; every service logger in the app satisfies it. */
@@ -186,6 +190,8 @@ export interface CoreServices {
   readonly logger: CoreLogger;
   readonly bookReconciler: BookReconciler;
   readonly libraryIndex: LibraryIndexService;
+  /** Book metadata search (Shelfmark, else Open Library). */
+  readonly bookMetadata: BookMetadataProvider;
   readonly notifications: NotificationService;
   readonly requestSources: RequestSourceRegistry;
   readonly bookFulfilment: BookFulfilmentRegistry;

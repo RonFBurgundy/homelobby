@@ -65,6 +65,7 @@ export const requestRowAdapter: TitleActionAdapter = {
         ariaLabel: 'Cancel',
         icon: XCircle,
         variant: 'danger',
+        confirm: true,
         busy: payload.cancelling,
         availability: { state: 'enabled' },
         surfaces: ['row-tools'],

@@ -13,7 +13,7 @@ import {
   fetchUserWebhooks,
   testUserWebhook,
 } from '../../../services';
-import { ConfirmDialog, Field, Select, SettingsCard, StatusChip, TextInput, useToast } from '../../ui';
+import { ConfirmButton, Field, Select, SettingsCard, StatusChip, TextInput, useToast } from '../../ui';
 import {
   WEBHOOK_FORMAT_LABELS,
   canAddWebhook,
@@ -27,7 +27,7 @@ export interface WebhookListProps {
   readonly webhooks: readonly UserWebhookItem[];
   readonly busy: boolean;
   readonly onTest: (id: number) => void;
-  readonly onDelete: (id: number) => void;
+  readonly onDelete: (id: number) => void | Promise<void>;
 }
 
 /** Presentational list. Only the masked target is ever shown; the URL never reaches the client. */
@@ -62,16 +62,17 @@ export function WebhookList({ webhooks, busy, onTest, onDelete }: WebhookListPro
                 <Send className="h-3.5 w-3.5" aria-hidden="true" />
                 Send test
               </button>
-              <button
-                type="button"
+              <ConfirmButton
+                size="md"
+                variant="danger"
                 disabled={busy}
-                onClick={() => onDelete(w.id)}
-                aria-label={`Delete ${w.label}`}
+                ariaLabel={`Delete ${w.label}`}
+                onConfirm={() => onDelete(w.id)}
                 className="tape-deck-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-ink-secondary disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Delete
-              </button>
+              </ConfirmButton>
             </div>
           </li>
         );
@@ -92,7 +93,6 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<UserWebhookItem | null>(null);
 
   const reload = useCallback((): void => {
     fetchUserWebhooks()
@@ -139,25 +139,15 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
   );
 
   const handleDelete = useCallback(
-    (id: number): void => {
-      if (!csrfToken) return;
-      void run(async () => {
+    (id: number): Promise<void> => {
+      if (!csrfToken) return Promise.resolve();
+      return run(async () => {
         await deleteUserWebhook(id, csrfToken);
         setData((prev) => (prev ? { ...prev, webhooks: removeWebhook(prev.webhooks, id) } : prev));
-        setPendingDelete(null);
         toast.success('Webhook deleted.');
       }, 'Failed to delete webhook');
     },
     [csrfToken, run, toast],
-  );
-
-  const requestDelete = useCallback(
-    (id: number): void => {
-      const target = data?.webhooks.find((w) => w.id === id);
-      if (!target) return;
-      setPendingDelete(target);
-    },
-    [data],
   );
 
   const handleTest = useCallback(
@@ -222,7 +212,7 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
         webhooks={data.webhooks}
         busy={busy || !csrfToken}
         onTest={handleTest}
-        onDelete={requestDelete}
+        onDelete={handleDelete}
       />
       {canAdd ? (
         <form onSubmit={handleAdd} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -280,16 +270,6 @@ export function WebhooksSection({ csrfToken }: WebhooksSectionProps): JSX.Elemen
           You have reached the limit of {data.max} webhooks. Delete one to add another.
         </p>
       )}
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        title="Delete webhook"
-        message={`Delete ${pendingDelete?.label ?? 'this webhook'}? Notifications will stop going to it.`}
-        busy={busy}
-        onConfirm={() => {
-          if (pendingDelete) handleDelete(pendingDelete.id);
-        }}
-        onCancel={() => setPendingDelete(null)}
-      />
     </SettingsCard>
   );
 }

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { User } from 'lucide-react';
 import type {
   AudiobookItem,
   BookDiscoverItem,
@@ -8,9 +10,12 @@ import type {
   MusicDiscoveryItem,
   MusicLibraryAlbum,
   MusicLibraryArtist,
+  PersonHit,
+  PersonRole,
   PodcastSummary,
   SeerrMediaItem,
 } from '@homelobby/shared';
+import { personRef, type DetailRef } from '../detail';
 import { AUDIOBOOK_FORMAT, EBOOK_FORMAT } from '../hooks/useLibraryFormats';
 import {
   fetchAudiobooks,
@@ -23,6 +28,7 @@ import {
   fetchMusicLibraryAlbums,
   fetchMusicLibraryArtists,
 } from '../services/musicLibraryApi';
+import { searchPeople } from '../services/peopleApi';
 import { fetchPodcasts } from '../services/podcastsApi';
 import { searchMusicUnified } from '../services/trackseerrApi';
 import { ArtCard, StatusLed } from '../components/ui';
@@ -48,6 +54,7 @@ import type { SearchGroup, SearchProvider, SearchRegistry, SearchRenderContext }
 
 /** Fetch functions the built-in providers call; tests inject fakes. */
 export interface SearchProviderDeps {
+  readonly searchPeopleFn?: typeof searchPeople;
   readonly fetchMediaDiscoverFn?: typeof fetchMediaDiscover;
   readonly searchMusicUnifiedFn?: typeof searchMusicUnified;
   readonly fetchMusicLibraryAlbumsFn?: typeof fetchMusicLibraryAlbums;
@@ -70,6 +77,125 @@ function inferBookKind(book: BookSearchResult): BookRequestKind {
 
 function rowKeyOf(id: string): string {
   return `search-${id}`;
+}
+
+const PERSON_ROLE_LABELS: Readonly<Record<PersonRole, string>> = {
+  actor: 'Actor',
+  director: 'Director',
+  writer: 'Writer',
+  crew: 'Crew',
+  artist: 'Artist',
+  author: 'Author',
+  narrator: 'Narrator',
+};
+
+function personHitSubtitle(hit: PersonHit): string | null {
+  const roleText = hit.roles.map((role) => PERSON_ROLE_LABELS[role]).join(' · ');
+  if (roleText && hit.knownFor) {
+    return `${roleText} · ${hit.knownFor}`;
+  }
+  return hit.knownFor ?? (roleText || null);
+}
+
+function PersonSearchCard({
+  hit,
+  onOpen,
+}: {
+  readonly hit: PersonHit;
+  readonly onOpen: () => void;
+}): JSX.Element {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showImage = hit.imageUrl !== null && hit.imageUrl !== '' && failedUrl !== hit.imageUrl;
+  const subtitle = personHitSubtitle(hit);
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Open ${hit.name}`}
+      className="group snap-start flex flex-col items-center gap-2 rounded-card border border-line-subtle bg-card p-3 text-center transition-colors hover:border-amber/45 hover:bg-card-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-amber"
+    >
+      <div className="h-24 w-24 shrink-0 overflow-hidden rounded-full border border-line bg-elevated sm:h-28 sm:w-28">
+        {showImage && hit.imageUrl !== null ? (
+          <img
+            src={hit.imageUrl}
+            alt={hit.name}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFailedUrl(hit.imageUrl)}
+            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center text-ink-muted">
+            <User className="h-8 w-8" aria-hidden="true" />
+          </div>
+        )}
+      </div>
+      <div className="min-w-0 w-full space-y-0.5">
+        <p className="line-clamp-2 text-xs font-semibold leading-snug text-ink">{hit.name}</p>
+        {subtitle !== null && (
+          <p className="truncate text-micro text-ink-secondary">{subtitle}</p>
+        )}
+      </div>
+    </button>
+  );
+}
+
+function peopleProvider(deps: SearchProviderDeps): SearchProvider {
+  const providerId = 'people';
+  return {
+    id: providerId,
+    label: 'People',
+    domain: 'people',
+    order: 5,
+    requiresAnyFeature: [
+      FEATURE_IDS.moviesTv,
+      FEATURE_IDS.music,
+      FEATURE_IDS.musicLibrary,
+      FEATURE_IDS.books,
+      FEATURE_IDS.audiobooks,
+    ],
+    async search(query, signal) {
+      const run = deps.searchPeopleFn ?? searchPeople;
+      const res = await run(query, signalFetch(signal));
+      const items: readonly PersonHit[] = res.people;
+      const group: SearchGroup = {
+        id: 'people',
+        title: 'People',
+        providerId,
+        domains: ['all'],
+        items,
+        render: (ctx: SearchRenderContext) => (
+          <FeedRowFrame
+            rowKey={rowKeyOf('people')}
+            title="People"
+            isFocused={ctx.focusedKey === rowKeyOf('people')}
+            registerRowRef={ctx.registerRowRef}
+            cardDensity="square"
+            fullWidth
+          >
+            {items.map((hit) => (
+              <PersonSearchCard
+                key={`search-person-${hit.sourceId}:${hit.id}`}
+                hit={hit}
+                onOpen={() => {
+                  const target: DetailRef = hit.openRef
+                    ? {
+                        provider: hit.openRef.provider,
+                        kind: hit.openRef.kind,
+                        id: hit.openRef.id,
+                      }
+                    : personRef(hit.sourceId, hit.id);
+                  ctx.onOpenPerson?.(target);
+                }}
+              />
+            ))}
+          </FeedRowFrame>
+        ),
+      };
+      return [group];
+    },
+  };
 }
 
 function seerrMediaProvider(deps: SearchProviderDeps): SearchProvider {
@@ -515,6 +641,7 @@ export function getDefaultSearchRegistry(): SearchRegistry {
 /** The built-in providers, in today's render order. */
 export function createDefaultSearchRegistry(deps: SearchProviderDeps = {}): SearchRegistry {
   const registry = createSearchRegistry();
+  registry.register(peopleProvider(deps));
   registry.register(seerrMediaProvider(deps));
   registry.register(trackseerrMusicProvider(deps));
   registry.register(musicLibraryProvider(deps));

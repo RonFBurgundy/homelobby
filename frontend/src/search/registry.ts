@@ -37,6 +37,7 @@ export function createSearchRegistry(): SearchRegistry {
 }
 
 const DOMAIN_LABELS: Readonly<Record<string, string>> = {
+  people: 'People',
   media: 'Movies & TV',
   music: 'Music',
   books: 'Books',
@@ -75,7 +76,11 @@ export function groupMatchesDomain(
   providers: readonly SearchProvider[],
   domain: string,
 ): boolean {
-  return domain === 'all' || resolveGroupDomains(group, providers).includes(domain);
+  if (domain === 'all') {
+    return true;
+  }
+  const domains = resolveGroupDomains(group, providers);
+  return domains.includes('all') || domains.includes(domain);
 }
 
 export function countGroupItems(groups: readonly SearchGroup[]): number {

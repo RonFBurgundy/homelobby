@@ -24,7 +24,7 @@ export interface DetailOpenExtras {
 
 export interface DetailContext extends DetailOpenExtras {
   onClose(): void;
-  /** Replaces the open detail with another one (e.g. a recommendation). */
+  /** Pushes another detail window onto the stack (e.g. a recommendation or person). */
   openDetail(ref: DetailRef, extras?: DetailOpenExtras): void;
   readonly csrfToken: string | null;
   onNavigate(target: string): void;

@@ -104,6 +104,7 @@ export {
 } from './musicLibraryApi';
 export type { FetchMusicLibraryParams } from './musicLibraryApi';
 export { fetchCollectionGaps, refreshCollectionGaps } from './collectionGapsApi';
+export { fetchPerson, searchPeople } from './peopleApi';
 export {
   abortHistoryImport,
   fetchHistoryImportSources,

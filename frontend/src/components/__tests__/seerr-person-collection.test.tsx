@@ -4,7 +4,6 @@ import type { SeerrCollection, SeerrMediaItem, SeerrPersonDetail } from '@homelo
 import { fetchSeerrCollection, fetchSeerrPerson } from '../../services';
 import {
   SeerrCollectionRail,
-  SeerrPersonBody,
   otherCollectionParts,
   personLifeLine,
 } from '../views/requests';
@@ -64,20 +63,7 @@ describe('person and collection helpers', () => {
   });
 });
 
-describe('person and collection views', () => {
-  it('renders the person body with Back, bio, and Known for cards', () => {
-    const html = renderToStaticMarkup(
-      <SeerrPersonBody person={person} onBack={vi.fn()} onSelectTitle={vi.fn()} />,
-    );
-    expect(html).toContain('Jane Actor');
-    expect(html).toContain('Back');
-    expect(html).toContain('Born 1970-01-01 in London');
-    expect(html).toContain('Read more');
-    expect(html).toContain('Known for');
-    expect(html).toContain('First Film');
-    expect(html).toContain('Second Show');
-  });
-
+describe('collection view', () => {
   it('renders the collection rail without the current title', () => {
     const html = renderToStaticMarkup(
       <SeerrCollectionRail collection={collection} currentId={1} onSelectTitle={vi.fn()} />,

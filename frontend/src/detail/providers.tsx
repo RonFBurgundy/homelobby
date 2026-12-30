@@ -48,9 +48,11 @@ import {
   musicLibraryAlbumRef,
   musicLibraryArtistRef,
   musicRef,
+  personRef,
   requestItemFromSeed,
   seerrRef,
 } from './refs';
+import { createPeopleProvider } from './peopleProvider';
 import { findRequestSource, type RequestDetailSource } from './requestSources';
 import { trackseerrPlaylistSource } from './trackseerrPlaylistSource';
 import { createDetailRegistry, type DetailRegistry } from './registry';
@@ -361,6 +363,7 @@ function SeerrDetail({
       onSubmitRequest={submit}
       onRequestCancelled={deps.onChanged}
       onSelectRecommendation={(item) => ctx.openDetail(seerrRef(item.mediaType, item.id))}
+      onOpenPerson={(personId) => ctx.openDetail(personRef('seerr', String(personId)))}
       onViewRequest={ctx.onViewRequest}
     />
   );
@@ -431,6 +434,7 @@ function renderBookDetail(
       <BookDetailModal
         book={book}
         onClose={ctx.onClose}
+        onOpenDetail={ctx.openDetail}
         csrfToken={ctx.csrfToken}
         hasAudiobook={deps.hasAudiobookTitle(book.title)}
         audiobookLookupPending={deps.isAudiobookLookupPending(book.title)}
@@ -479,6 +483,7 @@ function renderAudiobookDetail(
       <AudiobookDetailModal
         item={item}
         onClose={ctx.onClose}
+        onOpenDetail={ctx.openDetail}
         csrfToken={ctx.csrfToken}
         hasEbook={deps.hasEbookTitle(item.title)}
         ebookLookupPending={deps.isEbookLookupPending(item.title)}
@@ -530,6 +535,7 @@ function createBookDiscoveryProvider(deps: DefaultDetailDeps): DetailProvider {
           <BookRequestModal
             book={book}
             csrfToken={ctx.csrfToken}
+            onOpenDetail={ctx.openDetail}
             canRequest={deps.bookDiscoverCanRequest}
             hasEbook={deps.hasEbookTitle(book.title)}
             hasAudiobook={deps.hasAudiobookTitle(book.title)}
@@ -1015,5 +1021,6 @@ export function createDefaultDetailRegistry(
   registry.register(createRequestsProvider(resolved));
   registry.register(createComicsProvider());
   registry.register(createPodcastsProvider());
+  registry.register(createPeopleProvider());
   return registry;
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { DetailRef } from '../detail';
 import type { FeatureRequirement } from '../features/availability';
 import type { LibraryFormatsLookup } from '../hooks/useLibraryFormats';
 import type {
@@ -32,6 +33,7 @@ export interface SearchRenderContext {
   readonly onOpenComic?: (series: ComicSeries) => void;
   readonly onOpenPodcast?: (podcast: PodcastSummary) => void;
   readonly onOpenDiscoverBook?: (book: BookDiscoverItem, kind: BookRequestKind) => void;
+  readonly onOpenPerson?: (ref: DetailRef) => void;
   readonly onRequestBook: (book: BookSearchResult, kind: BookRequestKind) => Promise<void>;
   readonly requestingBookId: string | null;
   readonly requestedBookIds: ReadonlySet<string>;

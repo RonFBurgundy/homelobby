@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, MoreVertical } from 'lucide-react';
+import { ConfirmButton } from './ConfirmButton';
 import { ToolButton } from './ToolButton';
 
 export interface OverflowMenuItem {
@@ -11,8 +12,10 @@ export interface OverflowMenuItem {
   readonly title?: string;
   readonly icon?: ReactNode;
   readonly variant?: 'default' | 'accent' | 'danger';
+  readonly confirm?: boolean;
+  readonly confirmLabel?: string;
   readonly disabled?: boolean;
-  readonly onSelect: () => void;
+  readonly onSelect: () => void | Promise<void>;
 }
 
 export interface OverflowMenuProps {
@@ -154,6 +157,33 @@ export function OverflowMenu({
 
   if (!allowSingleItemMenu && items.length === 1) {
     const only = items[0]!;
+    if (only.confirm) {
+      return (
+        <ConfirmButton
+          size="sm"
+          variant={only.variant ?? 'default'}
+          confirmLabel={only.confirmLabel ?? 'Are you sure?'}
+          ariaLabel={only.label}
+          title={only.title}
+          disabled={disabled || Boolean(only.disabled)}
+          onConfirm={only.onSelect}
+          className={`tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 h-8 min-h-0 shrink-0 px-2 sm:px-2.5 ${
+            only.variant === 'danger'
+              ? 'text-ink-secondary hover:text-status-error'
+              : only.variant === 'accent'
+                ? 'text-amber'
+                : 'text-ink-secondary hover:text-amber'
+          }${className ? ` ${className}` : ''}`}
+        >
+          {only.icon ? (
+            <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+              {only.icon}
+            </span>
+          ) : null}
+          <span className="hidden sm:inline">{only.label}</span>
+        </ConfirmButton>
+      );
+    }
     return (
       <ToolButton
         compact
@@ -269,6 +299,37 @@ export function OverflowMenu({
                 : item.variant === 'accent'
                   ? 'text-amber hover:bg-card-hover focus:bg-card-hover'
                   : 'text-ink hover:bg-card-hover focus:bg-card-hover';
+            const itemClass = `flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left text-xs focus:outline-none disabled:opacity-50 sm:min-h-[36px] ${itemToneClass}`;
+            if (item.confirm) {
+              return (
+                <ConfirmButton
+                  key={item.key}
+                  ref={(el) => {
+                    itemRefs.current[index] = el;
+                  }}
+                  role="menuitem"
+                  align="start"
+                  variant={item.variant ?? 'danger'}
+                  confirmLabel={item.confirmLabel ?? 'Are you sure?'}
+                  title={item.title}
+                  disabled={item.disabled}
+                  onConfirm={() => {
+                    const result = item.onSelect();
+                    if (result instanceof Promise) {
+                      return result.then(() => {
+                        close();
+                      });
+                    }
+                    close();
+                    return undefined;
+                  }}
+                  className={itemClass}
+                >
+                  {item.icon ? <span className="shrink-0" aria-hidden="true">{item.icon}</span> : null}
+                  <span className="min-w-0 flex-1 break-words">{item.label}</span>
+                </ConfirmButton>
+              );
+            }
             return (
               <button
                 key={item.key}
@@ -283,7 +344,7 @@ export function OverflowMenu({
                   item.onSelect();
                   close();
                 }}
-                className={`flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left text-xs focus:outline-none disabled:opacity-50 sm:min-h-[36px] ${itemToneClass}`}
+                className={itemClass}
               >
                 {item.icon ? <span className="shrink-0" aria-hidden="true">{item.icon}</span> : null}
                 <span className="min-w-0 flex-1 break-words">{item.label}</span>

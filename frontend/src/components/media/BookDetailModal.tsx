@@ -1,17 +1,19 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Layers, User } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
-import { postBookRequest } from '../../services';
+import { ApiError, postBookRequest } from '../../services';
 import { Modal, useToast } from '../ui';
 import { BookCover, BookCoverCard } from './BookCoverCard';
 import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
-import { TitleToolRow, bookActionTarget } from '../../actions';
+import { TitleToolRow, bookActionTarget, useOpenTitleDetail } from '../../actions';
+import { personRef, splitPersonNames, type DetailRef } from '../../detail';
 import { formatDateLabel } from '../../lib';
 import { cleanDescription } from './descriptionText';
 
 export interface BookDetailModalProps {
   readonly book: BookItem | null;
   readonly onClose: () => void;
+  readonly onOpenDetail?: (ref: DetailRef) => void;
   readonly onDownloadClick?: () => void;
   readonly csrfToken?: string | null;
   readonly hasAudiobook?: boolean;
@@ -64,6 +66,7 @@ function parsePublishYear(value: string | null | undefined): number | null {
 export function BookDetailModal({
   book,
   onClose,
+  onOpenDetail,
   onDownloadClick,
   csrfToken = null,
   hasAudiobook = false,
@@ -76,6 +79,8 @@ export function BookDetailModal({
   onOpenSimilarBook,
 }: BookDetailModalProps): JSX.Element | null {
   const toast = useToast();
+  const contextOpenDetail = useOpenTitleDetail();
+  const openDetail = onOpenDetail ?? contextOpenDetail;
   const [requestingAudiobook, setRequestingAudiobook] = useState<boolean>(false);
   const [audiobookRequested, setAudiobookRequested] = useState<boolean>(false);
 
@@ -104,12 +109,13 @@ export function BookDetailModal({
   const relatedSimilarBooks = (similarBooks ?? []).filter(
     (candidate) => candidate.id !== book.id && !seriesIdSet.has(candidate.id),
   );
-  const firstAuthor = book.authors[0]?.trim() ?? '';
+  const authors = splitPersonNames(book.authors);
+  const firstAuthor = authors[0] ?? '';
   const similarHeading = firstAuthor ? `More by ${firstAuthor}` : 'More by this author';
 
-  const handleRequestAudiobook = async (): Promise<void> => {
+  const handleRequestAudiobook = async (): Promise<boolean> => {
     if (!csrfToken || requestingAudiobook || audiobookRequested) {
-      return;
+      return false;
     }
     setRequestingAudiobook(true);
     try {
@@ -133,10 +139,15 @@ export function BookDetailModal({
       setAudiobookRequested(true);
       toast.success('Audiobook request submitted.');
       onAudiobookRequested?.();
+      return true;
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'already_requested') {
+        setAudiobookRequested(true);
+      }
       toast.error(
         err instanceof Error ? err.message : 'Unable to submit audiobook request.',
       );
+      return false;
     } finally {
       setRequestingAudiobook(false);
     }
@@ -151,6 +162,12 @@ export function BookDetailModal({
     onAudiobookRequested,
     onDownloadClick,
     seriesName: seriesTitle ?? book.seriesName ?? null,
+    ...(onOpenDetail
+      ? {
+          onOpenAuthor: (author: string) =>
+            onOpenDetail(personRef('book-authors', encodeURIComponent(author))),
+        }
+      : {}),
     onBeforeNavigate: onClose,
   });
 
@@ -174,8 +191,24 @@ export function BookDetailModal({
             <h4 className="text-base font-semibold text-ink">
               {book.title}
             </h4>
-            {book.authors.length > 0 && (
-              <p className="mt-0.5 text-xs text-amber">{book.authors.join(', ')}</p>
+            {authors.length > 0 && (
+              <p className="mt-0.5 text-xs text-amber">
+                {authors.map((author, idx) => (
+                  <Fragment key={`${author}-${idx}`}>
+                    {idx > 0 && ', '}
+                    <button
+                      type="button"
+                      aria-label={`Open ${author}`}
+                      onClick={() =>
+                        openDetail?.(personRef('book-authors', encodeURIComponent(author)))
+                      }
+                      className="text-left text-xs text-amber underline decoration-amber/40 underline-offset-2 transition-colors hover:text-ink hover:decoration-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
+                    >
+                      {author}
+                    </button>
+                  </Fragment>
+                ))}
+              </p>
             )}
             {book.published && (
               <p className="mt-0.5 text-micro text-ink-muted">

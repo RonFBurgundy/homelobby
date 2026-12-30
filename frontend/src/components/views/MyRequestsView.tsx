@@ -49,7 +49,7 @@ import {
   type UnifiedRequestItem,
 } from '../../requests';
 import {
-  ConfirmDialog,
+  ConfirmButton,
   ListRow,
   StatusChip,
   TabStrip,
@@ -267,7 +267,7 @@ export interface RequestGroupRowProps {
   readonly onToggle: (groupId: string) => void;
   readonly csrfToken?: string | null;
   readonly onOpenDetail?: (ref: DetailRef) => void;
-  readonly onCancelPending: (group: RequestGroupView<UnifiedRequestItem>) => void;
+  readonly onCancelPending: (group: RequestGroupView<UnifiedRequestItem>) => void | Promise<void>;
   readonly showRequester?: boolean;
   readonly highlighted?: boolean;
   readonly rowRef?: (el: HTMLLIElement | null) => void;
@@ -335,14 +335,20 @@ export function RequestGroupRow({
               onClick={() => onToggle(group.id)}
             />
             {cancellable > 0 && (
-              <ToolButton
+              <ConfirmButton
+                size="md"
                 variant="danger"
-                icon={<XCircle />}
-                label="Cancel pending"
                 busy={bulkCancelling}
                 busyLabel="Cancelling…"
-                onClick={() => onCancelPending(group)}
-              />
+                ariaLabel="Cancel pending"
+                onConfirm={() => onCancelPending(group)}
+                className="tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 min-h-[40px] sm:min-h-0 px-2.5 py-1 text-ink-secondary hover:text-status-error"
+              >
+                <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+                  <XCircle className="h-3.5 w-3.5" />
+                </span>
+                <span className="hidden sm:inline">Cancel pending</span>
+              </ConfirmButton>
             )}
           </ToolTray>
         }
@@ -383,8 +389,6 @@ export function MyRequestsView({
   const [cancelledKeys, setCancelledKeys] = useState<ReadonlySet<string>>(() => new Set<string>());
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set<string>());
   const [bulkCancellingId, setBulkCancellingId] = useState<string | null>(null);
-  const [confirmCancelGroup, setConfirmCancelGroup] =
-    useState<RequestGroupView<UnifiedRequestItem> | null>(null);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [pendingFocusKey, setPendingFocusKey] = useState<string | null>(null);
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
@@ -698,25 +702,14 @@ export function MyRequestsView({
     [loadRequests],
   );
 
-  const requestCancelPendingInGroup = useCallback(
-    (group: RequestGroupView<UnifiedRequestItem>): void => {
-      const targets = group.items.filter((i) => i.canCancel);
-      if (targets.length === 0) return;
-      setConfirmCancelGroup(group);
-    },
-    [],
-  );
-
   const executeCancelPendingInGroup = useCallback(
     async (group: RequestGroupView<UnifiedRequestItem>): Promise<void> => {
       const targets = group.items.filter((i) => i.canCancel);
       if (targets.length === 0) {
-        setConfirmCancelGroup(null);
         return;
       }
       if (!csrfToken) {
         toast.error('Session token missing. Please reload the page.');
-        setConfirmCancelGroup(null);
         return;
       }
       setBulkCancellingId(group.id);
@@ -751,7 +744,6 @@ export function MyRequestsView({
             );
           }
           setBulkCancellingId(null);
-          setConfirmCancelGroup(null);
         }
       }
     },
@@ -873,7 +865,7 @@ export function MyRequestsView({
                   onToggle={toggleGroup}
                   csrfToken={csrfToken}
                   onOpenDetail={(ref) => detailHost.openDetail(ref)}
-                  onCancelPending={requestCancelPendingInGroup}
+                  onCancelPending={executeCancelPendingInGroup}
                   showRequester={showRequester}
                   highlighted={highlightedKey === `group-${entry.group.id}`}
                   rowRef={(el) => setRowRef(`group-${entry.group.id}`, el)}
@@ -901,32 +893,6 @@ export function MyRequestsView({
           </div>
         )}
       </div>
-      <ConfirmDialog
-        open={confirmCancelGroup !== null}
-        title="Cancel pending requests"
-        message={
-          confirmCancelGroup !== null
-            ? (() => {
-                const count = confirmCancelGroup.items.filter((i) => i.canCancel).length;
-                return `Cancel ${count} pending ${count === 1 ? 'request' : 'requests'}?`;
-              })()
-            : ''
-        }
-        confirmLabel="Cancel pending"
-        cancelLabel="Keep requests"
-        tone="danger"
-        busy={confirmCancelGroup !== null && bulkCancellingId === confirmCancelGroup.id}
-        onConfirm={() => {
-          if (confirmCancelGroup !== null) {
-            void executeCancelPendingInGroup(confirmCancelGroup);
-          }
-        }}
-        onCancel={() => {
-          if (bulkCancellingId === null) {
-            setConfirmCancelGroup(null);
-          }
-        }}
-      />
       <DetailHost
         registry={detailRegistry}
         state={detailHost}

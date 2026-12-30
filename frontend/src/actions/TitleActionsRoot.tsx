@@ -36,15 +36,17 @@ export function TitleActionsRoot({
     [],
   );
 
-  const { openDetail } = host;
+  const { openDetail, closeAll } = host;
   useEffect(() => {
     const initial = takeInitialTitleLink();
     if (initial !== null) {
+      closeAll();
       openDetail(initial);
     }
     const onHashChange = (): void => {
       const ref = parseTitleLink(window.location.hash);
       if (ref === null) return;
+      closeAll();
       openDetail(ref);
       // The link has done its job; leave the URL on the page the app is showing.
       window.history.replaceState(
@@ -55,7 +57,7 @@ export function TitleActionsRoot({
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [openDetail]);
+  }, [openDetail, closeAll]);
 
   return (
     <TitleActionsProvider {...providerProps} openDetail={openDetail}>

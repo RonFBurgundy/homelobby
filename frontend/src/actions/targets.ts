@@ -60,7 +60,7 @@ export interface MusicDetailActionOptions {
   readonly requesting?: boolean;
   readonly requestedLocally?: boolean;
   readonly existingRequest?: RecentRequestItem;
-  readonly onRequestAlbum?: () => Promise<void>;
+  readonly onRequestAlbum?: () => Promise<void | boolean>;
   readonly onOpenArtist?: (artistId: string) => void;
   readonly onViewRequest?: () => void;
   readonly onFeedback?: (kind: MusicFeedbackKind, genre?: string) => void;
@@ -92,7 +92,7 @@ export interface MusicDiscoveryActionPayload extends MusicDiscoveryActionOptions
 export interface MusicDetailTrackActionOptions {
   readonly requesting?: boolean;
   readonly requested?: boolean;
-  readonly onRequest?: () => Promise<void>;
+  readonly onRequest?: () => Promise<void | boolean>;
 }
 
 export interface MusicDetailTrackActionPayload extends MusicDetailTrackActionOptions {
@@ -254,7 +254,7 @@ export interface BookActionOptions {
   readonly audiobookLookupPending?: boolean;
   readonly requestingAudiobook?: boolean;
   readonly audiobookRequested?: boolean;
-  readonly onRequestAudiobook?: () => void | Promise<void>;
+  readonly onRequestAudiobook?: () => void | boolean | Promise<void | boolean>;
   readonly onAudiobookRequested?: () => void;
   readonly onDownloadClick?: () => void;
   readonly sendingToEreader?: boolean;
@@ -275,7 +275,7 @@ export interface AudiobookActionOptions {
   readonly ebookLookupPending?: boolean;
   readonly requestingEbook?: boolean;
   readonly ebookRequested?: boolean;
-  readonly onRequestEbook?: () => void | Promise<void>;
+  readonly onRequestEbook?: () => void | boolean | Promise<void | boolean>;
   readonly onEbookRequested?: () => void;
   readonly onDownloadClick?: () => void;
   readonly onOpenSeries?: () => void;
@@ -305,7 +305,7 @@ export interface BookDiscoverActionOptions {
   readonly ebookRequested?: boolean;
   readonly audiobookRequested?: boolean;
   readonly note?: string;
-  readonly onRequest?: (kind: BookRequestKind) => void | Promise<void>;
+  readonly onRequest?: (kind: BookRequestKind) => void | boolean | Promise<void | boolean>;
   readonly onRequested?: (kind: BookRequestKind, book: BookDiscoverItem) => void;
   readonly existingRequest?: BookExistingRequestActionInfo;
   readonly onOpenSeries?: () => void;

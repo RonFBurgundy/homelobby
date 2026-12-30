@@ -111,6 +111,7 @@ interface FakeData {
 
 function fakeDeps(data: FakeData): SearchProviderDeps {
   return {
+    searchPeopleFn: vi.fn().mockResolvedValue({ people: [], sources: [] }),
     fetchMediaDiscoverFn: vi.fn().mockResolvedValue({
       configured: true,
       feed: 'trending',
@@ -321,6 +322,7 @@ describe('default search registry', () => {
 
   it('surfaces error when all 5 services fail', async () => {
     const result = await run('dune', {
+      searchPeopleFn: vi.fn().mockRejectedValue(new Error('Seerr down')),
       fetchMediaDiscoverFn: vi.fn().mockRejectedValue(new Error('Seerr down')),
       searchMusicUnifiedFn: vi.fn().mockRejectedValue(new Error('Music down')),
       fetchBooksFn: vi.fn().mockRejectedValue(new Error('Books down')),

@@ -1,11 +1,17 @@
 // @vitest-environment happy-dom
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AudiobookItem, BookItem, IssueProviderInfo, SavedItem } from '@homelobby/shared';
+import type {
+  AudiobookItem,
+  BookDiscoverItem,
+  BookItem,
+  IssueProviderInfo,
+  SavedItem,
+} from '@homelobby/shared';
 import { TitleActionsProvider } from '../../../actions';
 import { FeaturesProvider } from '../../../features';
 import { renderWithProviders, stubFetch } from '../../../test/dom';
-import { AudiobookDetailModal, BookDetailModal } from '../../media';
+import { AudiobookDetailModal, BookDetailModal, BookRequestModal } from '../../media';
 
 const BOOKS_ISSUE_PROVIDER: IssueProviderInfo = {
   id: 'books',
@@ -47,6 +53,20 @@ const SAMPLE_AUDIOBOOK: AudiobookItem = {
   coverUrl: '/api/audiobooks/ab-1/cover',
   addedAt: '2026-01-10T00:00:00.000Z',
   downloadUrl: '/api/audiobooks/ab-1/download',
+};
+
+const SAMPLE_DISCOVER_BOOK: BookDiscoverItem = {
+  id: 'hc-42',
+  title: 'Project Hail Mary',
+  authors: ['Andy Weir'],
+  year: 2021,
+  coverUrl: null,
+  description: 'Space rescue.',
+  rating: 4.8,
+  isbn: '9780593135204',
+  seriesName: 'Hail Mary',
+  seriesPosition: 1,
+  provider: 'hardcover',
 };
 
 function renderBookModal(options: {
@@ -104,6 +124,35 @@ function renderAudiobookModal() {
           onClose={vi.fn()}
           csrfToken="csrf-1"
           hasEbook={false}
+        />
+      </TitleActionsProvider>
+    </FeaturesProvider>,
+  );
+}
+
+function renderDiscoverBookModal(options: {
+  readonly hasEbook?: boolean;
+  readonly hasAudiobook?: boolean;
+} = {}) {
+  return renderWithProviders(
+    <FeaturesProvider available={new Set(['books', 'audiobooks', 'issues'])}>
+      <TitleActionsProvider
+        csrfToken="csrf-1"
+        userId={1}
+        username="alice"
+        isAdmin={false}
+        navigate={vi.fn()}
+        initialIssueProviders={[BOOKS_ISSUE_PROVIDER]}
+        initialSavedItems={[]}
+        initialQuotas={[]}
+        skipFetch
+      >
+        <BookRequestModal
+          book={SAMPLE_DISCOVER_BOOK}
+          csrfToken="csrf-1"
+          hasEbook={options.hasEbook ?? false}
+          hasAudiobook={options.hasAudiobook ?? false}
+          onClose={vi.fn()}
         />
       </TitleActionsProvider>
     </FeaturesProvider>,
@@ -286,5 +335,84 @@ describe('BookDetailModal and AudiobookDetailModal interactions', () => {
       name: 'Audiobook requested',
     }) as HTMLButtonElement;
     expect(requestedBtn.disabled).toBe(true);
+  });
+
+  it('discover book window shows both Request eBook and Request audiobook when neither is owned', async () => {
+    const { user } = renderDiscoverBookModal({ hasEbook: false, hasAudiobook: false });
+
+    expect(screen.getByRole('button', { name: 'Request eBook' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'More request options' }));
+    expect(await screen.findByRole('menuitem', { name: 'Request audiobook' })).toBeTruthy();
+  });
+
+  it('discover book window hides the request button for any already-owned format', () => {
+    stubFetch({
+      'GET /api/books': { configured: true, books: [], total: 0 },
+      'GET /api/audiobooks': { configured: true, items: [], total: 0 },
+    });
+
+    const { unmount: unmountEbookOwned } = renderDiscoverBookModal({
+      hasEbook: true,
+      hasAudiobook: false,
+    });
+    expect(screen.queryByRole('button', { name: 'Request eBook' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More request options' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Request audiobook' })).toBeTruthy();
+    unmountEbookOwned();
+
+    const { unmount: unmountAudioOwned } = renderDiscoverBookModal({
+      hasEbook: false,
+      hasAudiobook: true,
+    });
+    expect(screen.queryByRole('button', { name: 'Request audiobook' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More request options' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Request eBook' })).toBeTruthy();
+    unmountAudioOwned();
+
+    renderDiscoverBookModal({ hasEbook: true, hasAudiobook: true });
+    expect(screen.queryByRole('button', { name: 'Request eBook' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Request audiobook' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More request options' })).toBeNull();
+  });
+
+  it('Save audiobook toggles the bookmark (PUT then DELETE)', async () => {
+    const savedRecord: SavedItem = {
+      kind: 'audiobook',
+      itemId: 'ab-1',
+      title: 'Project Hail Mary',
+      authors: ['Andy Weir'],
+      coverUrl: '/api/audiobooks/ab-1/cover',
+      savedAt: '2026-01-01T00:00:00.000Z',
+    };
+    const { calls } = stubFetch({
+      'PUT /api/saved': { items: [savedRecord] },
+      'DELETE /api/saved/audiobook/ab-1': { items: [] },
+    });
+
+    const { user } = renderAudiobookModal();
+
+    await user.click(screen.getByRole('button', { name: 'Save audiobook' }));
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'PUT' && c.path === '/api/saved')).toBe(true);
+    });
+    const putCall = calls.find((c) => c.method === 'PUT' && c.path === '/api/saved')!;
+    expect(JSON.parse(String(putCall.init?.body))).toEqual({
+      kind: 'audiobook',
+      itemId: 'ab-1',
+      title: 'Project Hail Mary',
+      authors: ['Andy Weir'],
+      coverUrl: '/api/audiobooks/ab-1/cover',
+    });
+
+    const unsaveBtn = await screen.findByRole('button', { name: 'Remove from saved' });
+    await user.click(unsaveBtn);
+
+    await waitFor(() => {
+      expect(
+        calls.some((c) => c.method === 'DELETE' && c.path === '/api/saved/audiobook/ab-1'),
+      ).toBe(true);
+    });
+    expect(await screen.findByRole('button', { name: 'Save audiobook' })).toBeTruthy();
   });
 });

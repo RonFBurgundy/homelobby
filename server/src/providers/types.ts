@@ -191,6 +191,30 @@ export interface SeerrWatchedRequest {
   readonly updatedAt: string;
 }
 
+/** One person hit returned by a media backend's people search. */
+export interface MediaBackendPersonSearchHit {
+  readonly id: number;
+  readonly name: string;
+  readonly profileUrl: string | null;
+  readonly knownForDepartment: string | null;
+  readonly knownFor: readonly string[];
+}
+
+export interface MediaBackendPersonCastCredit extends SeerrMediaItem {
+  readonly character?: string | null;
+}
+
+export interface MediaBackendPersonCrewCredit extends SeerrMediaItem {
+  readonly job: string;
+  readonly jobTitle?: string | null;
+}
+
+export interface MediaBackendPersonCredits {
+  readonly person: SeerrPersonDetail;
+  readonly cast: ReadonlyArray<MediaBackendPersonCastCredit>;
+  readonly crew: ReadonlyArray<MediaBackendPersonCrewCredit>;
+}
+
 export interface MediaRequestProvider {
   readonly isConfigured: boolean;
   ensureAccount?(user: AuthUser): Promise<AccountLinkResult>;
@@ -211,6 +235,8 @@ export interface MediaRequestProvider {
   /** Titles similar to one movie/show (page 1 of Seerr's recommendations), with popularity. */
   listRecommendations(mediaType: MediaRequestType, tmdbId: number): Promise<SeerrRecommendation[]>;
   getPersonDetail(personId: number): Promise<SeerrPersonDetail | null>;
+  getPersonCredits?(personId: number): Promise<MediaBackendPersonCredits | null>;
+  searchPeople?(query: string): Promise<MediaBackendPersonSearchHit[]>;
   getCollection(collectionId: number): Promise<SeerrCollection | null>;
   createRequest(
     user: AuthUser,

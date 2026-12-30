@@ -16,6 +16,7 @@ import type { UseUnifiedSearchResult } from '../../hooks/useUnifiedSearch';
 import { useFocusedRow } from '../../hooks/useFocusedRow';
 import { useLibraryFormats, type LibraryFormatsLookup } from '../../hooks/useLibraryFormats';
 import { useToast } from '../ui';
+import type { DetailRef } from '../../detail';
 import {
   countDomainItems,
   groupMatchesDomain,
@@ -60,6 +61,7 @@ export interface DiscoverSearchResultsProps {
   readonly onOpenComic?: (series: ComicSeries) => void;
   readonly onOpenPodcast?: (podcast: PodcastSummary) => void;
   readonly onOpenDiscoverBook?: (book: BookDiscoverItem, kind: BookRequestKind) => void;
+  readonly onOpenPerson?: (ref: DetailRef) => void;
   readonly onRequestBook: (book: BookSearchResult, kind: BookRequestKind) => Promise<void>;
   readonly requestingBookId: string | null;
   readonly requestedBookIds: ReadonlySet<string>;
@@ -86,6 +88,7 @@ export function DiscoverSearchResults({
   onOpenComic,
   onOpenPodcast,
   onOpenDiscoverBook,
+  onOpenPerson,
   onRequestBook,
   requestingBookId,
   requestedBookIds,
@@ -167,6 +170,7 @@ export function DiscoverSearchResults({
     onOpenComic,
     onOpenPodcast,
     onOpenDiscoverBook,
+    onOpenPerson,
     onRequestBook,
     requestingBookId,
     requestedBookIds,

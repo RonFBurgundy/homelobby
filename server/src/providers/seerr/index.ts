@@ -74,6 +74,8 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
     getMediaSummary: media.getMediaSummary,
     listRecommendations: media.listRecommendations,
     getPersonDetail: media.getPersonDetail,
+    getPersonCredits: media.getPersonCredits,
+    searchPeople: media.searchPeople,
     getCollection: media.getCollection,
     createRequest: requests.createRequest,
     listRequests: requests.listRequests,

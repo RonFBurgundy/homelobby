@@ -18,16 +18,19 @@ import {
   TitleToolRow,
   musicDetailActionTarget,
   musicDetailTrackActionTarget,
+  useOpenTitleDetail,
 } from '../../../actions';
+import { musicRef } from '../../../detail';
 import { favoriteArtistsStore } from '../../music/favoriteArtistsStore';
 import {
   ArtistShowsSection,
   StoreLinksSection,
   releaseGroupMbidFromAlbumId,
 } from './MusicShowsAndStores';
-import { Modal, StatusChip } from '../../ui';
+import { Modal, StatusChip, useToast } from '../../ui';
 import { MusicArtistProfile, useMusicArtistProfile } from '../../music/artistProfile';
 import { formatTrackDurationPlaceholder as formatDuration } from '../../../lib';
+import { ApiError } from '../../../services';
 
 export type MusicDetailData = MusicDetailResponse & {
   readonly artistDiscoveryId?: string | null;
@@ -130,8 +133,19 @@ export function MusicDetailModal({
     favoriteArtistsStore.getSnapshot,
     favoriteArtistsStore.getSnapshot,
   );
+  const toast = useToast();
+  const openTitleDetail = useOpenTitleDetail();
+  const handleOpenArtist = (artistId: string): void => {
+    if (onOpenArtist) {
+      onOpenArtist(artistId);
+      return;
+    }
+    openTitleDetail?.(musicRef('artist', artistId));
+  };
   const [requestedTrackIds, setRequestedTrackIds] = useState<ReadonlySet<string>>(new Set());
   const [albumRequestedLocally, setAlbumRequestedLocally] = useState<boolean>(false);
+  const [localRequestingKey, setLocalRequestingKey] = useState<string | null>(null);
+  const effectiveRequestingId = requestingId ?? localRequestingKey;
 
   const focusedRef = useRef<HTMLLIElement | null>(null);
   const scrolledRef = useRef<boolean>(false);
@@ -150,6 +164,7 @@ export function MusicDetailModal({
   useEffect(() => {
     setRequestedTrackIds(new Set());
     setAlbumRequestedLocally(false);
+    setLocalRequestingKey(null);
   }, [detail?.id, detail?.kind]);
 
   if (!open) {
@@ -163,54 +178,88 @@ export function MusicDetailModal({
   const artistProfile = detail?.kind === 'artist' ? profileState.profile : null;
   const artistProfileLoading = detail?.kind === 'artist' && profileState.loading;
 
-  const handleRequestAlbum = async (): Promise<void> => {
+  const handleRequestAlbum = async (): Promise<boolean> => {
     if (!detail) {
-      return;
+      return false;
     }
     const key = `detail-album:${detail.id}`;
-    const ok = await onRequestCustom(
-      {
-        itemType: 'album',
-        title: detail.title,
-        artist: detail.artist ?? 'Unknown artist',
-        album: detail.title,
-        coverUrl: detail.coverUrl,
-        releaseDate: detail.releaseDate,
-        foreignId: detail.id,
-      },
-      key,
-    );
-    if (ok) {
-      setAlbumRequestedLocally(true);
+    if (effectiveRequestingId === key || albumRequestedLocally) {
+      return false;
+    }
+    setLocalRequestingKey(key);
+    try {
+      const ok = await onRequestCustom(
+        {
+          itemType: 'album',
+          title: detail.title,
+          artist: detail.artist ?? 'Unknown artist',
+          album: detail.title,
+          coverUrl: detail.coverUrl,
+          releaseDate: detail.releaseDate,
+          foreignId: detail.id,
+        },
+        key,
+      );
+      if (ok) {
+        setAlbumRequestedLocally(true);
+        toast.success(`Requested "${detail.title}".`);
+      } else {
+        toast.error('Unable to submit music request.');
+      }
+      return ok;
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'already_requested') {
+        setAlbumRequestedLocally(true);
+      }
+      throw err;
+    } finally {
+      setLocalRequestingKey((prev) => (prev === key ? null : prev));
     }
   };
 
-  const handleRequestTrack = async (track: MusicDetailTrack): Promise<void> => {
+  const handleRequestTrack = async (track: MusicDetailTrack): Promise<boolean> => {
     if (!detail) {
-      return;
+      return false;
     }
     const key = `detail-track:${track.id}`;
-    const ok = await onRequestCustom(
-      {
-        itemType: 'track',
-        title: track.title,
-        artist: detail.artist ?? 'Unknown artist',
-        album: detail.title,
-        coverUrl: detail.coverUrl,
-        releaseDate: detail.releaseDate,
-        foreignId: track.id,
-      },
-      key,
-    );
-    if (ok) {
-      setRequestedTrackIds((prev) => new Set(prev).add(track.id));
+    if (effectiveRequestingId === key || requestedTrackIds.has(track.id)) {
+      return false;
+    }
+    setLocalRequestingKey(key);
+    try {
+      const ok = await onRequestCustom(
+        {
+          itemType: 'track',
+          title: track.title,
+          artist: detail.artist ?? 'Unknown artist',
+          album: detail.title,
+          coverUrl: detail.coverUrl,
+          releaseDate: detail.releaseDate,
+          foreignId: track.id,
+        },
+        key,
+      );
+      if (ok) {
+        setRequestedTrackIds((prev) => new Set(prev).add(track.id));
+        toast.success(`Requested "${track.title}".`);
+      } else {
+        toast.error('Unable to submit music request.');
+      }
+      return ok;
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'already_requested') {
+        setRequestedTrackIds((prev) => new Set(prev).add(track.id));
+      }
+      throw err;
+    } finally {
+      setLocalRequestingKey((prev) => (prev === key ? null : prev));
     }
   };
 
   const detailActionTarget =
     detail !== null
       ? musicDetailActionTarget(detail, {
-          requesting: requestingId === `detail-album:${detail.id}`,
+          requesting: effectiveRequestingId === `detail-album:${detail.id}`,
           requestedLocally: albumRequestedLocally,
           ...(existingRequest ? { existingRequest } : {}),
           onRequestAlbum: handleRequestAlbum,
@@ -296,7 +345,7 @@ export function MusicDetailModal({
                       {detail.kind === 'album' && detail.artistDiscoveryId ? (
                         <button
                           type="button"
-                          onClick={() => onOpenArtist?.(detail.artistDiscoveryId ?? detail.id)}
+                          onClick={() => handleOpenArtist(detail.artistDiscoveryId ?? detail.id)}
                           aria-label="View artist"
                           className="text-left text-xs text-ink-secondary underline decoration-line underline-offset-2 transition-colors hover:text-amber hover:decoration-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
                         >
@@ -334,7 +383,7 @@ export function MusicDetailModal({
                   {detail.tracks.map((track, idx) => {
                     const isRequested = requestedTrackIds.has(track.id);
                     const chip = resolveStatusBadge(isRequested ? 'requested' : track.status);
-                    const busy = requestingId === `detail-track:${track.id}`;
+                    const busy = effectiveRequestingId === `detail-track:${track.id}`;
                     const trackNum = track.trackNumber ?? idx + 1;
                     const focused = hasFocused && track.id === focusTrackId;
 

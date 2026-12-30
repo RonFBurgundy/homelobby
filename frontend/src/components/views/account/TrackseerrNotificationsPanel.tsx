@@ -17,7 +17,7 @@ import {
   testTrackseerrNotificationChannel,
   updateTrackseerrNotificationPrefs,
 } from '../../../services/accountApi';
-import { ConfirmDialog, SettingsCard, ToggleRow } from '../../ui';
+import { ConfirmButton, SettingsCard, ToggleRow } from '../../ui';
 
 // Channel types that are configured with a single URL; TrackSeerr's other types need extra fields.
 const CHANNEL_TYPES = ['discord', 'webhook'] as const;
@@ -57,7 +57,6 @@ export function TrackseerrNotificationsView({
   const [channelName, setChannelName] = useState('');
   const [channelType, setChannelType] = useState<ChannelType>('discord');
   const [channelUrl, setChannelUrl] = useState('');
-  const [pendingRemove, setPendingRemove] = useState<TrackseerrNotificationChannelItem | null>(null);
 
   useEffect(() => {
     setPrefsDraft([...prefs]);
@@ -81,12 +80,6 @@ export function TrackseerrNotificationsView({
       setChannelName('');
       setChannelUrl('');
     }
-  };
-
-  const confirmRemove = async (): Promise<void> => {
-    if (!pendingRemove) return;
-    await onRemoveChannel(pendingRemove.id);
-    setPendingRemove(null);
   };
 
   return (
@@ -174,15 +167,18 @@ export function TrackseerrNotificationsView({
                         {ch.type}
                       </span>
                     </div>
-                    <button
-                      type="button"
+                    <ConfirmButton
+                      iconOnly
+                      variant="danger"
                       disabled={saving}
-                      onClick={() => setPendingRemove(ch)}
-                      aria-label={`Delete ${ch.name}`}
+                      ariaLabel={`Delete ${ch.name}`}
+                      onConfirm={async () => {
+                        await onRemoveChannel(ch.id);
+                      }}
                       className="rounded-ctl p-1 text-ink-secondary hover:bg-card-hover hover:text-status-error disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
+                    </ConfirmButton>
                   </li>
                 ))}
               </ul>
@@ -267,16 +263,6 @@ export function TrackseerrNotificationsView({
           </div>
         </div>
       )}
-
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        title="Remove channel"
-        message={`Remove the ${pendingRemove?.name ?? ''} channel? Notifications will no longer be sent to it.`}
-        confirmLabel="Remove"
-        busy={saving}
-        onConfirm={() => void confirmRemove()}
-        onCancel={() => setPendingRemove(null)}
-      />
     </SettingsCard>
   );
 }

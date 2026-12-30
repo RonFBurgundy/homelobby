@@ -119,6 +119,7 @@ const REQUESTABLE_BOOK: BookSearchResult = {
 
 function makeStubDeps(): SearchProviderDeps {
   return {
+    searchPeopleFn: async () => ({ people: [], sources: [] }),
     fetchMediaDiscoverFn: async () => ({
       configured: true,
       feed: 'trending',

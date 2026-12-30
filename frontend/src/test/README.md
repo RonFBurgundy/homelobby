@@ -13,3 +13,4 @@ Vitest defaults to `environment: 'node'`. Add the pragma at the top of any test 
 ## Helpers (`frontend/src/test/dom.tsx`)
 - `renderWithProviders(ui)` — wraps `ui` in `ToastProvider`, calls `@testing-library/react`'s `render`, and returns `{ user: userEvent.setup(), ...renderResult }`.
 - `stubFetch(routes)` — installs a `vi.fn` global `fetch` keyed by `"METHOD /path"` (e.g. `"POST /api/items"`), returns JSON responses, records all calls in `calls`, and throws on unmatched requests.
+- A route handler may return a `Response` to model failures; `errorResponse(status, message)` builds one.

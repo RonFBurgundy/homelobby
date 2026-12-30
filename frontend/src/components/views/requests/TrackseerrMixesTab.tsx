@@ -23,7 +23,7 @@ import { fetchFavoriteArtists, fetchTrackseerrScrobbles } from '../../../service
 import { keepInView } from '../../../lib';
 import { ArtistPickerModal, TasteSetupLine, type PickStep } from '../../music';
 import { needsListeningHistory } from './mixSetup';
-import { ConfirmDialog, ListRow, Modal, StatusChip, ToolButton, ToolTray, useToast } from '../../ui';
+import { ConfirmButton, ListRow, Modal, StatusChip, ToolButton, ToolTray, useToast } from '../../ui';
 import { MixEditorModal } from './MixEditorModal';
 import {
   MixPreviewPanel,
@@ -68,10 +68,8 @@ export function TrackseerrMixesTab({
   const [loading, setLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [historyPromptOpen, setHistoryPromptOpen] = useState<boolean>(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [panels, setPanels] = useState<Record<string, MixPanel>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editor, setEditor] = useState<EditorState>({ open: false });
   const [saving, setSaving] = useState<boolean>(false);
   const [lbConnected, setLbConnected] = useState<boolean | null>(null);
@@ -230,15 +228,13 @@ export function TrackseerrMixesTab({
   const handleDelete = async (mix: MusicMix): Promise<void> => {
     if (!csrfToken || busyId) return;
     setBusyId(mix.id);
-    setDeleteError(null);
     try {
       await deleteMusicMix(mix.id, csrfToken);
-      setConfirmDeleteId(null);
       setPanel(mix.id, null);
       setMixes((prev) => removeMix(prev, mix.id));
       toast.success('Mix deleted.');
     } catch (err: unknown) {
-      setDeleteError(mixErrorMessage(mixErrorCode(err)));
+      toast.error(mixErrorMessage(mixErrorCode(err)));
     } finally {
       setBusyId(null);
     }
@@ -277,7 +273,6 @@ export function TrackseerrMixesTab({
   };
 
   const atLimit = mixes.length >= maxMixes;
-  const confirmMix = mixes.find((m) => m.id === confirmDeleteId);
 
   const renderRow = (mix: MusicMix): JSX.Element => {
     const busy = busyId === mix.id;
@@ -318,15 +313,21 @@ export function TrackseerrMixesTab({
                 label="Edit"
                 onClick={() => setEditor({ open: true, mix })}
               />
-              <ToolButton
+              <ConfirmButton
+                size="md"
                 variant="danger"
-                icon={<Trash2 />}
-                label="Delete"
-                onClick={() => {
-                  setDeleteError(null);
-                  setConfirmDeleteId(mix.id);
-                }}
-              />
+                busy={busy}
+                busyLabel="Delete"
+                disabled={!csrfToken || busyId !== null}
+                ariaLabel="Delete"
+                onConfirm={() => handleDelete(mix)}
+                className="tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 min-h-[40px] sm:min-h-0 px-2.5 py-1 text-ink-secondary hover:text-status-error"
+              >
+                <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </span>
+                <span className="hidden sm:inline">Delete</span>
+              </ConfirmButton>
             </ToolTray>
           }
         />
@@ -440,21 +441,6 @@ export function TrackseerrMixesTab({
       ) : (
         <ul className="space-y-2">{mixes.map(renderRow)}</ul>
       )}
-
-      <ConfirmDialog
-        open={confirmMix !== undefined}
-        title="Delete mix"
-        message={`Delete ${confirmMix?.name ?? 'this mix'}? This cannot be undone.`}
-        busy={busyId !== null}
-        error={deleteError}
-        onConfirm={() => {
-          if (confirmMix) void handleDelete(confirmMix);
-        }}
-        onCancel={() => {
-          setConfirmDeleteId(null);
-          setDeleteError(null);
-        }}
-      />
 
       <MixEditorModal
         open={editor.open}

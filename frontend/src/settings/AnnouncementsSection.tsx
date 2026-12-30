@@ -8,7 +8,7 @@ import {
   updateAnnouncement,
 } from '../services/bannersApi';
 import { keepInView, removeById, replaceById } from '../lib';
-import { Field, ListRow, Modal, StatusChip, ToolButton, ToolTray, useToast } from '../components/ui';
+import { ConfirmButton, Field, ListRow, Modal, StatusChip, ToolButton, ToolTray, useToast } from '../components/ui';
 import { BANNER_TONES } from '../components/ui/BannerStack';
 import {
   EMPTY_ANNOUNCEMENT_DRAFT,
@@ -310,10 +310,10 @@ export function AnnouncementsSection({ csrfToken }: AnnouncementsSectionProps): 
       });
   };
 
-  const remove = (id: number): void => {
-    if (!csrfToken) return;
+  const remove = (id: number): Promise<void> => {
+    if (!csrfToken) return Promise.resolve();
     setSaving(true);
-    deleteAnnouncement(id, csrfToken)
+    return deleteAnnouncement(id, csrfToken)
       .then(() => {
         if (!mountedRef.current) return;
         const rowEl = rowRefs.current.get(id) ?? null;
@@ -415,14 +415,19 @@ export function AnnouncementsSection({ csrfToken }: AnnouncementsSectionProps): 
                         disabled={!canSave || saving}
                         onClick={() => toggleInlineEditor(a.id)}
                       />
-                      <ToolButton
-                        icon={<Trash2 className="h-3.5 w-3.5" />}
-                        label="Delete"
-                        ariaLabel={`Delete ${a.title}`}
+                      <ConfirmButton
+                        size="md"
                         variant="danger"
                         disabled={!canSave || saving}
-                        onClick={() => remove(a.id)}
-                      />
+                        ariaLabel={`Delete ${a.title}`}
+                        onConfirm={() => remove(a.id)}
+                        className="tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 min-h-[40px] sm:min-h-0 px-2.5 py-1 text-ink-secondary hover:text-status-error"
+                      >
+                        <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="hidden sm:inline">Delete</span>
+                      </ConfirmButton>
                     </ToolTray>
                   }
                 >

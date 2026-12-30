@@ -81,8 +81,6 @@ export {
 export {
   SeerrCollectionRail,
   SeerrCollectionSection,
-  SeerrPersonBody,
-  SeerrPersonView,
 } from './SeerrPersonCollection';
 export { otherCollectionParts, personLifeLine } from './seerrPersonCollection';
 export { bookDownloadView, type BookDownload, type BookDownloadView } from './bookDownload';

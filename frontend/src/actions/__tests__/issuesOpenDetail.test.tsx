@@ -121,15 +121,15 @@ describe('IssuesView title window host', () => {
     rowProps.onOpenTitle?.(issue);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith(bookIdRef('3'));
-    // The local useDetailHost state (slot 9) stays closed.
-    expect(states[9]).toBeNull();
+    // The local useDetailHost stack state (slot 9) stays empty.
+    expect(states[9]).toEqual([]);
   });
 
   it('falls back to a local DetailHost when rendered outside the provider', () => {
     const { rowProps, detailHosts, states } = renderIssuesView(null);
     expect(detailHosts).toBe(1);
     rowProps.onOpenTitle?.(issue);
-    expect(states[9]).toEqual({ ref: bookIdRef('3'), extras: {} });
+    expect(states[9]).toEqual([{ ref: bookIdRef('3'), extras: {} }]);
   });
 });
 

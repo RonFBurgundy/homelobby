@@ -7,6 +7,10 @@ import {
 import { createBannerRegistry } from '../services/banners/index.js';
 import type { BannerRegistryLogger } from '../services/banners/registry.js';
 import { createAuthProviderRegistry } from '../services/auth/registry.js';
+import { createAuthorInfoClient } from '../providers/authorInfo.js';
+import { createPersonSourceRegistry } from '../services/people/registry.js';
+import { createBookAuthorPersonSource } from '../services/people/sources/bookAuthors.js';
+import { createNarratorPersonSource } from '../services/people/sources/narrators.js';
 import { createUptimeSourceRegistry } from '../services/status/index.js';
 import { createCollectionGapSourceRegistry } from '../services/collectionGaps/registry.js';
 import { createMusicTasteSourceRegistry } from '../services/musicTaste/registry.js';
@@ -109,6 +113,44 @@ function registerCoreUserStats(registry: CapabilityRegistries['userStats'], shar
   );
 }
 
+/**
+ * Author pages combine whichever book libraries exist with Hardcover (optional token) and Open
+ * Library (keyless), so they belong to no single integration.
+ */
+function registerCoreBookAuthors(registries: CapabilityRegistries, shared: CapabilityShared): void {
+  const { core } = shared;
+  const { ebookLibrarySources, audiobookLibrarySources, personSources } = registries;
+  if (!ebookLibrarySources.active() && !audiobookLibrarySources.active()) return;
+  personSources.register(
+    createBookAuthorPersonSource({
+      ebooks: () => ebookLibrarySources.active(),
+      audiobooks: () => audiobookLibrarySources.active(),
+      bookSearch: (query, sort) => core.bookMetadata.search(query, sort),
+      authorInfo: createAuthorInfoClient({
+        config: core.config,
+        fetchImpl: core.fetchFor?.('book-authors') ?? ((input, init) => fetch(input, init)),
+        log: core.logger,
+      }),
+      log: core.logger,
+      features: core.features,
+    }),
+  );
+}
+
+/**
+ * Narrator pages come from whichever audiobook library is configured, so they belong to no single
+ * integration descriptor.
+ */
+function registerCoreAudiobookNarrators(registries: CapabilityRegistries): void {
+  const { audiobookLibrarySources, personSources } = registries;
+  if (!audiobookLibrarySources.active()) return;
+  personSources.register(
+    createNarratorPersonSource({
+      audiobooks: () => audiobookLibrarySources.active(),
+    }),
+  );
+}
+
 type Fillers = {
   readonly [K in keyof CapabilityRegistries]: (
     registry: CapabilityRegistries[K],
@@ -157,6 +199,7 @@ const fillers: Fillers = {
   uptimeSources: (r, d, s) => registerCapability(d, 'uptimeSources', r, s),
   bannerSources: (r, d, s) => registerCapability(d, 'bannerSources', r, s),
   authProviders: (r, d, s) => registerCapability(d, 'authProviders', r, s),
+  personSources: (r, d, s) => registerCapability(d, 'personSources', r, s),
 };
 
 /** Registries a caller supplies instead of the built ones; an undefined entry means "build it". */
@@ -220,6 +263,7 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
     uptimeSources: provided.uptimeSources ?? createUptimeSourceRegistry(),
     bannerSources: provided.bannerSources ?? createBannerRegistry(options.bannerLogger),
     authProviders: provided.authProviders ?? createAuthProviderRegistry(),
+    personSources: provided.personSources ?? createPersonSourceRegistry(),
   };
   return {
     registries,
@@ -291,6 +335,11 @@ export function createCapabilityRegistries(options: CapabilityRegistryOptions = 
       }
       if (!provided.authProviders) {
         fillers.authProviders(registries.authProviders, descriptors, shared, o);
+      }
+      if (!provided.personSources) {
+        fillers.personSources(registries.personSources, descriptors, shared, o);
+        registerCoreBookAuthors(registries, shared);
+        registerCoreAudiobookNarrators(registries);
       }
     },
   };

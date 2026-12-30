@@ -9,7 +9,11 @@ import {
   type IntegrationDescriptor,
 } from '../../integrations/index.js';
 import type { ProviderOverrides } from '../../providers/registry.js';
-import type { AudiobookshelfClient, BookLibraryProvider } from '../../providers/index.js';
+import type {
+  AudiobookshelfClient,
+  BookLibraryProvider,
+  BookMetadataProvider,
+} from '../../providers/index.js';
 import { createAvailabilityCheckerRegistry } from '../../services/availability/registry.js';
 import {
   createAudiobookshelfAvailabilityChecker,
@@ -80,6 +84,7 @@ export function createTestShared(options: TestSharedOptions = {}): CapabilitySha
     logger,
     bookReconciler: stubOf<BookReconciler>({ reconcile: vi.fn(), reconcileAllOpen: vi.fn(), confirmAvailable: vi.fn(), idle: vi.fn() }),
     libraryIndex: stubOf<LibraryIndexService>({ refresh: vi.fn() }),
+    bookMetadata: stubOf<BookMetadataProvider>({ search: vi.fn() }),
     notifications: stubOf<NotificationService>({ notify: vi.fn() }),
     requestSources: createRequestSourceRegistry(),
     bookFulfilment: createBookFulfilmentRegistry(),

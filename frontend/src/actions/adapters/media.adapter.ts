@@ -292,6 +292,7 @@ function resolveDetailActions(
         ariaLabel: 'Cancel request',
         icon: XCircle,
         variant: 'danger',
+        confirm: true,
         busy: Boolean(payload.cancelling),
         availability: { state: 'enabled' },
         surfaces: ['window'],
@@ -312,6 +313,9 @@ function resolveDetailActions(
     }
   } else if (isTvWithSeasons) {
     // TV titles with seasons always go through the inline season picker (no one-click whole-series or separate 4K button).
+    const hasPendingSeason = detail.seasons.some(
+      (s) => s.seasonNumber > 0 && s.status === 'pending',
+    );
     if (stdRequestable || fourKRequestable) {
       items.push({
         id: 'request',
@@ -334,6 +338,19 @@ function resolveDetailActions(
           ? { buttonRef: payload.requestButtonRef }
           : {}),
         ...(payload.onChooseSeasons ? { onRun: payload.onChooseSeasons } : {}),
+      });
+    } else if (hasPendingSeason) {
+      items.push({
+        id: 'request',
+        label: 'Requested',
+        ariaLabel: 'Requested',
+        icon: Check,
+        variant: 'accent',
+        active: true,
+        availability: { state: 'disabled', reason: 'Already requested' },
+        surfaces: ['window'],
+        group: 'request',
+        priority: 10,
       });
     }
 
@@ -572,6 +589,7 @@ function resolveMediaRequestRowActions(
       ariaLabel: 'Cancel',
       icon: XCircle,
       variant: 'danger',
+      confirm: true,
       busy: Boolean(payload.cancelling),
       availability: { state: 'enabled' },
       surfaces: ['row-tools'],
@@ -662,6 +680,7 @@ function resolveMediaRecentRequestActions(
         ariaLabel: 'Cancel request',
         icon: XCircle,
         variant: 'danger',
+        confirm: true,
         busy: Boolean(payload.cancelling),
         availability: { state: 'enabled' },
         surfaces: ['window'],

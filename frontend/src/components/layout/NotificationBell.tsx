@@ -24,7 +24,7 @@ import {
   type UnifiedInboxItem,
 } from '../../notifications';
 import { useHistoryLayer } from '../../hooks/useHistoryLayer';
-import { StatusChip, useToast } from '../ui';
+import { ConfirmButton, StatusChip, useToast } from '../ui';
 
 export interface NotificationBellProps {
   readonly csrfToken: string | null;
@@ -447,15 +447,16 @@ function NotificationBellInner({
                             </button>
                           )}
                           {canRemove && (
-                            <button
-                              type="button"
+                            <ConfirmButton
+                              iconOnly
+                              variant="danger"
                               disabled={mutating || !csrfToken}
-                              onClick={() => void handleDelete(item.key)}
-                              aria-label={`Delete ${item.title}`}
+                              onConfirm={() => handleDelete(item.key)}
+                              ariaLabel={`Delete ${item.title}`}
                               className="rounded-ctl p-1 text-ink-secondary hover:bg-line-subtle hover:text-status-error disabled:opacity-50"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
+                            </ConfirmButton>
                           )}
                         </div>
                       </div>

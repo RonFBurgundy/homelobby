@@ -51,6 +51,7 @@ describe('search registry', () => {
   it('builds domain chips from providers with a label fallback', () => {
     const registry = createDefaultSearchRegistry();
     expect(listSearchDomains(registry.list(ALL_FEATURES)).map((c) => c.label)).toEqual([
+      'People',
       'Movies & TV',
       'Music',
       'Books',
@@ -129,6 +130,7 @@ describe('createSearchSession', () => {
 describe('extension without core edits (fakeflix)', () => {
   it('shows a newly registered provider under all and its own domain chip', async () => {
     const registry = createDefaultSearchRegistry({
+      searchPeopleFn: vi.fn().mockResolvedValue({ people: [], sources: [] }),
       fetchMediaDiscoverFn: vi.fn().mockResolvedValue({ configured: false }),
       searchMusicUnifiedFn: vi.fn().mockResolvedValue({ configured: false }),
       fetchMusicLibraryAlbumsFn: vi.fn().mockResolvedValue({ configured: false, items: [], hasMore: false }),
@@ -193,11 +195,11 @@ describe('feature-gated search providers', () => {
 
   it.each([
     ['no features (Plex only)', features(), []],
-    ['movies_tv', features(FEATURE_IDS.moviesTv), ['seerr-media']],
-    ['music', features(FEATURE_IDS.music), ['trackseerr-music']],
-    ['music_library', features(FEATURE_IDS.musicLibrary), ['music-library']],
-    ['books', features(FEATURE_IDS.books), ['calibre-web-books', 'book-requests']],
-    ['audiobooks', features(FEATURE_IDS.audiobooks), ['audiobookshelf', 'book-requests']],
+    ['movies_tv', features(FEATURE_IDS.moviesTv), ['people', 'seerr-media']],
+    ['music', features(FEATURE_IDS.music), ['people', 'trackseerr-music']],
+    ['music_library', features(FEATURE_IDS.musicLibrary), ['people', 'music-library']],
+    ['books', features(FEATURE_IDS.books), ['people', 'calibre-web-books', 'book-requests']],
+    ['audiobooks', features(FEATURE_IDS.audiobooks), ['people', 'audiobookshelf', 'book-requests']],
     ['comics', features(FEATURE_IDS.comics), ['library-comics']],
     ['podcasts', features(FEATURE_IDS.podcasts), ['library-podcasts']],
     ['stats only', features(FEATURE_IDS.stats), []],
@@ -207,6 +209,7 @@ describe('feature-gated search providers', () => {
 
   it('lists everything when every feature is available', () => {
     expect(listed(ALL_FEATURES)).toEqual([
+      'people',
       'seerr-media',
       'trackseerr-music',
       'music-library',
@@ -220,6 +223,7 @@ describe('feature-gated search providers', () => {
 
   it('never calls the search of an unavailable provider', async () => {
     const fns = {
+      searchPeopleFn: vi.fn(),
       fetchMediaDiscoverFn: vi.fn(),
       searchMusicUnifiedFn: vi.fn(),
       fetchMusicLibraryAlbumsFn: vi.fn(),

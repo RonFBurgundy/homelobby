@@ -139,7 +139,13 @@ import { registerBrandingRoutes } from './routes/branding.js';
 import { createBrandingAssets } from './services/brandingAssets.js';
 import { registerRecommendationsRoutes } from './routes/recommendations.js';
 import { registerActivityRoutes } from './routes/activity.js';
+import { registerPeopleRoutes } from './routes/people.js';
 import { registerStatsRoutes } from './routes/stats.js';
+import {
+  createPeopleService,
+  type PersonSource,
+  type PersonSourceRegistry,
+} from './services/people/index.js';
 import {
   createActivityService,
   createActivitySourceRegistry,
@@ -346,6 +352,10 @@ export interface BuildAppOptions {
   readonly extraBannerSources?: readonly BannerSource[];
   /** Extra activity sources registered after the built-in local, request, and watch ones (tests). */
   readonly extraActivitySources?: readonly ActivitySource[];
+  /** Override the person source registry (tests register extra sources). */
+  readonly personSources?: PersonSourceRegistry;
+  /** Extra person sources registered after the built-in integration adapters (tests). */
+  readonly extraPersonSources?: readonly PersonSource[];
   /** Extra setup sources registered after the built-in onboarding, linked-accounts, and local ones (tests). */
   readonly extraSetupSources?: readonly SetupSource[];
   /** Extra title-link adapters registered after the built-in ones (tests register fakes). */
@@ -374,6 +384,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   const app = Fastify({
     trustProxy: config.trustProxy,
+    // People ids are encoded names and may be 300 characters; the router's default cap is 100.
+    routerOptions: { maxParamLength: 300 },
     logController: new LogController({ disableRequestLogging: true }),
     logger:
       options.logger === false
@@ -675,6 +687,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       watchlistSources: options.watchlistSources,
       watchlistImports: options.watchlistImports,
       onboarding: options.onboardingRegistry,
+      personSources: options.personSources,
     },
   });
   const { registries } = capabilities;
@@ -768,6 +781,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     logger: app.log,
     bookReconciler,
     libraryIndex,
+    bookMetadata: providers.bookMetadata,
     notifications: notificationService,
     requestSources: registries.requestSources,
     bookFulfilment: registries.bookFulfilment,
@@ -991,6 +1005,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const setup = createSetupService({ registry: setupRegistry, log: app.log });
 
   await registerActivityRoutes(app, { db, activity, setup, sessionSecret: config.sessionSecret });
+
+  for (const source of options.extraPersonSources ?? []) {
+    registries.personSources.register(source);
+  }
+  const people = createPeopleService({ registry: registries.personSources, log: app.log, features });
+  await registerPeopleRoutes(app, { db, people, sessionSecret: config.sessionSecret });
 
   await registerStatsRoutes(app, {
     db,

@@ -30,6 +30,13 @@ export interface FetchCall {
 export type FetchRouteHandler = (init: RequestInit | undefined) => unknown | Promise<unknown>;
 export type FetchRoutes = Record<string, unknown | FetchRouteHandler>;
 
+export function errorResponse(status: number, error: string): Response {
+  return new Response(JSON.stringify({ error }), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 export interface StubFetchResult {
   calls: FetchCall[];
   mock: ReturnType<typeof vi.fn<typeof fetch>>;
@@ -68,6 +75,9 @@ export function stubFetch(routes: FetchRoutes): StubFetchResult {
       typeof handler === 'function'
         ? await (handler as FetchRouteHandler)(init)
         : handler;
+
+    // A route may return a ready-made Response to model a server error.
+    if (body instanceof Response) return body;
 
     return new Response(JSON.stringify(body), {
       status: 200,

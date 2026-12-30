@@ -107,6 +107,8 @@ GET /api/music-library/:sourceId/cover/:coverId
 GET /api/music-library/albums
 GET /api/music-library/artists
 GET /api/onboarding/cards
+GET /api/people/:sourceId/:id
+GET /api/people/search
 GET /api/podcasts
 GET /api/podcasts/:sourceId/:podcastId
 GET /api/podcasts/:sourceId/:podcastId/cover

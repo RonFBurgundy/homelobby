@@ -9,6 +9,8 @@ import type {
 import type {
   AudiobookCoverPayload,
   AudiobookDownloadStreamPayload,
+  AudiobookItemsPage,
+  AudiobookItemsPageParams,
   BookCoverPayload,
   BookCoverSize,
   BookDownloadPayload,
@@ -50,6 +52,8 @@ export interface AudiobookLibrarySource {
   readonly label: string;
   isAvailable(): boolean;
   listAudiobooks(params?: ListAudiobooksParams): Promise<AudiobooksResponse>;
+  /** Pages through the whole library. */
+  listItemsPage?(params: AudiobookItemsPageParams): Promise<AudiobookItemsPage>;
   listCollections?(): Promise<AudiobookCollectionsResponse>;
   fetchCover(itemId: string): Promise<AudiobookCoverPayload | null>;
   fetchDownloadStream(

@@ -366,7 +366,9 @@ describe('Shared media primitives', () => {
     expect(modalHtml).toContain('The Martian');
     expect(modalHtml).toContain('A Novel');
     expect(modalHtml).toContain('Andy Weir');
-    expect(modalHtml).toContain('Narrated by R.C. Bray');
+    expect(modalHtml).toContain('Narrated by ');
+    expect(modalHtml).toContain('aria-label="Open R.C. Bray"');
+    expect(modalHtml).toContain('R.C. Bray');
     expect(modalHtml).toContain('Mars #1');
     expect(modalHtml).toContain('10h 53m');
     expect(modalHtml).toContain('26 chapters');
