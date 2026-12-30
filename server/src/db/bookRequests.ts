@@ -66,6 +66,8 @@ function mapBookRequestRow(row: BookRequestRow, viewerUserId?: number): BookRequ
     status: statusParsed.success ? statusParsed.data : 'pending',
     note: row.note,
     download: null,
+    canCancel: false,
+    cancelRemovesRecordOnly: false,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

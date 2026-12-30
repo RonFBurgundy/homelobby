@@ -30,6 +30,7 @@ afterEach(async () => {
   app = undefined;
   db?.close();
   db = undefined;
+  vi.unstubAllGlobals();
 });
 
 function testConfig() {
@@ -120,6 +121,16 @@ async function setupApp(options: {
   readonly trackseerr?: MusicRequestProvider;
   readonly audiobookshelf?: AudiobookshelfClient;
 }) {
+  // Stub global fetch so core-registered book-authors never hits live Open Library in tests.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({ docs: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    ),
+  );
   const cfg = testConfig();
   db = openDatabase(':memory:');
   const user = upsertUser(db, {

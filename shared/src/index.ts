@@ -726,6 +726,8 @@ export const SeerrRequestRecordSchema = z.object({
   seasons: z.array(z.number().int().positive()),
   requestedBy: z.string().nullable(),
   requestedByViewer: z.boolean().optional(),
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
   createdAt: z.string(),
 });
 export type SeerrRequestRecord = z.infer<typeof SeerrRequestRecordSchema>;
@@ -901,6 +903,8 @@ export const MusicRequestRecordSchema = z.object({
   status: z.string(),
   currentQuality: z.string().nullable(),
   statusMessage: z.string().nullable(),
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
   createdAt: z.string(),
   group: RequestGroupSchema.nullable(),
 });
@@ -1297,6 +1301,8 @@ export const BookRequestRecordSchema = z.object({
     })
     .nullable()
     .default(null),
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -2628,6 +2634,9 @@ export const RecentRequestItemSchema = z.object({
   imageUrl: z.string().nullable(),
   status: RecentRequestStatusSchema,
   requestedBy: z.string().nullable(),
+  requestedByViewer: z.boolean().optional(),
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
   createdAt: z.string(),
   group: RecentRequestGroupSchema.nullable().default(null),
   book: RecentRequestBookSchema.nullable().default(null),

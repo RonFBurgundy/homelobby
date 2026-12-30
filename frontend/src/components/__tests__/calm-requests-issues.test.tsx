@@ -239,6 +239,8 @@ describe('RequestDetailModal calm UI', () => {
     imageUrl: null,
     status: 'processing',
     requestedBy: 'alice',
+    canCancel: false,
+    cancelRemovesRecordOnly: false,
     createdAt: '2026-01-01T00:00:00Z',
     group: { id: 'playlist:p1', kind: 'playlist', label: 'Mix', count: 2, availableCount: 1 },
     book: null,

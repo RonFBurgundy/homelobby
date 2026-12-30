@@ -14,6 +14,7 @@ DELETE /api/admin/upgrades/goals/:id
 DELETE /api/books/bookmarks/:bookId
 DELETE /api/books/ereaders/:id
 DELETE /api/requests/books/:id
+DELETE /api/requests/item/:sourceId/:itemId
 DELETE /api/requests/media/requests/:id
 DELETE /api/requests/music/concerts/saved/:eventId
 DELETE /api/requests/music/mixes/:id

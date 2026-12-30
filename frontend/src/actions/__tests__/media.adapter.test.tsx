@@ -151,6 +151,8 @@ const PENDING_TV_REQUEST_ITEM: RecentRequestItem = {
   imageUrl: null,
   status: 'pending',
   requestedBy: 'alice',
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2026-01-01T00:00:00.000Z',
   group: null,
   book: null,
@@ -168,6 +170,8 @@ const PENDING_TV_RECORD: SeerrRequestRecord = {
   is4k: false,
   seasons: [1],
   requestedBy: 'alice',
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 

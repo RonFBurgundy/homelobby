@@ -343,6 +343,8 @@ describe('reportIssueAdapter', () => {
     imageUrl: null,
     status: 'available',
     requestedBy: 'alice',
+    canCancel: false,
+    cancelRemovesRecordOnly: false,
     createdAt: '2026-01-01T00:00:00Z',
     group: null,
     book: null,

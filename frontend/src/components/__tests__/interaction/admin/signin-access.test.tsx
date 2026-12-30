@@ -338,7 +338,7 @@ describe('FeatureAccessSection interactions', () => {
     expect(await screen.findByText('Select a user to manage feature access.')).toBeTruthy();
 
     // Admin user's switches are disabled
-    await user.click(screen.getByRole('button', { name: 'alice' }));
+    await user.click(await screen.findByRole('button', { name: 'alice' }));
     const adminList = screen.getByRole('list', { name: 'Denied features for alice' });
     const adminSwitches = within(adminList).getAllByRole('switch') as HTMLButtonElement[];
     expect(adminSwitches.every((sw) => sw.disabled)).toBe(true);

@@ -70,6 +70,8 @@ export function mapRawRequestItem(
     seasons,
     requestedBy,
     requestedByViewer,
+    canCancel: false,
+    cancelRemovesRecordOnly: false,
     createdAt:
       typeof item.createdAt === 'string' && item.createdAt.length > 0
         ? item.createdAt

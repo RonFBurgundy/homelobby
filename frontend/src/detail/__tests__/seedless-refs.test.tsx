@@ -251,6 +251,8 @@ const REQUEST_ITEM: RecentRequestItem = {
   imageUrl: null,
   status: 'pending',
   requestedBy: 'alice',
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2026-01-01T00:00:00Z',
   group: null,
   book: null,

@@ -177,6 +177,8 @@ describe('report descriptors', () => {
       imageUrl: null,
       status: 'pending',
       requestedBy: 'alice',
+      canCancel: false,
+      cancelRemovesRecordOnly: false,
       createdAt: '2026-01-01T00:00:00Z',
       group: null,
       book: { requestId: 1, kind: 'ebook', authors: ['Frank Herbert'], publishYear: 1965, isbn: null },

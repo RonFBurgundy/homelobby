@@ -2,7 +2,36 @@ import type { AuthUser, RecentRequestItem, RequestStatus } from '@homelobby/shar
 import type { FeatureScoped } from '../features/visibility.js';
 
 /** A recent request as a source returns it, before the feed stamps the producing source's id. */
-export type SourceRecentRequestItem = Omit<RecentRequestItem, 'sourceId'>;
+export type SourceRecentRequestItem = Omit<
+  RecentRequestItem,
+  'sourceId' | 'canCancel' | 'cancelRemovesRecordOnly'
+> & {
+  readonly canCancel?: boolean;
+  readonly cancelRemovesRecordOnly?: boolean;
+};
+
+export type RequestCancelRefusalStatus = 400 | 403 | 404 | 409 | 502;
+
+/**
+ * Typed refusal thrown by `RequestSource.cancelRequest`. The generic DELETE route maps
+ * `status` and `message` directly to the HTTP response, so `message` must be safe for users.
+ */
+export class RequestCancelRefusal extends Error {
+  readonly status: RequestCancelRefusalStatus;
+  readonly code: string;
+
+  constructor(status: RequestCancelRefusalStatus, code: string, message: string) {
+    super(message);
+    this.name = 'RequestCancelRefusal';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export interface RequestCancelContext {
+  readonly viewer: AuthUser;
+  readonly itemId: string;
+}
 
 /** Minimal structured logger; Fastify's logger satisfies it. */
 export interface RequestSourceLogger {
@@ -67,6 +96,8 @@ export interface RequestSource extends FeatureScoped {
   listForWatch?(ctx: RequestWatchContext): Promise<WatchedRequest[]>;
   /** Items without `sourceId`: the feed stamps it with this source's `id`. */
   listRecent(ctx: RequestSourceContext): Promise<SourceRecentRequestItem[]>;
+  /** Cancels a request emitted by `listRecent`. Throws `RequestCancelRefusal` on refusal. */
+  cancelRequest?(ctx: RequestCancelContext): Promise<void>;
 }
 
 export interface RequestSourceRegistry {

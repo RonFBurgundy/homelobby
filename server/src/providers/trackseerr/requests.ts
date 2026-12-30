@@ -158,6 +158,8 @@ export function createTrackseerrRequests(ctx: TrackseerrContext) {
         status: typeof raw.status === 'string' && raw.status.length > 0 ? raw.status : 'pending',
         currentQuality: normalizeOptionalString(raw.current_quality),
         statusMessage: normalizeOptionalString(raw.status_message),
+        canCancel: false,
+        cancelRemovesRecordOnly: false,
         createdAt: typeof raw.created_at === 'string' ? raw.created_at : '',
         group: normalizeRequestGroup(raw),
       });

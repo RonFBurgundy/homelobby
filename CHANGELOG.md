@@ -29,6 +29,10 @@ heading becomes the version and date.
 
 ### Fixed
 
+- When a confirm button is too small to fit "Are you sure?", it now says "Sure?" instead of getting cut off.
+- Admins cancelling someone else's pending movie or TV request on the Requests page no longer fails. Ombi no longer lets people delete their own declined requests.
+- Request buttons with extra options now keep the second-tap confirm for anything that can't be undone.
+- Errors when requesting from an artist page now show a message, and "Request all missing" keeps going past an album that fails.
 - The Music page no longer tells someone whose account isn't linked to TrackSeerr to set server settings. It asks them to contact the server admin instead.
 - Requesting something that's already been requested now says so, instead of showing a generic error. Quota and permission refusals show the reason too.
 - Watch history no longer fails for people with a stream in progress.

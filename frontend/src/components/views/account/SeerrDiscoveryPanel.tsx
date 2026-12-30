@@ -14,7 +14,7 @@ const LANGUAGES: readonly string[] = [
 
 /** Region and language for the movies and shows discovery rows; loads and saves its own settings. */
 export function SeerrDiscoveryPanel({ csrfToken }: AccountPanelProps): JSX.Element {
-  const formId = useId();
+  const formId = useId().replace(/:/g, '');
   const toast = useToast();
   const [region, setRegion] = useState('');
   const [language, setLanguage] = useState('');

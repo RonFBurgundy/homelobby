@@ -36,6 +36,8 @@ function mediaRecord(over: Partial<SeerrRequestRecord>): SeerrRequestRecord {
     is4k: false,
     seasons: [],
     requestedBy: 'sam',
+    canCancel: false,
+    cancelRemovesRecordOnly: false,
     createdAt: '2026-03-01T00:00:00Z',
     ...over,
   };
@@ -63,6 +65,8 @@ function musicRecord(over: Partial<MusicRequestRecord>): MusicRequestRecord {
     status: 'pending',
     currentQuality: null,
     statusMessage: null,
+    canCancel: false,
+    cancelRemovesRecordOnly: false,
     createdAt: '2026-02-01T00:00:00Z',
     group: null,
     ...over,
@@ -83,6 +87,8 @@ const BOOK_RECORD: BookRequestRecord = {
   status: 'pending',
   note: '',
   download: null,
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
 };

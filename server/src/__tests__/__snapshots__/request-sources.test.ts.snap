@@ -13,6 +13,8 @@ exports[`request source registry > keeps the three-source response identical (sn
     "imageUrl": null,
     "status": "pending",
     "requestedBy": "bob",
+    "canCancel": false,
+    "cancelRemovesRecordOnly": false,
     "createdAt": "NOW",
     "group": null,
     "book": {
@@ -36,6 +38,8 @@ exports[`request source registry > keeps the three-source response identical (sn
     "imageUrl": "https://img.example.com/pl.jpg",
     "status": "pending",
     "requestedBy": "alice",
+    "canCancel": false,
+    "cancelRemovesRecordOnly": false,
     "createdAt": "2025-12-15T05:00:00.000Z",
     "group": {
       "id": "playlist:p1",
@@ -57,6 +61,8 @@ exports[`request source registry > keeps the three-source response identical (sn
     "imageUrl": null,
     "status": "pending",
     "requestedBy": "bob",
+    "canCancel": false,
+    "cancelRemovesRecordOnly": false,
     "createdAt": "2025-12-15T03:00:00.000Z",
     "group": null,
     "book": null
@@ -72,6 +78,8 @@ exports[`request source registry > keeps the three-source response identical (sn
     "imageUrl": null,
     "status": "available",
     "requestedBy": "alice",
+    "canCancel": false,
+    "cancelRemovesRecordOnly": false,
     "createdAt": "2025-12-15T02:00:00.000Z",
     "group": null,
     "book": null
@@ -87,6 +95,9 @@ exports[`request source registry > keeps the three-source response identical (sn
     "imageUrl": "https://image.tmdb.org/t/p/w342/got.jpg",
     "status": "processing",
     "requestedBy": "bob",
+    "requestedByViewer": false,
+    "canCancel": true,
+    "cancelRemovesRecordOnly": true,
     "createdAt": "2025-12-15T01:00:00.000Z",
     "group": null,
     "book": null

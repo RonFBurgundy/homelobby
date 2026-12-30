@@ -1,16 +1,21 @@
-import type {
-  AuthUser,
-  CreateMediaRequestResponse,
-  MediaAvailabilityStatus,
-  MediaRequestType,
-  SeerrDiscoverResponse,
-  SeerrHomeResponse,
-  SeerrRequestRecord,
-  SeerrRequestStatus,
-  SeerrRequestsListResponse,
+import {
+  createDefaultRequestStatusRegistry,
+  type AuthUser,
+  type CreateMediaRequestResponse,
+  type MediaAvailabilityStatus,
+  type MediaRequestType,
+  type RequestStatus,
+  type SeerrDiscoverResponse,
+  type SeerrHomeResponse,
+  type SeerrRequestRecord,
+  type SeerrRequestStatus,
+  type SeerrRequestsListResponse,
 } from '@homelobby/shared';
 import type { OmbiClient, OmbiRequest, OmbiUser } from '../../../providers/ombi.js';
+import { decideCancel, type CancelDecision } from '../../requests/cancelPolicy.js';
 import { MediaBackendRefusal, type MediaRequestBackend } from '../types.js';
+
+const requestStatusRegistry = createDefaultRequestStatusRegistry();
 
 /** Lower than Seerr's 10 when an admin sets `OMBI_PREFERRED`. */
 export const OMBI_MEDIA_BACKEND_PRIORITY = 20;
@@ -71,7 +76,70 @@ function ombiMediaStatus(request: OmbiRequest): MediaAvailabilityStatus {
   return 'pending';
 }
 
-function toRecord(request: OmbiRequest, requestedByViewer = false): SeerrRequestRecord {
+export function ombiNormalizedStatus(request: OmbiRequest): RequestStatus {
+  return requestStatusRegistry.map('ombi', {
+    approved: request.approved,
+    available: request.available,
+    denied: request.denied,
+    partlyAvailable: request.partlyAvailable,
+  });
+}
+
+export function isOmbiRequestOwner(request: OmbiRequest, ombiUser: OmbiUser | null): boolean {
+  if (!ombiUser) return false;
+  if (ombiUser.id.length > 0 && request.ownerId === ombiUser.id) return true;
+  return (
+    request.ownerName !== null &&
+    request.ownerName.toLowerCase() === ombiUser.userName.toLowerCase()
+  );
+}
+
+export function ombiCancelDecision(input: {
+  readonly isAdmin: boolean;
+  readonly isOwner: boolean;
+  readonly request: OmbiRequest;
+}): CancelDecision {
+  return decideCancel({
+    isAdmin: input.isAdmin,
+    isOwner: input.isOwner,
+    status: ombiNormalizedStatus(input.request),
+    backendCanStop: true,
+  });
+}
+
+export async function deleteOmbiRequest(
+  ombi: OmbiClient,
+  user: AuthUser,
+  requestId: number,
+): Promise<{ readonly ok: true }> {
+  const decoded = decodeOmbiRequestId(requestId);
+  if (!decoded) throw new MediaBackendRefusal(404, 'not_found', 'Request not found');
+  const isAdmin = user.role === 'admin';
+  const owner = isAdmin ? null : await requireOmbiUser(ombi, user);
+  const found = (await ombi.listRequests(null)).find(
+    (r) => r.mediaType === decoded.mediaType && r.id === decoded.id,
+  );
+  if (!found) throw new MediaBackendRefusal(404, 'not_found', 'Request not found');
+  const isOwner = isOmbiRequestOwner(found, owner);
+  // Ombi only lets its own admins cancel, so Home Lobby enforces the shared cancel policy
+  // before calling Ombi's delete endpoint as the API admin principal.
+  const decision = ombiCancelDecision({ isAdmin, isOwner, request: found });
+  if (!decision.canCancel) {
+    throw new MediaBackendRefusal(403, 'forbidden', 'Not allowed to cancel this request');
+  }
+  await ombi.deleteRequest(decoded.mediaType, decoded.id);
+  return { ok: true };
+}
+
+function toRecord(
+  request: OmbiRequest,
+  opts: { readonly isAdmin: boolean; readonly requestedByViewer: boolean },
+): SeerrRequestRecord {
+  const cancel = ombiCancelDecision({
+    isAdmin: opts.isAdmin,
+    isOwner: opts.requestedByViewer,
+    request,
+  });
   return {
     id: encodeOmbiRequestId(request.mediaType, request.id),
     mediaType: request.mediaType,
@@ -84,7 +152,9 @@ function toRecord(request: OmbiRequest, requestedByViewer = false): SeerrRequest
     is4k: false,
     seasons: request.seasons.filter((s) => s > 0),
     requestedBy: request.ownerName,
-    requestedByViewer,
+    requestedByViewer: opts.requestedByViewer,
+    canCancel: cancel.canCancel,
+    cancelRemovesRecordOnly: cancel.cancelRemovesRecordOnly,
     createdAt: request.requestedAt || new Date(0).toISOString(),
   };
 }
@@ -207,18 +277,12 @@ export function createOmbiMediaBackend(
         const lookup = await ombi.lookupUser(user);
         requests = lookup.kind === 'linked' ? await ombi.listRequests(lookup.user.userName) : [];
       }
-      const isViewerRequest = (r: OmbiRequest): boolean => {
-        if (!allUsers) return true;
-        if (!viewerOmbiUser) return false;
-        if (viewerOmbiUser.id.length > 0 && r.ownerId === viewerOmbiUser.id) return true;
-        return (
-          r.ownerName !== null &&
-          r.ownerName.toLowerCase() === viewerOmbiUser.userName.toLowerCase()
-        );
-      };
+      const isAdmin = user.role === 'admin';
+      const isViewerRequest = (r: OmbiRequest): boolean =>
+        !allUsers || isOmbiRequestOwner(r, viewerOmbiUser);
       const wanted = params.filter ? FILTER_TO_STATUS[params.filter.trim().toLowerCase()] : undefined;
       const records = requests
-        .map((r) => toRecord(r, isViewerRequest(r)))
+        .map((r) => toRecord(r, { isAdmin, requestedByViewer: isViewerRequest(r) }))
         .filter((r) => wanted === undefined || r.status === wanted);
       return {
         configured: true,
@@ -231,22 +295,7 @@ export function createOmbiMediaBackend(
     },
 
     async deleteRequest(user, requestId) {
-      const decoded = decodeOmbiRequestId(requestId);
-      if (!decoded) throw new MediaBackendRefusal(404, 'not_found', 'Request not found');
-      const owner = user.role === 'admin' ? null : await requireOmbiUser(ombi, user);
-      const found = (await ombi.listRequests(null)).find(
-        (r) => r.mediaType === decoded.mediaType && r.id === decoded.id,
-      );
-      if (!found) throw new MediaBackendRefusal(404, 'not_found', 'Request not found');
-      if (owner !== null) {
-        const mine = found.ownerId === owner.id;
-        // Ombi only lets its own admins cancel, so Home Lobby enforces ownership and "still pending".
-        if (!mine || found.approved || found.available) {
-          throw new MediaBackendRefusal(403, 'forbidden', 'Not allowed to cancel this request');
-        }
-      }
-      await ombi.deleteRequest(decoded.mediaType, decoded.id);
-      return { ok: true };
+      return deleteOmbiRequest(ombi, user, requestId);
     },
   };
 }

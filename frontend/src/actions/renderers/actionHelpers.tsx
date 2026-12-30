@@ -148,6 +148,18 @@ export function actionToMenuItem(
   };
 }
 
+/** A confirming action keeps the two-tap step on every sub entry, matching `ActionControl`. */
+function subMenuItems(item: TitleActionItem): readonly OverflowMenuItem[] {
+  const subs = item.menuItems ?? [];
+  if (!item.confirm) {
+    return subs;
+  }
+  return subs.map((sub) => {
+    const confirmLabel = sub.confirmLabel ?? item.confirmLabel;
+    return { ...sub, confirm: true, ...(confirmLabel !== undefined ? { confirmLabel } : {}) };
+  });
+}
+
 function collapseSplitGroup(
   group: 'request' | 'consume',
   items: readonly TitleActionItem[],
@@ -164,7 +176,7 @@ function collapseSplitGroup(
     if (!firstDisabled) {
       return null;
     }
-    return { group, primary: firstDisabled, menuItems: firstDisabled.menuItems ?? [], menuLabel };
+    return { group, primary: firstDisabled, menuItems: subMenuItems(firstDisabled), menuLabel };
   }
 
   let primary = enabled[0]!;
@@ -172,23 +184,25 @@ function collapseSplitGroup(
 
   if (primary.menuItems && primary.menuItems.length > 0) {
     if (primary.onRun === undefined && primary.href === undefined && primary.menuItems.length > 1) {
-      const [firstSub, ...restSubs] = primary.menuItems;
+      const [firstSub, ...restSubs] = subMenuItems(primary);
       const { menuItems: _droppedMenu, ...primaryRest } = primary;
       primary = {
         ...primaryRest,
         label: firstSub!.label,
         ariaLabel: firstSub!.label,
         onRun: firstSub!.onSelect,
+        confirm: Boolean(firstSub!.confirm),
+        confirmLabel: firstSub!.confirmLabel,
       };
       menuItems.push(...restSubs);
     } else {
-      menuItems.push(...primary.menuItems);
+      menuItems.push(...subMenuItems(primary));
     }
   }
 
   for (const extra of enabled.slice(1)) {
     if (extra.menuItems && extra.menuItems.length > 0) {
-      menuItems.push(...extra.menuItems);
+      menuItems.push(...subMenuItems(extra));
     } else {
       menuItems.push(actionToMenuItem(extra, ctx));
     }

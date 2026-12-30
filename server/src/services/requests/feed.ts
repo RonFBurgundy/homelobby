@@ -56,7 +56,14 @@ export async function buildRecentFeed(
         const visible = result.value.filter(
           (item) => !source?.itemFeatureIds || isVisible(features, source.itemFeatureIds(item), viewer),
         );
-        items.push(...visible.map((item) => ({ ...item, sourceId })));
+        items.push(
+          ...visible.map((item) => ({
+            ...item,
+            sourceId,
+            canCancel: item.canCancel ?? false,
+            cancelRemovesRecordOnly: item.cancelRemovesRecordOnly ?? false,
+          })),
+        );
       }
       return;
     }

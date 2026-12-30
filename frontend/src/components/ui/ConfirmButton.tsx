@@ -2,6 +2,7 @@ import {
   forwardRef,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
@@ -16,6 +17,7 @@ export interface ConfirmButtonProps {
   readonly onConfirm: () => void | Promise<void>;
   readonly children: ReactNode;
   readonly confirmLabel?: string;
+  readonly shortConfirmLabel?: string;
   readonly className?: string;
   readonly variant?: ConfirmButtonVariant;
   readonly size?: ConfirmButtonSize;
@@ -55,9 +57,12 @@ const ARMED_TONE_CLASSES: Record<ConfirmButtonVariant, string> = {
  * - Second tap invokes `onConfirm` once, holds `busy` until any returned promise settles, and
  *   disarms on completion or failure (invoking `onError` on rejection).
  * - Disarms automatically on pointer-down outside, Escape, blur, disabling, or after `timeoutMs` (5 s).
- * - For `iconOnly` buttons, the armed state displays a `Check` icon inside the fixed-size box while
- *   setting both `aria-label` and `title` to `confirmLabel` (default `"Are you sure?"`) so the
- *   accessible name matches the confirmation prompt without overflowing small square buttons.
+ * - For `iconOnly` buttons, the armed state displays `shortConfirmLabel` (default `"Sure?"`, or
+ *   `confirmLabel` when 7 characters or fewer) inside the fixed-size box while setting both
+ *   `aria-label` and `title` to `confirmLabel` (default `"Are you sure?"`) so the accessible name
+ *   matches the confirmation prompt without overflowing small square buttons.
+ * - For centered text buttons, if `confirmLabel` overflows the button width when armed, it falls
+ *   back to `shortConfirmLabel` while keeping `confirmLabel` for `aria-label`, `title`, and `aria-live`.
  */
 export const ConfirmButton = forwardRef<HTMLButtonElement, ConfirmButtonProps>(
   function ConfirmButton(
@@ -65,6 +70,7 @@ export const ConfirmButton = forwardRef<HTMLButtonElement, ConfirmButtonProps>(
       onConfirm,
       children,
       confirmLabel = 'Are you sure?',
+      shortConfirmLabel = 'Sure?',
       className,
       variant = 'danger',
       size = 'sm',
@@ -85,12 +91,19 @@ export const ConfirmButton = forwardRef<HTMLButtonElement, ConfirmButtonProps>(
   ): JSX.Element {
     const [armed, setArmed] = useState(false);
     const [pending, setPending] = useState(false);
+    const [overflowState, setOverflowState] = useState<{ label: string; overflows: boolean }>({
+      label: confirmLabel,
+      overflows: false,
+    });
+    const [measureTick, setMeasureTick] = useState(0);
     const internalRef = useRef<HTMLButtonElement | null>(null);
+    const overlayRef = useRef<HTMLSpanElement | null>(null);
     const mountedRef = useRef(true);
     const onArmedChangeRef = useRef(onArmedChange);
     onArmedChangeRef.current = onArmedChange;
 
     const isBusy = busy || pending;
+    const isOverflowing = armed && overflowState.label === confirmLabel && overflowState.overflows;
 
     useEffect(() => {
       mountedRef.current = true;
@@ -125,6 +138,43 @@ export const ConfirmButton = forwardRef<HTMLButtonElement, ConfirmButtonProps>(
         disarm();
       }
     }, [armed, disabled, disarm, pending]);
+
+    useLayoutEffect(() => {
+      if (!armed || iconOnly || align === 'start') {
+        setOverflowState((prev) =>
+          prev.overflows || prev.label !== confirmLabel
+            ? { label: confirmLabel, overflows: false }
+            : prev,
+        );
+        return;
+      }
+      const btn = internalRef.current;
+      const overlay = overlayRef.current;
+      if (!btn || !overlay) return;
+      const doesOverflow = overlay.scrollWidth > btn.clientWidth;
+      setOverflowState({ label: confirmLabel, overflows: doesOverflow });
+    }, [armed, confirmLabel, iconOnly, align, measureTick]);
+
+    useEffect(() => {
+      if (!armed || iconOnly || align === 'start') return undefined;
+      if (typeof ResizeObserver === 'undefined') return undefined;
+      const btn = internalRef.current;
+      if (!btn) return undefined;
+
+      let initial = true;
+      const observer = new ResizeObserver(() => {
+        if (initial) {
+          initial = false;
+          return;
+        }
+        setOverflowState({ label: confirmLabel, overflows: false });
+        setMeasureTick((t) => t + 1);
+      });
+      observer.observe(btn);
+      return () => {
+        observer.disconnect();
+      };
+    }, [armed, iconOnly, align, confirmLabel]);
 
     useEffect(() => {
       if (!armed || isBusy) {
@@ -226,6 +276,8 @@ export const ConfirmButton = forwardRef<HTMLButtonElement, ConfirmButtonProps>(
     const effectiveTitle = armed ? confirmLabel : title ?? (iconOnly ? ariaLabel : undefined);
     const armedToneClass = ARMED_TONE_CLASSES[variant];
     const alignClass = align === 'start' ? 'justify-start' : 'justify-center';
+    const iconOnlyLabel = confirmLabel.length <= 7 ? confirmLabel : shortConfirmLabel;
+    const centeredLabel = isOverflowing ? shortConfirmLabel : confirmLabel;
 
     return (
       <>
@@ -259,6 +311,7 @@ export const ConfirmButton = forwardRef<HTMLButtonElement, ConfirmButtonProps>(
             )}
           </span>
           <span
+            ref={overlayRef}
             aria-hidden={!armed || undefined}
             className={`absolute inset-0 inline-flex items-center ${alignClass} gap-1 whitespace-nowrap transition-all duration-150 motion-reduce:transition-none ${
               align === 'start' ? 'px-3' : 'px-1'
@@ -269,12 +322,14 @@ export const ConfirmButton = forwardRef<HTMLButtonElement, ConfirmButtonProps>(
                 <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
                 {iconOnly ? null : (
                   <span className={align === 'start' ? undefined : 'text-micro font-semibold leading-none normal-case tracking-normal'}>
-                    {busyLabel ?? confirmLabel}
+                    {busyLabel ?? centeredLabel}
                   </span>
                 )}
               </>
             ) : iconOnly ? (
-              <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="text-micro font-semibold leading-none normal-case tracking-normal whitespace-nowrap">
+                {iconOnlyLabel}
+              </span>
             ) : align === 'start' ? (
               <>
                 <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -282,7 +337,7 @@ export const ConfirmButton = forwardRef<HTMLButtonElement, ConfirmButtonProps>(
               </>
             ) : (
               <span className="text-micro font-semibold leading-none normal-case tracking-normal">
-                {confirmLabel}
+                {centeredLabel}
               </span>
             )}
           </span>

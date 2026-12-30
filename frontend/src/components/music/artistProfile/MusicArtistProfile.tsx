@@ -6,6 +6,8 @@ import type {
   MusicProfileAlbum,
   MusicProfileTrack,
 } from "@homelobby/shared";
+import { ApiError } from "../../../services";
+import { useToast } from "../../ui";
 import { ProfileAlbumCard } from "./ProfileAlbumCard";
 import { ProfileStatusBadge } from "./ProfileStatusBadge";
 import { ProfileTrackRow } from "./ProfileTrackRow";
@@ -61,6 +63,7 @@ export function MusicArtistProfile({
   onRequestCustom,
   onChanged,
 }: MusicArtistProfileProps): JSX.Element {
+  const toast = useToast();
   const { artist, topTracks, discography } = profile;
   const [optimistic, setOptimistic] = useState<ReadonlyMap<string, string>>(
     new Map(),
@@ -83,6 +86,16 @@ export function MusicArtistProfile({
         const ok = await onRequestCustom(body, `profile:${id}`);
         if (ok) markRequested([id]);
         return ok;
+      } catch (err: unknown) {
+        if (err instanceof ApiError && err.code === "already_requested") {
+          markRequested([id]);
+        }
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Unable to submit music request.",
+        );
+        return false;
       } finally {
         setBusyIds((prev) => {
           const next = new Set(prev);
@@ -91,7 +104,7 @@ export function MusicArtistProfile({
         });
       }
     },
-    [onRequestCustom, markRequested],
+    [onRequestCustom, markRequested, toast],
   );
 
   const handleRequestTrack = useCallback(
@@ -127,11 +140,22 @@ export function MusicArtistProfile({
     try {
       const sent: string[] = [];
       for (const album of missing) {
-        const ok = await onRequestCustom(
-          albumRequestBody(album, artist.name),
-          `profile:${album.id}`,
-        );
-        if (ok) sent.push(album.id);
+        try {
+          const ok = await onRequestCustom(
+            albumRequestBody(album, artist.name),
+            `profile:${album.id}`,
+          );
+          if (ok) sent.push(album.id);
+        } catch (err: unknown) {
+          if (err instanceof ApiError && err.code === "already_requested") {
+            sent.push(album.id);
+          }
+          toast.error(
+            err instanceof Error
+              ? err.message
+              : "Unable to submit music request.",
+          );
+        }
       }
       if (sent.length > 0) {
         markRequested(sent);
@@ -140,7 +164,7 @@ export function MusicArtistProfile({
     } finally {
       setBulkBusy(false);
     }
-  }, [missing, onRequestCustom, artist.name, markRequested, onChanged]);
+  }, [missing, onRequestCustom, artist.name, markRequested, onChanged, toast]);
 
   const statusOf = (
     s: string,

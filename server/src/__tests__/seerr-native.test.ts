@@ -494,7 +494,7 @@ describe('Seerr near-native discovery, detail, and user-scoped requests', () => 
     expect(adminParsed.requests[1]?.requestedByViewer).toBe(false);
   });
 
-  it('enforces own-pending-only on deleteRequest even for admins, and returns 404 for removed admin action route', async () => {
+  it('enforces shared cancel policy on deleteRequest (owner pending-only, admin pre-available), and returns 404 for removed admin action route', async () => {
     const deletedIds: number[] = [];
 
     const seerrFetch = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
@@ -589,13 +589,20 @@ describe('Seerr near-native discovery, detail, and user-scoped requests', () => 
     expect(okOwnerDelete.statusCode).toBe(200);
     expect(okOwnerDelete.json()).toEqual({ ok: true });
 
-    // Admin CANNOT cancel another user's request 201
-    const forbiddenAdminOther = await server.inject({
+    // Admin CAN cancel another user's pending request 201 and approved request 102
+    const okAdminOther = await server.inject({
       method: 'DELETE',
       url: '/api/requests/media/requests/201',
       headers: { cookie: adminCookie, [CSRF_HEADER_NAME]: adminCsrf },
     });
-    expect(forbiddenAdminOther.statusCode).toBe(403);
+    expect(okAdminOther.statusCode).toBe(200);
+
+    const okAdminApproved = await server.inject({
+      method: 'DELETE',
+      url: '/api/requests/media/requests/102',
+      headers: { cookie: adminCookie, [CSRF_HEADER_NAME]: adminCsrf },
+    });
+    expect(okAdminApproved.statusCode).toBe(200);
 
     // Admin CAN cancel their own pending request 301
     const okAdminOwnDelete = await server.inject({
@@ -604,7 +611,7 @@ describe('Seerr near-native discovery, detail, and user-scoped requests', () => 
       headers: { cookie: adminCookie, [CSRF_HEADER_NAME]: adminCsrf },
     });
     expect(okAdminOwnDelete.statusCode).toBe(200);
-    expect(deletedIds).toEqual([101, 301]);
+    expect(deletedIds).toEqual([101, 201, 102, 301]);
 
     // Removed admin action route returns 404
     const removedApprove = await server.inject({
