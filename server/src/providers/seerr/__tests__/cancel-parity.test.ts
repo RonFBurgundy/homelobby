@@ -23,6 +23,9 @@ interface SeerrFixture {
   readonly status: number;
   /** Seerr numeric media status: 2 pending, 3 processing, 4 partially_available, 5 available. */
   readonly mediaStatus: number;
+  readonly is4k?: boolean;
+  /** Seerr 4K media status, same codes as `mediaStatus`. */
+  readonly mediaStatus4k?: number;
 }
 
 const FIXTURES: readonly SeerrFixture[] = [
@@ -34,6 +37,13 @@ const FIXTURES: readonly SeerrFixture[] = [
   { id: 105, label: 'alice partially available', owner: 'alice', status: 2, mediaStatus: 4 },
   { id: 106, label: 'alice available (media)', owner: 'alice', status: 2, mediaStatus: 5 },
   { id: 107, label: 'alice completed', owner: 'alice', status: 5, mediaStatus: 5 },
+  // The request's own target decides, not the title's display status.
+  { id: 108, label: 'alice pending on partly available title', owner: 'alice', status: 1, mediaStatus: 4 },
+  { id: 109, label: 'alice pending on available title', owner: 'alice', status: 1, mediaStatus: 5 },
+  { id: 110, label: 'alice pending 4K, HD available', owner: 'alice', status: 1, mediaStatus: 5, is4k: true, mediaStatus4k: 2 },
+  { id: 111, label: 'alice approved 4K, HD available', owner: 'alice', status: 2, mediaStatus: 5, is4k: true, mediaStatus4k: 3 },
+  { id: 112, label: 'alice approved 4K, 4K available', owner: 'alice', status: 2, mediaStatus: 3, is4k: true, mediaStatus4k: 5 },
+  { id: 113, label: 'alice declined on available title', owner: 'alice', status: 3, mediaStatus: 5 },
   // Bob's requests (all statuses)
   { id: 201, label: 'bob pending', owner: 'bob', status: 1, mediaStatus: 2 },
   { id: 202, label: 'bob approved/processing', owner: 'bob', status: 2, mediaStatus: 3 },
@@ -55,13 +65,14 @@ function rawSeerrRow(f: SeerrFixture): Record<string, unknown> {
   return {
     id: f.id,
     status: f.status,
-    is4k: false,
+    is4k: f.is4k ?? false,
     createdAt: `2026-01-01T00:${String(f.id % 60).padStart(2, '0')}:00.000Z`,
     seasons: [{ seasonNumber: 1 }],
     media: {
       tmdbId: 1000 + f.id,
       mediaType: 'tv',
       status: f.mediaStatus,
+      ...(f.mediaStatus4k !== undefined ? { status4k: f.mediaStatus4k } : {}),
       name: `Show ${f.label}`,
       posterPath: '/p.jpg',
       firstAirDate: '2020-01-01',
@@ -152,7 +163,7 @@ describe('Seerr cancel parity (list canCancel === DELETE authorization)', () => 
       startBackgroundWorkers: false,
     });
     app = server;
-    return { server, alice, admin, deleted };
+    return { server, alice, admin, deleted, seerrFetch };
   }
 
   it('matches list canCancel to DELETE outcome for every status x role x ownership (domain + generic routes)', async () => {
@@ -184,7 +195,7 @@ describe('Seerr cancel parity (list canCancel === DELETE authorization)', () => 
     for (const f of FIXTURES) {
       const listed = aliceMap.get(f.id);
       const recent = aliceRecentMap.get(`seerr:${f.id}`);
-      const expectedCanCancel = f.owner === 'alice' && f.status === 1 && f.mediaStatus === 2;
+      const expectedCanCancel = f.owner === 'alice' && f.status === 1;
 
       if (f.owner === 'alice') {
         expect(listed?.canCancel, f.label).toBe(expectedCanCancel);
@@ -211,8 +222,9 @@ describe('Seerr cancel parity (list canCancel === DELETE authorization)', () => 
       expect(domainDel.statusCode === 200, `alice domain DELETE ${f.label}`).toBe(expectedCanCancel);
       expect(genericDel.statusCode === 200, `alice generic DELETE ${f.label}`).toBe(expectedCanCancel);
       if (!expectedCanCancel) {
-        expect(domainDel.statusCode).toBe(403);
-        expect(genericDel.statusCode).toBe(403);
+        const refused = f.owner === 'alice' ? 403 : 404;
+        expect(domainDel.statusCode, f.label).toBe(refused);
+        expect(genericDel.statusCode, f.label).toBe(refused);
       }
     }
 
@@ -241,8 +253,8 @@ describe('Seerr cancel parity (list canCancel === DELETE authorization)', () => 
     for (const f of FIXTURES) {
       const listed = adminMap.get(f.id);
       const recent = adminRecentMap.get(`seerr:${f.id}`);
-      const isAvailOrPartial = f.status === 5 || f.mediaStatus === 4 || f.mediaStatus === 5;
-      const expectedCanCancel = !isAvailOrPartial;
+      const target = f.is4k ? f.mediaStatus4k : f.mediaStatus;
+      const expectedCanCancel = !(f.status === 5 || (f.status === 2 && target === 5));
       const expectedRecordOnly = expectedCanCancel && f.status !== 1;
 
       expect(listed?.canCancel, `admin list ${f.label}`).toBe(expectedCanCancel);
@@ -270,6 +282,28 @@ describe('Seerr cancel parity (list canCancel === DELETE authorization)', () => 
         expect(genericDel.statusCode).toBe(403);
       }
     }
+  });
+
+  it('drops the cached media home rows after a cancel through the generic route', async () => {
+    const { server, alice, seerrFetch } = await setup();
+    const discoverCalls = () =>
+      seerrFetch.mock.calls.filter(([input]) => String(input).includes('/api/v1/discover')).length;
+    const home = () =>
+      server.inject({ method: 'GET', url: '/api/requests/media/home', headers: alice.headers });
+
+    await home();
+    const first = discoverCalls();
+    await home();
+    expect(discoverCalls()).toBe(first);
+
+    const res = await server.inject({
+      method: 'DELETE',
+      url: '/api/requests/item/seerr/seerr:101',
+      headers: alice.headers,
+    });
+    expect(res.statusCode).toBe(200);
+    await home();
+    expect(discoverCalls()).toBeGreaterThan(first);
   });
 
   it('returns 404 for unknown Seerr request ids and keeps season editing own-pending only', async () => {

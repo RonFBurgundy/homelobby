@@ -89,7 +89,7 @@ describe('LoginView and CodeProofForm interactions', () => {
     await waitFor(() => {
       expect(calls.some((c) => c.method === 'POST' && c.path === '/api/auth/plex/start')).toBe(true);
     });
-    expect(assignSpy).toHaveBeenCalledWith('https://app.plex.tv/auth#?pin=42');
+    await waitFor(() => expect(assignSpy).toHaveBeenCalledWith('https://app.plex.tv/auth#?pin=42'));
   });
 
   it('code provider button POSTs /api/auth/:provider/start, renders code challenge, and Cancel stops waiting', async () => {

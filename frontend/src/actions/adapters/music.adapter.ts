@@ -31,6 +31,7 @@ import type { OverflowMenuItem } from '../../components/ui';
 import { musicLibraryArtistFromAlbum, musicLibraryArtistRef, musicRef } from '../../detail';
 import { runMusicTasteFeedback } from '../../discover/providers/musicTaste';
 import { postMusicRequest } from '../../services/api';
+import { cancelRequestAction, withCancelActions } from '../cancelAction';
 import { isRecordOwnedByViewer } from '../ownership';
 import type {
   MusicActionTargetInput,
@@ -485,7 +486,7 @@ function resolveDetailActions(
     items.push(feedbackItem);
   }
 
-  return items;
+  return withCancelActions(items, payload.cancelControls, ctx);
 }
 
 function resolveDetailTrackActions(
@@ -563,6 +564,10 @@ function resolveDetailTrackActions(
     if (descriptor) {
       items.push(buildReportAction(['row-tools'], () => ctx.openReportIssue(descriptor)));
     }
+  }
+
+  if (payload.cancelControl !== undefined) {
+    items.push({ ...cancelRequestAction(payload.cancelControl, ['row-tools']), priority: 30 });
   }
 
   return items;

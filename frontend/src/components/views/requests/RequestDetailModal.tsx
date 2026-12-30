@@ -23,6 +23,10 @@ export interface RequestDetailViewProps {
   /** Label of the optional "open in Requests" button for the group, e.g. "Open playlist". */
   readonly focusLabel: string | null;
   readonly onClose: () => void;
+  /** Called after this request was cancelled, before the window closes. */
+  readonly onChanged?: () => void;
+  /** Called when only part of a grouped request was cancelled; the window stays open. */
+  readonly onPartialCancel?: () => void;
   readonly onViewRequest?: () => void;
   readonly onOpenFocus: (() => void) | null;
   readonly onRequestMember: (member: RequestMember) => void;
@@ -47,6 +51,8 @@ export function RequestDetailView({
   csrfToken = null,
   focusLabel,
   onClose,
+  onChanged,
+  onPartialCancel,
   onViewRequest,
   onOpenFocus,
   onRequestMember,
@@ -60,9 +66,13 @@ export function RequestDetailView({
         ...(onOpenFocus !== null && focusLabel !== null
           ? { onOpenFocus, focusLabel }
           : {}),
-        onCancelled: onClose,
+        onCancelled: () => {
+          onChanged?.();
+          onClose();
+        },
+        ...(onPartialCancel ? { onPartialCancel } : {}),
       }),
-    [item, onViewRequest, onOpenFocus, focusLabel, onClose],
+    [item, onViewRequest, onOpenFocus, focusLabel, onClose, onChanged, onPartialCancel],
   );
   return (
     <Modal
@@ -192,6 +202,8 @@ export interface RequestDetailModalProps {
   readonly source: RequestDetailSource | null;
   readonly csrfToken: string | null;
   readonly onClose: () => void;
+  /** Called after this request was cancelled so the hosting view can reload. */
+  readonly onChanged?: () => void;
   readonly onViewRequest?: () => void;
   /** Called with the source's focus target after the modal closed itself. */
   readonly onOpenFocus: (source: RequestDetailSource) => void;
@@ -203,6 +215,7 @@ export function RequestDetailModal({
   source,
   csrfToken,
   onClose,
+  onChanged,
   onViewRequest,
   onOpenFocus,
 }: RequestDetailModalProps): JSX.Element {
@@ -284,6 +297,12 @@ export function RequestDetailModal({
     [csrfToken, toast],
   );
 
+  // Some members are gone: refetch them and let the view behind the window reload too.
+  const handlePartialCancel = useCallback((): void => {
+    setReloadTick((tick) => tick + 1);
+    onChanged?.();
+  }, [onChanged]);
+
   const hasFocus = source !== null && source.focusFor !== undefined && source.focusFor(item) !== null;
 
   return (
@@ -298,6 +317,8 @@ export function RequestDetailModal({
       csrfToken={csrfToken}
       focusLabel={hasFocus ? (source.focusLabel ?? 'Open') : null}
       onClose={onClose}
+      {...(onChanged ? { onChanged } : {})}
+      onPartialCancel={handlePartialCancel}
       {...(onViewRequest ? { onViewRequest } : {})}
       onOpenFocus={hasFocus ? () => onOpenFocus(source) : null}
       onRequestMember={requestMember}

@@ -71,12 +71,16 @@ export interface TitleActionTarget {
 
 export interface TitleActionItem {
   readonly id: TitleActionId;
+  /** Menu key when a window can carry more than one action with the same id. */
+  readonly menuKey?: string;
   readonly label: string;
   readonly ariaLabel?: string;
   readonly icon: ComponentType<{ className?: string }>;
   readonly variant?: 'default' | 'accent' | 'danger';
   readonly confirm?: boolean;
   readonly confirmLabel?: string;
+  /** Longer explanation of what running the action does; shown as the control's tooltip. */
+  readonly description?: string;
   readonly active?: boolean;
   readonly busy?: boolean;
   readonly availability: ActionAvailability;

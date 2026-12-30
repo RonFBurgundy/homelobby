@@ -137,6 +137,17 @@ export function createAudiobookRequestBackend(
       return requestManually(input);
     },
 
+    // ABR deletes by ASIN only; manual requests have no delete endpoint.
+    canCancelRef: (ref) => ASIN_PATTERN.test(ref),
+
+    async cancel(ref): Promise<void> {
+      const asin = ASIN_PATTERN.exec(ref)?.[1];
+      if (!asin) {
+        throw new AudiobookRequestError('AudioBookRequest cannot cancel this request');
+      }
+      await client.deleteRequest(asin);
+    },
+
     async listFulfilled(ctx): Promise<ReadonlySet<string>> {
       const fulfilled = new Set<string>();
       for (const entry of await client.listRequests('fulfilled')) fulfilled.add(entry.asin);

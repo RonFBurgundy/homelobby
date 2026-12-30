@@ -26,11 +26,15 @@ heading becomes the version and date.
 
 - Stats is now available to everyone, even without a watch-stats service set up.
 - Anything that can't be undone, like cancelling a request or deleting a playlist, now takes a second tap to confirm, the same way Seerr does it. Pop-up confirmations are gone.
+- Admins can cancel anyone's music or book request until it arrives, and AudioBookRequest requests are now removed there too. Books already sent to Shelfmark, or sent to AudioBookRequest as a manual request, can't be cancelled from HomeLobby.
+- The Requests page and request windows show Cancel exactly when the server allows it, including approved and in-progress requests. If a download has already started, it tells you cancelling only removes the request.
+- Every title window can now cancel your request, including right after you make it and when opened from the Requests page with View title. Music rows on the Requests page can now be opened too.
 
 ### Fixed
 
 - When a confirm button is too small to fit "Are you sure?", it now says "Sure?" instead of getting cut off.
 - Admins cancelling someone else's pending movie or TV request on the Requests page no longer fails. Ombi no longer lets people delete their own declined requests.
+- A request still waiting for approval can be cancelled even when part of the title, or a copy in another quality, is already in the library.
 - Request buttons with extra options now keep the second-tap confirm for anything that can't be undone.
 - Errors when requesting from an artist page now show a message, and "Request all missing" keeps going past an album that fails.
 - The Music page no longer tells someone whose account isn't linked to TrackSeerr to set server settings. It asks them to contact the server admin instead.

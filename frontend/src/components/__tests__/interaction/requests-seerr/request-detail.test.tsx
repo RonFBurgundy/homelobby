@@ -47,7 +47,7 @@ const MEDIA_ITEM: RecentRequestItem = {
   imageUrl: null,
   status: 'pending',
   requestedBy: 'alice',
-  canCancel: false,
+  canCancel: true,
   cancelRemovesRecordOnly: false,
   createdAt: '2026-03-01T00:00:00Z',
   group: null,
@@ -136,7 +136,7 @@ describe('RequestDetailModal', () => {
   it('cancels a pending media request only after two-tap confirmation with X-CSRF-Token', async () => {
     const onClose = vi.fn();
     const { calls } = stubFetch({
-      'DELETE /api/requests/media/requests/11': { ok: true },
+      'DELETE /api/requests/item/seerr/seerr%3A11': { ok: true },
     });
 
     const { user } = renderModal({ item: MEDIA_ITEM, onClose });
@@ -161,7 +161,7 @@ describe('RequestDetailModal', () => {
     await user.click(within(menu).getByRole('menuitem', { name: 'Are you sure?' }));
 
     expect(await screen.findByText('Request cancelled.')).toBeTruthy();
-    const del = calls.find((c) => c.method === 'DELETE' && c.path === '/api/requests/media/requests/11');
+    const del = calls.find((c) => c.method === 'DELETE' && c.path === '/api/requests/item/seerr/seerr%3A11');
     expect(del).toBeTruthy();
     expect(getHeaders(del!.init)['x-csrf-token']).toBe('csrf-detail-1');
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -170,7 +170,7 @@ describe('RequestDetailModal', () => {
   it('keeps the modal open and Cancel usable when cancel fails', async () => {
     const onClose = vi.fn();
     stubFetch({
-      'DELETE /api/requests/media/requests/11': errorResponse(500, 'Seerr offline'),
+      'DELETE /api/requests/item/seerr/seerr%3A11': errorResponse(500, 'Seerr offline'),
     });
 
     const { user } = renderModal({ item: MEDIA_ITEM, onClose });

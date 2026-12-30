@@ -9,7 +9,14 @@ import {
   type RequestStatus,
 } from '@homelobby/shared';
 import { ApiError, fetchAudiobooks, fetchBooks, postBookRequest } from '../../services';
-import { TitleToolRow, bookDiscoverActionTarget, useOpenTitleDetail } from '../../actions';
+import {
+  TitleToolRow,
+  bookDiscoverActionTarget,
+  useOpenTitleDetail,
+  useRequestCancel,
+  type CancelControl,
+  type CancelableRequest,
+} from '../../actions';
 import { personRef, splitPersonNames, type DetailRef } from '../../detail';
 import { Modal, StatusChip, toneForRequestStatus, useToast } from '../ui';
 import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
@@ -18,8 +25,14 @@ export interface BookExistingRequest {
   readonly kind: BookRequestKind;
   readonly status: RequestStatus;
   readonly requestedBy?: string | null;
+  readonly requestedByViewer?: boolean;
   readonly onViewRequest?: () => void;
   readonly onOpenLibrary?: () => void;
+  /** Generic request item id (e.g. `book:5`) and its source, needed to cancel it. */
+  readonly requestId?: string;
+  readonly sourceId?: string;
+  readonly canCancel?: boolean;
+  readonly cancelRemovesRecordOnly?: boolean;
 }
 
 export interface BookRequestModalProps {
@@ -36,6 +49,8 @@ export interface BookRequestModalProps {
   readonly onRequested?: (kind: BookRequestKind, book: BookDiscoverItem) => void;
   /** When set, the modal shows an already-submitted request instead of request actions. */
   readonly existingRequest?: BookExistingRequest;
+  /** Runs after a request was cancelled from this window. */
+  readonly onRequestCancelled?: () => void;
 }
 
 function providerLabel(provider: BookDiscoverItem['provider']): string {
@@ -62,7 +77,8 @@ export function BookRequestModal({
   audiobookLookupPending = false,
   onClose,
   onRequested,
-  existingRequest,
+  existingRequest: openedRequest,
+  onRequestCancelled,
 }: BookRequestModalProps): JSX.Element | null {
   const noteInputId = useId();
   const toast = useToast();
@@ -74,6 +90,23 @@ export function BookRequestModal({
   const [submittingKind, setSubmittingKind] = useState<BookRequestKind | null>(null);
   const [requestedKinds, setRequestedKinds] = useState<Set<BookRequestKind>>(() => new Set());
   const [libraryPrimary, setLibraryPrimary] = useState<LibraryItemResponse | null>(null);
+  const [submitted, setSubmitted] = useState<ReadonlyMap<BookRequestKind, CancelableRequest>>(
+    () => new Map(),
+  );
+  const { isCancelled, controlFor, reset: resetCancelled } = useRequestCancel(csrfToken);
+
+  const openedCancelable: CancelableRequest | null =
+    openedRequest?.requestId !== undefined && openedRequest.sourceId !== undefined
+      ? {
+          id: openedRequest.requestId,
+          sourceId: openedRequest.sourceId,
+          canCancel: openedRequest.canCancel === true,
+          cancelRemovesRecordOnly: openedRequest.cancelRemovesRecordOnly === true,
+        }
+      : null;
+  // Once cancelled, the window is an ordinary request window again.
+  const existingRequest =
+    openedCancelable !== null && isCancelled(openedCancelable) ? undefined : openedRequest;
 
   useEffect(() => {
     setNote('');
@@ -81,7 +114,9 @@ export function BookRequestModal({
     setSubmittingKind(null);
     setRequestedKinds(new Set());
     setLibraryPrimary(null);
-  }, [book?.id]);
+    setSubmitted(new Map());
+    resetCancelled();
+  }, [book?.id, resetCancelled]);
 
   useEffect(() => {
     if (!book || (!hasEbook && !hasAudiobook)) {
@@ -153,7 +188,7 @@ export function BookRequestModal({
     }
     setSubmittingKind(kind);
     try {
-      await postBookRequest(
+      const record = await postBookRequest(
         {
           kind,
           externalId: book.id,
@@ -175,6 +210,14 @@ export function BookRequestModal({
         next.add(kind);
         return next;
       });
+      setSubmitted((prev) =>
+        new Map(prev).set(kind, {
+          id: `book:${record.id}`,
+          sourceId: 'books',
+          canCancel: record.canCancel,
+          cancelRemovesRecordOnly: record.cancelRemovesRecordOnly,
+        }),
+      );
       toast.success(
         kind === 'ebook'
           ? 'eBook request submitted.'
@@ -201,7 +244,41 @@ export function BookRequestModal({
   const audiobookRequested = requestedKinds.has('audiobook');
   const authors = splitPersonNames(book.authors);
 
+  const forgetKind = (kind: BookRequestKind): void => {
+    setRequestedKinds((prev) => {
+      const next = new Set(prev);
+      next.delete(kind);
+      return next;
+    });
+    setSubmitted((prev) => {
+      const next = new Map(prev);
+      next.delete(kind);
+      return next;
+    });
+    onRequestCancelled?.();
+  };
+
+  const cancellable = [...submitted].filter(([, request]) => request.canCancel);
+  const cancelControls: CancelControl[] = [];
+  if (existingRequest !== undefined) {
+    const control = controlFor(openedCancelable, {
+      ...(onRequestCancelled ? { onCancelled: onRequestCancelled } : {}),
+    });
+    if (control !== null) cancelControls.push(control);
+  } else {
+    for (const [kind, request] of cancellable) {
+      const control = controlFor(request, {
+        ...(cancellable.length > 1
+          ? { label: `Cancel ${kind === 'ebook' ? 'eBook' : 'audiobook'} request` }
+          : {}),
+        onCancelled: () => forgetKind(kind),
+      });
+      if (control !== null) cancelControls.push(control);
+    }
+  }
+
   const actionTarget = bookDiscoverActionTarget(book, {
+    cancelControls,
     canRequest,
     hasEbook,
     hasAudiobook,

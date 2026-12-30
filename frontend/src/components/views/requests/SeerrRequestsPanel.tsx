@@ -535,6 +535,10 @@ export function SeerrRequestsPanel({
         csrfToken={csrfToken}
         onClose={state.closeDetail}
         onSubmitRequest={state.requestMedia}
+        onRequestCancelled={() => {
+          state.reloadDetail();
+          state.refresh();
+        }}
         onSelectRecommendation={handleOpenItem}
         onIssueReported={state.refresh}
       />

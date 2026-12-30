@@ -881,12 +881,13 @@ export function createOmbiDescriptor(
     optionalEnvKeys: ['OMBI_PREFERRED'],
     capabilities: ['media_requests'],
     register: {
-      mediaBackends: (registry, { client, env }) => {
+      mediaBackends: (registry, { client, env, core }) => {
         if (!client) return;
         const preferred = OMBI_TRUE.has(env.get('OMBI_PREFERRED').trim().toLowerCase());
         registry.register(
           createOmbiMediaBackend(client, {
             priority: preferred ? OMBI_PREFERRED_MEDIA_BACKEND_PRIORITY : OMBI_MEDIA_BACKEND_PRIORITY,
+            logger: core.logger,
           }),
         );
       },
@@ -1227,7 +1228,11 @@ export const homelobbyDescriptor: IntegrationDescriptor = {
   capabilities: [],
   register: {
     requestSources: (registry, { core }) =>
-      registry.register(createBooksRequestSource({ db: core.db, bookReconciler: core.bookReconciler })),
+      registry.register(createBooksRequestSource({
+        db: core.db,
+        bookReconciler: core.bookReconciler,
+        bookCancellation: core.bookCancellation,
+      })),
     issueProviders: (registry, { core }) => registry.register(createBooksIssueProvider({ db: core.db })),
     quotas: (registry) => {
       for (const def of bookQuotaDefinitions) {

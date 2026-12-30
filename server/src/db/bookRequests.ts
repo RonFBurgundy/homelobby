@@ -329,6 +329,14 @@ export function markBookRequestAvailable(db: Database.Database, id: number): boo
  * Updates a still-pending book request after background Shelfmark fulfillment finishes.
  * Guarded by `status = 'pending'` so it never overwrites terminal states or deleted rows.
  */
+/** Marks a still-pending request as never forwarded, after its hand-off to the backend failed. */
+export function clearBookRequestHandoff(db: Database.Database, id: number): void {
+  db.prepare<[number]>(
+    `UPDATE book_requests SET fulfilment_backend = NULL, fulfilment_ref = NULL
+     WHERE id = ? AND status = 'pending'`,
+  ).run(id);
+}
+
 export function updateBookRequestFulfillment(
   db: Database.Database,
   id: number,
@@ -420,6 +428,52 @@ export function getBookRequestLibraryCheckedAt(
     }
   }
   return result;
+}
+
+/** Where a request was forwarded (internal; never part of an API response). */
+export interface BookFulfilmentHandoff {
+  readonly fulfilmentBackend: string | null;
+  readonly fulfilmentRef: string | null;
+}
+
+export function getBookRequestFulfilments(
+  db: Database.Database,
+  ids: readonly number[],
+): Map<number, BookFulfilmentHandoff> {
+  const result = new Map<number, BookFulfilmentHandoff>();
+  const CHUNK = 500;
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK);
+    const placeholders = chunk.map(() => '?').join(',');
+    const rows = db
+      .prepare<number[], { id: number; fulfilment_backend: string | null; fulfilment_ref: string | null }>(
+        `SELECT id, fulfilment_backend, fulfilment_ref FROM book_requests WHERE id IN (${placeholders})`,
+      )
+      .all(...chunk);
+    for (const row of rows) {
+      result.set(row.id, { fulfilmentBackend: row.fulfilment_backend, fulfilmentRef: row.fulfilment_ref });
+    }
+  }
+  return result;
+}
+
+/** True when another open request is tracked upstream under the same backend id. */
+export function hasOtherOpenFulfilmentRef(
+  db: Database.Database,
+  backendId: string,
+  ref: string,
+  excludeId: number,
+): boolean {
+  const row = db
+    .prepare<[string, string, number], { id: number }>(
+      `
+      SELECT id FROM book_requests
+      WHERE fulfilment_backend = ? AND fulfilment_ref = ? AND id != ? AND status IN ('pending', 'approved')
+      LIMIT 1
+      `,
+    )
+    .get(backendId, ref, excludeId);
+  return row !== undefined;
 }
 
 export function deleteBookRequest(db: Database.Database, id: number): boolean {

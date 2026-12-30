@@ -134,6 +134,7 @@ describe('IssuesView', () => {
     await user.type(screen.getByLabelText('Reply'), '  Still happening ');
     await user.click(send);
 
+    await waitFor(() => expect((screen.getByLabelText('Reply') as HTMLTextAreaElement).value).toBe(''));
     expect(await screen.findByText('Still happening')).toBeTruthy();
     expect((screen.getByLabelText('Reply') as HTMLTextAreaElement).value).toBe('');
     const post = calls.find((c) => c.method === 'POST');

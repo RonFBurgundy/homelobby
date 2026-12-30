@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   FEATURE_IDS,
   REQUEST_STATUS_LABELS,
@@ -12,14 +12,20 @@ import {
   XCircle,
 } from 'lucide-react';
 import { PageFrame } from '../layout';
-import { RowActions, requestRowActionTarget } from '../../actions';
+import {
+  CANCEL_RECORD_ONLY_NOTE,
+  RowActions,
+  cancelSuccessMessage,
+  requestRowActionTarget,
+} from '../../actions';
 import {
   DetailHost,
   createDefaultDetailRegistry,
   useDetailHost,
+  type DetailOpenExtras,
   type DetailRef,
 } from '../../detail';
-import { withBookCoverSize } from '../../services';
+import { PartialCancelError, partialCancelMessage, withBookCoverSize } from '../../services';
 import {
   groupRequestItems,
   summarizeRequestStatuses,
@@ -120,7 +126,7 @@ export interface RequestListRowProps {
   readonly editingKey?: string | null;
   readonly onToggleEdit?: (key: string) => void;
   readonly onSeasonsSaved?: (record: SeerrRequestRecord) => void;
-  readonly onOpenDetail?: (ref: DetailRef) => void;
+  readonly onOpenDetail?: (ref: DetailRef, extras?: DetailOpenExtras) => void;
   readonly showRequester?: boolean;
   readonly highlighted?: boolean;
   readonly rowRef?: (el: HTMLLIElement | null) => void;
@@ -166,12 +172,17 @@ export function RequestListRow({
   const editing = showEdit && editingKey === item.key;
   const editorId = `season-editor-${item.key}`;
 
+  const { existingRequest } = item;
+  const openRowDetail = onOpenDetail
+    ? (ref: DetailRef) => onOpenDetail(ref, existingRequest ? { existingRequest } : undefined)
+    : undefined;
+
   const rowActionTarget = item.buildRowActionTarget
     ? item.buildRowActionTarget({
         cancelling,
         editing,
         ...(onToggleEdit ? { onToggleEdit: () => onToggleEdit(item.key) } : {}),
-        ...(onOpenDetail ? { onOpenDetail } : {}),
+        ...(openRowDetail ? { onOpenDetail: openRowDetail } : {}),
       })
     : null;
 
@@ -183,9 +194,11 @@ export function RequestListRow({
       title: item.title,
       subtitle: item.subtitle,
       detailRef: item.detailRef ?? null,
+      ...(openRowDetail ? { onOpenDetail: openRowDetail } : {}),
       canReport,
       issueTarget,
       canCancel: item.canCancel,
+      cancelRemovesRecordOnly: item.cancelRemovesRecordOnly ?? false,
       cancelling,
       onCancel: () => item.onCancel(),
       editing,
@@ -266,7 +279,7 @@ export interface RequestGroupRowProps {
   readonly bulkCancelling: boolean;
   readonly onToggle: (groupId: string) => void;
   readonly csrfToken?: string | null;
-  readonly onOpenDetail?: (ref: DetailRef) => void;
+  readonly onOpenDetail?: (ref: DetailRef, extras?: DetailOpenExtras) => void;
   readonly onCancelPending: (group: RequestGroupView<UnifiedRequestItem>) => void | Promise<void>;
   readonly showRequester?: boolean;
   readonly highlighted?: boolean;
@@ -290,7 +303,14 @@ export function RequestGroupRow({
   const newest = group.items[0];
   const count = group.items.length;
   const aggregate = summarizeRequestStatuses(group.items.map((i) => i.status));
-  const cancellable = group.items.filter((i) => i.canCancel).length;
+  const cancellable = group.items.filter((i) => i.canCancel);
+  const cancelLabel = cancellable.every((i) => i.status === 'pending')
+    ? 'Cancel pending'
+    : 'Cancel requests';
+  const cancelNote = cancellable.some((i) => i.cancelRemovesRecordOnly)
+    ? CANCEL_RECORD_ONLY_NOTE
+    : null;
+  const cancelNoteId = useId();
   const listId = `request-group-${group.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
   const groupCoverUrl = withBookCoverSize(newest?.coverUrl, 'thumb');
   const media = groupCoverUrl ? (
@@ -334,21 +354,29 @@ export function RequestGroupRow({
               ariaControls={listId}
               onClick={() => onToggle(group.id)}
             />
-            {cancellable > 0 && (
+            {cancellable.length > 0 && (
               <ConfirmButton
                 size="md"
                 variant="danger"
                 busy={bulkCancelling}
                 busyLabel="Cancelling…"
-                ariaLabel="Cancel pending"
+                ariaLabel={cancelLabel}
+                {...(cancelNote !== null
+                  ? { title: cancelNote, ariaDescribedBy: cancelNoteId }
+                  : {})}
                 onConfirm={() => onCancelPending(group)}
                 className="tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 min-h-[40px] sm:min-h-0 px-2.5 py-1 text-ink-secondary hover:text-status-error"
               >
                 <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
                   <XCircle className="h-3.5 w-3.5" />
                 </span>
-                <span className="hidden sm:inline">Cancel pending</span>
+                <span className="hidden sm:inline">{cancelLabel}</span>
               </ConfirmButton>
+            )}
+            {cancellable.length > 0 && cancelNote !== null && (
+              <span id={cancelNoteId} className="sr-only">
+                {cancelNote}
+              </span>
             )}
           </ToolTray>
         }
@@ -467,7 +495,11 @@ export function MyRequestsView({
   );
 
   const handleCancel = useCallback(
-    async (key: string, fn: () => Promise<void>): Promise<void> => {
+    async (
+      key: string,
+      fn: () => Promise<void>,
+      removesRecordOnly?: boolean,
+    ): Promise<void> => {
       if (!csrfToken) {
         toast.error('Session token missing. Please reload the page.');
         return;
@@ -477,11 +509,12 @@ export function MyRequestsView({
         await fn();
         if (!mountedRef.current) return;
         setCancelledKeys((prev) => new Set(prev).add(key));
-        toast.success('Request cancelled.');
+        toast.success(cancelSuccessMessage(removesRecordOnly));
         await loadRequests({ silent: true });
       } catch (err: unknown) {
         if (mountedRef.current) {
           toast.error(err instanceof Error ? err.message : 'Failed to cancel request.');
+          if (err instanceof PartialCancelError) await loadRequests({ silent: true });
         }
       } finally {
         if (mountedRef.current) setCancellingKey(null);
@@ -698,8 +731,9 @@ export function MyRequestsView({
         onChanged: () => {
           void loadRequests({ silent: true });
         },
+        onOpenLibrary: (kind) => onNavigate?.(kind === 'audiobook' ? 'audiobooks' : 'books'),
       }),
-    [loadRequests],
+    [loadRequests, onNavigate],
   );
 
   const executeCancelPendingInGroup = useCallback(
@@ -715,12 +749,20 @@ export function MyRequestsView({
       setBulkCancellingId(group.id);
       const failures: string[] = [];
       const cancelled: string[] = [];
+      // Counts from members that were themselves grouped and only partly cancelled.
+      const partial = { cancelled: 0, skipped: 0, failed: 0 };
       for (const target of targets) {
         try {
           await (target.cancelRequest ?? target.onCancel)();
           cancelled.push(target.key);
         } catch (err: unknown) {
-          failures.push(err instanceof Error ? err.message : 'Failed to cancel request.');
+          if (err instanceof PartialCancelError) {
+            partial.cancelled += err.summary.cancelled;
+            partial.skipped += err.summary.skipped;
+            partial.failed += err.summary.failed;
+          } else {
+            failures.push(err instanceof Error ? err.message : 'Failed to cancel request.');
+          }
         }
       }
       if (mountedRef.current && cancelled.length > 0) {
@@ -734,13 +776,18 @@ export function MyRequestsView({
         await loadRequests({ silent: true });
       } finally {
         if (mountedRef.current) {
-          if (failures.length > 0) {
-            toast.error(
-              `${failures.length} of ${targets.length} cancellations failed: ${[...new Set(failures)].join('; ')}`,
-            );
+          if (failures.length > 0 || partial.failed > 0) {
+            const counts = partialCancelMessage({
+              cancelled: cancelled.length + partial.cancelled,
+              skipped: partial.skipped,
+              failed: failures.length + partial.failed,
+            });
+            const reasons = [...new Set(failures)].join('; ');
+            toast.error(reasons === '' ? counts : `${counts}: ${reasons}`);
           } else {
+            const verb = targets.every((t) => t.cancelRemovesRecordOnly) ? 'Removed' : 'Cancelled';
             toast.success(
-              `Cancelled ${targets.length} ${targets.length === 1 ? 'request' : 'requests'}.`,
+              `${verb} ${targets.length} ${targets.length === 1 ? 'request' : 'requests'}.`,
             );
           }
           setBulkCancellingId(null);
@@ -849,7 +896,7 @@ export function MyRequestsView({
                   editingKey={editingKey}
                   onToggleEdit={toggleEdit}
                   onSeasonsSaved={(record) => entry.item.onSeasonsSaved?.(record)}
-                  onOpenDetail={(ref) => detailHost.openDetail(ref)}
+                  onOpenDetail={(ref, extras) => detailHost.openDetail(ref, extras)}
                   showRequester={showRequester}
                   highlighted={highlightedKey === entry.item.key}
                   rowRef={(el) => setRowRef(entry.item.key, el)}
@@ -864,7 +911,7 @@ export function MyRequestsView({
                   bulkCancelling={bulkCancellingId === entry.group.id}
                   onToggle={toggleGroup}
                   csrfToken={csrfToken}
-                  onOpenDetail={(ref) => detailHost.openDetail(ref)}
+                  onOpenDetail={(ref, extras) => detailHost.openDetail(ref, extras)}
                   onCancelPending={executeCancelPendingInGroup}
                   showRequester={showRequester}
                   highlighted={highlightedKey === `group-${entry.group.id}`}

@@ -5,6 +5,7 @@ import {
   RecentRequestsQuerySchema,
   RecentRequestsResponseSchema,
   type RecentRequestsResponse,
+  type RequestCancelSummary,
 } from '@homelobby/shared';
 import { z } from 'zod';
 import { isNoCacheRequest, type SwrCache } from '../lib/swrCache.js';
@@ -17,7 +18,9 @@ import {
   RequestCancelRefusal,
   type RequestSourceRegistry,
 } from '../services/requests/index.js';
-import { errorMessage, requireSession } from './shared.js';
+import type { DomainCacheInvalidator } from '../services/requests/types.js';
+import { redactLogError } from '../services/requests/redact.js';
+import { requireSession } from './shared.js';
 
 /**
  * Registry-driven request routes only. Each integration's own `/api/requests/<domain>/*` routes
@@ -36,13 +39,8 @@ export interface RequestsRoutesOptions {
   readonly features?: FeatureGate;
   readonly sessionSecret?: string;
   readonly recentCache?: SwrCache<RecentRequestsResponse>;
-}
-
-function redactLogError(err: unknown): string {
-  return errorMessage(err).replace(
-    /(?:api[_-]?key|token|secret|password|authorization)=[^\s&;]+/gi,
-    '[REDACTED]',
-  );
+  /** Handed to a source's `onCancelled` so its domain caches are dropped too. */
+  readonly upstreamCaches?: DomainCacheInvalidator;
 }
 
 export async function registerRequestsRoutes(
@@ -175,9 +173,15 @@ export async function registerRequestsRoutes(
       }
 
       try {
-        await source.cancelRequest({ viewer, itemId });
-        recentCache.invalidate();
-        return { ok: true };
+        let summary: RequestCancelSummary | void;
+        try {
+          summary = await source.cancelRequest({ viewer, itemId, log: request.log });
+        } finally {
+          // A group cancel can partly succeed before refusing, so always drop the cached data.
+          recentCache.invalidate();
+          if (opts.upstreamCaches) source.onCancelled?.(opts.upstreamCaches);
+        }
+        return { ok: true, ...summary };
       } catch (err) {
         if (err instanceof RequestCancelRefusal) {
           if (err.status >= 500) {
@@ -186,7 +190,9 @@ export async function registerRequestsRoutes(
               'Failed to cancel request',
             );
           }
-          return reply.code(err.status).send({ error: err.message, code: err.code });
+          return reply
+            .code(err.status)
+            .send({ error: err.message, code: err.code, ...err.summary });
         }
         if (err instanceof MediaBackendRefusal) {
           const status =

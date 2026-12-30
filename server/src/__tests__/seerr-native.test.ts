@@ -318,6 +318,8 @@ describe('Seerr near-native discovery, detail, and user-scoped requests', () => 
       ok: true,
       requestId: 88,
       status: 'pending',
+      canCancel: true,
+      cancelRemovesRecordOnly: false,
     });
     expect(capturedBody).toEqual({
       mediaType: 'tv',
@@ -570,7 +572,7 @@ describe('Seerr near-native discovery, detail, and user-scoped requests', () => 
       url: '/api/requests/media/requests/201',
       headers: { cookie: userCookie, [CSRF_HEADER_NAME]: userCsrf },
     });
-    expect(forbiddenOther.statusCode).toBe(403);
+    expect(forbiddenOther.statusCode).toBe(404);
 
     // Owner cannot cancel non-pending request 102
     const forbiddenApproved = await server.inject({
@@ -674,6 +676,8 @@ describe('Seerr near-native discovery, detail, and user-scoped requests', () => 
       ok: true,
       requestId: 999,
       status: 'pending',
+      canCancel: true,
+      cancelRemovesRecordOnly: false,
     });
     expect(importedPayloads).toEqual([{ plexIds: ['55501'] }]);
     expect(requestPayloads).toEqual([{ mediaType: 'movie', mediaId: 603, userId: 42 }]);

@@ -273,7 +273,7 @@ describe('SeerrMediaDetailModal title-window interactions', () => {
   it('tracks standard and 4K movie requests separately and resets override when title changes', async () => {
     stubFetch({
       'GET /api/requests/media/request-options': BASIC_REQUEST_OPTIONS,
-      'POST /api/requests/media': { ok: true, requestId: 202, status: 'pending' },
+      'POST /api/requests/media': { ok: true, requestId: 202, status: 'pending', canCancel: true },
       'GET /api/account/summary': ACCOUNT_SUMMARY,
     });
 
@@ -289,7 +289,11 @@ describe('SeerrMediaDetailModal title-window interactions', () => {
     await user.click(fourKMenuItem);
     await screen.findByText('4K request submitted.');
 
-    expect(screen.queryByRole('button', { name: 'More request options' })).toBeNull();
+    // Nothing is left to request; the menu only offers to cancel the pending request.
+    await user.click(await screen.findByRole('button', { name: 'More request options' }));
+    expect(await screen.findByRole('menuitem', { name: 'Cancel request' })).toBeTruthy();
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    await user.keyboard('{Escape}');
     expect((screen.getByRole('button', { name: 'Requested' }) as HTMLButtonElement).disabled).toBe(true);
 
     // Switching to another movie resets the override.
@@ -417,6 +421,7 @@ describe('SeerrMediaDetailModal title-window interactions', () => {
     const removeBtn = await screen.findByRole('button', {
       name: 'Remove The Matrix from watchlist',
     });
+    await waitFor(() => expect((removeBtn as HTMLButtonElement).disabled).toBe(false));
     await user.click(removeBtn);
 
     await waitFor(() => {

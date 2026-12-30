@@ -49,6 +49,7 @@ const TV_RECORD = mediaRecord({
   mediaId: 1396,
   title: 'Breaking Bad',
   seasons: [1],
+  requestedByViewer: true,
   createdAt: '2026-03-02T00:00:00Z',
 });
 
@@ -164,7 +165,11 @@ afterEach(() => {
 });
 
 describe('MyRequestsView', () => {
-  const full = (): Data => ({ media: [mediaRecord({})], music: [musicRecord({})], books: [BOOK_RECORD] });
+  const full = (): Data => ({
+    media: [mediaRecord({ canCancel: true })],
+    music: [musicRecord({ canCancel: true })],
+    books: [{ ...BOOK_RECORD, canCancel: true }],
+  });
 
   it('domain tabs narrow the list to one source', async () => {
     stubFetch(listRoutes(full()));
@@ -248,8 +253,8 @@ describe('MyRequestsView', () => {
       media: [],
       books: [],
       music: [
-        musicRecord({ id: 't1', itemType: 'track', title: 'One', group }),
-        musicRecord({ id: 't2', itemType: 'track', title: 'Two', group }),
+        musicRecord({ id: 't1', itemType: 'track', title: 'One', group, canCancel: true }),
+        musicRecord({ id: 't2', itemType: 'track', title: 'Two', group, canCancel: true }),
       ],
     };
     const { calls } = stubFetch({
@@ -310,7 +315,7 @@ describe('MyRequestsView', () => {
     expect(calls.some((c) => c.path === '/api/requests/media/detail/movie/603')).toBe(true);
   });
 
-  it('View title on a book asks the app to open that book', async () => {
+  it('View title on a book opens that book window over the requests page', async () => {
     stubFetch(listRoutes(full()));
     const openDetail = vi.fn<(ref: DetailRef) => void>();
     const { user } = renderView({ openDetail });
@@ -318,8 +323,9 @@ describe('MyRequestsView', () => {
 
     await user.click(within(row('Dune')).getByRole('button', { name: 'View Dune' }));
 
-    expect(openDetail).toHaveBeenCalledTimes(1);
-    expect(openDetail.mock.calls[0]?.[0]).toMatchObject({ provider: 'book-discovery', kind: 'ebook', id: 'OL1W' });
+    const dialog = await screen.findByRole('dialog', { name: 'Dune' });
+    expect(within(dialog).getByRole('button', { name: 'Close book request modal' })).toBeTruthy();
+    expect(openDetail).not.toHaveBeenCalled();
   });
 
   it('Edit seasons on a pending TV request PUTs the chosen seasons', async () => {

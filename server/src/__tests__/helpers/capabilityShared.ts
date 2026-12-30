@@ -1,3 +1,4 @@
+import type { BookCancellation } from '../../services/requests/bookCancel.js';
 import type { PlexAuthClient } from '../../services/plexAuth.js';
 import { vi } from 'vitest';
 import { loadConfig } from '../../config.js';
@@ -82,6 +83,7 @@ export function createTestShared(options: TestSharedOptions = {}): CapabilitySha
     config,
     db,
     logger,
+    bookCancellation: stubOf<BookCancellation>({ stamp: vi.fn(), cancel: vi.fn(), trackFulfilment: vi.fn(), releaseFulfilment: vi.fn(), abortAll: vi.fn() }),
     bookReconciler: stubOf<BookReconciler>({ reconcile: vi.fn(), reconcileAllOpen: vi.fn(), confirmAvailable: vi.fn(), idle: vi.fn() }),
     libraryIndex: stubOf<LibraryIndexService>({ refresh: vi.fn() }),
     bookMetadata: stubOf<BookMetadataProvider>({ search: vi.fn() }),

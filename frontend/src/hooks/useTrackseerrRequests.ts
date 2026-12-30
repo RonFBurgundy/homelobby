@@ -10,12 +10,12 @@ import type {
   MusicPlaylist,
   MusicPlaylistTrack,
   MusicRequestRecord,
+  CreateMusicRequestResponse,
 } from '@homelobby/shared';
 import { ApiError, postMusicRequest } from '../services/api';
 import {
   createMusicPlaylist,
   deleteMusicPlaylist,
-  deleteMusicRequest,
   describeBatchResult,
   fetchMusicAccount,
   fetchMusicDetail,
@@ -86,7 +86,6 @@ export interface UseTrackseerrRequestsResult {
   readonly requests: MusicRequestRecord[];
   readonly requestsLoading: boolean;
   readonly requestingId: string | null;
-  readonly actioningId: string | null;
   readonly submitRequest: (item: MusicDiscoveryItem) => Promise<void>;
   /**
    * `playlistId` marks a playlist-track request: a 409 (already in library or requested) then
@@ -96,10 +95,11 @@ export interface UseTrackseerrRequestsResult {
     input: CreateMusicRequest,
     key: string,
     playlistId?: string,
-  ) => Promise<boolean>;
+  ) => Promise<CreateMusicRequestResponse | boolean>;
+  /** Refetches the open detail window without blanking it. */
+  readonly reloadDetail: () => void;
   readonly batchRequesting: boolean;
   readonly submitBatchRequest: (items: CreateMusicRequest[]) => Promise<boolean>;
-  readonly cancelRequest: (id: string) => Promise<void>;
 
   // Playlists state
   readonly playlists: MusicPlaylist[];
@@ -161,7 +161,6 @@ export function useTrackseerrRequests(
   const [requestsLoading, setRequestsLoading] = useState<boolean>(false);
   const [requestingId, setRequestingId] = useState<string | null>(null);
   const [batchRequesting, setBatchRequesting] = useState<boolean>(false);
-  const [actioningId, setActioningId] = useState<string | null>(null);
 
   // Playlists
   const [playlists, setPlaylists] = useState<MusicPlaylist[]>([]);
@@ -433,6 +432,19 @@ export function useTrackseerrRequests(
     }
   }, [csrfToken]);
 
+  const reloadDetail = useCallback((): void => {
+    if (detail === null) return;
+    const seq = ++detailSeqRef.current;
+    fetchMusicDetail(detail.kind, detail.id)
+      .then((res) => {
+        if (detailSeqRef.current === seq) setDetail(res);
+      })
+      .catch((err: unknown) => {
+        if (detailSeqRef.current !== seq) return;
+        setDetailError(err instanceof Error ? err.message : 'Unable to load music details.');
+      });
+  }, [detail]);
+
   const openDetail = useCallback((kind: 'album' | 'artist', id: string): void => {
     const seq = ++detailSeqRef.current;
     setDetail(null);
@@ -586,7 +598,11 @@ export function useTrackseerrRequests(
   );
 
   const submitCustomRequest = useCallback(
-    async (input: CreateMusicRequest, key: string, playlistId?: string): Promise<boolean> => {
+    async (
+      input: CreateMusicRequest,
+      key: string,
+      playlistId?: string,
+    ): Promise<CreateMusicRequestResponse | boolean> => {
       if (!csrfToken) {
         setError('Session CSRF token missing. Please refresh.');
         return false;
@@ -613,8 +629,7 @@ export function useTrackseerrRequests(
           }
           return false;
         }
-        await postMusicRequest(input, csrfToken);
-        return true;
+        return await postMusicRequest(input, csrfToken);
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : 'Unable to submit music request.');
         return false;
@@ -715,26 +730,6 @@ export function useTrackseerrRequests(
     [csrfToken],
   );
 
-  const cancelRequest = useCallback(
-    async (id: string): Promise<void> => {
-      if (!csrfToken) {
-        setError('Session CSRF token missing. Please refresh.');
-        return;
-      }
-      setActioningId(id);
-      setError(null);
-      try {
-        await deleteMusicRequest(id, csrfToken);
-        setRequests((prev) => prev.filter((r) => r.id !== id));
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Unable to cancel music request.');
-      } finally {
-        setActioningId(null);
-      }
-    },
-    [csrfToken],
-  );
-
   return {
     subTab,
     setSubTab,
@@ -763,12 +758,11 @@ export function useTrackseerrRequests(
     requests,
     requestsLoading,
     requestingId,
-    actioningId,
     submitRequest,
     submitCustomRequest,
+    reloadDetail,
     batchRequesting,
     submitBatchRequest,
-    cancelRequest,
     playlists,
     playlistsLoading,
     playlistMutating,

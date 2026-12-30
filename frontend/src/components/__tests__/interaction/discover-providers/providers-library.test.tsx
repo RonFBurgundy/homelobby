@@ -322,6 +322,40 @@ describe('Discover library providers (books, audiobooks, comics, podcasts, music
     vi.restoreAllMocks();
   });
 
+  it('a music card is not left Requested after its request is cancelled from the title window', async () => {
+    const { calls } = stubFetch({
+      ...baseLibraryRoutes(),
+      'POST /api/requests/music': { ok: true, requestId: 'r1', status: 'pending', canCancel: true },
+      'DELETE /api/requests/item/trackseerr/music%3Ar1': { ok: true },
+    });
+    const { user } = renderLibraryDiscover();
+
+    await user.click(await screen.findByRole('button', { name: /Dune Sketchbook/ }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(
+      await within(dialog).findByRole('button', { name: 'Request album Dune Sketchbook' }),
+    );
+    await screen.findByText('Requested "Dune Sketchbook".');
+    expect(screen.getAllByRole('img', { name: 'Requested', hidden: true }).length).toBeGreaterThan(0);
+    const cancel =
+      within(dialog).queryByRole('button', { name: 'Cancel request' }) ??
+      (await (async () => {
+        await user.click(within(dialog).getByRole('button', { name: 'More request options' }));
+        return screen.findByRole('menuitem', { name: 'Cancel request' });
+      })());
+    await user.click(cancel);
+    await user.click(
+      screen.queryByRole('menuitem', { name: 'Are you sure?' }) ??
+        screen.getByRole('button', { name: 'Are you sure?' }),
+    );
+    await screen.findByText('Request cancelled.');
+    await user.click(within(dialog).getByRole('button', { name: /^Close/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await waitFor(() => expect(screen.queryAllByRole('img', { name: 'Requested' })).toHaveLength(0));
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1);
+  });
+
   it('renders books, audiobooks, comics, and podcasts rows in unified Discover, opens detail windows, and routes SeeMoreCards', async () => {
     stubFetch(baseLibraryRoutes());
     const onNavigate = vi.fn();

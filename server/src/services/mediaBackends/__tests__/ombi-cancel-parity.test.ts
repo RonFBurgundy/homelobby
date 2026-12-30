@@ -35,6 +35,7 @@ const FIXTURES: readonly OmbiFixture[] = [
   { id: 12, mediaType: 'movie', label: 'alice declined movie', owner: 'alice', approved: false, available: false, denied: true },
   { id: 13, mediaType: 'movie', label: 'alice available movie', owner: 'alice', approved: true, available: true, denied: false },
   { id: 14, mediaType: 'tv', label: 'alice partly available tv', owner: 'alice', approved: true, available: false, denied: false, partlyAvailable: true },
+  { id: 15, mediaType: 'tv', label: 'alice pending on partly available tv', owner: 'alice', approved: false, available: false, denied: false, partlyAvailable: true },
   // Bob's requests
   { id: 20, mediaType: 'movie', label: 'bob pending movie', owner: 'bob', approved: false, available: false, denied: false },
   { id: 21, mediaType: 'movie', label: 'bob approved movie', owner: 'bob', approved: true, available: false, denied: false },
@@ -188,7 +189,7 @@ describe('Ombi cancel parity (list canCancel === DELETE authorization)', () => {
       const encodedId = encodeOmbiRequestId(f.mediaType, f.id);
       const listed = aliceMap.get(encodedId);
       const recent = aliceRecentMap.get(`ombi:${encodedId}`);
-      const isPending = !f.approved && !f.available && !f.denied && f.partlyAvailable !== true;
+      const isPending = !f.approved && !f.available && !f.denied;
       const expectedCanCancel = f.owner === 'alice' && isPending;
 
       if (f.owner === 'alice') {
@@ -217,8 +218,9 @@ describe('Ombi cancel parity (list canCancel === DELETE authorization)', () => {
       expect(domainDel.statusCode === 200, `alice domain DELETE ${f.label}`).toBe(expectedCanCancel);
       expect(genericDel.statusCode === 200, `alice generic DELETE ${f.label}`).toBe(expectedCanCancel);
       if (!expectedCanCancel) {
-        expect(domainDel.statusCode, `alice domain 403 ${f.label}`).toBe(403);
-        expect(genericDel.statusCode, `alice generic 403 ${f.label}`).toBe(403);
+        const refused = f.owner === 'alice' ? 403 : 404;
+        expect(domainDel.statusCode, `alice domain ${f.label}`).toBe(refused);
+        expect(genericDel.statusCode, `alice generic ${f.label}`).toBe(refused);
       }
     }
 
@@ -248,8 +250,8 @@ describe('Ombi cancel parity (list canCancel === DELETE authorization)', () => {
       const encodedId = encodeOmbiRequestId(f.mediaType, f.id);
       const listed = adminMap.get(encodedId);
       const recent = adminRecentMap.get(`ombi:${encodedId}`);
-      const isPending = !f.approved && !f.available && !f.denied && f.partlyAvailable !== true;
-      const isAvailOrPartial = f.available || (!f.denied && f.partlyAvailable === true);
+      const isPending = !f.approved && !f.available && !f.denied;
+      const isAvailOrPartial = f.available || (f.approved && f.partlyAvailable === true);
       const expectedCanCancel = !isAvailOrPartial;
       const expectedRecordOnly = expectedCanCancel && !isPending;
 

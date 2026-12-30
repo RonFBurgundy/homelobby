@@ -73,6 +73,7 @@ import {
   defineLoad,
   discoverViewKey,
   type DiscoverFilterContext,
+  type DiscoverLoadHandle,
   type DiscoverRowProvider,
 } from './registryTypes';
 
@@ -132,9 +133,27 @@ function patchSeerrSplit(split: SeerrSplit, patched: ReadonlySet<string>): Seerr
   };
 }
 
+function isMediaRef(ref: DetailRef): boolean {
+  return (
+    (ref.provider === 'seerr' || ref.provider === 'ombi') &&
+    (ref.kind === 'movie' || ref.kind === 'tv')
+  );
+}
+
+/** Refetches one provider's rows. A failed refetch keeps what is already shown. */
+function reloadRows(load: DiscoverLoadHandle): void {
+  load.start({ fresh: true }).then(
+    (value) => load.apply({ status: 'fulfilled', value }),
+    (reason: unknown) => {
+      console.warn('[discover] row reload after cancel failed', reason);
+    },
+  );
+}
+
 function useSeerrPatchSet(): {
   readonly patched: ReadonlySet<string>;
   readonly markChanged: (ref: DetailRef) => void;
+  readonly unmark: (ref: DetailRef) => void;
   readonly clear: () => void;
 } {
   const [patched, setPatched] = useState<ReadonlySet<string>>(() => new Set());
@@ -148,10 +167,19 @@ function useSeerrPatchSet(): {
       return next;
     });
   }, []);
+  const unmark = useCallback((ref: DetailRef): void => {
+    const key = seerrPatchKey(ref.kind, ref.id);
+    setPatched((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  }, []);
   const clear = useCallback((): void => {
     setPatched((prev) => (prev.size === 0 ? prev : new Set()));
   }, []);
-  return { patched, markChanged, clear };
+  return { patched, markChanged, unmark, clear };
 }
 
 function filterViewParts(ctx: DiscoverFilterContext): FilterViewContext {
@@ -254,7 +282,7 @@ const watchlistProvider: DiscoverRowProvider = {
     const toast = useToast();
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
     const watchlistRow = useWatchlistRow();
-    const { patched, markChanged, clear } = useSeerrPatchSet();
+    const { patched, markChanged, unmark, clear } = useSeerrPatchSet();
     const load = useMemo(
       () =>
         defineLoad({
@@ -295,6 +323,11 @@ const watchlistProvider: DiscoverRowProvider = {
           signInAgain,
         }),
       onItemChanged: markChanged,
+      onItemCancelled: (ref) => {
+        if (!isMediaRef(ref)) return;
+        unmark(ref);
+        reloadRows(load);
+      },
     };
   },
 };
@@ -309,7 +342,7 @@ const recommendationsProvider: DiscoverRowProvider = {
   useProvider(ctx) {
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
     const row = useRecommendationsRow();
-    const { patched, markChanged, clear } = useSeerrPatchSet();
+    const { patched, markChanged, unmark, clear } = useSeerrPatchSet();
     const load = useMemo(
       () =>
         defineLoad({
@@ -334,6 +367,11 @@ const recommendationsProvider: DiscoverRowProvider = {
       view: row,
       buildRows: () => buildRecommendationsRows(patchedData, { openSeerrDetail }),
       onItemChanged: markChanged,
+      onItemCancelled: (ref) => {
+        if (!isMediaRef(ref)) return;
+        unmark(ref);
+        reloadRows(load);
+      },
     };
   },
 };
@@ -351,7 +389,7 @@ const seerrProvider: DiscoverRowProvider = {
   useProvider(ctx) {
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
     const seerr = useSeerrDiscover();
-    const { patched, markChanged, clear } = useSeerrPatchSet();
+    const { patched, markChanged, unmark, clear } = useSeerrPatchSet();
     const load = useMemo(
       () =>
         defineLoad({
@@ -374,6 +412,11 @@ const seerrProvider: DiscoverRowProvider = {
           setFilter: ctx.setFilter,
         }),
       onItemChanged: markChanged,
+      onItemCancelled: (ref) => {
+        if (!isMediaRef(ref)) return;
+        unmark(ref);
+        reloadRows(load);
+      },
     };
   },
   filters: [
@@ -474,6 +517,18 @@ const musicProvider: DiscoverRowProvider = {
         if (ref.provider === 'music') {
           music.patchDetailRequested(ref.kind, ref.id);
         }
+      },
+      onItemCancelled: (ref) => {
+        if (ref.provider !== 'trackseerr') return;
+        // The rows carry `requested` patches with no memory of what they replaced: refetch them.
+        void music.load.start().then((batch) => {
+          const [rows] = batch;
+          if (rows.status === 'fulfilled') {
+            music.load.apply({ status: 'fulfilled', value: batch });
+          } else {
+            console.warn('[discover] music reload after cancel failed', rows.reason);
+          }
+        });
       },
       banner: music.feedBanner,
       overlay: (

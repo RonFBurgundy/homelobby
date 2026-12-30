@@ -179,7 +179,7 @@ describe('account-shell interactions', () => {
       expect(puts).toHaveLength(2);
       expect(JSON.parse(String(puts[1]?.init?.body))).toEqual({ hiddenServices: ['unknown-slug'] });
     });
-    expect(screen.queryByText('Sonarr TV')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Sonarr TV')).toBeNull());
 
     // Error on PUT rolls back and shows toast error
     failNextPut = true;
@@ -299,6 +299,7 @@ describe('account-shell interactions', () => {
 
     // Save error triggers toast
     failPut = true;
+    await waitFor(() => expect((opsToggle as HTMLInputElement).disabled).toBe(false));
     await user.click(opsToggle);
     expect(await screen.findByText('Apprise save error')).toBeTruthy();
   });

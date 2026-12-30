@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { toTrackseerrCancelRefusal } from '../../providers/trackseerr/cancelRefusal.js';
 import {
   CreateMusicMixRequestSchema,
   CreateMusicPlaylistRequestSchema,
@@ -42,7 +43,6 @@ import {
 } from '@homelobby/shared';
 import {
   TRACKSEERR_UNLINKED_MESSAGE,
-  TrackseerrForbiddenError,
   TrackseerrHttpError,
 } from '../../providers/trackseerr.js';
 import {
@@ -447,14 +447,12 @@ async function registerTrackseerrRoutesGated(
         core.upstreamCaches?.invalidateRecentRequests();
         return deleted;
       } catch (err) {
-        if (
-          err instanceof TrackseerrForbiddenError ||
-          (err instanceof Error && err.message === 'Not allowed to remove this request')
-        ) {
-          return reply.code(403).send({ error: 'Not allowed to remove this request' });
-        }
         if (err instanceof Error && err.message === 'Invalid request ID') {
           return reply.code(400).send({ error: 'Invalid request ID' });
+        }
+        const refusal = toTrackseerrCancelRefusal(err);
+        if (refusal) {
+          return reply.code(refusal.status).send({ error: refusal.message });
         }
         request.log.warn(
           { err: errorMessage(err) },

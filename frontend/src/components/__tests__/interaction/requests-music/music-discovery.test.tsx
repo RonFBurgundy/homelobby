@@ -164,7 +164,7 @@ describe('ArtistPickerModal', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Next' }));
     await user.click(await screen.findByRole('button', { name: 'rock: not chosen' }));
-    expect(screen.getByRole('button', { name: 'rock: liked' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'rock: liked' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await user.type(await screen.findByLabelText('ListenBrainz user token'), 'tok-1');

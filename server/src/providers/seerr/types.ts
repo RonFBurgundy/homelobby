@@ -277,6 +277,8 @@ export interface RawSeerrRequestMedia {
   readonly tmdbId?: number;
   readonly mediaType?: string;
   readonly status?: number;
+  /** Availability of the 4K target; a 4K request is judged by this one. */
+  readonly status4k?: number;
   readonly title?: string;
   readonly name?: string;
   readonly posterPath?: string | null;

@@ -52,7 +52,13 @@ describe('requests API client', () => {
       'csrf-media-1',
       postFetch,
     );
-    expect(created).toEqual({ ok: true, requestId: 12, status: 'pending' });
+    expect(created).toEqual({
+      ok: true,
+      requestId: 12,
+      status: 'pending',
+      canCancel: false,
+      cancelRemovesRecordOnly: false,
+    });
     expect(postFetch).toHaveBeenCalledWith('/api/requests/media', {
       method: 'POST',
       headers: {
@@ -116,6 +122,12 @@ describe('requests API client', () => {
       'csrf-music-1',
       postFetch,
     );
-    expect(created).toEqual({ ok: true, requestId: 'req-1', status: 'pending' });
+    expect(created).toEqual({
+      ok: true,
+      requestId: 'req-1',
+      status: 'pending',
+      canCancel: false,
+      cancelRemovesRecordOnly: false,
+    });
   });
 });

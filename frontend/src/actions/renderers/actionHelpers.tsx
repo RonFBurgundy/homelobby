@@ -120,9 +120,9 @@ export function actionToMenuItem(
 ): OverflowMenuItem {
   const Icon = item.icon;
   return {
-    key: item.id,
+    key: item.menuKey ?? item.id,
     label: item.label,
-    title: item.ariaLabel ?? item.label,
+    title: item.description ?? item.ariaLabel ?? item.label,
     icon: createElement(Icon, { className: 'h-3.5 w-3.5' }),
     variant: item.variant ?? 'default',
     ...(item.confirm ? { confirm: true } : {}),
@@ -381,7 +381,7 @@ export function SplitActionButton({ model, ctx, quotas }: SplitActionButtonProps
     ) : null;
 
   let mainControl: JSX.Element;
-  let effectiveReason = disabledReason;
+  let effectiveReason = disabledReason ?? primary.description;
 
   if (primary.href !== undefined) {
     const resolvedHref = safeHref(primary.href);
@@ -896,6 +896,7 @@ export function ActionControl({
 
   if (item.confirm) {
     const Icon = item.icon;
+    const note = disabledReason ?? item.description;
     return (
       <>
         <ConfirmActionButton
@@ -906,8 +907,8 @@ export function ActionControl({
           variant={variant}
           disabled={isDisabled}
           busy={isBusy}
-          title={disabledReason}
-          ariaDescribedBy={disabledReason ? reasonId : undefined}
+          title={note}
+          ariaDescribedBy={note ? reasonId : undefined}
           compact={compact}
           iconOnly={iconOnly}
           iconSize={iconSize}
@@ -915,9 +916,9 @@ export function ActionControl({
           activeClass={activeClass}
           onConfirm={() => executeTitleAction(item, ctx)}
         />
-        {disabledReason ? (
+        {note ? (
           <span id={reasonId} className="sr-only">
-            {disabledReason}
+            {note}
           </span>
         ) : null}
       </>

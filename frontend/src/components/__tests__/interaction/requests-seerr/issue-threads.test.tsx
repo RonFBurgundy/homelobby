@@ -144,6 +144,7 @@ describe('IssueThreadPanel', () => {
     expect(sendBtn.disabled).toBe(false);
     await user.click(sendBtn);
 
+    await waitFor(() => expect((screen.getByLabelText('Reply') as HTMLTextAreaElement).value).toBe(''));
     expect(await screen.findByText('Still distorted at 12:00')).toBeTruthy();
     expect(screen.getByText('You')).toBeTruthy();
     expect(screen.getByText('Reply sent.')).toBeTruthy();
@@ -456,6 +457,7 @@ describe('ReportIssueButton', () => {
     await user.click(screen.getByRole('button', { name: 'Report issue' }));
 
     const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(dialog.querySelector('option[value="audio"]')).not.toBeNull());
     await user.selectOptions(within(dialog).getByLabelText('Issue type'), 'audio');
     await user.selectOptions(within(dialog).getByLabelText('Season'), '1');
     await user.selectOptions(within(dialog).getByLabelText('Episode'), '2');
@@ -473,7 +475,7 @@ describe('ReportIssueButton', () => {
       message: 'Audio drops in S1E2',
       details: { problemSeason: 1, problemEpisode: 2 },
     });
-    expect(onSubmitted).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onSubmitted).toHaveBeenCalledTimes(1));
 
     await user.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();

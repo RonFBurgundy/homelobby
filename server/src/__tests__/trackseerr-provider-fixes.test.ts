@@ -103,7 +103,7 @@ describe('TrackSeerr request ownership and notification channel validation', () 
       expect(deleted).toEqual(['/api/requests/old-1']);
     });
 
-    it('still refuses a request owned by someone else with 403 and never deletes', async () => {
+    it('still refuses a request owned by someone else with 404 and never deletes', async () => {
       const trackseerrFetch = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
         const url = new URL(String(input));
         if (init?.method === 'DELETE') {
@@ -123,7 +123,7 @@ describe('TrackSeerr request ownership and notification channel validation', () 
         url: '/api/requests/music/requests/theirs',
         headers,
       });
-      expect(res.statusCode).toBe(403);
+      expect(res.statusCode).toBe(404);
     });
   });
 

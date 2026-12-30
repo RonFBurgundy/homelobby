@@ -250,7 +250,7 @@ describe('DiscoverSearchResults interactions', () => {
       ).toBe(true);
     });
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('heading', { level: 3, name: 'Dune: Part Two' })).toBeTruthy();
-    expect(within(dialog).getByRole('button', { name: 'Request movie' })).toBeTruthy();
+    expect(await within(dialog).findByRole('heading', { level: 3, name: 'Dune: Part Two' })).toBeTruthy();
+    expect(await within(dialog).findByRole('button', { name: 'Request movie' })).toBeTruthy();
   });
 });

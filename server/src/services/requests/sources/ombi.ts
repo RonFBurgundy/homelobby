@@ -106,6 +106,9 @@ export function createOmbiRequestSource(deps: { readonly ombi: OmbiClient }): Re
       });
     },
 
+    onCancelled(caches) {
+      caches.invalidateMediaHome();
+    },
     async cancelRequest({ viewer, itemId }): Promise<void> {
       const encodedId = parseOmbiItemId(itemId);
       if (encodedId === null) {

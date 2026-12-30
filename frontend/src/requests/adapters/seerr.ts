@@ -11,7 +11,8 @@ import {
   buildMediaReport,
   type ReportIssueDescriptor,
 } from '../../components/views/issues/issuesRegistry';
-import { mediaRequestRowActionTarget } from '../../actions';
+import { mediaRequestRowActionTarget, useMediaBackend } from '../../actions';
+import { toExistingRequest } from '../existingRequest';
 import { REQUEST_PAGE_SIZE } from '../../components/views/requests/requestPaging';
 import { usePagedSource, type SliceFetcher } from '../usePagedSource';
 import type { RequestUiAdapter, RequestUiContext, RequestUiSource, UnifiedRequestItem } from '../types';
@@ -52,6 +53,7 @@ function useSeerrRequestItems(ctx: RequestUiContext): RequestUiSource {
     [scope],
   );
   const paged = usePagedSource<SeerrRequestRecord>(userId, fetchSlice);
+  const backendId = useMediaBackend()?.id ?? 'seerr';
   const [seasonOverrides, setSeasonOverrides] = useState<ReadonlyMap<number, readonly number[]>>(
     () => new Map<number, readonly number[]>(),
   );
@@ -60,7 +62,12 @@ function useSeerrRequestItems(ctx: RequestUiContext): RequestUiSource {
   const items = useMemo((): readonly UnifiedRequestItem[] => {
     return records.map((r): UnifiedRequestItem => {
       const key = `media-${r.id}`;
-      const onCancel = () => runCancel(key, () => cancelSeerrRequest(r.id, csrfToken ?? ''));
+      const onCancel = () =>
+        runCancel(
+          key,
+          () => cancelSeerrRequest(r.id, csrfToken ?? ''),
+          r.cancelRemovesRecordOnly,
+        );
       return {
         key,
         adapterId: 'seerr',
@@ -75,9 +82,24 @@ function useSeerrRequestItems(ctx: RequestUiContext): RequestUiSource {
         sortTime: Date.parse(r.createdAt) || 0,
         requestedBy: r.requestedBy,
         ...(r.requestedByViewer !== undefined ? { requestedByViewer: r.requestedByViewer } : {}),
-        canCancel: r.status === 'pending',
+        canCancel: r.canCancel,
+        cancelRemovesRecordOnly: r.cancelRemovesRecordOnly,
+        existingRequest: toExistingRequest({
+          id: `${backendId}:${r.id}`,
+          sourceId: backendId,
+          domain: 'media',
+          mediaType: r.mediaType,
+          externalId: String(r.mediaId),
+          title: r.title,
+          status: mapSeerrStatus(r),
+          requestedBy: r.requestedBy,
+          ...(r.requestedByViewer !== undefined ? { requestedByViewer: r.requestedByViewer } : {}),
+          canCancel: r.canCancel,
+          cancelRemovesRecordOnly: r.cancelRemovesRecordOnly,
+          createdAt: r.createdAt,
+        }),
         seasonEdit:
-          r.status === 'pending' && r.mediaType === 'tv'
+          r.requestedByViewer === true && r.status === 'pending' && r.mediaType === 'tv'
             ? {
                 requestId: r.id,
                 mediaId: r.mediaId,
@@ -98,7 +120,7 @@ function useSeerrRequestItems(ctx: RequestUiContext): RequestUiSource {
               ...r,
               seasons: [...(seasonOverrides.get(r.id) ?? r.seasons)],
             },
-            canCancel: r.status === 'pending',
+            canCancel: r.canCancel,
             cancelling: controls.cancelling,
             editing: controls.editing,
             onCancel,
@@ -107,7 +129,7 @@ function useSeerrRequestItems(ctx: RequestUiContext): RequestUiSource {
           }),
       };
     });
-  }, [records, csrfToken, runCancel, seasonOverrides]);
+  }, [records, csrfToken, runCancel, seasonOverrides, backendId]);
 
   return {
     items,

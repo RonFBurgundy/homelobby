@@ -231,7 +231,7 @@ describe('Title actions & OverflowMenu two-tap confirm', () => {
         imageUrl: null,
         status: 'pending',
         requestedBy: 'alice',
-        canCancel: false,
+        canCancel: true,
         cancelRemovesRecordOnly: false,
         createdAt: '2026-01-01T00:00:00Z',
         group: null,

@@ -10,6 +10,7 @@ import type {
   CreateMediaRequest,
   CreateMediaRequestResponse,
   CreateMusicRequest,
+  CreateMusicRequestResponse,
   MusicDetailResponse,
   MusicDiscoveryItem,
   MusicLibraryAlbum,
@@ -31,7 +32,7 @@ import { PodcastDetailModal } from '../components/views/podcasts/PodcastParts';
 import { MusicDetailModal } from '../components/views/requests/MusicDetailModal';
 import { RequestDetailModal } from '../components/views/requests/RequestDetailModal';
 import { SeerrMediaDetailModal } from '../components/views/requests/SeerrMediaDetailModal';
-import { ApiError } from '../services/api';
+import { ApiError, postMusicRequest } from '../services/api';
 import { fetchComicSeries } from '../services/comicsApi';
 import { fetchLibraryItem } from '../services/libraryItemsApi';
 import {
@@ -62,8 +63,17 @@ import type { DetailContext, DetailProvider, DetailRef } from './types';
 export interface DefaultDetailDeps {
   /** Called after a request was submitted so the hosting view can reload its feeds. */
   readonly onChanged: () => void;
+  /** Called after a request was cancelled from a title window. Defaults to `onChanged`. */
+  readonly onCancelled?: () => void;
   readonly requestMusicItem: (item: MusicDiscoveryItem) => Promise<void>;
-  readonly requestCustomMusic: (input: CreateMusicRequest, key: string) => Promise<boolean>;
+  /**
+   * Submits a music request for a view that tracks its own busy state. Resolves to the server's
+   * answer (which lets the window offer cancel), or false on failure. Defaults to a plain POST.
+   */
+  readonly requestCustomMusic?: (
+    input: CreateMusicRequest,
+    key: string,
+  ) => Promise<CreateMusicRequestResponse | boolean>;
   readonly musicRequestingId: string | null;
   readonly bookDiscoverCanRequest: boolean;
   readonly hasEbookTitle: (title: string) => boolean;
@@ -87,7 +97,6 @@ const DEFAULT_REQUEST_SOURCES: readonly RequestDetailSource[] = [trackseerrPlayl
 const NOOP_DEPS: DefaultDetailDeps = {
   onChanged: () => undefined,
   requestMusicItem: async () => undefined,
-  requestCustomMusic: async () => false,
   musicRequestingId: null,
   bookDiscoverCanRequest: true,
   hasEbookTitle: () => false,
@@ -124,10 +133,19 @@ interface FetchState<T> {
   readonly error: string | null;
 }
 
-function useLoaded<T>(load: () => Promise<T>, fallback: string, key: string): FetchState<T> {
+function useLoaded<T>(
+  load: () => Promise<T>,
+  fallback: string,
+  key: string,
+): FetchState<T> & { readonly reload: () => void } {
   const [state, setState] = useState<FetchState<T>>({ data: null, loading: true, error: null });
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const reloadSeqRef = useRef(0);
   useEffect(() => {
     let cancelled = false;
+    // A reload still in flight for the previous target must not overwrite this one.
+    reloadSeqRef.current += 1;
     setState({ data: null, loading: true, error: null });
     void load()
       .then((data) => {
@@ -143,7 +161,22 @@ function useLoaded<T>(load: () => Promise<T>, fallback: string, key: string): Fe
     };
     // `load` closes over `key`; reload only when the target changes.
   }, [key]);
-  return state;
+
+  // Refetches the same target without blanking what is on screen.
+  const reload = useCallback((): void => {
+    const seq = ++reloadSeqRef.current;
+    void loadRef.current().then(
+      (data) => {
+        if (reloadSeqRef.current === seq) setState({ data, loading: false, error: null });
+      },
+      (err: unknown) => {
+        if (reloadSeqRef.current === seq) {
+          setState((prev) => ({ ...prev, error: err instanceof Error ? err.message : fallback }));
+        }
+      },
+    );
+  }, [fallback]);
+  return { ...state, reload };
 }
 
 type SeedLoaderState<T> =
@@ -361,7 +394,10 @@ function SeerrDetail({
       {...(ctx.existingRequest ? { existingRequest: ctx.existingRequest } : {})}
       onClose={ctx.onClose}
       onSubmitRequest={submit}
-      onRequestCancelled={deps.onChanged}
+      onRequestCancelled={() => {
+        state.reload();
+        (deps.onCancelled ?? deps.onChanged)();
+      }}
       onSelectRecommendation={(item) => ctx.openDetail(seerrRef(item.mediaType, item.id))}
       onOpenPerson={(personId) => ctx.openDetail(personRef('seerr', String(personId)))}
       onViewRequest={ctx.onViewRequest}
@@ -398,7 +434,19 @@ function MusicDetail({
       onOpenAlbum={(albumId) => ctx.openDetail(musicRef('album', albumId))}
       onOpenArtist={(artistId) => ctx.openDetail(musicRef('artist', artistId))}
       onRequestDiscoveryItem={deps.requestMusicItem}
-      onRequestCustom={deps.requestCustomMusic}
+      onRequestCustom={
+        deps.requestCustomMusic ??
+        (async (input) => {
+          if (!ctx.csrfToken) return false;
+          const res = await postMusicRequest(input, ctx.csrfToken);
+          deps.onChanged();
+          return res;
+        })
+      }
+      onRequestCancelled={() => {
+        state.reload();
+        (deps.onCancelled ?? deps.onChanged)();
+      }}
       onViewRequest={ctx.onViewRequest}
     />
   );
@@ -439,6 +487,7 @@ function renderBookDetail(
         hasAudiobook={deps.hasAudiobookTitle(book.title)}
         audiobookLookupPending={deps.isAudiobookLookupPending(book.title)}
         onAudiobookRequested={deps.onChanged}
+        onRequestCancelled={deps.onCancelled ?? deps.onChanged}
       />
     </EnsureFormatLookup>
   );
@@ -488,6 +537,7 @@ function renderAudiobookDetail(
         hasEbook={deps.hasEbookTitle(item.title)}
         ebookLookupPending={deps.isEbookLookupPending(item.title)}
         onEbookRequested={deps.onChanged}
+        onRequestCancelled={deps.onCancelled ?? deps.onChanged}
       />
     </EnsureFormatLookup>
   );
@@ -543,12 +593,20 @@ function createBookDiscoveryProvider(deps: DefaultDetailDeps): DetailProvider {
             audiobookLookupPending={deps.isAudiobookLookupPending(book.title)}
             onClose={ctx.onClose}
             onRequested={deps.onChanged}
+            onRequestCancelled={deps.onCancelled ?? deps.onChanged}
             existingRequest={
               existing !== undefined && existing.book !== null
                 ? {
                     kind: existing.book.kind,
                     status: existing.status,
                     requestedBy: existing.requestedBy,
+                    ...(existing.requestedByViewer !== undefined
+                      ? { requestedByViewer: existing.requestedByViewer }
+                      : {}),
+                    requestId: existing.id,
+                    sourceId: existing.sourceId,
+                    canCancel: existing.canCancel,
+                    cancelRemovesRecordOnly: existing.cancelRemovesRecordOnly,
                     ...(ctx.onViewRequest ? { onViewRequest: ctx.onViewRequest } : {}),
                     onOpenLibrary: () => {
                       const kind = existing.book?.kind;
@@ -594,6 +652,7 @@ function createRequestsProvider(deps: DefaultDetailDeps): DetailProvider {
             source={findRequestSource(sources, item)}
             csrfToken={ctx.csrfToken}
             onClose={ctx.onClose}
+            onChanged={deps.onChanged}
             {...(onViewRequest ? { onViewRequest } : {})}
             onOpenFocus={(source) => {
               const focus = source.focusFor?.(item) ?? null;

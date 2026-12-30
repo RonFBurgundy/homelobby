@@ -270,7 +270,7 @@ describe('upstream SWR caching on books, media home, and recent requests routes'
       const response: CreateMediaRequestResponse = {
         ok: true,
         requestId: 77,
-        status: 'pending',
+        status: 'pending',canCancel: true,cancelRemovesRecordOnly: false,
       };
       return response;
     });

@@ -13,9 +13,14 @@ import {
 } from '@homelobby/shared';
 import type { OmbiClient, OmbiRequest, OmbiUser } from '../../../providers/ombi.js';
 import { decideCancel, type CancelDecision } from '../../requests/cancelPolicy.js';
+import { redactLogError } from '../../requests/redact.js';
 import { MediaBackendRefusal, type MediaRequestBackend } from '../types.js';
 
 const requestStatusRegistry = createDefaultRequestStatusRegistry();
+
+export interface OmbiBackendLogger {
+  warn(obj: object, msg: string): void;
+}
 
 /** Lower than Seerr's 10 when an admin sets `OMBI_PREFERRED`. */
 export const OMBI_MEDIA_BACKEND_PRIORITY = 20;
@@ -94,6 +99,15 @@ export function isOmbiRequestOwner(request: OmbiRequest, ombiUser: OmbiUser | nu
   );
 }
 
+/**
+ * Where the request itself stands, for cancelling: one still waiting for approval stays pending
+ * even when some of its episodes are already on the server.
+ */
+function ombiCancelStatus(request: OmbiRequest): RequestStatus {
+  if (!request.approved && !request.denied && !request.available) return 'pending';
+  return ombiNormalizedStatus(request);
+}
+
 export function ombiCancelDecision(input: {
   readonly isAdmin: boolean;
   readonly isOwner: boolean;
@@ -102,7 +116,7 @@ export function ombiCancelDecision(input: {
   return decideCancel({
     isAdmin: input.isAdmin,
     isOwner: input.isOwner,
-    status: ombiNormalizedStatus(input.request),
+    status: ombiCancelStatus(input.request),
     backendCanStop: true,
   });
 }
@@ -121,6 +135,8 @@ export async function deleteOmbiRequest(
   );
   if (!found) throw new MediaBackendRefusal(404, 'not_found', 'Request not found');
   const isOwner = isOmbiRequestOwner(found, owner);
+  // Someone else's request is reported as missing, so ids cannot be probed.
+  if (!isAdmin && !isOwner) throw new MediaBackendRefusal(404, 'not_found', 'Request not found');
   // Ombi only lets its own admins cancel, so Home Lobby enforces the shared cancel policy
   // before calling Ombi's delete endpoint as the API admin principal.
   const decision = ombiCancelDecision({ isAdmin, isOwner, request: found });
@@ -171,8 +187,36 @@ const FILTER_TO_STATUS: Readonly<Record<string, SeerrRequestStatus>> = {
 
 export function createOmbiMediaBackend(
   ombi: OmbiClient,
-  options: { readonly priority?: number } = {},
+  options: { readonly priority?: number; readonly logger?: OmbiBackendLogger } = {},
 ): MediaRequestBackend {
+  /** Ombi's create answer carries no state, so the new request is read back to stamp it. */
+  async function cancelFlagsFor(
+    user: AuthUser,
+    owner: OmbiUser,
+    mediaType: MediaRequestType,
+    id: number | null,
+  ): Promise<CancelDecision> {
+    const unknown: CancelDecision = { canCancel: false, cancelRemovesRecordOnly: false };
+    if (id === null) return unknown;
+    try {
+      const found = (await ombi.listRequests(null)).find(
+        (r) => r.mediaType === mediaType && r.id === id,
+      );
+      if (!found) return unknown;
+      return ombiCancelDecision({
+        isAdmin: user.role === 'admin',
+        isOwner: isOmbiRequestOwner(found, owner),
+        request: found,
+      });
+    } catch (err) {
+      options.logger?.warn(
+        { err: redactLogError(err) },
+        'Could not read back the new Ombi request; it is not offered for cancel yet',
+      );
+      return unknown;
+    }
+  }
+
   const unconfiguredList = (): SeerrRequestsListResponse => ({
     configured: false,
     scope: 'mine',
@@ -255,6 +299,7 @@ export function createOmbiMediaBackend(
         requestId:
           outcome.requestId === null ? null : encodeOmbiRequestId(input.mediaType, outcome.requestId),
         status: 'pending',
+        ...(await cancelFlagsFor(user, owner, input.mediaType, outcome.requestId)),
       };
     },
 
@@ -269,7 +314,14 @@ export function createOmbiMediaBackend(
       if (allUsers) {
         const [allRequests, lookup] = await Promise.all([
           ombi.listRequests(null),
-          ombi.lookupUser(user).catch(() => null),
+          // Only feeds `requestedByViewer`; the admin list must survive a failed user lookup.
+          ombi.lookupUser(user).catch((err: unknown) => {
+            options.logger?.warn(
+              { err: redactLogError(err) },
+              'Ombi viewer lookup failed; own requests are not marked in the admin list',
+            );
+            return null;
+          }),
         ]);
         requests = allRequests;
         viewerOmbiUser = lookup && lookup.kind === 'linked' ? lookup.user : null;

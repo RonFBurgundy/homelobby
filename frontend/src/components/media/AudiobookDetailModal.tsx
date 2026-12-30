@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { BookOpen, Clock, Layers, User } from 'lucide-react';
 import type { AudiobookItem } from '@homelobby/shared';
 import { ApiError, postBookRequest } from '../../services';
+import { useRequestCancel, type CancelableRequest } from '../../actions';
 import { AudiobookCover, AudiobookCoverCard, formatAudiobookDuration } from './AudiobookCoverCard';
 import { AudiobookIcon } from './AudiobookIcon';
 import { Modal, useToast } from '../ui';
@@ -19,6 +20,8 @@ export interface AudiobookDetailModalProps {
   /** True while the cross-format lookup is unresolved; hides the request button. */
   readonly ebookLookupPending?: boolean;
   readonly onEbookRequested?: () => void;
+  /** Runs after a request made here was cancelled. */
+  readonly onRequestCancelled?: () => void;
   readonly seriesTitle?: string;
   readonly seriesItems?: readonly AudiobookItem[];
   readonly onOpenSeriesItem?: (item: AudiobookItem) => void;
@@ -92,6 +95,7 @@ export function AudiobookDetailModal({
   hasEbook = false,
   ebookLookupPending = false,
   onEbookRequested,
+  onRequestCancelled,
   seriesTitle,
   seriesItems,
   onOpenSeriesItem,
@@ -102,12 +106,16 @@ export function AudiobookDetailModal({
   const contextOpenDetail = useOpenTitleDetail();
   const openDetail = onOpenDetail ?? contextOpenDetail;
   const [requestingEbook, setRequestingEbook] = useState<boolean>(false);
+  const [submitted, setSubmitted] = useState<CancelableRequest | null>(null);
+  const { controlFor, reset: resetCancelled } = useRequestCancel(csrfToken);
   const [ebookRequested, setEbookRequested] = useState<boolean>(false);
 
   useEffect(() => {
     setRequestingEbook(false);
     setEbookRequested(false);
-  }, [item?.id]);
+    setSubmitted(null);
+    resetCancelled();
+  }, [item?.id, resetCancelled]);
 
   if (!item) {
     return null;
@@ -139,7 +147,7 @@ export function AudiobookDetailModal({
     }
     setRequestingEbook(true);
     try {
-      await postBookRequest(
+      const record = await postBookRequest(
         {
           kind: 'ebook',
           externalId: null,
@@ -157,6 +165,12 @@ export function AudiobookDetailModal({
         csrfToken,
       );
       setEbookRequested(true);
+      setSubmitted({
+        id: `book:${record.id}`,
+        sourceId: 'books',
+        canCancel: record.canCancel,
+        cancelRemovesRecordOnly: record.cancelRemovesRecordOnly,
+      });
       toast.success('eBook request submitted.');
       onEbookRequested?.();
       return true;
@@ -171,7 +185,16 @@ export function AudiobookDetailModal({
     }
   };
 
+  const cancelControl = controlFor(submitted, {
+    onCancelled: () => {
+      setEbookRequested(false);
+      setSubmitted(null);
+      onRequestCancelled?.();
+    },
+  });
+
   const actionTarget = audiobookActionTarget(item, {
+    ...(cancelControl !== null ? { cancelControls: [cancelControl] } : {}),
     hasEbook: resolvedHasEbook,
     ebookLookupPending: resolvedEbookLookupPending,
     requestingEbook,

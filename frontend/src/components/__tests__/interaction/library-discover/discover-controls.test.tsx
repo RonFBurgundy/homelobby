@@ -466,7 +466,7 @@ describe('DiscoverView controls, search, customize modal, and browse pages', () 
     expect(within(dialog).getByRole('heading', { name: 'Customize Discover rows' })).toBeTruthy();
 
     // Move Popular Movies up and hide Trending movies
-    await user.click(within(dialog).getByRole('button', { name: 'Move Popular Movies up' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Move Popular Movies up' }));
     await user.click(within(dialog).getByRole('button', { name: 'Hide Trending movies' }));
     expect(within(dialog).getByRole('button', { name: 'Show Trending movies' })).toBeTruthy();
 
@@ -609,7 +609,7 @@ describe('DiscoverView controls, search, customize modal, and browse pages', () 
     // Card opens detail window
     await user.click(screen.getByRole('button', { name: 'Severance' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('heading', { level: 3, name: 'Severance' })).toBeTruthy();
+    expect(await within(dialog).findByRole('heading', { level: 3, name: 'Severance' })).toBeTruthy();
     unmount();
 
     // Unavailable collection view

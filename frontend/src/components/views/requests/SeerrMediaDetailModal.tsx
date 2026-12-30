@@ -33,11 +33,13 @@ import {
   useMediaBackend,
   useOpenTitleDetail,
   useQuotaLookup,
+  useRequestCancel,
 } from '../../../actions';
 import { personRef } from '../../../detail';
 import { useMediaRequestOptions } from '../../../hooks';
 import { keepInView, revealElementInView } from '../../../lib';
-import { ApiError, cancelSeerrRequest } from '../../../services';
+import { toExistingRequest } from '../../../requests/existingRequest';
+import { ApiError } from '../../../services';
 
 export interface SeerrMediaDetailModalProps {
   readonly open: boolean;
@@ -200,7 +202,7 @@ export function SeerrMediaDetailModal({
   error,
   submitting,
   csrfToken = null,
-  existingRequest,
+  existingRequest: openedRequest,
   onClose,
   onSubmitRequest,
   onRequestCancelled,
@@ -229,7 +231,13 @@ export function SeerrMediaDetailModal({
     readonly standard: boolean;
     readonly fourK: boolean;
   }>({ standard: false, fourK: false });
-  const [cancelling, setCancelling] = useState<boolean>(false);
+  // Requests made from this window, newest first; only ones the viewer can still cancel.
+  const [submittedRequests, setSubmittedRequests] = useState<readonly RecentRequestItem[]>([]);
+  const { isCancelled, controlFor, reset: resetCancelled } = useRequestCancel(csrfToken);
+  const existingRequest = [
+    ...submittedRequests,
+    ...(openedRequest ? [openedRequest] : []),
+  ].find((request) => !isCancelled(request));
   const [editingSeasons, setEditingSeasons] = useState<boolean>(false);
   const [localSubmitting, setLocalSubmitting] = useState<boolean>(false);
   const effectiveSubmitting = submitting || localSubmitting;
@@ -348,10 +356,11 @@ export function SeerrMediaDetailModal({
     setMovieOptionsOpen(initialMovieOptionsOpen);
     setRequestedSeasonOverrides(new Set());
     setRequestedMovieOverrides({ standard: false, fourK: false });
-    setCancelling(false);
+    setSubmittedRequests([]);
+    resetCancelled();
     setEditingSeasons(false);
     setLocalSubmitting(false);
-  }, [open, detail?.id, detail?.mediaType, initialSeasonPickerOpen, initialMovieOptionsOpen]);
+  }, [open, detail?.id, detail?.mediaType, initialSeasonPickerOpen, initialMovieOptionsOpen, resetCancelled]);
 
   const resetInlinePanelState = useCallback((): void => {
     setSeasonPickerOpen(false);
@@ -402,26 +411,16 @@ export function SeerrMediaDetailModal({
     };
   }, [inlinePanelMode, resetInlinePanelState]);
 
-  const handleCancelRequest = useCallback(async (): Promise<void> => {
-    if (existingRequestId === null) {
-      return;
-    }
-    if (!csrfToken) {
-      toast.error('Session token missing. Please reload the page.');
-      return;
-    }
-    setCancelling(true);
-    try {
-      await cancelSeerrRequest(existingRequestId, csrfToken);
-      toast.success('Request cancelled.');
+  const cancelControl = controlFor(existingRequest, {
+    onCancelled: () => {
+      setRequestedSeasonOverrides(new Set());
+      setRequestedMovieOverrides({ standard: false, fourK: false });
+      setEditingSeasons(false);
       onRequestCancelled?.();
-      onClose();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to cancel request.');
-    } finally {
-      setCancelling(false);
-    }
-  }, [existingRequestId, csrfToken, toast, onRequestCancelled, onClose]);
+    },
+  });
+  const cancelling = cancelControl?.busy === true;
+  const cancelRun = cancelControl?.onRun;
 
   const handleToggleEditSeasons = useCallback((): void => {
     setEditingSeasons((prev) => !prev);
@@ -478,12 +477,31 @@ export function SeerrMediaDetailModal({
       }
       setLocalSubmitting(true);
       try {
-        return await onSubmitRequest(input);
+        const res = await onSubmitRequest(input);
+        // Whether this can be cancelled is the server's call, never inferred from the status.
+        if (res && res.requestId !== null && (res.canCancel || res.status === 'pending') && detail) {
+          const sourceId = mediaBackend?.id ?? 'seerr';
+          const submitted = toExistingRequest({
+            id: `${sourceId}:${res.requestId}`,
+            sourceId,
+            domain: 'media',
+            mediaType: detail.mediaType,
+            externalId: String(detail.id),
+            title: detail.title,
+            status: res.status === 'pending' ? 'pending' : 'processing',
+            requestedByViewer: input.onBehalfOfSeerrUserId === undefined,
+            canCancel: res.canCancel,
+            cancelRemovesRecordOnly: res.cancelRemovesRecordOnly,
+            createdAt: new Date().toISOString(),
+          });
+          setSubmittedRequests((prev) => [submitted, ...prev]);
+        }
+        return res;
       } finally {
         setLocalSubmitting(false);
       }
     },
-    [onSubmitRequest, submitting, localSubmitting],
+    [onSubmitRequest, submitting, localSubmitting, detail, mediaBackend?.id],
   );
 
   const actionTarget = useMemo(() => {
@@ -499,6 +517,8 @@ export function SeerrMediaDetailModal({
       requestPanelId,
       requestButtonRef,
       ...(existingRequest ? { existingRequest } : {}),
+      justRequested:
+        existingRequest !== undefined && submittedRequests.includes(existingRequest),
       onSubmitRequest: submitWithLocalLock,
       onRequested: handleMovieRequested,
       onChooseSeasons: handleOpenSeasonPicker,
@@ -506,13 +526,12 @@ export function SeerrMediaDetailModal({
         ? { onChooseOptions: handleOpenMovieOptions }
         : {}),
       ...(onViewRequest ? { onViewRequest } : {}),
-      ...(existingRequest?.status === 'pending' && existingRequestId !== null
-        ? {
-            onCancelRequest: handleCancelRequest,
-            ...(effectiveDetail.mediaType === 'tv'
-              ? { onEditSeasons: handleToggleEditSeasons }
-              : {}),
-          }
+      ...(cancelRun ? { onCancelRequest: async () => cancelRun() } : {}),
+      ...(existingRequest?.requestedByViewer === true &&
+      existingRequest.status === 'pending' &&
+      existingRequestId !== null &&
+      effectiveDetail.mediaType === 'tv'
+        ? { onEditSeasons: handleToggleEditSeasons }
         : {}),
     });
   }, [
@@ -524,13 +543,14 @@ export function SeerrMediaDetailModal({
     editingSeasons,
     existingRequest,
     existingRequestId,
+    submittedRequests,
     submitWithLocalLock,
     handleMovieRequested,
     handleOpenSeasonPicker,
     canUseAdvancedOptions,
     handleOpenMovieOptions,
     onViewRequest,
-    handleCancelRequest,
+    cancelRun,
     handleToggleEditSeasons,
   ]);
 

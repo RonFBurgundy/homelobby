@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type {
   CreateMusicRequest,
+  CreateMusicRequestResponse,
   MusicDetailResponse,
   MusicDetailTrack,
   MusicDiscoveryItem,
@@ -19,6 +20,8 @@ import {
   musicDetailActionTarget,
   musicDetailTrackActionTarget,
   useOpenTitleDetail,
+  useRequestCancel,
+  type CancelableRequest,
 } from '../../../actions';
 import { musicRef } from '../../../detail';
 import { favoriteArtistsStore } from '../../music/favoriteArtistsStore';
@@ -53,7 +56,13 @@ export interface MusicDetailModalProps {
   readonly onOpenAlbum: (albumId: string) => void;
   readonly onOpenArtist?: (artistId: string) => void;
   readonly onRequestDiscoveryItem: (item: MusicDiscoveryItem) => Promise<void>;
-  readonly onRequestCustom: (input: CreateMusicRequest, key: string) => Promise<boolean>;
+  /** Resolves false on failure. Returning the server's answer lets the window offer cancel. */
+  readonly onRequestCustom: (
+    input: CreateMusicRequest,
+    key: string,
+  ) => Promise<CreateMusicRequestResponse | boolean>;
+  /** Runs after a request was cancelled from this window. */
+  readonly onRequestCancelled?: () => void;
   /** When set, a secondary "View request" action is shown (opened from a Recently Requested card). */
   readonly onViewRequest?: () => void;
   /** Track to highlight and scroll into view, e.g. the one an issue was reported on. */
@@ -66,6 +75,17 @@ function releaseYear(dateStr: string | null): string | null {
   }
   const match = /^(\d{4})/.exec(dateStr);
   return match?.[1] ?? null;
+}
+
+/** The request just submitted, carrying the server's own cancel flags. */
+function pendingRequestFrom(res: CreateMusicRequestResponse | boolean): CancelableRequest | null {
+  if (typeof res === 'boolean' || res.requestId === null) return null;
+  return {
+    id: `music:${res.requestId}`,
+    sourceId: 'trackseerr',
+    canCancel: res.canCancel,
+    cancelRemovesRecordOnly: res.cancelRemovesRecordOnly,
+  };
 }
 
 function resolveStatusBadge(status: string | null): {
@@ -122,6 +142,7 @@ export function MusicDetailModal({
   onOpenArtist,
   onRequestDiscoveryItem,
   onRequestCustom,
+  onRequestCancelled,
   onViewRequest,
   focusTrackId,
 }: MusicDetailModalProps): JSX.Element | null {
@@ -146,6 +167,11 @@ export function MusicDetailModal({
   const [albumRequestedLocally, setAlbumRequestedLocally] = useState<boolean>(false);
   const [localRequestingKey, setLocalRequestingKey] = useState<string | null>(null);
   const effectiveRequestingId = requestingId ?? localRequestingKey;
+  const [submittedAlbum, setSubmittedAlbum] = useState<CancelableRequest | null>(null);
+  const [submittedTracks, setSubmittedTracks] = useState<ReadonlyMap<string, CancelableRequest>>(
+    () => new Map(),
+  );
+  const { controlFor, reset: resetCancelled } = useRequestCancel(csrfToken);
 
   const focusedRef = useRef<HTMLLIElement | null>(null);
   const scrolledRef = useRef<boolean>(false);
@@ -165,7 +191,10 @@ export function MusicDetailModal({
     setRequestedTrackIds(new Set());
     setAlbumRequestedLocally(false);
     setLocalRequestingKey(null);
-  }, [detail?.id, detail?.kind]);
+    setSubmittedAlbum(null);
+    setSubmittedTracks(new Map());
+    resetCancelled();
+  }, [detail?.id, detail?.kind, resetCancelled]);
 
   if (!open) {
     return null;
@@ -202,11 +231,12 @@ export function MusicDetailModal({
       );
       if (ok) {
         setAlbumRequestedLocally(true);
+        setSubmittedAlbum(pendingRequestFrom(ok));
         toast.success(`Requested "${detail.title}".`);
       } else {
         toast.error('Unable to submit music request.');
       }
-      return ok;
+      return ok !== false;
     } catch (err: unknown) {
       if (err instanceof ApiError && err.code === 'already_requested') {
         setAlbumRequestedLocally(true);
@@ -241,11 +271,15 @@ export function MusicDetailModal({
       );
       if (ok) {
         setRequestedTrackIds((prev) => new Set(prev).add(track.id));
+        const submitted = pendingRequestFrom(ok);
+        if (submitted !== null) {
+          setSubmittedTracks((prev) => new Map(prev).set(track.id, submitted));
+        }
         toast.success(`Requested "${track.title}".`);
       } else {
         toast.error('Unable to submit music request.');
       }
-      return ok;
+      return ok !== false;
     } catch (err: unknown) {
       if (err instanceof ApiError && err.code === 'already_requested') {
         setRequestedTrackIds((prev) => new Set(prev).add(track.id));
@@ -256,12 +290,47 @@ export function MusicDetailModal({
     }
   };
 
+  // The request just made here wins over the one the window was opened with.
+  const windowControl =
+    controlFor(submittedAlbum, {
+      onCancelled: () => {
+        setSubmittedAlbum(null);
+        setAlbumRequestedLocally(false);
+        onRequestCancelled?.();
+      },
+    }) ??
+    controlFor(existingRequest, {
+      onCancelled: () => {
+        setAlbumRequestedLocally(false);
+        onRequestCancelled?.();
+      },
+    });
+
+  const trackControl = (track: MusicDetailTrack) =>
+    controlFor(submittedTracks.get(track.id), {
+      ariaLabel: `Cancel request for track ${track.title}`,
+      onCancelled: () => {
+        setSubmittedTracks((prev) => {
+          const next = new Map(prev);
+          next.delete(track.id);
+          return next;
+        });
+        setRequestedTrackIds((prev) => {
+          const next = new Set(prev);
+          next.delete(track.id);
+          return next;
+        });
+        onRequestCancelled?.();
+      },
+    });
+
   const detailActionTarget =
     detail !== null
       ? musicDetailActionTarget(detail, {
           requesting: effectiveRequestingId === `detail-album:${detail.id}`,
           requestedLocally: albumRequestedLocally,
           ...(existingRequest ? { existingRequest } : {}),
+          ...(windowControl !== null ? { cancelControls: [windowControl] } : {}),
           onRequestAlbum: handleRequestAlbum,
           ...(onOpenArtist ? { onOpenArtist } : {}),
           ...(onViewRequest ? { onViewRequest } : {}),
@@ -298,7 +367,9 @@ export function MusicDetailModal({
               <MusicArtistProfile
                 profile={artistProfile}
                 onOpenAlbum={onOpenAlbum}
-                onRequestCustom={onRequestCustom}
+                onRequestCustom={async (input, key) =>
+                  (await onRequestCustom(input, key)) !== false
+                }
                 onChanged={profileState.refetch}
               />
               {detailActionTarget !== null ? (
@@ -386,6 +457,7 @@ export function MusicDetailModal({
                     const busy = effectiveRequestingId === `detail-track:${track.id}`;
                     const trackNum = track.trackNumber ?? idx + 1;
                     const focused = hasFocused && track.id === focusTrackId;
+                    const cancelControl = trackControl(track);
 
                     return (
                       <li
@@ -424,6 +496,7 @@ export function MusicDetailModal({
                               requesting: busy,
                               requested: isRequested,
                               onRequest: () => handleRequestTrack(track),
+                              ...(cancelControl !== null ? { cancelControl } : {}),
                             })}
                             csrfToken={csrfToken}
                           />

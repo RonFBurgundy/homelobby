@@ -70,6 +70,9 @@ export function createSeerrRequestSource(deps: { readonly seerr: MediaRequestPro
         book: null,
       }));
     },
+    onCancelled(caches) {
+      caches.invalidateMediaHome();
+    },
     async cancelRequest({ viewer, itemId }) {
       const requestId = parseSeerrItemId(itemId);
       if (requestId === null) {

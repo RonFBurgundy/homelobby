@@ -698,8 +698,19 @@ export const CreateMediaRequestResponseSchema = z.object({
   ok: z.literal(true),
   requestId: z.number().int().nonnegative().nullable(),
   status: MediaAvailabilityStatusSchema,
+  /** The viewer's cancel rights on the request just created, from the same predicate DELETE uses. */
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
 });
 export type CreateMediaRequestResponse = z.infer<typeof CreateMediaRequestResponseSchema>;
+
+/** What a cancel of a grouped request did: members cancelled, not cancellable, and failed upstream. */
+export const RequestCancelSummarySchema = z.object({
+  cancelled: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+});
+export type RequestCancelSummary = z.infer<typeof RequestCancelSummarySchema>;
 
 export const SeerrRequestStatusSchema = z.enum([
   'pending',
@@ -829,6 +840,9 @@ export const CreateMusicRequestResponseSchema = z.object({
   ok: z.literal(true),
   requestId: z.string().nullable(),
   status: z.string(),
+  /** The viewer's cancel rights on the request just created, from the same predicate DELETE uses. */
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
 });
 export type CreateMusicRequestResponse = z.infer<typeof CreateMusicRequestResponseSchema>;
 
@@ -899,6 +913,8 @@ export const MusicRequestRecordSchema = z.object({
   title: z.string().min(1),
   artist: z.string(),
   album: z.string().nullable(),
+  /** Catalogue id the request was made from, when the source keeps one. */
+  foreignId: z.string().nullable().optional(),
   coverUrl: z.string().nullable(),
   status: z.string(),
   currentQuality: z.string().nullable(),

@@ -224,13 +224,13 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
     const { user } = renderMediaDiscover();
 
     expect(await screen.findByText('Trending movies')).toBeTruthy();
-    expect(screen.getByText('Popular TV')).toBeTruthy();
-    expect(screen.getByText('Sci-Fi Picks')).toBeTruthy();
+    expect(await screen.findByText('Popular TV')).toBeTruthy();
+    expect(await screen.findByText('Sci-Fi Picks')).toBeTruthy();
 
     // Card click opens the right title window, X closes it
     await user.click(await screen.findByRole('button', { name: 'Dune: Part Two' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('heading', { level: 3, name: 'Dune: Part Two' })).toBeTruthy();
+    expect(await within(dialog).findByRole('heading', { level: 3, name: 'Dune: Part Two' })).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: /^Close/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -254,7 +254,7 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
     // Clicking recent request card opens its detail window
     await user.click(await screen.findByRole('button', { name: /Arrival/ }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('heading', { level: 3, name: 'Arrival' })).toBeTruthy();
+    expect(await within(dialog).findByRole('heading', { level: 3, name: 'Arrival' })).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: /^Close/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -289,7 +289,7 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
     // Watchlist card opens detail window
     await user.click(screen.getAllByRole('button', { name: 'Blade Runner 2049' })[0]!);
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('heading', { level: 3, name: 'Blade Runner 2049' })).toBeTruthy();
+    expect(await within(dialog).findByRole('heading', { level: 3, name: 'Blade Runner 2049' })).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: /^Close/i }));
 
     // Sign in again triggers POST /api/auth/logout with x-csrf-token and redirects
@@ -300,7 +300,7 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
     const logoutCall = calls.find((c) => c.method === 'POST' && c.path === '/api/auth/logout')!;
     const headers = new Headers(logoutCall.init?.headers);
     expect(headers.get('x-csrf-token')).toBe('csrf-1');
-    expect(assignMock).toHaveBeenCalledWith('/');
+    await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/'));
     unmount();
 
     // Empty watchlist with relink notice + logout error shows toast
@@ -335,6 +335,127 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
       expect(screen.queryByText('Your Plex watchlist')).toBeNull();
       expect(screen.queryByText('Trending movies')).toBeNull();
     });
+  });
+
+  /** A server whose rows, watchlist and recommendations say `pending` while the request exists. */
+  function cancellableRoutes(statusAtLoad: 'unknown' | 'pending') {
+    const state = { status: statusAtLoad as SeerrMediaItem['status'] };
+    const movie = (): SeerrMediaItem => ({ ...WATCHLIST_MOVIE, status: state.status });
+    return {
+      ...baseMediaRoutes(),
+      'GET /api/requests/recent': { items: [] },
+      'GET /api/requests/recent?domain=media&mediaType=movie': { items: [] },
+      'GET /api/watchlist': () => ({
+        provider: { id: 'plex', label: 'Plex', synced: true },
+        items: [movie()],
+        totalResults: 1,
+        relink: null,
+      }),
+      'GET /api/discover/recommendations': () => ({
+        configured: true,
+        items: [{ ...movie(), seedTitle: 'Arrival' }],
+        seeds: [],
+      }),
+      'GET /api/requests/media/home': () => ({
+        configured: true,
+        rows: [{ key: 'trending', title: 'Trending', feed: 'trending', items: [movie()] }],
+      }),
+      'GET /api/requests/media/detail/movie/101': () => ({
+        ...MOVIE_DETAIL,
+        id: 101,
+        title: 'Blade Runner 2049',
+        status: state.status,
+      }),
+      'POST /api/requests/media': () => {
+        state.status = 'pending';
+        return { ok: true, requestId: 42, status: 'pending', canCancel: true };
+      },
+      'DELETE /api/requests/item/seerr/seerr%3A42': () => {
+        state.status = 'unknown';
+        return { ok: true };
+      },
+    };
+  }
+
+  async function requestThenCancel(
+    user: ReturnType<typeof renderWithProviders>['user'],
+  ): Promise<void> {
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('button', { name: 'Request movie' }));
+    await screen.findByText('Request submitted.');
+    expect((await screen.findAllByRole('img', { name: 'Requested', hidden: true })).length).toBeGreaterThan(0);
+    await user.click(await within(dialog).findByRole('button', { name: 'More request options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Cancel request' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Are you sure?' }));
+    await screen.findByText('Request cancelled.');
+    await user.click(within(dialog).getByRole('button', { name: /^Close/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  }
+
+  it('cards are not left Requested after a request is cancelled from their title window', async () => {
+    const { calls } = stubFetch(cancellableRoutes('unknown'));
+    const { user } = renderMediaDiscover();
+    await screen.findByText('Trending movies');
+    await screen.findByText('Your Plex watchlist');
+
+    await user.click(screen.getAllByRole('button', { name: 'Blade Runner 2049' })[0]!);
+    await requestThenCancel(user);
+
+    await waitFor(() => expect(screen.queryAllByRole('img', { name: 'Requested' })).toHaveLength(0));
+    expect(
+      calls.filter((c) => c.method === 'DELETE').map((c) => c.path),
+    ).toEqual(['/api/requests/item/seerr/seerr%3A42']);
+  });
+
+  it('cards that loaded as Requested are reloaded after the request is cancelled', async () => {
+    const routes = cancellableRoutes('pending');
+    const { calls } = stubFetch({
+      ...routes,
+      'GET /api/requests/recent': {
+        items: [{ ...RECENT_MOVIE_REQ, id: 'seerr:42', externalId: '101', title: 'Blade Runner 2049', canCancel: true }],
+      },
+      'DELETE /api/requests/item/seerr/seerr%3A42': routes['DELETE /api/requests/item/seerr/seerr%3A42'],
+    });
+    const { user } = renderMediaDiscover();
+    await screen.findByText('Your Plex watchlist');
+    await waitFor(() => expect(screen.getAllByRole('img', { name: 'Requested' }).length).toBeGreaterThanOrEqual(2));
+    const watchlistLoads = (): number => calls.filter((c) => c.path === '/api/watchlist').length;
+    const before = watchlistLoads();
+
+    const recent = screen.getByRole('heading', { name: 'Recently requested' }).closest('section');
+    await user.click(within(recent as HTMLElement).getByRole('button', { name: /Blade Runner 2049/ }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('heading', { level: 3, name: 'Blade Runner 2049' });
+    const direct = within(dialog).queryByRole('button', { name: 'Cancel request' });
+    if (direct === null) {
+      await user.click(await within(dialog).findByRole('button', { name: 'More request options' }));
+    }
+    await user.click(direct ?? (await screen.findByRole('menuitem', { name: 'Cancel request' })));
+    await user.click(
+      screen.queryByRole('menuitem', { name: 'Are you sure?' }) ??
+        screen.getByRole('button', { name: 'Are you sure?' }),
+    );
+    await screen.findByText('Request cancelled.');
+    await user.click(within(dialog).getByRole('button', { name: /^Close/i }));
+
+    await waitFor(() => expect(watchlistLoads()).toBeGreaterThan(before));
+    const watchlist = await screen.findByRole('heading', { name: 'Your Plex watchlist' });
+    await waitFor(() =>
+      expect(within(watchlist.closest('section') as HTMLElement).queryByRole('img', { name: 'Requested' })).toBeNull(),
+    );
+  });
+
+  it('a Movies tab card is not left Requested after its request is cancelled', async () => {
+    const { calls } = stubFetch(cancellableRoutes('unknown'));
+    const { user } = renderMediaDiscover();
+    await screen.findByText('Trending movies');
+    await user.click(screen.getByRole('tab', { name: 'Movies' }));
+
+    await user.click((await screen.findAllByRole('button', { name: 'Blade Runner 2049' }))[0]!);
+    await requestThenCancel(user);
+
+    await waitFor(() => expect(screen.queryAllByRole('img', { name: 'Requested' })).toHaveLength(0));
+    expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1);
   });
 
   it('Invariant 7: renders a fake extra provider registered in the registry with no core change', async () => {

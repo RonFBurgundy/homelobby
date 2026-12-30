@@ -56,6 +56,8 @@ import {
   type TrackseerrScrobbleConfig,
   type TrackseerrScrobbleConfigUpdate,
   type UpdateTrackseerrConcertLocation,
+  RequestCancelSummarySchema,
+  type RequestCancelSummary,
 } from '@homelobby/shared';
 import { ApiError, mutationHeaders, requestJson, requestVoid } from './http';
 
@@ -507,6 +509,52 @@ export async function fetchRequestItem(
   } catch (err: unknown) {
     if (err instanceof ApiError && (err.status === 404 || err.status === 403)) {
       return null;
+    }
+    throw err;
+  }
+}
+
+/** The server's counts for a grouped cancel, worded for a toast. */
+export function partialCancelMessage({ cancelled, skipped, failed }: RequestCancelSummary): string {
+  const rest = skipped > 0 ? `, ${skipped} not cancellable` : '';
+  return `Cancelled ${cancelled}, ${failed} failed${rest}`;
+}
+
+/** A grouped cancel where some members failed upstream; the others may already be gone. */
+export class PartialCancelError extends ApiError {
+  readonly summary: RequestCancelSummary;
+
+  constructor(summary: RequestCancelSummary, status: number) {
+    super(partialCancelMessage(summary), status, 'partial_failure');
+    this.name = 'PartialCancelError';
+    this.summary = summary;
+  }
+}
+
+/** Cancels one request through the registry-driven route, for any source. */
+export async function cancelRequestItem(
+  sourceId: string,
+  itemId: string,
+  csrfToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const refused: { response?: Response } = {};
+  const keepRefusal: typeof fetch = async (input, init) => {
+    const response = await fetchImpl(input, init);
+    if (!response.ok) refused.response = response.clone();
+    return response;
+  };
+  try {
+    await requestVoid(
+      `/api/requests/item/${encodeURIComponent(sourceId)}/${encodeURIComponent(itemId)}`,
+      { method: 'DELETE', headers: mutationHeaders(csrfToken, false) },
+      keepRefusal,
+    );
+  } catch (err: unknown) {
+    if (err instanceof ApiError && err.code === 'partial_failure' && refused.response) {
+      const summary = RequestCancelSummarySchema.safeParse(await refused.response.json());
+      if (summary.success) throw new PartialCancelError(summary.data, err.status);
+      console.warn('[requests] partial cancel answer carried no counts', summary.error.message);
     }
     throw err;
   }

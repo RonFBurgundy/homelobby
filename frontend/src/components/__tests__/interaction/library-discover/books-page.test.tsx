@@ -383,7 +383,7 @@ describe('BooksView interactions', () => {
       ).toBe(true);
     });
     expect(await screen.findByRole('heading', { level: 2, name: 'Sci-Fi' })).toBeTruthy();
-    expect(screen.getByText('Dune')).toBeTruthy();
+    expect(await screen.findByText('Dune')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Back to Genres' }));
     expect(await screen.findByRole('button', { name: 'Browse Fantasy (1)' })).toBeTruthy();

@@ -96,6 +96,13 @@ export interface BookFulfilmentBackend {
   ): Promise<BookFulfilmentSubmitResult>;
   /** Every tracking id the backend has fulfilled, in ONE upstream call. Omit to opt out of follow-up. */
   listFulfilled?(ctx: BookFulfilmentSubmitContext): Promise<ReadonlySet<string>>;
+  /**
+   * Withdraws a request upstream by the id `submit` returned. Throws when the backend could not.
+   * Omit when the backend has no cancel API: its requests then cannot be cancelled past pending.
+   */
+  cancel?(ref: string): Promise<void>;
+  /** Narrows `cancel` to the refs it can act on; absent means every ref. */
+  canCancelRef?(ref: string): boolean;
 }
 
 export interface BookFulfilmentRegistry {

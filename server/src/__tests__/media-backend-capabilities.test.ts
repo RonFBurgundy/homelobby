@@ -282,7 +282,7 @@ describe('media backend capabilities', () => {
     const createRequest = vi.fn<MediaRequestBackend['createRequest']>(async () => ({
       ok: true,
       requestId: 77,
-      status: 'pending',
+      status: 'pending',canCancel: true,cancelRemovesRecordOnly: false,
     }));
 
     const customBackend: MediaRequestBackend = {

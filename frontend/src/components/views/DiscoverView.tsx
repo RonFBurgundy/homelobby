@@ -11,6 +11,7 @@ import {
   type BookDiscoverItem,
   type BookRequestKind,
   type CreateMusicRequest,
+  type CreateMusicRequestResponse,
   type DiscoverLayoutRowPref,
   type MusicDiscoveryItem,
 } from '@homelobby/shared';
@@ -509,13 +510,16 @@ export function DiscoverView({
   );
 
   const handleRequestCustomMusic = useCallback(
-    async (input: CreateMusicRequest, key: string): Promise<boolean> => {
+    async (input: CreateMusicRequest, key: string): Promise<CreateMusicRequestResponse | false> => {
       if (!csrfToken) return false;
       setMusicRequestingId(key);
       try {
-        await runThenNotifyRequested(() => postMusicRequest(input, csrfToken), input.artist);
+        const res = await runThenNotifyRequested(
+          () => postMusicRequest(input, csrfToken),
+          input.artist,
+        );
         musicRef.current?.patchCustomItemRequested(input);
-        return true;
+        return res;
       } catch {
         return false;
       } finally {
@@ -551,6 +555,13 @@ export function DiscoverView({
           if (!ref) return;
           for (const instance of instancesRef.current) {
             instance.onItemChanged?.(ref);
+          }
+        },
+        onCancelled: () => {
+          const ref = currentDetailRef.current;
+          if (!ref) return;
+          for (const instance of instancesRef.current) {
+            instance.onItemCancelled?.(ref);
           }
         },
         requestMusicItem: handleRequestMusicItem,

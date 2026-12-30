@@ -547,7 +547,7 @@ export function TrackseerrRequestsPanel({
           onTogglePlaylist={state.togglePlaylist}
           onDeletePlaylist={state.removePlaylist}
           onRequestTrack={(track, key, playlistId) =>
-            state.submitCustomRequest(toTrackRequest(track), key, playlistId)
+            state.submitCustomRequest(toTrackRequest(track), key, playlistId).then((res) => res !== false)
           }
           onRequestBatch={(tracks) => state.submitBatchRequest(buildBatchItems(tracks))}
           batchRequesting={state.batchRequesting}
@@ -595,6 +595,7 @@ export function TrackseerrRequestsPanel({
         }
         onRequestDiscoveryItem={state.submitRequest}
         onRequestCustom={state.submitCustomRequest}
+        onRequestCancelled={state.reloadDetail}
       />
     </div>
   );

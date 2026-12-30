@@ -172,6 +172,8 @@ describe('seerrApi client', () => {
       ok: true,
       requestId: 99,
       status: 'pending',
+      canCancel: true,
+      cancelRemovesRecordOnly: false,
     };
 
     const fetchMock = vi

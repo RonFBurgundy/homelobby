@@ -1,4 +1,10 @@
-import type { AuthUser, RecentRequestItem, RequestStatus } from '@homelobby/shared';
+import type {
+  AuthUser,
+  RecentRequestItem,
+  RequestCancelSummary,
+  RequestStatus,
+} from '@homelobby/shared';
+import type { UpstreamCaches } from '../../lib/upstreamCaches.js';
 import type { FeatureScoped } from '../features/visibility.js';
 
 /** A recent request as a source returns it, before the feed stamps the producing source's id. */
@@ -19,19 +25,31 @@ export type RequestCancelRefusalStatus = 400 | 403 | 404 | 409 | 502;
 export class RequestCancelRefusal extends Error {
   readonly status: RequestCancelRefusalStatus;
   readonly code: string;
+  /** Set when a grouped cancel only partly succeeded; sent with the error. */
+  readonly summary: RequestCancelSummary | undefined;
 
-  constructor(status: RequestCancelRefusalStatus, code: string, message: string) {
+  constructor(
+    status: RequestCancelRefusalStatus,
+    code: string,
+    message: string,
+    summary?: RequestCancelSummary,
+  ) {
     super(message);
     this.name = 'RequestCancelRefusal';
     this.status = status;
     this.code = code;
+    this.summary = summary;
   }
 }
 
 export interface RequestCancelContext {
   readonly viewer: AuthUser;
   readonly itemId: string;
+  readonly log: RequestSourceLogger;
 }
+
+/** The caches a source may mark stale after a cancel; the recent-requests feed is always dropped. */
+export type DomainCacheInvalidator = Pick<UpstreamCaches, 'invalidateMediaHome' | 'invalidateBooks'>;
 
 /** Minimal structured logger; Fastify's logger satisfies it. */
 export interface RequestSourceLogger {
@@ -96,8 +114,13 @@ export interface RequestSource extends FeatureScoped {
   listForWatch?(ctx: RequestWatchContext): Promise<WatchedRequest[]>;
   /** Items without `sourceId`: the feed stamps it with this source's `id`. */
   listRecent(ctx: RequestSourceContext): Promise<SourceRecentRequestItem[]>;
-  /** Cancels a request emitted by `listRecent`. Throws `RequestCancelRefusal` on refusal. */
-  cancelRequest?(ctx: RequestCancelContext): Promise<void>;
+  /**
+   * Cancels a request emitted by `listRecent`. Throws `RequestCancelRefusal` on refusal.
+   * A grouped cancel returns what it did with the members.
+   */
+  cancelRequest?(ctx: RequestCancelContext): Promise<RequestCancelSummary | void>;
+  /** Drops the source's own domain caches after a cancel was attempted. */
+  onCancelled?(caches: DomainCacheInvalidator): void;
 }
 
 export interface RequestSourceRegistry {

@@ -293,7 +293,7 @@ describe('Stats page interactions', () => {
         ),
       ).toBe(true);
     });
-    expect(within(activitySection).queryByText('Severance')).toBeNull();
+    await waitFor(() => expect(within(activitySection).queryByText('Severance')).toBeNull());
 
     // Reset to All and test By service button in ActivitySummary
     await user.click(within(activitySection).getByRole('tab', { name: 'All' }));
@@ -332,9 +332,9 @@ describe('Stats page interactions', () => {
 
     // Setup card and Watch history render for Bob
     const setupCard = await screen.findByRole('region', { name: 'Setup' });
-    expect(within(setupCard).getByText('Link Plex watchlist')).toBeTruthy();
+    expect(await within(setupCard).findByText('Link Plex watchlist')).toBeTruthy();
     const historySection = await screen.findByRole('region', { name: 'Watch history' });
-    expect(within(historySection).getByText('Arrival')).toBeTruthy();
+    expect(await within(historySection).findByText('Arrival')).toBeTruthy();
 
     // Watch history Load more
     await user.click(within(historySection).getByRole('button', { name: 'Load more' }));
@@ -374,7 +374,7 @@ describe('Stats page interactions', () => {
     const { user, unmount } = renderWithProviders(<>{statsPage.render(makePageContext(true))}</>);
 
     const summarySection = await screen.findByRole('region', { name: 'Activity summary' });
-    await user.click(within(summarySection).getByRole('button', { name: /bob/i }));
+    await user.click(await within(summarySection).findByRole('button', { name: /bob/i }));
     await waitFor(() => {
       expect(
         calls.some((c) => c.method === 'GET' && c.path === '/api/admin/stats/users/42'),
@@ -385,7 +385,7 @@ describe('Stats page interactions', () => {
     // Also click Bob in Setup by person
     const { user: user2 } = renderWithProviders(<>{statsPage.render(makePageContext(true))}</>);
     const setupOverview = await screen.findByRole('region', { name: 'Setup by person' });
-    await user2.click(within(setupOverview).getByRole('button', { name: 'bob' }));
+    await user2.click(await within(setupOverview).findByRole('button', { name: 'bob' }));
     await waitFor(() => {
       expect(
         calls.filter((c) => c.method === 'GET' && c.path === '/api/admin/stats/users/42').length,

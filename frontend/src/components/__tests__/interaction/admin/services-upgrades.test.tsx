@@ -222,7 +222,9 @@ describe('AdminServicesPanel interactions', () => {
     expect(csrfHeader(deleteCall?.init)).toBe('csrf-svc-1');
 
     // Sync from Env
-    await user.click(screen.getByRole('button', { name: 'Sync from Env' }));
+    const syncBtn = screen.getByRole('button', { name: 'Sync from Env' }) as HTMLButtonElement;
+    await waitFor(() => expect(syncBtn.disabled).toBe(false));
+    await user.click(syncBtn);
     expect(
       await screen.findByText('All configured environment services are already added'),
     ).toBeTruthy();
@@ -422,7 +424,9 @@ describe('AdminUpgradesPanel interactions', () => {
     expect(csrfHeader(delGoalCall?.init)).toBe('csrf-upg-1');
 
     // Create donation link
-    await user.click(screen.getByRole('button', { name: 'Add donation link' }));
+    const addLinkBtn = screen.getByRole('button', { name: 'Add donation link' }) as HTMLButtonElement;
+    await waitFor(() => expect(addLinkBtn.disabled).toBe(false));
+    await user.click(addLinkBtn);
     const donationDialog = await screen.findByRole('dialog');
     await user.type(within(donationDialog).getByLabelText('Label'), 'GitHub Sponsors');
     await user.selectOptions(within(donationDialog).getByLabelText('Provider'), 'github');

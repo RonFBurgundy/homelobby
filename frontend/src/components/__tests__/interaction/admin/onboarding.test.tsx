@@ -386,9 +386,11 @@ describe('AdminOnboardingSection interactions', () => {
 
     const { user } = renderWithProviders(<AdminOnboardingSection csrfToken="csrf-onb-5" />);
 
-    await user.click(await screen.findByRole('button', { name: 'Select' }));
+    const select = (await screen.findByRole('button', { name: 'Select' })) as HTMLButtonElement;
+    await waitFor(() => expect(select.disabled).toBe(false));
+    await user.click(select);
 
-    const region = screen.getByRole('region', { name: 'Bulk onboarding actions' });
+    const region = await screen.findByRole('region', { name: 'Bulk onboarding actions' });
     expect(within(region).getByText('0 selected')).toBeTruthy();
     expect((within(region).getByRole('button', { name: 'Disable' }) as HTMLButtonElement).disabled).toBe(true);
 
@@ -425,7 +427,9 @@ describe('AdminOnboardingSection interactions', () => {
       addPlacements: ['services'],
     });
 
-    await user.click(within(region).getByRole('button', { name: 'Done' }));
+    const done = within(region).getByRole('button', { name: 'Done' }) as HTMLButtonElement;
+    await waitFor(() => expect(done.disabled).toBe(false));
+    await user.click(done);
     expect(screen.queryByRole('region', { name: 'Bulk onboarding actions' })).toBeNull();
   });
 

@@ -114,6 +114,8 @@ export interface DiscoverProviderInstance {
   readonly onboardingRefreshKey?: number;
   /** Patch an item in place after a detail-modal mutation without triggering a global feed reload. */
   readonly onItemChanged?: (ref: DetailRef) => void;
+  /** Undo that patch and refetch after a request for the item was cancelled from a window. */
+  readonly onItemCancelled?: (ref: DetailRef) => void;
 }
 
 export interface DiscoverFilterDescriptor extends FeatureRequirement {

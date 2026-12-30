@@ -190,7 +190,13 @@ describe('Ombi as a movie and TV request backend', () => {
     const { app: server, ombi, alice } = await setup();
     const res = await create(server, alice.headers, { mediaType: 'movie', mediaId: 603 });
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toEqual({ ok: true, requestId: 42, status: 'pending' });
+    expect(res.json()).toEqual({
+      ok: true,
+      requestId: 42,
+      status: 'pending',
+      canCancel: false,
+      cancelRemovesRecordOnly: false,
+    });
     const post = ombi.state.calls.find((c) => c.method === 'POST');
     expect(post).toMatchObject({ path: '/api/v1/Request/movie', userName: 'alice', apiKey: OMBI_KEY });
     expect(res.body).not.toContain(OMBI_KEY);
@@ -268,7 +274,7 @@ describe('Ombi as a movie and TV request backend', () => {
     const del = (headers: Record<string, string>, id: number) =>
       server.inject({ method: 'DELETE', url: `/api/requests/media/requests/${id}`, headers });
 
-    expect((await del(alice.headers, 16)).statusCode).toBe(403); // bob's
+    expect((await del(alice.headers, 16)).statusCode).toBe(404); // bob's
     expect((await del(alice.headers, 18)).statusCode).toBe(403); // already approved
     expect((await del(alice.headers, 999)).statusCode).toBe(404);
     expect(ombi.state.calls.some((c) => c.method === 'DELETE')).toBe(false);
@@ -415,7 +421,7 @@ describe('a fake second media request backend needs no core change', () => {
     discover: async (params) => ({ configured: true, feed: params.feed, query: '', page: 1, totalPages: 0, results: [] }),
     discoverHome: async () => ({ configured: true, rows: [] }),
     getMediaDetail: async () => null,
-    createRequest: async () => ({ ok: true, requestId: 1, status: 'pending' }),
+    createRequest: async () => ({ ok: true, requestId: 1, status: 'pending',canCancel: true,cancelRemovesRecordOnly: false, }),
     listRequests: async () => ({ configured: true, scope: 'mine', totalResults: 0, requests: [], hasMore: false, seerrUrl: null }),
     deleteRequest: async () => ({ ok: true }),
   });
@@ -441,7 +447,7 @@ describe('a fake second media request backend needs no core change', () => {
     const created = vi.fn<MediaRequestBackend['createRequest']>(async (_user, input) => ({
       ok: true,
       requestId: input.mediaId,
-      status: 'pending',
+      status: 'pending',canCancel: true,cancelRemovesRecordOnly: false,
     }));
     const backend: MediaRequestBackend = { ...make('fakeflix', 1, true), createRequest: created };
     const fake: IntegrationDescriptor = {

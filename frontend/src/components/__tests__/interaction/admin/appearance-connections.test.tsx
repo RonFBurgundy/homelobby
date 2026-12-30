@@ -131,6 +131,7 @@ describe('AdminThemeSection interactions', () => {
 
     // Two-tap ConfirmButton reset
     const resetBtn = screen.getByRole('button', { name: 'Reset to Obsidian & Amber' });
+    await waitFor(() => expect((resetBtn as HTMLButtonElement).disabled).toBe(false));
     await user.click(resetBtn);
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
     expect(screen.getByRole('button', { name: 'Are you sure?' })).toBe(resetBtn);
@@ -386,7 +387,7 @@ describe('FeaturesSection interactions', () => {
     await waitFor(() => {
       expect(moviesSwitch.getAttribute('aria-checked')).toBe('false');
     });
-    expect(onFeaturesChanged).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onFeaturesChanged).toHaveBeenCalledTimes(1));
 
     const putCall = calls.find(
       (c) => c.method === 'PUT' && c.path === '/api/admin/features/movies_tv',

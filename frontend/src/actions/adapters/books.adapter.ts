@@ -1,3 +1,4 @@
+import { withCancelActions } from '../cancelAction';
 import { createElement } from 'react';
 import {
   BookOpen,
@@ -590,7 +591,7 @@ function resolveOwnedBookActions(
     ),
   );
 
-  return items;
+  return withCancelActions(items, payload.cancelControls, ctx);
 }
 
 function resolveOwnedAudiobookActions(
@@ -709,7 +710,7 @@ function resolveOwnedAudiobookActions(
     ),
   );
 
-  return items;
+  return withCancelActions(items, payload.cancelControls, ctx);
 }
 
 function resolveDiscoverBookActions(
@@ -913,7 +914,7 @@ function resolveDiscoverBookActions(
     ),
   );
 
-  return items;
+  return withCancelActions(items, payload.cancelControls, ctx);
 }
 
 function resolveBookSearchActions(

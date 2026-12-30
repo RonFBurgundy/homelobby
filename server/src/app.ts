@@ -114,6 +114,7 @@ import { registerNotificationDefaultsRoutes } from './routes/notificationDefault
 import { registerQuotaSettingsRoutes } from './routes/quotaSettings.js';
 import { registerBookRoutingRoutes } from './routes/bookRouting.js';
 import { createBookRoutingSettings } from './services/bookFulfilment/index.js';
+import { createBookCancellation } from './services/requests/bookCancel.js';
 import { registerGeneralSettingsRoutes } from './routes/generalSettings.js';
 import { createGeneralSettings } from './services/generalSettings.js';
 import { registerConnectionsRoutes } from './routes/connections.js';
@@ -780,6 +781,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     logger: app.log,
     bookReconciler,
+    bookCancellation: createBookCancellation({
+      db,
+      backends: registries.bookFulfilment,
+      logger: app.log,
+    }),
     libraryIndex,
     bookMetadata: providers.bookMetadata,
     notifications: notificationService,
@@ -1167,6 +1173,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     features,
     sessionSecret: config.sessionSecret,
     recentCache: upstreamCaches.recentRequests,
+    upstreamCaches,
   });
   await registerIntegrationRoutes(app, descriptors, { clients: instances.clients, core }, {
     guards: createAuthPreHandlers(db, config.sessionSecret),

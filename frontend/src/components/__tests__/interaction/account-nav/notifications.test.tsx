@@ -320,7 +320,7 @@ describe('SeerrNotificationsPanel, TrackseerrNotificationsPanel, and Notificatio
         (c) => c.method === 'POST' && c.path === '/api/account/notifications/inbox/7/read',
       ),
     ).toBe(true);
-    expect(screen.getByRole('button', { name: 'Notifications (1 unread)' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Notifications (1 unread)' })).toBeTruthy();
 
     // Reopen bell and click Mark all read -> POSTs both adapters and resets unread count to 0
     await user.click(screen.getByRole('button', { name: 'Notifications (1 unread)' }));

@@ -465,6 +465,9 @@ describe('SeerrMovieRequestPanel', () => {
       expect(within(panel).getByRole('button', { name: 'Request in 4K' })).toBeTruthy(),
     );
 
+    // The server's own options arrive after the label changes and would overwrite the picks below.
+    const confirm = within(panel).getByRole('button', { name: 'Request in 4K' }) as HTMLButtonElement;
+    await waitFor(() => expect(confirm.disabled).toBe(false));
     await user.selectOptions(within(panel).getByLabelText('Quality Profile'), '10');
     await user.selectOptions(within(panel).getByLabelText('Root Folder'), '/movies');
     await user.click(within(panel).getByRole('checkbox', { name: 'anime' }));

@@ -1,17 +1,16 @@
 import {
-  createDefaultRequestStatusRegistry,
   type AuthUser,
   type CreateMediaRequest,
   type CreateMediaRequestResponse,
-  type MediaAvailabilityStatus,
   type MediaRequestType,
+  type RequestStatus,
   type SeerrMediaDetail,
   type SeerrRequestRecord,
-  type SeerrRequestStatus,
   type SeerrRequestsListResponse,
 } from '@homelobby/shared';
 import { MediaBackendRefusal } from '../../services/mediaBackends/types.js';
 import { decideCancel, type CancelDecision } from '../../services/requests/cancelPolicy.js';
+import { redactLogError } from '../../services/requests/redact.js';
 import type { SeerrWatchedRequest } from '../types.js';
 import { mapSeerrRequestStatus, mapSeerrStatus } from './normalize/common.js';
 import { mapRawRequestItem } from './normalize/requests.js';
@@ -47,21 +46,36 @@ export interface SeerrRequestsDeps {
   listSeerrUsers?(): Promise<ReadonlyArray<RawSeerrUser>>;
 }
 
-const requestStatusRegistry = createDefaultRequestStatusRegistry();
+/**
+ * Where the request itself stands, for cancelling. The display status follows the title, so a
+ * pending request for more seasons or a 4K copy would read as available there.
+ */
+function seerrCancelStatus(item: RawSeerrRequestItem): RequestStatus {
+  const status = mapSeerrRequestStatus(item.status);
+  switch (status) {
+    case 'pending':
+    case 'declined':
+    case 'failed':
+      return status;
+    case 'completed':
+      return 'available';
+    case 'approved': {
+      const target = item.is4k ? item.media?.status4k : item.media?.status;
+      return mapSeerrStatus(target) === 'available' ? 'available' : 'processing';
+    }
+  }
+}
 
+/** The one cancel predicate for Seerr requests: stamps, create responses and DELETE. */
 export function seerrCancelDecision(input: {
   readonly isAdmin: boolean;
   readonly isOwner: boolean;
-  readonly status: SeerrRequestStatus;
-  readonly mediaStatus: MediaAvailabilityStatus;
+  readonly item: RawSeerrRequestItem;
 }): CancelDecision {
   return decideCancel({
     isAdmin: input.isAdmin,
     isOwner: input.isOwner,
-    status: requestStatusRegistry.map('seerr', {
-      status: input.status,
-      mediaStatus: input.mediaStatus,
-    }),
+    status: seerrCancelStatus(input.item),
     backendCanStop: true,
   });
 }
@@ -180,9 +194,9 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
       userId: targetSeerrUserId,
     };
 
-    let created: { id?: number; status?: number };
+    let created: RawSeerrRequestItem;
     try {
-      created = await ctx.requestJson<{ id?: number; status?: number }>('/api/v1/request', {
+      created = await ctx.requestJson<RawSeerrRequestItem>('/api/v1/request', {
         method: 'POST',
         body,
       });
@@ -211,6 +225,11 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
       ok: true,
       requestId: typeof created.id === 'number' ? created.id : null,
       status: created.status === 2 ? 'processing' : 'pending',
+      ...seerrCancelDecision({
+        isAdmin: user.role === 'admin',
+        isOwner: targetSeerrUserId === viewerSeerrUserId,
+        item: created,
+      }),
     };
   }
 
@@ -328,7 +347,14 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
       }
       searchParams['requestedBy'] = String(seerrUserId);
     } else {
-      seerrUserId = await deps.resolveSeerrUserId(user).catch(() => undefined);
+      // Only feeds `requestedByViewer`; the admin list must survive a failed user lookup.
+      seerrUserId = await deps.resolveSeerrUserId(user).catch((err: unknown) => {
+        ctx.logWarn(
+          { err: redactLogError(err) },
+          'Seerr viewer lookup failed; own requests may not be marked in the admin list',
+        );
+        return undefined;
+      });
     }
 
     const payload = await ctx.requestJson<RawSeerrRequestsPayload>(pathname, { searchParams });
@@ -400,12 +426,7 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
       const requestedByViewer = !allUsers || isSeerrRequestOwner(user, seerrUserId, item);
       const mapped = mapRawRequestItem(item, enrichedByIndex.get(i) ?? null, requestedByViewer);
       if (mapped) {
-        const cancel = seerrCancelDecision({
-          isAdmin,
-          isOwner: requestedByViewer,
-          status: mapped.status,
-          mediaStatus: mapped.mediaStatus,
-        });
+        const cancel = seerrCancelDecision({ isAdmin, isOwner: requestedByViewer, item });
         requests.push({ ...mapped, ...cancel });
       }
     }
@@ -473,12 +494,11 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
     const isAdmin = user.role === 'admin';
     const seerrUserId = isAdmin ? undefined : await deps.resolveSeerrUserId(user);
     const isOwner = isAdmin ? false : isSeerrRequestOwner(user, seerrUserId, existing);
-    const decision = seerrCancelDecision({
-      isAdmin,
-      isOwner,
-      status: mapSeerrRequestStatus(existing.status),
-      mediaStatus: mapSeerrStatus(existing.media?.status),
-    });
+    // Someone else's request is reported as missing, so ids cannot be probed.
+    if (!isAdmin && !isOwner) {
+      throw new MediaBackendRefusal(404, 'not_found', 'Request not found');
+    }
+    const decision = seerrCancelDecision({ isAdmin, isOwner, item: existing });
 
     if (!decision.canCancel) {
       throw new MediaBackendRefusal(403, 'forbidden', 'Not allowed to cancel this request');
@@ -542,8 +562,7 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
     const cancel = seerrCancelDecision({
       isAdmin: user.role === 'admin',
       isOwner: true,
-      status: mapped.status,
-      mediaStatus: mapped.mediaStatus,
+      item: merged,
     });
     return { ...mapped, ...cancel };
   }

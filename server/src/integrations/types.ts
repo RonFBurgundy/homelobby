@@ -41,6 +41,7 @@ import type { LibraryTitleSourceRegistry } from '../services/libraryIndex/types.
 import type { FeatureService } from '../services/features/index.js';
 import type { BookReconciler } from '../services/bookReconcile.js';
 import type { BookFulfilmentRegistry } from '../services/bookFulfilment/types.js';
+import type { BookCancellation } from '../services/requests/bookCancel.js';
 import type { BannerRegistry } from '../services/banners/types.js';
 import type { AuthProviderRegistry } from '../services/auth/types.js';
 import type { PersonSourceRegistry } from '../services/people/types.js';
@@ -189,6 +190,8 @@ export interface CoreServices {
   readonly db: Database.Database;
   readonly logger: CoreLogger;
   readonly bookReconciler: BookReconciler;
+  /** Stamps and performs book request cancellation; shared by the books routes and request source. */
+  readonly bookCancellation: BookCancellation;
   readonly libraryIndex: LibraryIndexService;
   /** Book metadata search (Shelfmark, else Open Library). */
   readonly bookMetadata: BookMetadataProvider;
