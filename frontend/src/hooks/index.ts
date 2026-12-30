@@ -18,6 +18,13 @@ export {
   type BooksTabMode, type UseBooksOptions, type UseBooksResult } from './useBooks';
 export { useServices, type UseServicesResult } from './useServices';
 export { useStats, type UseStatsOptions, type UseStatsResult } from './useStats';
+export {
+  useActivity,
+  type ActivityFilters,
+  type UseActivityResult,
+} from './useActivity';
+export { useActivityUsers, type UseActivityUsersResult } from './useActivityUsers';
+export { useSetup, type UseSetupResult } from './useSetup';
 export { useStatus, type UseStatusResult } from './useStatus';
 export { useUpgrades, type UpgradesSnapshot, type UseUpgradesOptions, type UseUpgradesResult } from './useUpgrades';
 export {

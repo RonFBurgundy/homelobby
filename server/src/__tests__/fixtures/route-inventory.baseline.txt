@@ -43,6 +43,11 @@ GET /api/account/trackseerr/notifications/inbox
 GET /api/account/trackseerr/notifications/prefs
 GET /api/account/trackseerr/notifications/unread-count
 GET /api/account/trackseerr/scrobbles
+GET /api/activity/me
+GET /api/activity/me/setup
+GET /api/admin/activity
+GET /api/admin/activity/setup
+GET /api/admin/activity/users
 GET /api/admin/announcements
 GET /api/admin/auth-providers/oidc
 GET /api/admin/book-routing
@@ -54,6 +59,9 @@ GET /api/admin/notifications/defaults
 GET /api/admin/onboarding
 GET /api/admin/quotas
 GET /api/admin/services
+GET /api/admin/stats/users/:id
+GET /api/admin/stats/users/:id/history
+GET /api/admin/stats/users/:id/summary
 GET /api/admin/upgrades
 GET /api/admin/users/directory
 GET /api/admin/users/totp

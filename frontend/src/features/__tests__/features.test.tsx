@@ -81,13 +81,13 @@ describe('visibleNavItems', () => {
     ]);
   });
 
-  it('shows only Services with nothing configured', () => {
-    expect(ids([], media)).toEqual(['services', 'guides']);
+  it('shows only always-available tabs with nothing configured', () => {
+    expect(ids([], media)).toEqual(['services', 'stats', 'guides']);
   });
 
   it('hides Status, Upgrades and Issues when their feature is not available', () => {
     const base = [FEATURE_IDS.moviesTv, FEATURE_IDS.status, FEATURE_IDS.upgrades, FEATURE_IDS.issues];
-    expect(ids(base, media)).toEqual(['discover', 'requests', 'issues', 'services', 'status', 'upgrades', 'guides']);
+    expect(ids(base, media)).toEqual(['discover', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides']);
     expect(ids(base.filter((id) => id !== FEATURE_IDS.status), media)).not.toContain('status');
     expect(ids(base.filter((id) => id !== FEATURE_IDS.upgrades), media)).not.toContain('upgrades');
     expect(ids(base.filter((id) => id !== FEATURE_IDS.issues), media)).not.toContain('issues');
@@ -98,23 +98,23 @@ describe('visibleNavItems', () => {
   it('unlocks each feature for exactly its tabs', () => {
     const on = [FEATURE_IDS.status, FEATURE_IDS.upgrades, FEATURE_IDS.issues];
     expect(ids([FEATURE_IDS.moviesTv, ...on], media)).toEqual([
-      'discover', 'requests', 'issues', 'services', 'status', 'upgrades', 'guides',
+      'discover', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
     ]);
     expect(ids([FEATURE_IDS.music, ...on], media)).toEqual([
-      'discover', 'music', 'requests', 'issues', 'services', 'status', 'upgrades', 'guides',
+      'discover', 'music', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
     ]);
     expect(ids([FEATURE_IDS.books, ...on], media)).toEqual([
-      'discover', 'books', 'requests', 'issues', 'services', 'status', 'upgrades', 'guides',
+      'discover', 'books', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
     ]);
     expect(ids([FEATURE_IDS.audiobooks, ...on], media)).toEqual([
-      'discover', 'audiobooks', 'requests', 'issues', 'services', 'status', 'upgrades', 'guides',
+      'discover', 'audiobooks', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
     ]);
     expect(ids([FEATURE_IDS.audiobooks], media)).not.toContain('books');
     expect(ids([FEATURE_IDS.stats, FEATURE_IDS.status, FEATURE_IDS.upgrades], media)).toEqual([
       'services', 'status', 'stats', 'upgrades', 'guides',
     ]);
     expect(ids([FEATURE_IDS.ereaderDelivery, FEATURE_IDS.status, FEATURE_IDS.upgrades], media)).toEqual([
-      'services', 'status', 'upgrades', 'guides',
+      'services', 'status', 'stats', 'upgrades', 'guides',
     ]);
   });
 
@@ -133,9 +133,9 @@ describe('visibleNavItems', () => {
     registry.register(fake);
     const mediaIds = discoverFeatureIds(registry);
     expect(mediaIds).toContain('panelarr');
-    expect(ids([], mediaIds)).toEqual(['services', 'guides']);
+    expect(ids([], mediaIds)).toEqual(['services', 'stats', 'guides']);
     expect(ids(['panelarr', FEATURE_IDS.status, FEATURE_IDS.upgrades, FEATURE_IDS.issues], mediaIds)).toEqual([
-      'discover', 'requests', 'issues', 'services', 'status', 'upgrades', 'guides',
+      'discover', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
     ]);
   });
 });
@@ -161,7 +161,7 @@ describe('Settings tab is admin-only', () => {
   const media = ['movies_tv'];
 
   it('is shown to admins and absent for users', () => {
-    expect(ids([], media, 'admin')).toEqual(['services', 'guides', 'settings']);
+    expect(ids([], media, 'admin')).toEqual(['services', 'stats', 'guides', 'settings']);
     expect(ids([], media, 'user')).not.toContain('settings');
   });
 
@@ -211,6 +211,7 @@ describe('loadFeatures', () => {
     expect(state.available.size).toBe(0);
     expect(visibleNavItems(state.available, ['movies_tv'], 'user').map((item) => item.id)).toEqual([
       'services',
+      'stats',
       'guides',
     ]);
     spy.mockRestore();

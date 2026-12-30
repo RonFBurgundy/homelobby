@@ -726,7 +726,7 @@ describe('comics and podcasts library parity', () => {
         season: '1',
         episode: '2',
         coverUrl: '/api/podcasts/audiobookshelf/li_pod1/cover',
-        downloadUrl: '/api/podcasts/audiobookshelf/li_pod1/episodes/ep_2/download',
+        downloadUrl: '/api/podcasts/audiobookshelf/li_pod1/episodes/ep_2/download?title=Episode+Two',
       });
 
       expect(

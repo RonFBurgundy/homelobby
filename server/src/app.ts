@@ -138,7 +138,24 @@ import { registerThemeRoutes } from './routes/theme.js';
 import { registerBrandingRoutes } from './routes/branding.js';
 import { createBrandingAssets } from './services/brandingAssets.js';
 import { registerRecommendationsRoutes } from './routes/recommendations.js';
+import { registerActivityRoutes } from './routes/activity.js';
 import { registerStatsRoutes } from './routes/stats.js';
+import {
+  createActivityService,
+  createActivitySourceRegistry,
+  createLocalActivitySource,
+  createRequestActivitySource,
+  createWatchActivitySource,
+  type ActivitySource,
+} from './services/activity/index.js';
+import {
+  createLinkedAccountsSetupSource,
+  createLocalSetupSource,
+  createOnboardingSetupSource,
+  createSetupService,
+  createSetupSourceRegistry,
+  type SetupSource,
+} from './services/setup/index.js';
 import {
   createRecommendationsService,
   type CandidateSourceRegistry,
@@ -327,6 +344,10 @@ export interface BuildAppOptions {
   readonly extraUserDirectoryAdapters?: readonly UserDirectoryAdapter[];
   /** Extra banner sources registered after the built-in announcements and Uptime Kuma ones (tests). */
   readonly extraBannerSources?: readonly BannerSource[];
+  /** Extra activity sources registered after the built-in local, request, and watch ones (tests). */
+  readonly extraActivitySources?: readonly ActivitySource[];
+  /** Extra setup sources registered after the built-in onboarding, linked-accounts, and local ones (tests). */
+  readonly extraSetupSources?: readonly SetupSource[];
   /** Extra title-link adapters registered after the built-in ones (tests register fakes). */
   readonly extraTitleLinkAdapters?: readonly TitleLinkAdapter[];
   /** fetch used by the Uptime Kuma banner source (tests inject one so nothing leaves the process). */
@@ -931,6 +952,46 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   for (const source of options.extraBannerSources ?? []) banners.register(source);
   await registerBannerRoutes(app, { db, banners, sessionSecret: config.sessionSecret });
 
+  const onboardingService = createOnboardingService({
+    registry: registries.onboarding,
+    db,
+    providers: {
+      ...(providers.musicRequests ? { trackseerr: providers.musicRequests } : {}),
+      ...(providers.bookLibrary ? { bookLibrary: providers.bookLibrary } : {}),
+    },
+    log: app.log,
+    features,
+    ...(options.onboardingCacheTtlMs !== undefined ? { cacheTtlMs: options.onboardingCacheTtlMs } : {}),
+  });
+
+  const activityRegistry = createActivitySourceRegistry();
+  activityRegistry.register(createLocalActivitySource({ db }));
+  activityRegistry.register(
+    createRequestActivitySource({
+      requestSources: registries.requestSources,
+      features,
+      log: app.log,
+    }),
+  );
+  activityRegistry.register(
+    createWatchActivitySource({ personalStats: registries.personalStats }),
+  );
+  for (const source of options.extraActivitySources ?? []) {
+    activityRegistry.register(source);
+  }
+  const activity = createActivityService({ registry: activityRegistry, log: app.log });
+
+  const setupRegistry = createSetupSourceRegistry();
+  setupRegistry.register(createOnboardingSetupSource({ onboarding: onboardingService }));
+  setupRegistry.register(createLinkedAccountsSetupSource({ db }));
+  setupRegistry.register(createLocalSetupSource({ db }));
+  for (const source of options.extraSetupSources ?? []) {
+    setupRegistry.register(source);
+  }
+  const setup = createSetupService({ registry: setupRegistry, log: app.log });
+
+  await registerActivityRoutes(app, { db, activity, setup, sessionSecret: config.sessionSecret });
+
   await registerStatsRoutes(app, {
     db,
     stats: createPersonalStatsProvider(registries.personalStats),
@@ -1113,17 +1174,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerOnboardingRoutes(app, {
     db,
     registry: registries.onboarding,
-    onboarding: createOnboardingService({
-      registry: registries.onboarding,
-      db,
-      providers: {
-        ...(providers.musicRequests ? { trackseerr: providers.musicRequests } : {}),
-        ...(providers.bookLibrary ? { bookLibrary: providers.bookLibrary } : {}),
-      },
-      log: app.log,
-      features,
-      ...(options.onboardingCacheTtlMs !== undefined ? { cacheTtlMs: options.onboardingCacheTtlMs } : {}),
-    }),
+    onboarding: onboardingService,
     sessionSecret: config.sessionSecret,
   });
   await registerAccountRoutes(app, {

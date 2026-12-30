@@ -382,4 +382,111 @@ describe('Seerr request-as-user and ignoreQuota', () => {
     expect(postCall?.body?.['userId']).toBe(9);
     expect(postCall?.body?.['ignoreQuota']).toBeUndefined();
   });
+
+  it('returns 409 already_requested when Seerr reports a duplicate request', async () => {
+    const config = loadConfig({ SESSION_SECRET: 'test-secret-1234', SEERR_URL, SEERR_API_KEY: SEERR_KEY });
+    const auth = setupUsers(config.sessionSecret, 'admin');
+    const calls: RecordedCall[] = [];
+    const baseFetch = createSeerrFetch(32, calls);
+
+    app = await buildApp({
+      config,
+      db: auth.db,
+      logger: false,
+      startBackgroundWorkers: false,
+      seerr: createSeerrClient({
+        config,
+        fetchImpl: async (input, init) => {
+          const url = new URL(typeof input === 'string' ? input : input.toString());
+          if (url.pathname === '/api/v1/request' && (init?.method ?? 'GET').toUpperCase() === 'POST') {
+            return json({ message: 'Request for this media already exists.' }, 409);
+          }
+          return baseFetch(input, init);
+        },
+      }),
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/requests/media',
+      headers: auth.headers,
+      payload: { mediaType: 'movie', mediaId: 603 },
+    });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({
+      error: 'This title has already been requested.',
+      code: 'already_requested',
+    });
+  });
+
+  it('forwards a Seerr 403 quota refusal as 403 with its message', async () => {
+    const config = loadConfig({ SESSION_SECRET: 'test-secret-1234', SEERR_URL, SEERR_API_KEY: SEERR_KEY });
+    const auth = setupUsers(config.sessionSecret, 'admin');
+    const calls: RecordedCall[] = [];
+    const baseFetch = createSeerrFetch(32, calls);
+
+    app = await buildApp({
+      config,
+      db: auth.db,
+      logger: false,
+      startBackgroundWorkers: false,
+      seerr: createSeerrClient({
+        config,
+        fetchImpl: async (input, init) => {
+          const url = new URL(typeof input === 'string' ? input : input.toString());
+          if (url.pathname === '/api/v1/request' && (init?.method ?? 'GET').toUpperCase() === 'POST') {
+            return json({ message: 'Movie Quota exceeded.' }, 403);
+          }
+          return baseFetch(input, init);
+        },
+      }),
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/requests/media',
+      headers: auth.headers,
+      payload: { mediaType: 'movie', mediaId: 603 },
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({
+      error: 'Movie Quota exceeded.',
+      code: 'forbidden',
+    });
+  });
+
+  it('still returns 502 for a Seerr 500', async () => {
+    const config = loadConfig({ SESSION_SECRET: 'test-secret-1234', SEERR_URL, SEERR_API_KEY: SEERR_KEY });
+    const auth = setupUsers(config.sessionSecret, 'admin');
+    const calls: RecordedCall[] = [];
+    const baseFetch = createSeerrFetch(32, calls);
+
+    app = await buildApp({
+      config,
+      db: auth.db,
+      logger: false,
+      startBackgroundWorkers: false,
+      seerr: createSeerrClient({
+        config,
+        fetchImpl: async (input, init) => {
+          const url = new URL(typeof input === 'string' ? input : input.toString());
+          if (url.pathname === '/api/v1/request' && (init?.method ?? 'GET').toUpperCase() === 'POST') {
+            return json({ message: 'Internal Server Error' }, 500);
+          }
+          return baseFetch(input, init);
+        },
+      }),
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/requests/media',
+      headers: auth.headers,
+      payload: { mediaType: 'movie', mediaId: 603 },
+    });
+
+    expect(res.statusCode).toBe(502);
+  });
 });

@@ -11,6 +11,23 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+### Added
+
+- The Stats page now shows everything you've done in one history: what you watched, requested, downloaded, bookmarked, saved and added to your watchlist, across every connected service, with filters by type and service.
+- Admins open Stats to a server-wide view with totals by type, service and person, and can pick anyone to see their page the way they see it.
+- A Setup section on Stats shows which onboarding steps you've finished or dismissed, which services your account is linked to, and whether you've added an e-reader, a webhook or an authenticator app. Admins get a table of this for everyone.
+- Audiobook, comic and podcast downloads are now recorded per person, like ebook downloads already were.
+
+### Changed
+
+- Stats is now available to everyone, even without a watch-stats service set up.
+
+### Fixed
+
+- Requesting something that's already been requested now says so, instead of showing a generic error. Quota and permission refusals show the reason too.
+- Watch history no longer fails for people with a stream in progress.
+- Recommendations stop asking Tautulli about removed library items again and again.
+
 ## [0.1.5] - 2026-12-29
 
 ### Added

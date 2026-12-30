@@ -271,7 +271,7 @@ describe('podcast routes', () => {
     expect(body.hasMore).toBe(true);
     expect(body.episodes.map((e) => e.id)).toEqual(['ep_new', 'ep_old']);
     expect(body.episodes[0]?.downloadUrl).toBe(
-      '/api/podcasts/audiobookshelf/li_pod1/episodes/ep_new/download',
+      '/api/podcasts/audiobookshelf/li_pod1/episodes/ep_new/download?title=New+one',
     );
     const second = PodcastDetailResponseSchema.parse(
       (

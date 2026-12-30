@@ -104,6 +104,7 @@ describe('db and sessions', () => {
       { version: 64, name: '064_plex_reports' },
       { version: 65, name: '065_plex_reports_notify' },
       { version: 66, name: '066_issue_target_hints' },
+      { version: 67, name: '067_user_activity_events' },
     ]);
 
     const seriesCols = db

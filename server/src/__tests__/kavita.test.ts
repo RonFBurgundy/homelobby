@@ -293,7 +293,7 @@ describe('Kavita comic source and library index', () => {
     const second = await source.get('7', { offset: 3, limit: 3 });
     expect(second?.books.map((b) => b.id)).toEqual(['40']);
     expect(second?.hasMore).toBe(false);
-    expect(first?.books[0]?.downloadUrl).toBe('/api/comics/kavita/7/books/11/download');
+    expect(first?.books[0]?.downloadUrl).toBe('/api/comics/kavita/7/books/11/download?title=Volume+1');
     expect(first?.series.coverUrl).toBe('/api/comics/kavita/7/cover');
     expect(await source.get('999', { offset: 0, limit: 3 })).toBeNull();
   });

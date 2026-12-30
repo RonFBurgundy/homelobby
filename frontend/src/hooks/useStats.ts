@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UserStatsResponse } from '@homelobby/shared';
-import { fetchMyStats } from '../services';
+import { fetchStatsFor, type StatsTarget } from '../services';
 
 export interface UseStatsResult {
   readonly stats: UserStatsResponse | null;
@@ -15,6 +15,8 @@ export interface UseStatsOptions {
   readonly initial?: UserStatsResponse;
   /** Called with the latest stats whenever they change. */
   readonly onData?: (stats: UserStatsResponse) => void;
+  /** Optional admin target user; null (default) fetches the signed-in user's stats. */
+  readonly target?: StatsTarget;
 }
 
 export function useStats(
@@ -22,17 +24,20 @@ export function useStats(
   userId: number | null,
   options: UseStatsOptions = {},
 ): UseStatsResult {
-  const { initial, onData } = options;
-  const [stats, setStats] = useState<UserStatsResponse | null>(initial ?? null);
+  const { initial, onData, target = null } = options;
+  const targetUserId = target?.userId ?? null;
+  const initialForTarget = target === null ? initial : undefined;
+  const [stats, setStats] = useState<UserStatsResponse | null>(initialForTarget ?? null);
   const [loading, setLoading] = useState<boolean>(
-    initial === undefined && enabled && userId !== null,
+    initialForTarget === undefined && enabled && userId !== null,
   );
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
-  const hasLoadedRef = useRef(initial !== undefined);
+  const hasLoadedRef = useRef(initialForTarget !== undefined);
   const lastUserRef = useRef<number | null>(userId);
+  const lastTargetRef = useRef<number | null>(targetUserId);
   const refreshingRef = useRef(false);
   const requestSeqRef = useRef(0);
 
@@ -44,11 +49,12 @@ export function useStats(
   }, []);
 
   useEffect(() => {
-    // Kept data survives the first run; only a different user clears it.
-    if (lastUserRef.current === userId) {
+    // Kept data survives the first run; only a different user or target clears it.
+    if (lastUserRef.current === userId && lastTargetRef.current === targetUserId) {
       return;
     }
     lastUserRef.current = userId;
+    lastTargetRef.current = targetUserId;
     requestSeqRef.current += 1;
     hasLoadedRef.current = false;
     refreshingRef.current = false;
@@ -56,7 +62,7 @@ export function useStats(
     setError(null);
     setLoading(false);
     setRefreshing(false);
-  }, [userId]);
+  }, [userId, targetUserId]);
 
   useEffect(() => {
     if (!enabled || userId === null) {
@@ -73,7 +79,7 @@ export function useStats(
     setLoading(true);
     const seq = ++requestSeqRef.current;
 
-    void fetchMyStats(false)
+    void fetchStatsFor(target, false)
       .then((nextStats) => {
         if (cancelled || !mountedRef.current || seq !== requestSeqRef.current) {
           return;
@@ -97,7 +103,7 @@ export function useStats(
     return () => {
       cancelled = true;
     };
-  }, [enabled, userId]);
+  }, [enabled, userId, targetUserId]);
 
   useEffect(() => {
     if (stats !== null) {
@@ -115,7 +121,7 @@ export function useStats(
     const seq = ++requestSeqRef.current;
 
     try {
-      const nextStats = await fetchMyStats(true);
+      const nextStats = await fetchStatsFor(target, true);
       if (mountedRef.current && seq === requestSeqRef.current) {
         hasLoadedRef.current = true;
         setStats(nextStats);
@@ -131,7 +137,7 @@ export function useStats(
         setRefreshing(false);
       }
     }
-  }, [enabled, userId]);
+  }, [enabled, userId, targetUserId]);
 
   return {
     stats,

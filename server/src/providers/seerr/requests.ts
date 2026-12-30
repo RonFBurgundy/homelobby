@@ -140,10 +140,32 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
       userId: targetSeerrUserId,
     };
 
-    const created = await ctx.requestJson<{ id?: number; status?: number }>('/api/v1/request', {
-      method: 'POST',
-      body,
-    });
+    let created: { id?: number; status?: number };
+    try {
+      created = await ctx.requestJson<{ id?: number; status?: number }>('/api/v1/request', {
+        method: 'POST',
+        body,
+      });
+    } catch (error) {
+      if (error instanceof SeerrHttpError) {
+        if (error.status === 409) {
+          throw new MediaBackendRefusal(
+            409,
+            'already_requested',
+            'This title has already been requested.',
+          );
+        }
+        if (error.status === 403) {
+          const detail = error.message.replace(/^Seerr API error:\s*/i, '').trim();
+          throw new MediaBackendRefusal(
+            403,
+            'forbidden',
+            detail || 'Seerr refused this request.',
+          );
+        }
+      }
+      throw error;
+    }
 
     return {
       ok: true,

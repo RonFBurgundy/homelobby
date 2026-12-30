@@ -52,3 +52,4 @@ handoff*.md
 active_handoff.md
 agy.toml
 *.agy-bak
+.vitest/

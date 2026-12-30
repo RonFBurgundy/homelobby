@@ -15,7 +15,7 @@ import type { PodcastSource, PodcastSourceRegistry } from '../services/podcasts/
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { contentDisposition } from '../providers/media.js';
 import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
-import { errorMessage, sendCoverResponse } from './shared.js';
+import { errorMessage, requireSession, safeRecordDownloadActivity, sendCoverResponse } from './shared.js';
 
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 100;
@@ -187,7 +187,10 @@ export async function registerPodcastsRoutes(
     },
   );
 
-  app.get<{ Params: { sourceId: string; podcastId: string; episodeId: string } }>(
+  app.get<{
+    Params: { sourceId: string; podcastId: string; episodeId: string };
+    Querystring: { title?: string };
+  }>(
     '/api/podcasts/:sourceId/:podcastId/episodes/:episodeId/download',
     {
       preHandler: [requireAuth],
@@ -195,6 +198,9 @@ export async function registerPodcastsRoutes(
       config: { rateLimit: { max: 15, timeWindow: '1 minute' } },
     },
     async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+
       const resolved = resolveSource(request.params.sourceId, request.params.podcastId);
       const episodeId = PodcastExternalIdSchema.safeParse(request.params.episodeId);
       if (!resolved || !episodeId.success) {
@@ -215,6 +221,15 @@ export async function registerPodcastsRoutes(
           request.raw.off('close', onClientClose);
           return reply.code(404).send({ error: 'Episode not found' });
         }
+
+        safeRecordDownloadActivity(opts.db, request, {
+          userId: authSession.user.id,
+          serviceSlug: resolved.source.sourceId,
+          mediaType: 'podcast',
+          itemId: episodeId.data,
+          rawTitle: request.query.title,
+          fallbackFilename: payload.filename,
+        });
 
         const contentType =
           payload.response.headers.get('content-type')?.split(';')[0]?.trim() ||

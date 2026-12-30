@@ -1,8 +1,15 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import type { UserStatsResponse } from '@homelobby/shared';
 import { FEATURE_IDS } from '@homelobby/shared';
-import { useStats } from '../../hooks/useStats';
+import {
+  useActivity,
+  useActivityUsers,
+  useSetup,
+  useStats,
+  type ActivityFilters,
+} from '../../hooks';
+import type { ActivityScope, StatsTarget } from '../../services';
 import { lazyPageView } from '../lazy';
 import { createPageMemory } from '../memory';
 import type { PageContext, PageDef } from '../types';
@@ -12,19 +19,109 @@ const StatsView = lazyPageView('stats', () =>
 );
 
 const statsMemory = createPageMemory<UserStatsResponse>('stats');
+const viewingMemory = createPageMemory<'server' | number>('stats:viewing');
+
+export function resolveViewingTarget(
+  isAdmin: boolean,
+  viewing: 'server' | number,
+  selfUserId: number,
+): StatsTarget {
+  if (!isAdmin || viewing === 'server' || viewing === selfUserId) {
+    return null;
+  }
+  return { userId: viewing };
+}
+
+export function resolveActivityScope(
+  isAdmin: boolean,
+  viewing: 'server' | number,
+  selfUserId: number,
+): ActivityScope {
+  if (!isAdmin || viewing === selfUserId) {
+    return { kind: 'me' };
+  }
+  if (viewing === 'server') {
+    return { kind: 'server' };
+  }
+  return { kind: 'user', userId: viewing };
+}
 
 function StatsPage({ ctx }: { readonly ctx: PageContext }): JSX.Element {
   const { pageState } = ctx;
+  const statsAvailable = ctx.availableFeatures.has(FEATURE_IDS.stats);
+  const [viewing, setViewing] = useState<'server' | number>(() =>
+    ctx.isAdmin ? (viewingMemory.read(pageState) ?? 'server') : ctx.user.id,
+  );
+  const effectiveViewing: 'server' | number = ctx.isAdmin ? viewing : ctx.user.id;
+  const [filters, setFilters] = useState<ActivityFilters>({});
+
+  const target = useMemo(
+    () => resolveViewingTarget(ctx.isAdmin, effectiveViewing, ctx.user.id),
+    [ctx.isAdmin, effectiveViewing, ctx.user.id],
+  );
+  const activityScope = useMemo(
+    () => resolveActivityScope(ctx.isAdmin, effectiveViewing, ctx.user.id),
+    [ctx.isAdmin, effectiveViewing, ctx.user.id],
+  );
+
   const [kept] = useState<UserStatsResponse | undefined>(() => statsMemory.read(pageState));
-  const onData = useCallback((stats: UserStatsResponse) => statsMemory.write(pageState, stats), [pageState]);
-  const state = useStats(true, ctx.user.id, { initial: kept, onData });
+  const onData = useCallback(
+    (stats: UserStatsResponse) => statsMemory.write(pageState, stats),
+    [pageState],
+  );
+
+  const statsState = useStats(statsAvailable && effectiveViewing !== 'server', ctx.user.id, {
+    target,
+    initial: target === null ? kept : undefined,
+    onData: target === null ? onData : undefined,
+  });
+  const usersState = useActivityUsers(ctx.isAdmin);
+  const activityState = useActivity(activityScope, filters);
+  const setupState = useSetup(activityScope);
+
+  const handleViewingChange = useCallback(
+    (next: 'server' | number) => {
+      if (!ctx.isAdmin) {
+        return;
+      }
+      if (next !== viewing) {
+        setFilters({});
+      }
+      setViewing(next);
+      viewingMemory.write(pageState, next);
+    },
+    [ctx.isAdmin, pageState, viewing],
+  );
+
+  const serviceNames = useMemo(() => {
+    const map = new Map<string, string>();
+    const services = ctx.status.state.overview?.services;
+    if (services) {
+      for (const service of services) {
+        map.set(service.slug, service.name);
+      }
+    }
+    return map;
+  }, [ctx.status.state.overview]);
+
   return (
     <StatsView
-      stats={state.stats}
-      loading={state.loading}
-      refreshing={state.refreshing}
-      error={state.error}
-      onRefresh={state.refresh}
+      stats={statsState.stats}
+      loading={statsState.loading}
+      refreshing={statsState.refreshing}
+      error={statsState.error}
+      onRefresh={statsState.refresh}
+      isAdmin={ctx.isAdmin}
+      statsAvailable={statsAvailable}
+      viewing={effectiveViewing}
+      users={usersState.users}
+      onViewingChange={handleViewingChange}
+      activity={activityState}
+      setup={setupState}
+      filters={filters}
+      onFiltersChange={setFilters}
+      target={target}
+      serviceNames={serviceNames}
     />
   );
 }
@@ -32,10 +129,9 @@ function StatsPage({ ctx }: { readonly ctx: PageContext }): JSX.Element {
 export const statsPage: PageDef = {
   id: 'stats',
   label: 'Stats',
-  description: 'Plex watch history & library stats',
+  description: 'Watch history, requests, downloads and more',
   group: 'homelab',
   icon: BarChart3,
   order: 80,
-  requiresAnyFeature: [FEATURE_IDS.stats],
   render: (ctx) => <StatsPage ctx={ctx} />,
 };

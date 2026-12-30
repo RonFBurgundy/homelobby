@@ -1,4 +1,6 @@
 import {
+  ActivityFeedResponseSchema,
+  AdminActivityUsersResponseSchema,
   AdminServiceItemSchema,
   AdminServicesListResponseSchema,
   AudiobooksResponseSchema,
@@ -29,12 +31,17 @@ import {
   SeerrDiscoverResponseSchema,
   SendBookToEreaderResponseSchema,
   ServicesListResponseSchema,
+  SetupOverviewResponseSchema,
   StatusOverviewResponseSchema,
   UpgradeGoalSchema,
   UpgradesOverviewResponseSchema,
+  UserSetupResponseSchema,
   UserStatsFooterResponseSchema,
   UserStatsResponseSchema,
   WatchHistoryResponseSchema,
+  type ActivityFeedResponse,
+  type ActivityKind,
+  type AdminActivityUser,
   type AdminServiceItem,
   type AudiobookSort,
   type AudiobooksResponse,
@@ -68,6 +75,8 @@ import {
   type EreaderSettingsResponse,
   type UpdateEreaderDeviceRequest,
   type FeaturesResponse,
+  type SetupOverviewResponse,
+  type UserSetupResponse,
   type HealthResponse,
   type LocalMediaIssueRecord,
   type LocalMediaIssuesResponse,
@@ -348,13 +357,29 @@ export async function postAdminStatusRefresh(
   return StatusOverviewResponseSchema.parse(data);
 }
 
+export type StatsTarget = { readonly userId: number } | null;
+
+export type ActivityScope =
+  | { readonly kind: 'me' }
+  | { readonly kind: 'server' }
+  | { readonly kind: 'user'; readonly userId: number };
+
+export async function fetchStatsFor(
+  target: StatsTarget,
+  refresh = false,
+  fetchImpl: typeof fetch = fetch,
+): Promise<UserStatsResponse> {
+  const baseUrl = target === null ? '/api/stats/me' : `/api/admin/stats/users/${target.userId}`;
+  const url = refresh ? `${baseUrl}?refresh=1` : baseUrl;
+  const data = await requestJson(url, { method: 'GET' }, fetchImpl);
+  return UserStatsResponseSchema.parse(data);
+}
+
 export async function fetchMyStats(
   refresh = false,
   fetchImpl: typeof fetch = fetch,
 ): Promise<UserStatsResponse> {
-  const url = refresh ? '/api/stats/me?refresh=1' : '/api/stats/me';
-  const data = await requestJson(url, { method: 'GET' }, fetchImpl);
-  return UserStatsResponseSchema.parse(data);
+  return fetchStatsFor(null, refresh, fetchImpl);
 }
 
 export async function fetchFooterStats(fetchImpl: typeof fetch = fetch): Promise<UserStat[]> {
@@ -362,14 +387,95 @@ export async function fetchFooterStats(fetchImpl: typeof fetch = fetch): Promise
   return UserStatsFooterResponseSchema.parse(data).stats;
 }
 
+export async function fetchStatHighlightsFor(
+  target: StatsTarget,
+  fetchImpl: typeof fetch = fetch,
+): Promise<UserStat[]> {
+  const url =
+    target === null ? '/api/stats/footer' : `/api/admin/stats/users/${target.userId}/summary`;
+  const data = await requestJson(url, { method: 'GET' }, fetchImpl);
+  return UserStatsFooterResponseSchema.parse(data).stats;
+}
+
+export async function fetchWatchHistoryFor(
+  target: StatsTarget,
+  start: number,
+  length: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<WatchHistoryResponse> {
+  const baseUrl =
+    target === null
+      ? '/api/stats/me/history'
+      : `/api/admin/stats/users/${target.userId}/history`;
+  const url = `${baseUrl}?start=${start}&length=${length}`;
+  const data = await requestJson(url, { method: 'GET' }, fetchImpl);
+  return WatchHistoryResponseSchema.parse(data);
+}
+
 export async function fetchMyWatchHistory(
   start: number,
   length: number,
   fetchImpl: typeof fetch = fetch,
 ): Promise<WatchHistoryResponse> {
-  const url = `/api/stats/me/history?start=${start}&length=${length}`;
+  return fetchWatchHistoryFor(null, start, length, fetchImpl);
+}
+
+export async function fetchActivity(
+  scope: ActivityScope,
+  filters: {
+    readonly kinds?: readonly ActivityKind[];
+    readonly services?: readonly string[];
+    readonly limit?: number;
+  } = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<ActivityFeedResponse> {
+  const params = new URLSearchParams();
+  if (scope.kind === 'user') {
+    params.set('userId', String(scope.userId));
+  }
+  if (filters.kinds !== undefined && filters.kinds.length > 0) {
+    params.set('kinds', filters.kinds.join(','));
+  }
+  if (filters.services !== undefined && filters.services.length > 0) {
+    params.set('services', filters.services.join(','));
+  }
+  if (filters.limit !== undefined) {
+    params.set('limit', String(filters.limit));
+  }
+  const basePath = scope.kind === 'me' ? '/api/activity/me' : '/api/admin/activity';
+  const query = params.toString();
+  const url = query.length > 0 ? `${basePath}?${query}` : basePath;
   const data = await requestJson(url, { method: 'GET' }, fetchImpl);
-  return WatchHistoryResponseSchema.parse(data);
+  return ActivityFeedResponseSchema.parse(data);
+}
+
+export async function fetchActivityUsers(
+  fetchImpl: typeof fetch = fetch,
+): Promise<AdminActivityUser[]> {
+  const data = await requestJson('/api/admin/activity/users', { method: 'GET' }, fetchImpl);
+  return AdminActivityUsersResponseSchema.parse(data).users;
+}
+
+export async function fetchSetup(
+  scope: ActivityScope,
+  fetchImpl: typeof fetch = fetch,
+): Promise<UserSetupResponse> {
+  if (scope.kind === 'server') {
+    throw new Error('fetchSetup requires a user or me scope');
+  }
+  const url =
+    scope.kind === 'me'
+      ? '/api/activity/me/setup'
+      : `/api/admin/activity/setup?userId=${encodeURIComponent(String(scope.userId))}`;
+  const data = await requestJson(url, { method: 'GET' }, fetchImpl);
+  return UserSetupResponseSchema.parse(data);
+}
+
+export async function fetchSetupOverview(
+  fetchImpl: typeof fetch = fetch,
+): Promise<SetupOverviewResponse> {
+  const data = await requestJson('/api/admin/activity/setup', { method: 'GET' }, fetchImpl);
+  return SetupOverviewResponseSchema.parse(data);
 }
 
 function extractGoalPayload(data: unknown): UpgradeGoal {

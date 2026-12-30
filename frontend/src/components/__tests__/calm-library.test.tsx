@@ -180,13 +180,32 @@ describe('calm-library: StatusView, StatsView, UpgradesView, GuidesView, LoginVi
       configured: false,
       reason: 'Not configured',
     };
+    const baseProps = {
+      loading: false,
+      refreshing: false,
+      onRefresh: vi.fn(async () => undefined),
+      isAdmin: false,
+      statsAvailable: true,
+      viewing: 1,
+      users: [],
+      onViewingChange: vi.fn(),
+      activity: {
+        data: null,
+        loading: false,
+        error: null,
+        refresh: vi.fn(async () => undefined),
+      },
+      filters: {},
+      onFiltersChange: vi.fn(),
+      target: null,
+    };
     const withData = renderToStaticMarkup(
-      <StatsView stats={stats} loading={false} refreshing={false} error="Refresh failed" onRefresh={vi.fn()} />,
+      <StatsView {...baseProps} stats={stats} error="Refresh failed" />,
     );
     expect(withData).not.toContain('Refresh failed');
 
     const initial = renderToStaticMarkup(
-      <StatsView stats={null} loading={false} refreshing={false} error="Initial failed" onRefresh={vi.fn()} />,
+      <StatsView {...baseProps} stats={null} error="Initial failed" />,
     );
     expect(initial).toContain('role="alert"');
     expect(initial).toContain('Initial failed');

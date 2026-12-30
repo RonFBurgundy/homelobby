@@ -78,6 +78,17 @@ const RECENT_HISTORY_ROW_FACTOR = 4;
 const METADATA_CONCURRENCY = 3;
 const MAX_METADATA_CACHE_ENTRIES = 2000;
 const METADATA_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const NEGATIVE_METADATA_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
+export class TautulliHttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'TautulliHttpError';
+    this.status = status;
+  }
+}
 
 const RawMetadataSchema = z.object({
   guids: z.array(z.string()).optional().default([]),
@@ -140,7 +151,7 @@ const RawHistoryDataSchema = z.object({
 const MAX_HISTORY_PAGE = 50;
 
 const RawPagedHistoryItemSchema = RawHistoryItemSchema.extend({
-  row_id: z.union([z.number(), z.string()]).optional(),
+  row_id: z.union([z.number(), z.string()]).nullable().optional(),
   percent_complete: z.coerce
     .number()
     .optional()
@@ -174,6 +185,16 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
   const cache = new Map<string, CacheEntry>();
   const tmdbByRatingKey = new Map<string, { readonly tmdbId: number | null; readonly expiresAt: number }>();
 
+  function setMetadataCache(ratingKey: string, tmdbId: number | null, ttlMs: number): void {
+    if (tmdbByRatingKey.size >= MAX_METADATA_CACHE_ENTRIES) {
+      const oldest = tmdbByRatingKey.keys().next().value;
+      if (oldest !== undefined) {
+        tmdbByRatingKey.delete(oldest);
+      }
+    }
+    tmdbByRatingKey.set(ratingKey, { tmdbId, expiresAt: Date.now() + ttlMs });
+  }
+
   async function resolveTmdbByRatingKey(
     baseUrl: string,
     apiKey: string,
@@ -203,20 +224,28 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
         }
       }
     } catch (err) {
-      // Not cached: a transient failure should be retried on the next load.
+      if (err instanceof TautulliHttpError && err.status === 400) {
+        // HTTP 400 indicates a permanently unknown rating key in Tautulli; cache the miss.
+        setMetadataCache(ratingKey, null, NEGATIVE_METADATA_CACHE_TTL_MS);
+        logWarn(
+          {
+            ratingKey,
+            title,
+            cachedForMs: NEGATIVE_METADATA_CACHE_TTL_MS,
+            err: redactSecret(err.message, apiKey),
+          },
+          'Tautulli metadata lookup failed; skipping title for recommendations',
+        );
+        return null;
+      }
+      // Transient failures are not cached so they can be retried on the next load.
       logWarn(
         { ratingKey, title, err: err instanceof Error ? redactSecret(err.message, apiKey) : 'Unknown error' },
         'Tautulli metadata lookup failed; skipping title for recommendations',
       );
       return null;
     }
-    if (tmdbByRatingKey.size >= MAX_METADATA_CACHE_ENTRIES) {
-      const oldest = tmdbByRatingKey.keys().next().value;
-      if (oldest !== undefined) {
-        tmdbByRatingKey.delete(oldest);
-      }
-    }
-    tmdbByRatingKey.set(ratingKey, { tmdbId, expiresAt: Date.now() + METADATA_CACHE_TTL_MS });
+    setMetadataCache(ratingKey, tmdbId, METADATA_CACHE_TTL_MS);
     return tmdbId;
   }
 
@@ -249,7 +278,7 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
 
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      throw new Error(`Tautulli ${cmd} returned HTTP ${response.status}`);
+      throw new TautulliHttpError(response.status, `Tautulli ${cmd} returned HTTP ${response.status}`);
     }
 
     let rawJson: unknown;
@@ -304,7 +333,7 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
       });
       const parsed = RawPagedHistorySchema.parse(raw);
       const items: WatchHistoryItem[] = parsed.data.map((item, idx) => ({
-        id: item.row_id !== undefined ? String(item.row_id) : `${item.date}-${start + idx}`,
+        id: item.row_id !== undefined && item.row_id !== null ? String(item.row_id) : `${item.date}-${start + idx}`,
         title: item.full_title && item.full_title.length > 0 ? item.full_title : item.title,
         mediaType: item.media_type,
         date: new Date(item.date * 1000).toISOString(),

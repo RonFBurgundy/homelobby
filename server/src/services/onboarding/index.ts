@@ -15,10 +15,12 @@ export {
   ONBOARDING_CHECK_BUDGET_MS,
   type CreateOnboardingServiceOptions,
   type OnboardingService,
+  type OnboardingStatusItem,
 } from './service.js';
 export {
   deleteCustomTemplate,
   listCustomTemplates,
+  listDismissals,
   listOverrides,
   recordDismissal,
   saveCustomTemplate,

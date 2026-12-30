@@ -260,6 +260,10 @@ function normalizeLibraryItem(raw: unknown, fallbackLibraryId: string): Audioboo
 
   const addedAt = parseAddedAt(raw['addedAt']);
   const encodedId = encodeURIComponent(id);
+  const downloadParams = new URLSearchParams({ title });
+  if (authors.length > 0) {
+    downloadParams.set('authors', authors.join(', '));
+  }
 
   return {
     id,
@@ -276,7 +280,7 @@ function normalizeLibraryItem(raw: unknown, fallbackLibraryId: string): Audioboo
     numChapters,
     addedAt,
     coverUrl: `/api/audiobooks/${encodedId}/cover`,
-    downloadUrl: `/api/audiobooks/${encodedId}/download`,
+    downloadUrl: `/api/audiobooks/${encodedId}/download?${downloadParams.toString()}`,
   };
 }
 

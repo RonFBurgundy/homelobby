@@ -230,6 +230,76 @@ describe('Tautulli recentWatchedTmdb with new-agent guids', () => {
     expect(titles).toHaveLength(1);
     expect(metadataCalls).not.toContain('103');
   });
+
+  it('caches a 400 metadata miss so the next load does not refetch it', async () => {
+    const metadataCalls: string[] = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      const cmd = url.searchParams.get('cmd');
+      const json = (data: unknown) =>
+        new Response(JSON.stringify({ response: { result: 'success', data } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (cmd === 'get_history') {
+        return json({
+          data: [
+            { title: 'Alien', media_type: 'movie', date: 1710000500, guid: 'plex://movie/aaa', rating_key: 101 },
+            { title: 'Removed', media_type: 'movie', date: 1710000200, guid: 'plex://movie/zzz', rating_key: 999 },
+          ],
+        });
+      }
+      const key = url.searchParams.get('rating_key') ?? '';
+      metadataCalls.push(key);
+      if (key === '999') {
+        return new Response('Unable to retrieve metadata for rating_key 999', { status: 400 });
+      }
+      return json({ guids: guidsByKey[key] ?? [] });
+    });
+    const logs: Array<Record<string, unknown>> = [];
+    const client = createTautulliClient({ config, fetchImpl, logger: { warn: (obj) => void logs.push(obj) } });
+
+    const first = await client.recentWatchedTmdb(user(1), 10);
+    const second = await client.recentWatchedTmdb(user(1), 10);
+
+    expect(first.map((t) => t.tmdbId)).toEqual([348]);
+    expect(second.map((t) => t.tmdbId)).toEqual([348]);
+    expect(metadataCalls.filter((k) => k === '999')).toHaveLength(1);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ ratingKey: '999', title: 'Removed' });
+    expect(typeof logs[0]?.cachedForMs).toBe('number');
+  });
+
+  it('retries a metadata lookup after a 500', async () => {
+    const metadataCalls: string[] = [];
+    let failFirst = true;
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(String(input));
+      const cmd = url.searchParams.get('cmd');
+      const json = (data: unknown) =>
+        new Response(JSON.stringify({ response: { result: 'success', data } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (cmd === 'get_history') {
+        return json({
+          data: [
+            { title: 'Alien', media_type: 'movie', date: 1710000500, guid: 'plex://movie/aaa', rating_key: 101 },
+          ],
+        });
+      }
+      const key = url.searchParams.get('rating_key') ?? '';
+      metadataCalls.push(key);
+      if (key === '101' && failFirst) {
+        failFirst = false;
+        return new Response('Internal Server Error', { status: 500 });
+      }
+      return json({ guids: guidsByKey[key] ?? [] });
+    });
+    const logs: Array<Record<string, unknown>> = [];
+    const client = createTautulliClient({ config, fetchImpl, logger: { warn: (obj) => void logs.push(obj) } });
+
+    const first = await client.recentWatchedTmdb(user(1), 10);
+    const second = await client.recentWatchedTmdb(user(1), 10);
+
+    expect(first).toEqual([]);
+    expect(second.map((t) => t.tmdbId)).toEqual([348]);
+    expect(metadataCalls.filter((k) => k === '101')).toHaveLength(2);
+  });
 });
 
 describe('recommendation pipeline', () => {
