@@ -103,7 +103,7 @@ export function isOmbiRequestOwner(request: OmbiRequest, ombiUser: OmbiUser | nu
  * Where the request itself stands, for cancelling: one still waiting for approval stays pending
  * even when some of its episodes are already on the server.
  */
-function ombiCancelStatus(request: OmbiRequest): RequestStatus {
+export function ombiCancelStatus(request: OmbiRequest): RequestStatus {
   if (!request.approved && !request.denied && !request.available) return 'pending';
   return ombiNormalizedStatus(request);
 }

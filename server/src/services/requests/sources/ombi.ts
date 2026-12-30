@@ -4,6 +4,7 @@ import {
   encodeOmbiRequestId,
   isOmbiRequestOwner,
   ombiCancelDecision,
+  ombiCancelStatus,
   ombiNormalizedStatus,
 } from '../../mediaBackends/sources/ombi.js';
 import { MediaBackendRefusal } from '../../mediaBackends/types.js';
@@ -13,6 +14,7 @@ import {
   type SourceRecentRequestItem,
   type WatchedRequest,
 } from '../types.js';
+import { isOpenRequestStatus, pickViewerRequest } from '../viewerRequest.js';
 
 /**
  * The watcher must see a request until it turns available even when it is long past the newest
@@ -106,6 +108,28 @@ export function createOmbiRequestSource(deps: { readonly ombi: OmbiClient }): Re
       });
     },
 
+    async findViewerRequest({ viewer, target }) {
+      const lookup = await ombi.lookupUser(viewer);
+      if (lookup.kind !== 'linked') return null;
+      const requests = await ombi.listRequests(lookup.user.userName);
+      const isAdmin = viewer.role === 'admin';
+      return pickViewerRequest(
+        requests
+          .filter(
+            (r) =>
+              r.mediaType === target.mediaType &&
+              target.externalIds.includes(String(r.tmdbId)) &&
+              isOmbiRequestOwner(r, lookup.user) &&
+              isOpenRequestStatus(ombiCancelStatus(r)),
+          )
+          .map((r) => ({
+            id: `ombi:${encodeOmbiRequestId(r.mediaType, r.id)}`,
+            status: ombiCancelStatus(r),
+            createdAt: r.requestedAt,
+            ...ombiCancelDecision({ isAdmin, isOwner: true, request: r }),
+          })),
+      );
+    },
     onCancelled(caches) {
       caches.invalidateMediaHome();
     },

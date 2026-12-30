@@ -1,4 +1,4 @@
-import type { RecentRequestItem } from '@homelobby/shared';
+import type { RecentRequestItem, ViewerRequest } from '@homelobby/shared';
 
 export type ExistingRequestInput = Pick<
   RecentRequestItem,
@@ -25,4 +25,21 @@ export function toExistingRequest(input: ExistingRequestInput): RecentRequestIte
     requestedBy: input.requestedBy ?? null,
     book: input.book ?? null,
   };
+}
+
+/** The viewer's own open request, as a title detail reports it, in the shape windows are opened with. */
+export function existingRequestFromViewer(
+  viewer: ViewerRequest,
+  title: Pick<ExistingRequestInput, 'domain' | 'mediaType' | 'externalId' | 'title'>,
+): RecentRequestItem {
+  return toExistingRequest({
+    ...title,
+    id: viewer.id,
+    sourceId: viewer.sourceId,
+    status: viewer.status,
+    canCancel: viewer.canCancel,
+    cancelRemovesRecordOnly: viewer.cancelRemovesRecordOnly,
+    requestedByViewer: viewer.requestedByViewer ?? true,
+    createdAt: '',
+  });
 }

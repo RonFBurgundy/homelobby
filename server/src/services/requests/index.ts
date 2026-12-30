@@ -1,5 +1,11 @@
 export * from './types.js';
 export {
+  findViewerRequest,
+  isOpenRequestStatus,
+  pickViewerRequest,
+  type FindViewerRequestOptions,
+} from './viewerRequest.js';
+export {
   decideCancel,
   type CancelDecision,
   type CancelDecisionInput,

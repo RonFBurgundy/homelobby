@@ -29,9 +29,17 @@ heading becomes the version and date.
 - Admins can cancel anyone's music or book request until it arrives, and AudioBookRequest requests are now removed there too. Books already sent to Shelfmark, or sent to AudioBookRequest as a manual request, can't be cancelled from Home Lobby.
 - The Requests page and request windows show Cancel exactly when the server allows it, including approved and in-progress requests. If a download has already started, it tells you cancelling only removes the request.
 - Every title window can now cancel your request, including right after you make it and when opened from the Requests page with View title. Music rows on the Requests page can now be opened too.
+- Movie, TV, music and book windows opened from Discover or Search now show what you have already requested and let you cancel it.
 
 ### Fixed
 
+- Home Lobby admins who aren't TrackSeerr admins are no longer offered music cancels that TrackSeerr would refuse.
+- Albums and artists under Recently requested now open the right page.
+- Cancelling an audiobook that someone had already requested in AudioBookRequest itself only removes it from Home Lobby.
+- Cancelling a book request that changes while you cancel it now says so instead of removing it.
+- Older approved book requests that may already have been sent for download can no longer be cancelled.
+- Cancelling a request now removes it from the Recently requested row on Discover without reloading the page.
+- The Request button on albums in an artist's window works wherever you open it from, shows Requested afterwards, and tells you if the request fails.
 - When a confirm button is too small to fit "Are you sure?", it now says "Sure?" instead of getting cut off.
 - Admins cancelling someone else's pending movie or TV request on the Requests page no longer fails. Ombi no longer lets people delete their own declined requests.
 - A request still waiting for approval can be cancelled even when part of the title, or a copy in another quality, is already in the library.

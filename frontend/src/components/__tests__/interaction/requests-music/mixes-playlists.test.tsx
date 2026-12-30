@@ -382,6 +382,27 @@ describe('Add playlist and playlist rows', () => {
     });
   });
 
+  it('a requested track row offers no cancel and no title window, so nothing here can go stale', async () => {
+    const { calls } = stubFetch(
+      playlistRoutes({ 'POST /api/requests/music': { ok: true, requestId: 'r1', status: 'pending' } }),
+    );
+    const { user } = renderPanel();
+    await user.click(await screen.findByText('Road trip'));
+    await user.click(await screen.findByRole('button', { name: 'Request One' }));
+    const row = screen.getByText('One').closest('li') as HTMLElement;
+    await within(row).findByText('Requested');
+
+    await user.click(screen.getByText('One'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(row).queryAllByRole('button')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /cancel/i })).toBeNull();
+    expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)).toEqual([
+      'POST /api/requests/music',
+    ]);
+    const post = calls.find((c) => c.method === 'POST')!;
+    expect(new Headers(post.init?.headers).get('x-csrf-token')).toBe('csrf-1');
+  });
+
   it('selects tracks and requests them as a batch', async () => {
     const { calls } = stubFetch(
       playlistRoutes({

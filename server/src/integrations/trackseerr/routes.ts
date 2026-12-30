@@ -57,6 +57,7 @@ import {
   threadedIssueProvider,
 } from '../../routes/shared.js';
 import type { MusicRequestProvider } from '../../providers/index.js';
+import { findViewerRequest } from '../../services/requests/viewerRequest.js';
 import type { RouteDeps } from '../types.js';
 import { registerTrackseerrAccountRoutes } from './accountRoutes.js';
 import { contentDisposition } from '../../providers/media.js';
@@ -347,7 +348,14 @@ async function registerTrackseerrRoutesGated(
         if (!detail) {
           return reply.code(404).send({ error: 'Detail not found' });
         }
-        return MusicDetailResponseSchema.parse(detail);
+        const viewerRequest = await findViewerRequest(core.requestSources, {
+          domain: 'music',
+          viewer: authSession.user,
+          target: { mediaType: kind, externalIds: [detail.id, id.trim()] },
+          features: core.features,
+          log: request.log,
+        });
+        return MusicDetailResponseSchema.parse({ ...detail, viewerRequest });
       } catch (err) {
         request.log.warn(
           { err: errorMessage(err) },

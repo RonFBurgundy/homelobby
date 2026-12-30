@@ -66,6 +66,13 @@ function trackseerrFetch(): typeof fetch {
   });
   return vi.fn<typeof fetch>().mockImplementation(async (input) => {
     const url = new URL(String(input));
+    if (url.pathname === '/api/users/me') {
+      // The Home Lobby admin in these tests is also a TrackSeerr admin.
+      return new Response(JSON.stringify({ is_admin: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
     if (url.pathname === '/api/requests') {
       return new Response(
         JSON.stringify({

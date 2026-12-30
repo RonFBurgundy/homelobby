@@ -445,6 +445,59 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
     );
   });
 
+  describe.each(['All', 'Movies'] as const)('Recently requested on the %s tab', (tab) => {
+    it('drops a request cancelled from the title window it opened, keeping the rest of the row', async () => {
+      const kept = { ...RECENT_MOVIE_REQ, requestedByViewer: true };
+      const doomed = {
+        ...RECENT_MOVIE_REQ,
+        id: 'seerr:42',
+        externalId: '101',
+        title: 'Blade Runner 2049',
+        canCancel: true,
+      };
+      let items = [doomed, kept];
+      const recent = () => ({ items });
+      const { calls } = stubFetch({
+        ...cancellableRoutes('pending'),
+        'GET /api/requests/recent': recent,
+        'GET /api/requests/recent?fresh=true': recent,
+        'GET /api/requests/recent?domain=media&mediaType=movie': recent,
+        'GET /api/requests/recent?domain=media&mediaType=movie&fresh=true': recent,
+        'DELETE /api/requests/item/seerr/seerr%3A42': () => {
+          items = [kept];
+          return { ok: true };
+        },
+      });
+      const { user } = renderMediaDiscover();
+      const row = async (): Promise<HTMLElement> =>
+        (await screen.findByRole('heading', { name: 'Recently requested' })).closest('section') as HTMLElement;
+      await screen.findByRole('heading', { name: 'Recently requested' });
+      if (tab === 'Movies') await user.click(screen.getByRole('tab', { name: tab }));
+
+      const keptCard = await within(await row()).findByRole('button', { name: /Arrival/ });
+      await user.click(within(await row()).getByRole('button', { name: /Blade Runner 2049/ }));
+      const dialog = await screen.findByRole('dialog');
+      const direct = await within(dialog).findByRole('button', { name: /^(Cancel request|More request options)$/ });
+      await user.click(direct);
+      const menuItem = screen.queryByRole('menuitem', { name: 'Cancel request' });
+      if (menuItem !== null) await user.click(menuItem);
+      await user.click(
+        screen.queryByRole('menuitem', { name: 'Are you sure?' }) ??
+          screen.getByRole('button', { name: 'Are you sure?' }),
+      );
+      await screen.findByText('Request cancelled.');
+      await user.click(within(dialog).getByRole('button', { name: /^Close/i }));
+
+      const section = await row();
+      await waitFor(() => expect(within(section).queryByRole('button', { name: /Blade Runner 2049/ })).toBeNull());
+      // Reloaded in place: the surviving card was never unmounted.
+      expect(within(section).getByRole('button', { name: /Arrival/ })).toBe(keptCard);
+      const del = calls.filter((c) => c.method === 'DELETE');
+      expect(del.map((c) => c.path)).toEqual(['/api/requests/item/seerr/seerr%3A42']);
+      expect(new Headers(del[0]!.init?.headers).get('x-csrf-token')).toBe('csrf-1');
+    });
+  });
+
   it('a Movies tab card is not left Requested after its request is cancelled', async () => {
     const { calls } = stubFetch(cancellableRoutes('unknown'));
     const { user } = renderMediaDiscover();

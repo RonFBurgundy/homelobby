@@ -340,8 +340,10 @@ export function buildRequestIssueReport(
     return { descriptor: buildBookReport(kind, id, item.title, author) };
   }
   if (item.domain === 'music') {
-    const id =
-      item.externalId ?? (item.id.startsWith('music:') ? item.id.slice('music:'.length) : item.id);
+    // A single request reports by its request id; `externalId` is the catalogue id.
+    const id = item.id.startsWith('music:')
+      ? item.id.slice('music:'.length)
+      : (item.externalId ?? item.id);
     return { descriptor: buildMusicReport('request', id, item.title, item.subtitle) };
   }
   if (item.domain === 'media') {

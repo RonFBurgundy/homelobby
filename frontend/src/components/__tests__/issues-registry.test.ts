@@ -209,7 +209,7 @@ describe('report descriptors', () => {
         sourceId: 'trackseerr',
         domain: 'music',
         mediaType: 'album',
-        externalId: 'req-5',
+        externalId: 'mbid-discovery',
         title: 'Discovery',
         subtitle: 'Daft Punk',
         book: null,

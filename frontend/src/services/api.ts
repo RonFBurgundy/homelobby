@@ -10,6 +10,7 @@ import {
   AuthStartResponseSchema,
   BookActivityResponseSchema,
   BookBookmarkSchema,
+  BookDetailResponseSchema,
   BookDiscoverResponseSchema,
   BookRequestRecordSchema,
   BookRequestsListResponseSchema,
@@ -51,6 +52,8 @@ import {
   type AuthStartResponse,
   type BookActivityResponse,
   type BookBookmark,
+  type BookDetailResponse,
+  type BookRequestKind,
   type BookDiscoverResponse,
   type BookFeed,
   type BookFormat,
@@ -923,6 +926,21 @@ export async function fetchBookDiscover(
 ): Promise<BookDiscoverResponse> {
   const data = await requestJson('/api/requests/books/discover', { method: 'GET' }, fetchImpl);
   return BookDiscoverResponseSchema.parse(data);
+}
+
+/** The viewer's own open request for one format of a catalogue book. */
+export async function fetchBookDetail(
+  externalId: string,
+  kind: BookRequestKind,
+  fetchImpl: typeof fetch = fetch,
+): Promise<BookDetailResponse> {
+  const params = new URLSearchParams({ externalId, kind });
+  const data = await requestJson(
+    `/api/requests/books/detail?${params.toString()}`,
+    { method: 'GET' },
+    fetchImpl,
+  );
+  return BookDetailResponseSchema.parse(data);
 }
 
 export async function searchRequestableBooks(

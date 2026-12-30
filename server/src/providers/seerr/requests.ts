@@ -11,6 +11,7 @@ import {
 import { MediaBackendRefusal } from '../../services/mediaBackends/types.js';
 import { decideCancel, type CancelDecision } from '../../services/requests/cancelPolicy.js';
 import { redactLogError } from '../../services/requests/redact.js';
+import { isOpenRequestStatus } from '../../services/requests/viewerRequest.js';
 import type { SeerrWatchedRequest } from '../types.js';
 import { mapSeerrRequestStatus, mapSeerrStatus } from './normalize/common.js';
 import { mapRawRequestItem } from './normalize/requests.js';
@@ -23,6 +24,7 @@ import type { ValidatedCreateOptions } from './requestOptions.js';
 import type { SeerrTransport } from './transport.js';
 import {
   SeerrHttpError,
+  type RawSeerrMediaInfo,
   type RawSeerrRequestItem,
   type RawSeerrRequestsPayload,
   type RawSeerrUser,
@@ -38,6 +40,8 @@ export interface SeerrRequestsDeps {
     mediaId: number,
     includeExtras: boolean,
   ): Promise<SeerrMediaDetail | null>;
+  /** The title's `mediaInfo`, with the requests made for it. */
+  getMediaInfo(mediaType: MediaRequestType, mediaId: number): Promise<RawSeerrMediaInfo | null>;
   validateAndResolveCreateOptions?(
     user: AuthUser,
     input: CreateMediaRequest,
@@ -94,6 +98,13 @@ function isSeerrRequestOwner(
     String(ownerPlexId) === user.plexUserId;
   const matchesSeerrId = seerrUserId !== undefined && item.requestedBy?.id === seerrUserId;
   return matchesPlexId || matchesSeerrId;
+}
+
+/** One of the viewer's own open requests for a title, stamped with its cancel rights. */
+export interface SeerrViewerRequest extends CancelDecision {
+  readonly id: number;
+  readonly status: RequestStatus;
+  readonly createdAt: string;
 }
 
 type OwnPendingCheck =
@@ -446,6 +457,38 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
     };
   }
 
+  /** The viewer's own open requests among those the title's detail payload carries. */
+  async function listViewerRequests(
+    user: AuthUser,
+    mediaType: MediaRequestType,
+    mediaId: number,
+  ): Promise<SeerrViewerRequest[]> {
+    if (!ctx.isConfigured) return [];
+    const info = await deps.getMediaInfo(mediaType, mediaId);
+    const all = Array.isArray(info?.requests) ? info.requests : [];
+    if (all.length === 0) return [];
+    const seerrUserId = await deps.resolveSeerrUserId(user);
+    const isAdmin = user.role === 'admin';
+    const own: SeerrViewerRequest[] = [];
+    for (const raw of all) {
+      if (!raw.id || !isSeerrRequestOwner(user, seerrUserId, raw)) continue;
+      // Requests inside a title's payload do not repeat the title's availability.
+      const item: RawSeerrRequestItem = {
+        ...raw,
+        media: { status: info?.status, status4k: info?.status4k },
+      };
+      const status = seerrCancelStatus(item);
+      if (!isOpenRequestStatus(status)) continue;
+      own.push({
+        id: raw.id,
+        status,
+        createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : '',
+        ...seerrCancelDecision({ isAdmin, isOwner: true, item }),
+      });
+    }
+    return own;
+  }
+
   async function checkOwnPendingRequest(
     user: AuthUser,
     requestId: number,
@@ -571,6 +614,7 @@ export function createSeerrRequests(ctx: SeerrTransport, deps: SeerrRequestsDeps
     createRequest,
     listRequests,
     listRequestsForWatch,
+    listViewerRequests,
     deleteRequest,
     updateRequestSeasons,
   };

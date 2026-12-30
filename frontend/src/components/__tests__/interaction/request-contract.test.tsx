@@ -2,7 +2,7 @@
 // Every new requestable kind must add a row here.
 import { screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import type { ReactElement } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AudiobookItem,
@@ -16,7 +16,8 @@ import type {
   QuotaGroup,
   SeerrMediaDetail,
 } from '@homelobby/shared';
-import { TitleActionsProvider } from '../../../actions';
+import { TitleActionsProvider, TitleActionsRoot, useOpenTitleDetail } from '../../../actions';
+import { musicRef } from '../../../detail';
 import { FeaturesProvider } from '../../../features';
 import { postMusicRequest, submitSeerrMediaRequest } from '../../../services';
 import { renderWithProviders } from '../../../test/dom';
@@ -274,6 +275,42 @@ const MUSIC_ALBUM_DETAIL: MusicDetailData = {
   albums: [],
 };
 
+const MUSIC_ARTIST_DETAIL: MusicDetailData = {
+  kind: 'artist',
+  id: 'art-1',
+  title: 'Daft Punk',
+  artist: null,
+  coverUrl: null,
+  releaseDate: null,
+  status: null,
+  tracks: [],
+  albums: [
+    {
+      id: 'alb-9',
+      itemType: 'album',
+      title: 'Homework',
+      artist: 'Daft Punk',
+      album: 'Homework',
+      coverUrl: null,
+      releaseDate: '1997-01-20',
+      status: null,
+      requestStatus: null,
+    },
+  ],
+};
+
+/** Set once the artist window has asked for its profile; the discography follows the answer. */
+let artistProfileAsked = false;
+
+/** Opens the artist window through the app-level title host, which supplies no request handler. */
+function OpenArtistWindow(): null {
+  const open = useOpenTitleDetail();
+  useEffect(() => {
+    open?.(musicRef('artist', 'art-1'));
+  }, [open]);
+  return null;
+}
+
 function makeBookRequestRecord(kind: BookRequestKind): BookRequestRecord {
   return {
     id: 55,
@@ -324,6 +361,7 @@ interface RecordedCall {
   readonly method: string;
   readonly path: string;
   readonly body: unknown;
+  readonly csrf: string | null;
 }
 
 interface MockFetchController {
@@ -335,6 +373,7 @@ function installFetchMock(
   postHandler: (
     init: RequestInit | undefined,
   ) => Response | Promise<Response>,
+  extraGets: Record<string, () => Response> = {},
 ): MockFetchController {
   const calls: RecordedCall[] = [];
   const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
@@ -353,7 +392,10 @@ function installFetchMock(
     if (typeof init?.body === 'string' && init.body.length > 0) {
       parsedBody = JSON.parse(init.body) as unknown;
     }
-    calls.push({ method, path, body: parsedBody });
+    calls.push({ method, path, body: parsedBody, csrf: new Headers(init?.headers).get('x-csrf-token') });
+
+    const extra = method === 'GET' ? extraGets[path] : undefined;
+    if (extra !== undefined) return extra();
 
     if (method === 'GET' && path === '/api/requests/media/request-options') {
       return new Response(JSON.stringify(BASIC_REQUEST_OPTIONS), {
@@ -398,6 +440,8 @@ interface ContractRow {
   readonly postPath: string;
   readonly expectedBody: Record<string, unknown>;
   readonly successResponse: unknown;
+  /** Extra GET routes the row's window needs. */
+  readonly gets?: Record<string, () => Response>;
 }
 
 const CONTRACT_ROWS: readonly ContractRow[] = [
@@ -633,6 +677,54 @@ const CONTRACT_ROWS: readonly ContractRow[] = [
     },
     successResponse: { ok: true, requestId: 'req-trk-1', status: 'pending' },
   },
+  {
+    name: 'artist discography (non-Discover host)',
+    render: () => (
+      <TitleActionsRoot
+        csrfToken="csrf-1"
+        userId={1}
+        username="alice"
+        isAdmin={false}
+        navigate={vi.fn()}
+        initialQuotas={INITIAL_QUOTAS}
+        skipFetch
+      >
+        <OpenArtistWindow />
+      </TitleActionsRoot>
+    ),
+    prepare: async () => {
+      // The plain discography shows once the profile lookup has failed.
+      await waitFor(() => {
+        expect(artistProfileAsked).toBe(true);
+        expect(screen.queryByText('Loading artist profile…')).toBeNull();
+        screen.getByRole('button', { name: 'Request album Homework' });
+      });
+    },
+    buttonName: 'Request album Homework',
+    requestedButtonName: 'Album Homework requested',
+    postPath: '/api/requests/music',
+    expectedBody: {
+      itemType: 'album',
+      title: 'Homework',
+      artist: 'Daft Punk',
+      album: 'Homework',
+      coverUrl: null,
+      releaseDate: '1997-01-20',
+      foreignId: null,
+    },
+    successResponse: { ok: true, requestId: 'req-alb-9', status: 'pending' },
+    gets: {
+      '/api/requests/music/detail/artist/art-1': () =>
+        new Response(JSON.stringify(MUSIC_ARTIST_DETAIL), { status: 200 }),
+      // No profile: the window falls back to the plain discography.
+      '/api/requests/music/artist-profile': () => {
+        artistProfileAsked = true;
+        return new Response(JSON.stringify({ error: 'No profile' }), { status: 404 });
+      },
+      '/api/requests/music/concerts/artist': () =>
+        new Response(JSON.stringify({ configured: false, items: [] }), { status: 200 }),
+    },
+  },
 ];
 
 describe.each(CONTRACT_ROWS)(
@@ -646,8 +738,10 @@ describe.each(CONTRACT_ROWS)(
     postPath,
     expectedBody,
     successResponse,
+    gets,
   }) => {
     afterEach(() => {
+      artistProfileAsked = false;
       vi.unstubAllGlobals();
     });
 
@@ -659,6 +753,7 @@ describe.each(CONTRACT_ROWS)(
           new Promise<Response>((resolve) => {
             resolvePost = resolve;
           }),
+        gets,
       );
 
       const { user } = renderWithTestProviders(renderModal());
@@ -676,6 +771,7 @@ describe.each(CONTRACT_ROWS)(
       });
       const postCall = calls.find((c) => c.method === 'POST' && c.path === postPath)!;
       expect(postCall.body).toMatchObject(expectedBody);
+      expect(postCall.csrf).toBe('csrf-1');
 
       // (b) While in flight, the button is busy/disabled and a second click sends nothing
       const inflightBtn = screen.getByRole('button', {
@@ -712,13 +808,16 @@ describe.each(CONTRACT_ROWS)(
 
     it('(d) 409 already_requested flips to disabled requested state and shows server message', async () => {
       const serverMessage = 'This item has already been requested on the server.';
-      installFetchMock(postPath, () =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({ code: 'already_requested', error: serverMessage }),
-            { status: 409, headers: { 'Content-Type': 'application/json' } },
+      installFetchMock(
+        postPath,
+        () =>
+          Promise.resolve(
+            new Response(JSON.stringify({ code: 'already_requested', error: serverMessage }), {
+              status: 409,
+              headers: { 'Content-Type': 'application/json' },
+            }),
           ),
-        ),
+        gets,
       );
 
       const { user } = renderWithTestProviders(renderModal());
@@ -738,13 +837,16 @@ describe.each(CONTRACT_ROWS)(
     });
 
     it('(e) 500 shows error and leaves the button enabled without refreshing quotas', async () => {
-      const { calls } = installFetchMock(postPath, () =>
-        Promise.resolve(
-          new Response(JSON.stringify({ error: 'Upstream service failed' }), {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-          }),
-        ),
+      const { calls } = installFetchMock(
+        postPath,
+        () =>
+          Promise.resolve(
+            new Response(JSON.stringify({ error: 'Upstream service failed' }), {
+              status: 500,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          ),
+        gets,
       );
 
       const { user } = renderWithTestProviders(renderModal());

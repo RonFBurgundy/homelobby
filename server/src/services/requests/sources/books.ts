@@ -1,12 +1,20 @@
 import type Database from 'better-sqlite3';
 import { createDefaultRequestStatusRegistry } from '@homelobby/shared';
-import { listAllBookRequests, listBookRequestsForUser } from '../../../db/bookRequests.js';
+import {
+  listAllBookRequests,
+  listBookRequestsForUser,
+  listOpenBookRequestsForUser,
+} from '../../../db/bookRequests.js';
 import type { BookReconciler } from '../../bookReconcile.js';
 import type { BookCancellation } from '../bookCancel.js';
 import { RequestCancelRefusal, type RequestSource } from '../types.js';
+import { isOpenRequestStatus, pickViewerRequest } from '../viewerRequest.js';
 
 const requestStatusRegistry = createDefaultRequestStatusRegistry();
 const ITEM_ID_RE = /^book:([1-9][0-9]{0,14})$/;
+
+/** Stored ids may carry the backend's `shelfmark:` prefix; catalogue ids do not. */
+const catalogueId = (id: string): string => id.replace(/^shelfmark:/, '').trim();
 
 export function createBooksRequestSource(deps: {
   readonly db: Database.Database;
@@ -50,6 +58,27 @@ export function createBooksRequestSource(deps: {
           isbn: r.isbn,
         },
       }));
+    },
+    async findViewerRequest({ viewer, target }) {
+      const kind = target.mediaType === 'audiobook' ? 'audiobook' : 'ebook';
+      const wanted = new Set(target.externalIds.map(catalogueId));
+      const matches = listOpenBookRequestsForUser(db, viewer, kind).filter(
+        (r) => r.externalId !== null && wanted.has(catalogueId(r.externalId)),
+      );
+      if (matches.length === 0) return null;
+      const reconciled = await bookReconciler.reconcile(matches);
+      return pickViewerRequest(
+        bookCancellation
+          .stamp(viewer, reconciled)
+          .map((r) => ({
+            id: `book:${r.id}`,
+            status: requestStatusRegistry.map('books', r.status),
+            canCancel: r.canCancel,
+            cancelRemovesRecordOnly: r.cancelRemovesRecordOnly,
+            createdAt: r.createdAt,
+          }))
+          .filter((r) => isOpenRequestStatus(r.status)),
+      );
     },
     async cancelRequest({ viewer, itemId }) {
       const id = ITEM_ID_RE.exec(itemId)?.[1];

@@ -17,6 +17,8 @@ import {
   type IntegrationDescriptor,
 } from '../integrations/index.js';
 import { createBookMetadataClient, createTrackseerrClient } from '../providers/index.js';
+import { createAudiobookRequestClient } from '../providers/audiobookrequest.js';
+import { createAudiobookRequestBackend } from '../services/bookFulfilment/sources/audiobookrequest.js';
 import { createSession, CSRF_HEADER_NAME, SESSION_COOKIE_NAME } from '../security/sessions.js';
 import type { BookFulfilmentBackend } from '../services/bookFulfilment/index.js';
 import type { DomainCacheInvalidator } from '../services/requests/types.js';
@@ -38,6 +40,7 @@ interface MusicRow {
   readonly artist: string;
   readonly status: string;
   readonly batch_id?: string;
+  readonly foreign_id?: string;
 }
 
 /** TrackSeerr with its own DELETE rules: non-admin non-owner 404, non-admin non-pending 400. */
@@ -45,10 +48,18 @@ function createTrackseerrFake(initial: readonly MusicRow[]) {
   const rows = new Map(initial.map((r) => [r.id, r]));
   const deletes: string[] = [];
   const failing = new Set<string>();
+  /** Who TrackSeerr itself treats as an admin, independent of the Home Lobby role. */
+  const admins = new Set<string>([ADMIN]);
+  const profile = { status: 200, calls: 0 };
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     const caller = (init?.headers as Record<string, string>)['X-Api-User'] ?? '';
-    const isAdmin = caller === ADMIN;
+    const isAdmin = admins.has(caller);
+    if (url.pathname === '/api/users/me') {
+      profile.calls += 1;
+      if (profile.status !== 200) return json({ detail: 'boom' }, profile.status);
+      return json({ id: caller, is_admin: isAdmin, permissions: isAdmin ? 1 : 2 });
+    }
     if (url.pathname === '/api/requests') {
       return json({ requests: [...rows.values()].filter((r) => isAdmin || r.user_id === caller) });
     }
@@ -63,7 +74,7 @@ function createTrackseerrFake(initial: readonly MusicRow[]) {
     }
     return json({ detail: 'not found' }, 404);
   };
-  return { rows, deletes, failing, fetchImpl };
+  return { rows, deletes, failing, admins, profile, fetchImpl };
 }
 
 function fakeBackend(cancel: (ref: string) => Promise<void>): BookFulfilmentBackend {
@@ -94,16 +105,36 @@ function backendDescriptor(backend: BookFulfilmentBackend): IntegrationDescripto
 
 function createAbrFake() {
   const deletes: string[] = [];
-  const state = { deleteStatus: 204 };
+  const state: { deleteStatus: number; holdDelete: Promise<void> | null; posts: number } = {
+    deleteStatus: 204,
+    holdDelete: null,
+    posts: 0,
+  };
+  /** ASINs AudioBookRequest currently holds a request for. */
+  const held = new Set<string>();
+  const fulfilled = new Set<string>();
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
+    const asin = url.pathname.split('/').pop() ?? '';
+    const row = (id: string) => ({ book: { asin: id, title: 'T' } });
     if (init?.method === 'DELETE') {
       deletes.push(url.pathname);
+      if (state.holdDelete) await state.holdDelete;
+      if (state.deleteStatus === 204) held.delete(asin);
       return new Response(null, { status: state.deleteStatus });
+    }
+    if (init?.method === 'POST' && url.pathname === `/api/requests/${asin}`) {
+      state.posts += 1;
+      if (held.has(asin)) return json({ detail: 'exists' }, 409);
+      held.add(asin);
+      return json(row(asin), 201);
+    }
+    if (url.pathname === '/api/requests' && url.searchParams.get('filter') === 'fulfilled') {
+      return json([...fulfilled].map(row));
     }
     return json([]);
   };
-  return { deletes, state, fetchImpl };
+  return { deletes, state, held, fulfilled, fetchImpl };
 }
 
 describe('request cancel rules for music and books', () => {
@@ -120,16 +151,22 @@ describe('request cancel rules for music and books', () => {
   async function setup(options: {
     readonly music?: ReturnType<typeof createTrackseerrFake>;
     readonly extra?: readonly IntegrationDescriptor[];
+    /** False leaves Shelfmark and AudioBookRequest unconfigured. */
+    readonly bookBackends?: boolean;
   } = {}) {
     const config = loadConfig({
       NODE_ENV: 'test',
       COOKIE_SECURE: 'false',
       TRACKSEERR_URL: 'http://192.168.1.10:5250',
       TRACKSEERR_API_KEY: 'ts-key',
-      SHELFMARK_URL: 'http://192.168.1.10:8084',
-      SHELFMARK_API_KEY: 'sm-key',
-      AUDIOBOOKREQUEST_URL: 'http://192.168.1.20:8000',
-      AUDIOBOOKREQUEST_API_KEY: 'abr-key',
+      ...(options.bookBackends === false
+        ? {}
+        : {
+            SHELFMARK_URL: 'http://192.168.1.10:8084',
+            SHELFMARK_API_KEY: 'sm-key',
+            AUDIOBOOKREQUEST_URL: 'http://192.168.1.20:8000',
+            AUDIOBOOKREQUEST_API_KEY: 'abr-key',
+          }),
     });
     const database = openDatabase(':memory:');
     db = database;
@@ -291,8 +328,10 @@ describe('request cancel rules for music and books', () => {
           const isAdmin = viewer === 'admin';
           const isOwner = h.users[viewer].user.id === row.userId;
           // A forwarded request the backend cannot withdraw stays locked, even while pending.
+          // No recorded backend past pending may be a hand-off made before it was recorded.
+          const legacy = handoff.backend === null && status !== 'pending';
           const expected =
-            status !== 'available' && handoff.canStop && (isAdmin || (isOwner && status === 'pending'));
+            status !== 'available' && handoff.canStop && !legacy && (isAdmin || (isOwner && status === 'pending'));
           const refused = isAdmin || isOwner ? 403 : 404;
           const label = `${handoff.name} ${status} ${rowOwner} ${viewer}`;
 
@@ -509,5 +548,193 @@ describe('request cancel rules for music and books', () => {
       expect(res.statusCode).toBe(403);
     }
     expect(bookExists(h, 1)).toBe(true);
+  });
+
+  async function listedMusic(h: Harness, viewer: Viewer) {
+    const res = await h.server.inject({
+      method: 'GET',
+      url: '/api/requests/music/requests?scope=all',
+      headers: h.users[viewer].headers,
+    });
+    return MusicRequestsListResponseSchema.parse(res.json()).requests;
+  }
+
+  const musicRow = (id: string, userId: string, status: string): MusicRow => ({
+    id,
+    user_id: userId,
+    item_type: 'album',
+    title: id,
+    artist: 'A',
+    status,
+  });
+
+  it('lets a Home Lobby admin who is also a TrackSeerr admin cancel another user processing request', async () => {
+    const music = createTrackseerrFake([musicRow('theirs', OWNER, 'processing')]);
+    const h = await setup({ music });
+    expect((await listedMusic(h, 'admin'))[0]?.canCancel).toBe(true);
+    expect((await h.feedFlags('admin', 'trackseerr', 'music:theirs')).canCancel).toBe(true);
+    expect((await h.del('admin', '/api/requests/item/trackseerr/music:theirs')).statusCode).toBe(200);
+    expect(music.deletes).toEqual(['theirs']);
+    // The admin status is cached per user, not asked for on every call.
+    expect(music.profile.calls).toBe(1);
+  });
+
+  it.each([
+    { name: 'TrackSeerr says not an admin', status: 200 },
+    { name: 'the admin lookup fails', status: 500 },
+  ])('treats a Home Lobby admin as a requester when $name', async ({ status }) => {
+    const music = createTrackseerrFake([
+      musicRow('theirs', OWNER, 'processing'),
+      musicRow('mine', ADMIN, 'processing'),
+      musicRow('mine-new', ADMIN, 'pending'),
+    ]);
+    if (status === 200) music.admins.clear();
+    music.profile.status = status;
+    const h = await setup({ music });
+    const listed = await listedMusic(h, 'admin');
+    expect(listed.filter((r) => r.canCancel).map((r) => r.id)).toEqual(['mine-new']);
+    for (const [id, expected] of [['theirs', 404], ['mine', 403], ['mine-new', 200]] as const) {
+      expect((await h.feedFlags('admin', 'trackseerr', `music:${id}`)).canCancel).toBe(expected === 200);
+      for (const url of [`/api/requests/music/requests/${id}`, `/api/requests/item/trackseerr/music:${id}`]) {
+        if (expected === 200 && url.includes('/item/')) continue;
+        expect((await h.del('admin', url)).statusCode, url).toBe(expected);
+      }
+    }
+  });
+
+  it('does not give a Home Lobby user extra rights because TrackSeerr calls them an admin', async () => {
+    const music = createTrackseerrFake([
+      musicRow('theirs', OTHER, 'processing'),
+      musicRow('mine', OWNER, 'processing'),
+    ]);
+    music.admins.add(OWNER);
+    const h = await setup({ music });
+    expect((await h.del('owner', '/api/requests/music/requests/theirs')).statusCode).toBe(404);
+    expect((await h.del('owner', '/api/requests/music/requests/mine')).statusCode).toBe(403);
+    expect(music.deletes).toEqual([]);
+  });
+
+  it('gives a recently requested album card the catalogue id, keeping the request id in its item id', async () => {
+    const music = createTrackseerrFake([
+      { ...musicRow('req-1', OWNER, 'pending'), foreign_id: 'mbid-album-1' },
+      musicRow('req-2', OWNER, 'pending'),
+    ]);
+    const h = await setup({ music });
+    const externalIdOf = async (id: string) => {
+      const res = await h.server.inject({
+        method: 'GET',
+        url: `/api/requests/item/trackseerr/${id}`,
+        headers: h.users.owner.headers,
+      });
+      const item = RecentRequestItemSchema.parse(res.json());
+      expect(item.id).toBe(id);
+      return item.externalId;
+    };
+    expect(await externalIdOf('music:req-1')).toBe('mbid-album-1');
+    expect(await externalIdOf('music:req-2')).toBe('req-2');
+  });
+
+  const ASIN = 'B08G9PRS1K';
+
+  async function postAudiobook(h: Harness, viewer: Viewer) {
+    const res = await h.server.inject({
+      method: 'POST',
+      url: '/api/requests/books',
+      headers: h.users[viewer].headers,
+      payload: { kind: 'audiobook', title: 'New Audiobook', authors: ['A'], externalId: ASIN },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    return BookRequestRecordSchema.parse((res.json() as { request: unknown }).request);
+  }
+
+  it('deletes upstream only for a request Home Lobby created in AudioBookRequest', async () => {
+    const h = await setup();
+    const created = await postAudiobook(h, 'owner');
+    expect((await h.del('owner', `/api/requests/books/${created.id}`)).statusCode).toBe(200);
+    expect(h.abr.deletes).toEqual([`/api/requests/${ASIN}`]);
+  });
+
+  it('leaves a request made directly in AudioBookRequest alone, removing only the local row', async () => {
+    const h = await setup();
+    h.abr.held.add(ASIN);
+    const first = await postAudiobook(h, 'owner');
+    const second = await postAudiobook(h, 'other');
+    expect(first.canCancel).toBe(true);
+    for (const [viewer, id] of [['owner', first.id], ['other', second.id]] as const) {
+      expect((await h.del(viewer, `/api/requests/books/${id}`)).statusCode).toBe(200);
+      expect(bookExists(h, id)).toBe(false);
+    }
+    expect(h.abr.deletes).toEqual([]);
+  });
+
+  it('still reports a request made directly in AudioBookRequest as fulfilled', async () => {
+    const h = await setup();
+    h.abr.held.add(ASIN);
+    const created = await postAudiobook(h, 'owner');
+    const { ref } = h.database
+      .prepare('SELECT fulfilment_ref AS ref FROM book_requests WHERE id = ?')
+      .get(created.id) as { ref: string };
+    h.abr.fulfilled.add(ASIN);
+    const backend = createAudiobookRequestBackend(
+      createAudiobookRequestClient({ baseUrl: 'http://192.168.1.20:8000', apiKey: 'k', fetchImpl: h.abr.fetchImpl }),
+    );
+    expect((await backend.listFulfilled?.({ log: { warn: () => undefined } }))?.has(ref)).toBe(true);
+  });
+
+  it('shares one upstream request Home Lobby created and deletes it with the last holder', async () => {
+    const h = await setup();
+    const first = await postAudiobook(h, 'owner');
+    const second = await postAudiobook(h, 'other');
+    expect((await h.del('owner', `/api/requests/books/${first.id}`)).statusCode).toBe(200);
+    expect(h.abr.deletes).toEqual([]);
+    expect((await h.del('other', `/api/requests/books/${second.id}`)).statusCode).toBe(200);
+    expect(h.abr.deletes).toEqual([`/api/requests/${ASIN}`]);
+  });
+
+  it('requests again when the same ASIN arrives while its upstream request is being cancelled', async () => {
+    const h = await setup();
+    const first = await postAudiobook(h, 'owner');
+    let release = (): void => undefined;
+    h.abr.state.holdDelete = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const cancel = h.del('owner', `/api/requests/books/${first.id}`).then((res) => res);
+    await vi.waitFor(() => expect(h.abr.deletes).toHaveLength(1));
+    const posted = postAudiobook(h, 'other');
+    await vi.waitFor(() => expect(h.abr.state.posts).toBe(2));
+    release();
+    expect((await cancel).statusCode).toBe(200);
+    const second = await posted;
+    expect(h.abr.held.has(ASIN)).toBe(true);
+    h.abr.state.holdDelete = null;
+    // The new row owns the request it recreated, so cancelling it withdraws it.
+    expect((await h.del('other', `/api/requests/books/${second.id}`)).statusCode).toBe(200);
+    expect(h.abr.held.has(ASIN)).toBe(false);
+  });
+
+  it('answers 409 changed and keeps the row when it moves on during the upstream cancel', async () => {
+    let onCancel = (): void => undefined;
+    const h = await setup({ extra: [backendDescriptor(fakeBackend(async () => onCancel()))] });
+    insertBook(h, { id: 1, userId: h.users.owner.user.id, backend: 'fakebackend', ref: 'fake-1' });
+    onCancel = () => {
+      h.database.prepare("UPDATE book_requests SET status = 'available' WHERE id = 1").run();
+    };
+    for (const url of ['/api/requests/books/1', '/api/requests/item/books/book:1']) {
+      const res = await h.del('owner', url);
+      expect(res.statusCode, res.body).toBe(409);
+      expect(res.body).toContain('changed');
+      expect(bookExists(h, 1)).toBe(true);
+      h.database.prepare("UPDATE book_requests SET status = 'pending' WHERE id = 1").run();
+    }
+  });
+
+  it.each([
+    { configured: true, status: 403 },
+    { configured: false, status: 200 },
+  ])('approved row with no recorded backend, book backend configured: $configured', async (c) => {
+    const h = await setup({ bookBackends: c.configured });
+    insertBook(h, { id: 1, userId: h.users.owner.user.id, status: 'approved' });
+    expect((await h.feedFlags('admin', 'books', 'book:1')).canCancel).toBe(!c.configured);
+    expect((await h.del('admin', '/api/requests/books/1')).statusCode).toBe(c.status);
   });
 });

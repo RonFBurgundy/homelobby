@@ -3,6 +3,7 @@ import type {
   RecentRequestItem,
   RequestCancelSummary,
   RequestStatus,
+  ViewerRequest,
 } from '@homelobby/shared';
 import type { UpstreamCaches } from '../../lib/upstreamCaches.js';
 import type { FeatureScoped } from '../features/visibility.js';
@@ -47,6 +48,23 @@ export interface RequestCancelContext {
   readonly itemId: string;
   readonly log: RequestSourceLogger;
 }
+
+/** The title a detail window shows, in the ids its source's requests are keyed by. */
+export interface ViewerRequestTarget {
+  /** One of the source's `mediaTypes`. */
+  readonly mediaType: string;
+  /** Every id the title is known by (a route id and the id upstream resolved it to). */
+  readonly externalIds: readonly string[];
+}
+
+export interface ViewerRequestContext {
+  readonly viewer: AuthUser;
+  readonly target: ViewerRequestTarget;
+  readonly log: RequestSourceLogger;
+}
+
+/** A source's answer: the generic item fields, without the `sourceId` the lookup stamps. */
+export type SourceViewerRequest = Omit<ViewerRequest, 'sourceId'>;
 
 /** The caches a source may mark stale after a cancel; the recent-requests feed is always dropped. */
 export type DomainCacheInvalidator = Pick<UpstreamCaches, 'invalidateMediaHome' | 'invalidateBooks'>;
@@ -119,6 +137,11 @@ export interface RequestSource extends FeatureScoped {
    * A grouped cancel returns what it did with the members.
    */
   cancelRequest?(ctx: RequestCancelContext): Promise<RequestCancelSummary | void>;
+  /**
+   * The viewer's own open request for a title, or null. `canCancel` must come from the predicate
+   * `cancelRequest` enforces. Never returns another user's request, not even to an admin.
+   */
+  findViewerRequest?(ctx: ViewerRequestContext): Promise<SourceViewerRequest | null>;
   /** Drops the source's own domain caches after a cancel was attempted. */
   onCancelled?(caches: DomainCacheInvalidator): void;
 }

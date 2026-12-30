@@ -20,6 +20,7 @@ export {
   signInWithCredentials,
   startAuth,
   fetchBookActivity,
+  fetchBookDetail,
   fetchBookDiscover,
   fetchBookRequests,
   fetchBooks,

@@ -81,6 +81,7 @@ import {
 } from '../browse';
 import type { BrowseRef } from '../../navigation';
 import { DetailHost, createDefaultDetailRegistry, useDetailHost, type DetailRef } from '../../detail';
+import { requestDiscoveryMusicItem } from '../../detail/requestMusicItem';
 
 export interface DiscoverViewProps {
   readonly active: boolean;
@@ -480,28 +481,12 @@ export function DiscoverView({
   );
 
   const handleRequestMusicItem = useCallback(
-    async (item: MusicDiscoveryItem): Promise<void> => {
-      if (!csrfToken) return;
+    async (item: MusicDiscoveryItem): Promise<CreateMusicRequestResponse> => {
       setMusicRequestingId(item.id);
       try {
-        // Discover events hear about it only after the request went through; a failed one throws.
-        await runThenNotifyRequested(
-          () =>
-            postMusicRequest(
-              {
-                itemType: item.itemType,
-                title: item.title,
-                artist: item.artist || item.title,
-                album: item.album,
-                coverUrl: item.coverUrl,
-                releaseDate: item.releaseDate,
-                foreignId: null,
-              },
-              csrfToken,
-            ),
-          item.artist || item.title,
-        );
+        const res = await requestDiscoveryMusicItem(item, csrfToken);
         musicRef.current?.patchItemRequested(item);
+        return res;
       } finally {
         setMusicRequestingId(null);
       }
@@ -942,7 +927,9 @@ export function DiscoverView({
             onOpenMusicDetail={openMusicDetail}
             onOpenMusicLibraryAlbum={openMusicLibraryAlbum}
             onOpenMusicLibraryArtist={openMusicLibraryArtist}
-            onRequestMusicItem={handleRequestMusicItem}
+            onRequestMusicItem={async (item) => {
+              await handleRequestMusicItem(item);
+            }}
             musicRequestingId={musicRequestingId}
             onOpenLibraryBook={openBook}
             onOpenAudiobook={openAudiobook}

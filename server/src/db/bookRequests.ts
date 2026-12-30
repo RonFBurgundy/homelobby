@@ -184,6 +184,24 @@ export function listAllBookRequests(
 }
 
 /** An open request plus when the library was last checked for it (internal; not a shared contract). */
+/** The user's own pending and approved requests of one kind, newest first. */
+export function listOpenBookRequestsForUser(
+  db: Database.Database,
+  user: AuthUser,
+  kind: BookRequestKind,
+): BookRequestRecord[] {
+  const rows = db
+    .prepare<[number, BookRequestKind], BookRequestRow>(
+      `
+      ${BOOK_REQUEST_SELECT}
+      WHERE r.user_id = ? AND r.kind = ? AND r.status IN ('pending', 'approved')
+      ORDER BY r.created_at DESC, r.id DESC
+      `,
+    )
+    .all(user.id, kind);
+  return rows.map((row) => mapBookRequestRow(row, user.id));
+}
+
 export type OpenBookRequest = BookRequestRecord & { readonly libraryCheckedAt: string | null };
 
 /** Every request still waiting on the library (pending or approved), oldest first. */
@@ -476,8 +494,25 @@ export function hasOtherOpenFulfilmentRef(
   return row !== undefined;
 }
 
-export function deleteBookRequest(db: Database.Database, id: number): boolean {
-  const result = db.prepare<[number]>('DELETE FROM book_requests WHERE id = ?').run(id);
+/** True when any row, in any state, is tracked upstream under this backend id. */
+export function hasFulfilmentRef(db: Database.Database, backendId: string, ref: string): boolean {
+  const row = db
+    .prepare<[string, string], { id: number }>(
+      'SELECT id FROM book_requests WHERE fulfilment_backend = ? AND fulfilment_ref = ? LIMIT 1',
+    )
+    .get(backendId, ref);
+  return row !== undefined;
+}
+
+/** Deletes the row only while it is still in `expectedStatus`; false when it moved on or is gone. */
+export function deleteBookRequest(
+  db: Database.Database,
+  id: number,
+  expectedStatus: BookRequestStatus,
+): boolean {
+  const result = db
+    .prepare<[number, BookRequestStatus]>('DELETE FROM book_requests WHERE id = ? AND status = ?')
+    .run(id, expectedStatus);
   return result.changes > 0;
 }
 

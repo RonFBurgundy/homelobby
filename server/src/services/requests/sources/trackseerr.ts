@@ -17,6 +17,7 @@ import {
   type RequestSourceLogger,
   type SourceRecentRequestItem,
 } from '../types.js';
+import { isOpenRequestStatus, pickViewerRequest } from '../viewerRequest.js';
 
 const requestStatusRegistry = createDefaultRequestStatusRegistry();
 
@@ -126,7 +127,8 @@ export function createTrackseerrRequestSource(deps: {
           id: `${SINGLE_PREFIX}${r.id}`,
           domain: 'music',
           mediaType: r.itemType,
-          externalId: r.id,
+          // The catalogue id opens the album or artist; the request id stays in `id`.
+          externalId: r.foreignId ?? r.id,
           title: r.title,
           subtitle: r.artist.length > 0 ? r.artist : r.album,
           imageUrl: r.coverUrl,
@@ -230,6 +232,27 @@ export function createTrackseerrRequestSource(deps: {
         });
       }
       return items;
+    },
+    async findViewerRequest({ viewer, target }) {
+      const { requests } = await trackseerr.listRequests(viewer);
+      return pickViewerRequest(
+        requests
+          .filter(
+            (r) =>
+              r.requestedByViewer === true &&
+              r.itemType === target.mediaType &&
+              typeof r.foreignId === 'string' &&
+              target.externalIds.includes(r.foreignId),
+          )
+          .map((r) => ({
+            id: `${SINGLE_PREFIX}${r.id}`,
+            status: requestStatusRegistry.map('trackseerr', r.status),
+            canCancel: r.canCancel,
+            cancelRemovesRecordOnly: r.cancelRemovesRecordOnly,
+            createdAt: r.createdAt,
+          }))
+          .filter((r) => isOpenRequestStatus(r.status)),
+      );
     },
     async cancelRequest({ viewer, itemId, log }) {
       if (itemId.startsWith(GROUP_PREFIX)) {

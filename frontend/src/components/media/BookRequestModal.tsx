@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { BookOpen, Star } from 'lucide-react';
 import {
   REQUEST_STATUS_LABELS,
@@ -8,7 +8,13 @@ import {
   type LibraryItemResponse,
   type RequestStatus,
 } from '@homelobby/shared';
-import { ApiError, fetchAudiobooks, fetchBooks, postBookRequest } from '../../services';
+import {
+  ApiError,
+  fetchAudiobooks,
+  fetchBookDetail,
+  fetchBooks,
+  postBookRequest,
+} from '../../services';
 import {
   TitleToolRow,
   bookDiscoverActionTarget,
@@ -108,6 +114,34 @@ export function BookRequestModal({
   const existingRequest =
     openedCancelable !== null && isCancelled(openedCancelable) ? undefined : openedRequest;
 
+  const bookId = book?.id;
+  const bookIdRef = useRef(bookId);
+  bookIdRef.current = bookId;
+  // Lookups still in flight must not bring back a request cancelled here.
+  const cancelledIdsRef = useRef<Set<string>>(new Set());
+
+  /** Marks a format requested when the server says the viewer already has it open. */
+  const lookupViewerRequest = useCallback(
+    async (externalId: string, kind: BookRequestKind): Promise<void> => {
+      try {
+        const { viewerRequest } = await fetchBookDetail(externalId, kind);
+        if (
+          viewerRequest === null ||
+          bookIdRef.current !== externalId ||
+          cancelledIdsRef.current.has(viewerRequest.id)
+        ) {
+          return;
+        }
+        setRequestedKinds((prev) => new Set(prev).add(kind));
+        setSubmitted((prev) => new Map(prev).set(kind, viewerRequest));
+      } catch (err: unknown) {
+        // The window stays an ordinary request window; there is just nothing to cancel.
+        console.warn('[BookRequestModal] Failed to look up your request:', err);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     setNote('');
     setCoverFailed(false);
@@ -115,8 +149,17 @@ export function BookRequestModal({
     setRequestedKinds(new Set());
     setLibraryPrimary(null);
     setSubmitted(new Map());
+    cancelledIdsRef.current = new Set();
     resetCancelled();
   }, [book?.id, resetCancelled]);
+
+  // A request the window was opened with wins; otherwise ask, once per format.
+  const needsLookup = existingRequest === undefined;
+  useEffect(() => {
+    if (bookId === undefined || !needsLookup) return;
+    void lookupViewerRequest(bookId, 'ebook');
+    void lookupViewerRequest(bookId, 'audiobook');
+  }, [bookId, needsLookup, lookupViewerRequest]);
 
   useEffect(() => {
     if (!book || (!hasEbook && !hasAudiobook)) {
@@ -224,6 +267,7 @@ export function BookRequestModal({
           : 'Audiobook request submitted.',
       );
       onRequested?.(kind, book);
+      void lookupViewerRequest(book.id, kind);
       return true;
     } catch (err: unknown) {
       if (err instanceof ApiError && err.code === 'already_requested') {
@@ -232,6 +276,7 @@ export function BookRequestModal({
           next.add(kind);
           return next;
         });
+        void lookupViewerRequest(book.id, kind);
       }
       toast.error(err instanceof Error ? err.message : 'Unable to submit book request.');
       return false;
@@ -244,7 +289,8 @@ export function BookRequestModal({
   const audiobookRequested = requestedKinds.has('audiobook');
   const authors = splitPersonNames(book.authors);
 
-  const forgetKind = (kind: BookRequestKind): void => {
+  const forgetKind = (kind: BookRequestKind, requestId: string): void => {
+    cancelledIdsRef.current.add(requestId);
     setRequestedKinds((prev) => {
       const next = new Set(prev);
       next.delete(kind);
@@ -256,13 +302,18 @@ export function BookRequestModal({
       return next;
     });
     onRequestCancelled?.();
+    // Another open request for this format may remain.
+    void lookupViewerRequest(book.id, kind);
   };
 
   const cancellable = [...submitted].filter(([, request]) => request.canCancel);
   const cancelControls: CancelControl[] = [];
   if (existingRequest !== undefined) {
     const control = controlFor(openedCancelable, {
-      ...(onRequestCancelled ? { onCancelled: onRequestCancelled } : {}),
+      onCancelled: () => {
+        if (openedCancelable !== null) cancelledIdsRef.current.add(openedCancelable.id);
+        onRequestCancelled?.();
+      },
     });
     if (control !== null) cancelControls.push(control);
   } else {
@@ -271,7 +322,7 @@ export function BookRequestModal({
         ...(cancellable.length > 1
           ? { label: `Cancel ${kind === 'ebook' ? 'eBook' : 'audiobook'} request` }
           : {}),
-        onCancelled: () => forgetKind(kind),
+        onCancelled: () => forgetKind(kind, request.id),
       });
       if (control !== null) cancelControls.push(control);
     }

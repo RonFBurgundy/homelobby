@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  BookDetailQuerySchema,
+  BookDetailResponseSchema,
   BookDiscoverResponseSchema,
   BookRequestRecordSchema,
   BookRequestsListResponseSchema,
@@ -29,6 +31,7 @@ import {
   updateMediaIssueStatus,
 } from '../../db/mediaIssues.js';
 import { RequestCancelRefusal } from '../../services/requests/types.js';
+import { findViewerRequest } from '../../services/requests/viewerRequest.js';
 import {
   attachDownloads,
 } from '../../services/bookDownloadProgress.js';
@@ -152,6 +155,33 @@ export async function registerHomelobbyRoutes(
         );
         return reply.code(502).send({ error: 'Unable to search books right now' });
       }
+    },
+  );
+
+  // The book window has no upstream detail; this is what it asks about the title it shows.
+  app.get(
+    '/api/requests/books/detail',
+    {
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+      const query = BookDetailQuerySchema.safeParse(request.query);
+      if (!query.success) {
+        return reply.code(400).send({ error: 'Invalid book detail parameters' });
+      }
+      const viewerRequest = await findViewerRequest(core.requestSources, {
+        domain: 'books',
+        viewer: authSession.user,
+        target: {
+          mediaType: query.data.kind === 'audiobook' ? 'audiobook' : 'book',
+          externalIds: [query.data.externalId],
+        },
+        features: core.features,
+        log: request.log,
+      });
+      return BookDetailResponseSchema.parse({ viewerRequest });
     },
   );
 
@@ -310,7 +340,9 @@ export async function registerHomelobbyRoutes(
           const backend = candidates[i];
           if (!backend) continue;
           try {
-            submitted = await backend.submit(authSession.user, parsed.data, { log: request.log });
+            submitted = await bookCancellation.submit(backend, () =>
+              backend.submit(authSession.user, parsed.data, { log: request.log }),
+            );
             acceptedBackend = backend;
             break;
           } catch (err) {

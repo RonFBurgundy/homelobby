@@ -6,7 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Film } from 'lucide-react';
 import type {
   AudiobookItem,
+  BookDiscoverItem,
   BookRequestRecord,
+  MusicDiscoveryItem,
+  ViewerRequest,
   MediaBackendInfo,
   MusicRequestRecord,
   RecentRequestItem,
@@ -23,6 +26,8 @@ import {
   type DetailOpenExtras,
   type DetailRef,
 } from '../../../detail';
+import { FeaturesProvider } from '../../../features';
+import { libraryFormatsStore } from '../../../hooks/useLibraryFormats';
 import {
   createDefaultRequestUiRegistry,
   type RequestUiAdapter,
@@ -30,6 +35,7 @@ import {
 } from '../../../requests';
 import { cancelRequestItem } from '../../../services';
 import { errorResponse, renderWithProviders, stubFetch, type FetchCall, type FetchRoutes } from '../../../test/dom';
+import { DiscoverView } from '../../views/DiscoverView';
 import { MyRequestsView } from '../../views/MyRequestsView';
 
 const NOTE = 'Removes the request. A download already started keeps going.';
@@ -1539,5 +1545,431 @@ describe('cancel contract: partial failure', () => {
         'Cancelled 3, 1 failed, 1 not cancellable',
       ),
     ).toBeTruthy();
+  });
+});
+
+// --- Discover and Search: the detail answer is the only source of the existing request -----
+
+const VIEWER_FEATURES = new Set(['movies_tv', 'music', 'books', 'audiobooks']);
+
+const HAIL_MARY: BookDiscoverItem = {
+  id: 'ol-1',
+  title: 'Project Hail Mary',
+  authors: ['Andy Weir'],
+  year: 2021,
+  coverUrl: null,
+  description: null,
+  rating: null,
+  isbn: null,
+  seriesName: null,
+  seriesPosition: null,
+  provider: 'openlibrary',
+};
+
+const DISCOVERY_ALBUM: MusicDiscoveryItem = {
+  id: 'deezer:album:1',
+  itemType: 'album',
+  title: 'Discovery',
+  artist: 'Daft Punk',
+  album: 'Discovery',
+  coverUrl: null,
+  releaseDate: null,
+  status: null,
+  requestStatus: null,
+  albumDiscoveryId: 'deezer:album:1',
+  artistDiscoveryId: null,
+};
+
+const MATRIX_ITEM = {
+  id: 603,
+  mediaType: 'movie',
+  title: 'The Matrix',
+  overview: OVERVIEW,
+  releaseDate: '1999-03-31',
+  posterUrl: null,
+  voteAverage: null,
+  status: 'unknown',
+};
+
+function viewer(over: Partial<ViewerRequest>): ViewerRequest {
+  return {
+    id: 'seerr:42',
+    sourceId: 'seerr',
+    status: 'pending',
+    canCancel: true,
+    cancelRemovesRecordOnly: false,
+    requestedByViewer: true,
+    ...over,
+  };
+}
+
+interface ViewerCase {
+  readonly name: string;
+  readonly title: string;
+  readonly request: ViewerRequest;
+  readonly path: string;
+  /** Catalogue rows the window's opener shows, reloaded after a cancel. */
+  readonly rowRoute?: string;
+  readonly query: string;
+  readonly searchPath: string;
+  readonly card: RegExp;
+  readonly requestAgain: string;
+  readonly requestedName: RegExp;
+  readonly detailRoutes: (current: () => ViewerRequest | null) => FetchRoutes;
+}
+
+const bookDetailRoutes =
+  (kind: 'ebook' | 'audiobook') =>
+  (current: () => ViewerRequest | null): FetchRoutes => ({
+    'GET /api/requests/books/detail?externalId=ol-1&kind=ebook': () => ({
+      viewerRequest: kind === 'ebook' ? current() : null,
+    }),
+    'GET /api/requests/books/detail?externalId=ol-1&kind=audiobook': () => ({
+      viewerRequest: kind === 'audiobook' ? current() : null,
+    }),
+  });
+
+const VIEWER_CASES: readonly ViewerCase[] = [
+  {
+    name: 'seerr movie',
+    title: 'The Matrix',
+    request: viewer({}),
+    path: '/api/requests/item/seerr/seerr%3A42',
+    rowRoute: '/api/requests/media/home',
+    query: 'matrix',
+    searchPath: '/api/requests/media',
+    card: /^The Matrix/,
+    requestAgain: 'Request movie',
+    requestedName: /^Requested$/,
+    detailRoutes: (current) => ({
+      'GET /api/requests/media/detail/movie/603': () =>
+        seerrDetail({ status: current() === null ? 'unknown' : 'pending', viewerRequest: current() }),
+    }),
+  },
+  {
+    name: 'fake extra source',
+    title: 'The Matrix',
+    request: viewer({ id: 'fake:9', sourceId: 'fakeflix' }),
+    path: '/api/requests/item/fakeflix/fake%3A9',
+    query: 'matrix',
+    searchPath: '/api/requests/media',
+    card: /^The Matrix/,
+    requestAgain: 'Request movie',
+    requestedName: /^Requested$/,
+    detailRoutes: (current) => ({
+      'GET /api/requests/media/detail/movie/603': () =>
+        seerrDetail({ status: current() === null ? 'unknown' : 'pending', viewerRequest: current() }),
+    }),
+  },
+  {
+    name: 'music album',
+    title: 'Discovery',
+    request: viewer({ id: 'music:r1', sourceId: 'trackseerr' }),
+    path: '/api/requests/item/trackseerr/music%3Ar1',
+    rowRoute: '/api/requests/music/for-me',
+    query: 'discovery',
+    searchPath: '/api/requests/music/search',
+    card: /^View album details for Discovery$/,
+    requestAgain: 'Request album Discovery',
+    requestedName: /^Requested$/,
+    detailRoutes: (current) => ({
+      'GET /api/requests/music/detail/album/deezer%3Aalbum%3A1': () => ({
+        ...albumDetail(current() === null ? null : 'requested'),
+        viewerRequest: current(),
+      }),
+    }),
+  },
+  {
+    name: 'ebook',
+    title: 'Project Hail Mary',
+    request: viewer({ id: 'book:5', sourceId: 'books' }),
+    path: '/api/requests/item/books/book%3A5',
+    query: 'hail mary',
+    searchPath: '/api/requests/books/search',
+    card: /^Project Hail Mary/,
+    requestAgain: 'Request eBook',
+    requestedName: /^eBook Requested$/,
+    detailRoutes: bookDetailRoutes('ebook'),
+  },
+  {
+    name: 'audiobook',
+    title: 'Project Hail Mary',
+    request: viewer({ id: 'book:6', sourceId: 'books' }),
+    path: '/api/requests/item/books/book%3A6',
+    query: 'hail mary',
+    searchPath: '/api/requests/books/search',
+    card: /^Project Hail Mary/,
+    requestAgain: 'Request audiobook',
+    requestedName: /^Audiobook requested$/,
+    detailRoutes: bookDetailRoutes('audiobook'),
+  },
+];
+
+function discoverRoutes(): FetchRoutes {
+  return {
+    'GET /api/banners': { banners: [] },
+    'GET /api/taste/sources': { sources: [] },
+    'GET /api/account/discover-layout': { rows: [] },
+    'GET /api/stats/footer': { stats: [] },
+    'GET /api/requests/recent': { items: [] },
+    'POST /api/library/formats': { results: {}, itemResults: [], itemMatches: [], indexedAt: {} },
+    'GET /api/requests/media/home': {
+      configured: true,
+      rows: [{ key: 'trending', title: 'Trending', feed: 'trending', items: [MATRIX_ITEM] }],
+    },
+    'GET /api/requests/media': {
+      configured: true,
+      feed: 'trending',
+      query: '',
+      page: 1,
+      totalPages: 1,
+      results: [MATRIX_ITEM],
+    },
+    'GET /api/requests/music/for-me': {
+      configured: true,
+      rows: [{ key: 'for-you', title: 'Picked for you', kind: 'albums', items: [DISCOVERY_ALBUM] }],
+      setup: null,
+    },
+    'GET /api/requests/music/search': {
+      configured: true,
+      query: 'discovery',
+      albums: [DISCOVERY_ALBUM],
+      artists: [],
+      tracks: [],
+    },
+    'GET /api/requests/books/discover': {
+      configured: true,
+      provider: 'openlibrary',
+      canRequest: true,
+      rows: [{ key: 'trending', title: 'Trending books', items: [HAIL_MARY] }],
+      audiobookRows: [],
+    },
+    'GET /api/requests/books/search': {
+      query: 'hail mary',
+      source: 'openlibrary',
+      results: [
+        {
+          externalId: HAIL_MARY.id,
+          title: HAIL_MARY.title,
+          authors: HAIL_MARY.authors,
+          publishYear: HAIL_MARY.year,
+          isbn: null,
+          coverUrl: null,
+        },
+      ],
+    },
+  };
+}
+
+type Entry = 'Discover' | 'Search';
+
+async function openFrom(entry: Entry, c: ViewerCase, request: ViewerRequest | null) {
+  const state: { request: ViewerRequest | null } = { request };
+  const { calls } = stubFetch({
+    ...discoverRoutes(),
+    ...c.detailRoutes(() => state.request),
+    [`DELETE ${c.path}`]: () => {
+      state.request = null;
+      return { ok: true };
+    },
+  });
+  const { user } = renderWithProviders(
+    <FeaturesProvider available={VIEWER_FEATURES}>
+      <TitleActionsProvider {...providerProps('seerr', false)}>
+        <DiscoverView
+          active
+          isAdmin={false}
+          csrfToken={CSRF}
+          userId={7}
+          username="sam"
+          availableFeatures={VIEWER_FEATURES}
+          onNavigate={() => undefined}
+        />
+      </TitleActionsProvider>
+    </FeaturesProvider>,
+  );
+  if (entry === 'Search') {
+    await user.type(screen.getByRole('searchbox'), c.query);
+    await waitFor(() => expect(calls.some((call) => call.path === c.searchPath)).toBe(true));
+    await waitFor(() => expect(screen.queryByLabelText('Searching media services')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Trending books')).toBeNull());
+  }
+  const cards = await screen.findAllByRole('button', { name: c.card });
+  await user.click(cards[0] as HTMLElement);
+  const dialog = await screen.findByRole('dialog');
+  // A book window rearranges its keys once the library lookup answers; wait for both formats.
+  if (c.path.includes('/books/')) {
+    await within(dialog).findByRole('button', { name: 'More request options' });
+  }
+  return { calls, user };
+}
+
+const ENTRIES: readonly Entry[] = ['Discover', 'Search'];
+
+describe.each(ENTRIES)('cancel contract: title window opened from %s', (entry) => {
+  afterEach(async () => {
+    cleanup();
+    await libraryFormatsStore.flush();
+  });
+
+  it.each(VIEWER_CASES)('$name: two-tap cancel, then requestable again', async (c) => {
+    const { calls, user } = await openFrom(entry, c, c.request);
+    const dialog = screen.getByRole('dialog');
+    // The cancel arrives with the detail answer; book windows ask for it after rendering.
+    let cancel: HTMLElement | null = null;
+    await waitFor(() => {
+      cancel =
+        within(dialog).queryByRole('button', { name: 'Cancel request' }) ??
+        within(dialog).queryByRole('button', { name: 'More request options' });
+      expect(cancel).not.toBeNull();
+    });
+    if ((cancel as unknown as HTMLElement).getAttribute('aria-label') === 'More request options') {
+      await user.click(cancel as unknown as HTMLElement);
+      cancel = await screen.findByRole('menuitem', { name: 'Cancel request' });
+    }
+    const rowLoads = (): number => calls.filter((call) => call.path === c.rowRoute).length;
+    const before = rowLoads();
+    await twoTap(user, cancel as HTMLElement, calls);
+
+    expect(await screen.findByText('Request cancelled.')).toBeTruthy();
+    expectOneDelete(calls, c.path);
+    const again = await requestControl(user, c.requestAgain);
+    expect((again as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Cancel request' })).toBeNull();
+    if (c.rowRoute && entry === 'Discover') {
+      await waitFor(() => expect(rowLoads()).toBeGreaterThan(before));
+    }
+  });
+
+  it.each(VIEWER_CASES)('$name: viewerRequest null offers no cancel', async (c) => {
+    const { calls, user } = await openFrom(entry, c, null);
+    await waitFor(() => expect(calls.some((call) => call.path.includes('/detail'))).toBe(true));
+    expect(await findCancel(user, c.title)).toBeNull();
+    // Both formats stay requestable, whether as the main key or in its menu.
+    expect(await requestControl(user, c.requestAgain)).toBeTruthy();
+  });
+
+  it.each(VIEWER_CASES)('$name: canCancel false reads Requested without cancel', async (c) => {
+    const { user } = await openFrom(entry, c, { ...c.request, canCancel: false });
+    const dialog = screen.getByRole('dialog');
+    // The other book format stays the main key, so a requested audiobook sits in its menu.
+    await waitFor(() => {
+      const found =
+        within(dialog).queryByRole('button', { name: c.requestedName }) ??
+        within(dialog).queryByRole('button', { name: 'More request options' });
+      expect(found).not.toBeNull();
+    });
+    if (within(dialog).queryByRole('button', { name: c.requestedName }) === null) {
+      await user.click(within(dialog).getByRole('button', { name: 'More request options' }));
+      expect(await screen.findByRole('menuitem', { name: c.requestedName })).toBeTruthy();
+      expect(screen.queryByRole('menuitem', { name: /cancel/i })).toBeNull();
+    }
+    expect(within(dialog).queryByRole('button', { name: /cancel request/i })).toBeNull();
+  });
+});
+
+describe('cancel contract: viewerRequest precedence and failures', () => {
+  it('an opener-supplied request wins over the detail answer', async () => {
+    stubFetch({
+      'GET /api/requests/media/detail/movie/603': seerrDetail({
+        status: 'pending',
+        viewerRequest: viewer({}),
+      }),
+    });
+    const { user } = renderWindow(MOVIE_REF, {
+      extras: { existingRequest: requestItem({ status: 'pending', canCancel: false }) },
+    });
+    await screen.findByText(OVERVIEW);
+    expect(await findCancel(user, 'The Matrix')).toBeNull();
+  });
+
+  it('a book window opened with a request does not ask for another', async () => {
+    const { calls } = stubFetch({});
+    renderWindow(BOOK_REF, {
+      extras: {
+        existingRequest: requestItem({
+          id: 'book:5',
+          sourceId: 'books',
+          domain: 'books',
+          mediaType: 'book',
+          title: 'Dune',
+          status: 'pending',
+          book: { kind: 'ebook', externalId: 'OL1W', authors: ['Frank Herbert'] },
+        } as unknown as Partial<RecentRequestItem>),
+      },
+    });
+    await screen.findByRole('dialog');
+    expect(calls.filter((call) => call.path === '/api/requests/books/detail')).toHaveLength(0);
+  });
+
+  it('a failed book lookup leaves an ordinary request window with no error', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    stubFetch({
+      'GET /api/requests/books/detail': () => errorResponse(502, 'Lookup exploded'),
+    });
+    const { user } = renderWindow(BOOK_REF);
+    await waitFor(() => expect(warn).toHaveBeenCalledTimes(2));
+    expect(await findCancel(user, 'Dune')).toBeNull();
+    expect(screen.queryByText('Lookup exploded')).toBeNull();
+    expect((await dialogButton('Request eBook') as HTMLButtonElement).disabled).toBe(false);
+    warn.mockRestore();
+  });
+
+  it('a book already requested (409) picks up the cancel from the lookup', async () => {
+    let known: ViewerRequest | null = null;
+    stubFetch({
+      'GET /api/requests/books/detail?externalId=OL1W&kind=ebook': () => ({ viewerRequest: known }),
+      'GET /api/requests/books/detail?externalId=OL1W&kind=audiobook': { viewerRequest: null },
+      'POST /api/requests/books': () => {
+        known = viewer({ id: 'book:5', sourceId: 'books' });
+        return new Response(JSON.stringify({ error: 'Already requested', code: 'already_requested' }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+    const { user } = renderWindow(BOOK_REF);
+    await user.click(await dialogButton('Request eBook'));
+    await screen.findByText('Already requested');
+    await waitFor(async () => expect(await findCancel(user, 'Dune')).not.toBeNull());
+  });
+
+  it('artist window: a discography album just requested can be cancelled and requested again', async () => {
+    const path = '/api/requests/item/trackseerr/music%3Ar7';
+    let profileAsked = false;
+    const { calls } = stubFetch({
+      'GET /api/requests/music/artist-profile': () => {
+        profileAsked = true;
+        return errorResponse(502, 'No profile');
+      },
+      'GET /api/requests/music/detail/artist/deezer%3Aartist%3A27': {
+        ...albumDetail(null),
+        kind: 'artist',
+        id: 'deezer:artist:27',
+        title: 'Justice',
+        tracks: [],
+        albums: [DISCOVERY_ALBUM],
+      },
+      'POST /api/requests/music': { ok: true, requestId: 'r7', status: 'pending', canCancel: true },
+      [`DELETE ${path}`]: { ok: true },
+    });
+    const { user } = renderWindow({
+      provider: 'trackseerr',
+      kind: 'artist',
+      id: 'deezer:artist:27',
+    });
+    // The plain discography shows once the profile lookup has failed.
+    await waitFor(() => {
+      expect(profileAsked).toBe(true);
+      expect(screen.queryByText('Loading artist profile…')).toBeNull();
+    });
+    await user.click(await screen.findByRole('button', { name: 'Request album Discovery' }));
+    const cancel = await screen.findByRole('button', { name: 'Cancel request for album Discovery' });
+    await twoTap(user, cancel, calls);
+
+    expect(await screen.findByText('Request cancelled.')).toBeTruthy();
+    expectOneDelete(calls, path);
+    expect(await screen.findByRole('button', { name: 'Request album Discovery' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Cancel request/ })).toBeNull();
   });
 });

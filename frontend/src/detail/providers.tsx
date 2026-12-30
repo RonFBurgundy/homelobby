@@ -54,6 +54,7 @@ import {
   seerrRef,
 } from './refs';
 import { createPeopleProvider } from './peopleProvider';
+import { requestDiscoveryMusicItem } from './requestMusicItem';
 import { findRequestSource, type RequestDetailSource } from './requestSources';
 import { trackseerrPlaylistSource } from './trackseerrPlaylistSource';
 import { createDetailRegistry, type DetailRegistry } from './registry';
@@ -65,7 +66,11 @@ export interface DefaultDetailDeps {
   readonly onChanged: () => void;
   /** Called after a request was cancelled from a title window. Defaults to `onChanged`. */
   readonly onCancelled?: () => void;
-  readonly requestMusicItem: (item: MusicDiscoveryItem) => Promise<void>;
+  /** Views that patch their own rows override this; the default sends the request and reports it. */
+  /** Returning the server's answer lets the window offer cancel. */
+  readonly requestMusicItem?: (
+    item: MusicDiscoveryItem,
+  ) => Promise<void | CreateMusicRequestResponse>;
   /**
    * Submits a music request for a view that tracks its own busy state. Resolves to the server's
    * answer (which lets the window offer cancel), or false on failure. Defaults to a plain POST.
@@ -96,7 +101,6 @@ const DEFAULT_REQUEST_SOURCES: readonly RequestDetailSource[] = [trackseerrPlayl
 
 const NOOP_DEPS: DefaultDetailDeps = {
   onChanged: () => undefined,
-  requestMusicItem: async () => undefined,
   musicRequestingId: null,
   bookDiscoverCanRequest: true,
   hasEbookTitle: () => false,
@@ -433,7 +437,14 @@ function MusicDetail({
       onClose={ctx.onClose}
       onOpenAlbum={(albumId) => ctx.openDetail(musicRef('album', albumId))}
       onOpenArtist={(artistId) => ctx.openDetail(musicRef('artist', artistId))}
-      onRequestDiscoveryItem={deps.requestMusicItem}
+      onRequestDiscoveryItem={
+        deps.requestMusicItem ??
+        (async (item) => {
+          const res = await requestDiscoveryMusicItem(item, ctx.csrfToken);
+          deps.onChanged();
+          return res;
+        })
+      }
       onRequestCustom={
         deps.requestCustomMusic ??
         (async (input) => {

@@ -49,6 +49,7 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
   const requests = createSeerrRequests(ctx, {
     resolveSeerrUserId: users.resolveSeerrUserId,
     fetchMediaDetail: media.fetchMediaDetail,
+    getMediaInfo: media.getMediaInfo,
     validateAndResolveCreateOptions: requestOptions.validateAndResolveCreateOptions,
     getViewerPermissions: capabilities.getViewerPermissions,
     listSeerrUsers: users.listSeerrUsers,
@@ -80,6 +81,7 @@ export function createSeerrClient(options: CreateSeerrClientOptions): SeerrClien
     createRequest: requests.createRequest,
     listRequests: requests.listRequests,
     listRequestsForWatch: requests.listRequestsForWatch,
+    listViewerRequests: requests.listViewerRequests,
     deleteRequest: requests.deleteRequest,
     updateRequestSeasons: requests.updateRequestSeasons,
     listGenres: discover.listGenres,

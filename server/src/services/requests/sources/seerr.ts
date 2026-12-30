@@ -1,8 +1,9 @@
-import { createDefaultRequestStatusRegistry } from '@homelobby/shared';
+import { createDefaultRequestStatusRegistry, MediaRequestTypeSchema } from '@homelobby/shared';
 import type { MediaRequestProvider } from '../../../providers/index.js';
 import { SeerrHttpError } from '../../../providers/seerr/types.js';
 import { MediaBackendRefusal } from '../../mediaBackends/types.js';
 import { RequestCancelRefusal, type RequestSource } from '../types.js';
+import { pickViewerRequest } from '../viewerRequest.js';
 
 const requestStatusRegistry = createDefaultRequestStatusRegistry();
 
@@ -69,6 +70,15 @@ export function createSeerrRequestSource(deps: { readonly seerr: MediaRequestPro
         group: null,
         book: null,
       }));
+    },
+    async findViewerRequest({ viewer, target }) {
+      const mediaType = MediaRequestTypeSchema.safeParse(target.mediaType);
+      const mediaId = Number(target.externalIds[0]);
+      if (!seerr.listViewerRequests || !mediaType.success || !Number.isInteger(mediaId)) {
+        return null;
+      }
+      const own = await seerr.listViewerRequests(viewer, mediaType.data, mediaId);
+      return pickViewerRequest(own.map((r) => ({ ...r, id: `seerr:${r.id}` })));
     },
     onCancelled(caches) {
       caches.invalidateMediaHome();

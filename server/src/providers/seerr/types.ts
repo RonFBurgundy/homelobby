@@ -74,6 +74,8 @@ export interface RawSeerrMediaInfo {
   readonly status?: number;
   readonly status4k?: number;
   readonly seasons?: RawSeerrSeasonStatus[];
+  /** Only on a single title's payload; the entries carry no `media` of their own. */
+  readonly requests?: RawSeerrRequestItem[];
 }
 
 export interface RawSeerrResult {

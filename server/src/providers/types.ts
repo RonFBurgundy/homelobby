@@ -94,6 +94,7 @@ import type {
   UpdateMusicLayoutRequest,
   UserStatsResponse,
 } from '@homelobby/shared';
+import type { SeerrViewerRequest } from './seerr/requests.js';
 
 export type AccountLinkStatus = 'linked' | 'created' | 'missing' | 'unavailable' | 'failed';
 
@@ -253,6 +254,12 @@ export interface MediaRequestProvider {
   ): Promise<SeerrRequestsListResponse>;
   /** Internal (not an API shape): most recently modified requests across all users, one upstream call. */
   listRequestsForWatch(take: number): Promise<SeerrWatchedRequest[]>;
+  /** The viewer's own open requests for one title. */
+  listViewerRequests?(
+    user: AuthUser,
+    mediaType: MediaRequestType,
+    mediaId: number,
+  ): Promise<SeerrViewerRequest[]>;
   deleteRequest(user: AuthUser, requestId: number): Promise<{ readonly ok: true }>;
   updateRequestSeasons(
     user: AuthUser,

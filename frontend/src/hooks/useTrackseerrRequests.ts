@@ -86,7 +86,8 @@ export interface UseTrackseerrRequestsResult {
   readonly requests: MusicRequestRecord[];
   readonly requestsLoading: boolean;
   readonly requestingId: string | null;
-  readonly submitRequest: (item: MusicDiscoveryItem) => Promise<void>;
+  /** Resolves false when the request did not go through. */
+  readonly submitRequest: (item: MusicDiscoveryItem) => Promise<boolean>;
   /**
    * `playlistId` marks a playlist-track request: a 409 (already in library or requested) then
    * becomes an info message and refreshes that playlist instead of surfacing as an error.
@@ -668,10 +669,10 @@ export function useTrackseerrRequests(
   );
 
   const submitRequest = useCallback(
-    async (item: MusicDiscoveryItem): Promise<void> => {
+    async (item: MusicDiscoveryItem): Promise<boolean> => {
       if (!csrfToken) {
         setError('Session CSRF token missing. Please refresh.');
-        return;
+        return false;
       }
       setRequestingId(item.id);
       setError(null);
@@ -721,8 +722,12 @@ export function useTrackseerrRequests(
             ),
           };
         });
+        return true;
       } catch (err: unknown) {
+        // The caller shows this one and marks the title requested.
+        if (err instanceof ApiError && err.code === 'already_requested') throw err;
         setError(err instanceof Error ? err.message : 'Unable to submit music request.');
+        return false;
       } finally {
         setRequestingId(null);
       }

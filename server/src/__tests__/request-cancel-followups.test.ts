@@ -140,7 +140,10 @@ describe('request cancel follow-ups', () => {
   it.each(CASES)('TrackSeerr create ($name, $role) returns the stamped cancel flags', async (c) => {
     const post = await serve(
       { TRACKSEERR_URL: 'http://192.168.1.10:5250', TRACKSEERR_API_KEY: 'k' },
-      async () => json({ id: 'r1', status: c.approved ? 'approved' : 'pending' }, 201),
+      async (input) =>
+        new URL(String(input)).pathname === '/api/users/me'
+          ? json({ is_admin: c.role === 'admin' })
+          : json({ id: 'r1', status: c.approved ? 'approved' : 'pending' }, 201),
       c.role,
     );
     const res = await post('/api/requests/music', { itemType: 'album', title: 'T', artist: 'A' });
@@ -239,6 +242,7 @@ describe('request cancel follow-ups', () => {
         throw new Error('down apikey=hunter2');
       },
       fetchMediaDetail: async () => null,
+      getMediaInfo: async () => null,
     });
     await requests.listRequests(user('admin'), { allUsers: true });
     expect(logWarn).toHaveBeenCalledOnce();

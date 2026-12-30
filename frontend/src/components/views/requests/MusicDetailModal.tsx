@@ -20,9 +20,12 @@ import {
   musicDetailActionTarget,
   musicDetailTrackActionTarget,
   useOpenTitleDetail,
+  useQuotaLookup,
   useRequestCancel,
   type CancelableRequest,
 } from '../../../actions';
+import { CANCEL_RECORD_ONLY_NOTE } from '../../../actions/cancelMessages';
+import { existingRequestFromViewer } from '../../../requests/existingRequest';
 import { musicRef } from '../../../detail';
 import { favoriteArtistsStore } from '../../music/favoriteArtistsStore';
 import {
@@ -30,7 +33,7 @@ import {
   StoreLinksSection,
   releaseGroupMbidFromAlbumId,
 } from './MusicShowsAndStores';
-import { Modal, StatusChip, useToast } from '../../ui';
+import { ConfirmButton, Modal, StatusChip, useToast } from '../../ui';
 import { MusicArtistProfile, useMusicArtistProfile } from '../../music/artistProfile';
 import { formatTrackDurationPlaceholder as formatDuration } from '../../../lib';
 import { ApiError } from '../../../services';
@@ -55,7 +58,10 @@ export interface MusicDetailModalProps {
   readonly onClose: () => void;
   readonly onOpenAlbum: (albumId: string) => void;
   readonly onOpenArtist?: (artistId: string) => void;
-  readonly onRequestDiscoveryItem: (item: MusicDiscoveryItem) => Promise<void>;
+  /** Throws or resolves false when the request did not go through. */
+  readonly onRequestDiscoveryItem: (
+    item: MusicDiscoveryItem,
+  ) => Promise<void | boolean | CreateMusicRequestResponse>;
   /** Resolves false on failure. Returning the server's answer lets the window offer cancel. */
   readonly onRequestCustom: (
     input: CreateMusicRequest,
@@ -136,7 +142,7 @@ export function MusicDetailModal({
   error,
   requestingId,
   csrfToken = null,
-  existingRequest,
+  existingRequest: openedRequest,
   onClose,
   onOpenAlbum,
   onOpenArtist,
@@ -171,7 +177,13 @@ export function MusicDetailModal({
   const [submittedTracks, setSubmittedTracks] = useState<ReadonlyMap<string, CancelableRequest>>(
     () => new Map(),
   );
-  const { controlFor, reset: resetCancelled } = useRequestCancel(csrfToken);
+  const { isCancelled, controlFor, reset: resetCancelled } = useRequestCancel(csrfToken);
+  const [submittedDiscography, setSubmittedDiscography] = useState<
+    ReadonlyMap<string, CancelableRequest>
+  >(() => new Map());
+  const quotas = useQuotaLookup();
+  const [requestedAlbumIds, setRequestedAlbumIds] = useState<ReadonlySet<string>>(new Set());
+  const [sendingAlbumIds, setSendingAlbumIds] = useState<ReadonlySet<string>>(new Set());
 
   const focusedRef = useRef<HTMLLIElement | null>(null);
   const scrolledRef = useRef<boolean>(false);
@@ -193,6 +205,9 @@ export function MusicDetailModal({
     setLocalRequestingKey(null);
     setSubmittedAlbum(null);
     setSubmittedTracks(new Map());
+    setRequestedAlbumIds(new Set());
+    setSendingAlbumIds(new Set());
+    setSubmittedDiscography(new Map());
     resetCancelled();
   }, [detail?.id, detail?.kind, resetCancelled]);
 
@@ -200,8 +215,25 @@ export function MusicDetailModal({
     return null;
   }
 
+  // Without a request from the opener (Discover, Search), the title detail says what the viewer has open.
+  const viewerRequest =
+    openedRequest === undefined && detail?.viewerRequest
+      ? existingRequestFromViewer(detail.viewerRequest, {
+          domain: 'music',
+          mediaType: detail.kind,
+          externalId: detail.id,
+          title: detail.title,
+        })
+      : undefined;
+  const existingRequest = openedRequest ?? viewerRequest;
+  const albumRequested =
+    albumRequestedLocally ||
+    (viewerRequest !== undefined &&
+      !isCancelled(viewerRequest) &&
+      resolveStatusBadge(detail?.status ?? null).requestable);
+
   const headerChip = detail
-    ? resolveStatusBadge(albumRequestedLocally ? 'requested' : detail.status)
+    ? resolveStatusBadge(albumRequested ? 'requested' : detail.status)
     : null;
   const year = detail ? releaseYear(detail.releaseDate) : null;
   const artistProfile = detail?.kind === 'artist' ? profileState.profile : null;
@@ -290,6 +322,39 @@ export function MusicDetailModal({
     }
   };
 
+  const handleRequestDiscographyAlbum = async (album: MusicDiscoveryItem): Promise<void> => {
+    const markRequested = (): void => {
+      setRequestedAlbumIds((prev) => new Set(prev).add(album.id));
+    };
+    setSendingAlbumIds((prev) => new Set(prev).add(album.id));
+    try {
+      const res = await onRequestDiscoveryItem(album);
+      if (res === false) {
+        toast.error('Unable to submit music request.');
+        return;
+      }
+      markRequested();
+      const submitted = typeof res === 'object' ? pendingRequestFrom(res) : null;
+      if (submitted !== null) {
+        setSubmittedDiscography((prev) => new Map(prev).set(album.id, submitted));
+      }
+      toast.success(`Requested "${album.title}".`);
+      void quotas.refresh();
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'already_requested') {
+        markRequested();
+      }
+      console.warn('[music] album request failed', err);
+      toast.error(err instanceof Error ? err.message : 'Unable to submit music request.');
+    } finally {
+      setSendingAlbumIds((prev) => {
+        const next = new Set(prev);
+        next.delete(album.id);
+        return next;
+      });
+    }
+  };
+
   // The request just made here wins over the one the window was opened with.
   const windowControl =
     controlFor(submittedAlbum, {
@@ -324,11 +389,29 @@ export function MusicDetailModal({
       },
     });
 
+  const discographyControl = (album: MusicDiscoveryItem) =>
+    controlFor(submittedDiscography.get(album.id), {
+      ariaLabel: `Cancel request for album ${album.title}`,
+      onCancelled: () => {
+        setSubmittedDiscography((prev) => {
+          const next = new Map(prev);
+          next.delete(album.id);
+          return next;
+        });
+        setRequestedAlbumIds((prev) => {
+          const next = new Set(prev);
+          next.delete(album.id);
+          return next;
+        });
+        onRequestCancelled?.();
+      },
+    });
+
   const detailActionTarget =
     detail !== null
       ? musicDetailActionTarget(detail, {
           requesting: effectiveRequestingId === `detail-album:${detail.id}`,
-          requestedLocally: albumRequestedLocally,
+          requestedLocally: albumRequested,
           ...(existingRequest ? { existingRequest } : {}),
           ...(windowControl !== null ? { cancelControls: [windowControl] } : {}),
           onRequestAlbum: handleRequestAlbum,
@@ -527,10 +610,14 @@ export function MusicDetailModal({
               ) : (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {detail.albums.map((album) => {
-                    const chip = resolveStatusBadge(album.status ?? album.requestStatus);
+                    const requestedHere = requestedAlbumIds.has(album.id);
+                    const chip = resolveStatusBadge(
+                      requestedHere ? 'requested' : (album.status ?? album.requestStatus),
+                    );
                     const albumYear = releaseYear(album.releaseDate);
-                    const busy = requestingId === album.id;
+                    const busy = requestingId === album.id || sendingAlbumIds.has(album.id);
                     const targetAlbumId = album.albumDiscoveryId ?? album.id;
+                    const cancelControl = discographyControl(album);
 
                     return (
                       <article
@@ -581,12 +668,46 @@ export function MusicDetailModal({
                             )}
                           </div>
 
-                          {chip.requestable ? (
+                          {cancelControl !== null ? (
+                            <ConfirmButton
+                              size="sm"
+                              variant="danger"
+                              busy={cancelControl.busy}
+                              ariaLabel={cancelControl.ariaLabel ?? cancelControl.label}
+                              {...(cancelControl.recordOnly
+                                ? { title: CANCEL_RECORD_ONLY_NOTE }
+                                : {})}
+                              onConfirm={cancelControl.onRun}
+                              onError={(err) => {
+                                console.warn('[music] cancel failed', err);
+                                toast.error(
+                                  err instanceof Error ? err.message : 'Unable to cancel request.',
+                                );
+                              }}
+                              className="h-7 w-full justify-center px-2 text-micro"
+                            >
+                              Cancel request
+                            </ConfirmButton>
+                          ) : null}
+
+                          {requestedHere ? (
+                            <button
+                              type="button"
+                              disabled
+                              aria-label={`Album ${album.title} requested`}
+                              className="tape-deck-btn h-7 w-full justify-center px-2 text-micro"
+                            >
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              <span>Requested</span>
+                            </button>
+                          ) : chip.requestable ? (
                             <button
                               type="button"
                               disabled={busy}
+                              aria-busy={busy}
+                              aria-label={`Request album ${album.title}`}
                               onClick={() => {
-                                void onRequestDiscoveryItem(album);
+                                void handleRequestDiscographyAlbum(album);
                               }}
                               className="tape-deck-btn h-7 w-full justify-center px-2 text-micro text-amber"
                             >

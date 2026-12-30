@@ -439,6 +439,21 @@ export const SeerrCastMemberSchema = z.object({
 });
 export type SeerrCastMember = z.infer<typeof SeerrCastMemberSchema>;
 
+/**
+ * The viewer's own open request for the title a detail window shows. Same fields as the matching
+ * `RecentRequestItem`; `sourceId` + `id` address `DELETE /api/requests/item/:sourceId/:itemId`.
+ * Declared here, ahead of its users, so it spells the fields out instead of picking them.
+ */
+export const ViewerRequestSchema = z.object({
+  id: z.string().min(1),
+  sourceId: z.string().min(1),
+  status: RequestStatusSchema,
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
+  requestedByViewer: z.boolean().optional(),
+});
+export type ViewerRequest = z.infer<typeof ViewerRequestSchema>;
+
 export const SeerrMediaDetailSchema = z.object({
   id: z.number().int().positive(),
   mediaType: MediaRequestTypeSchema,
@@ -463,6 +478,7 @@ export const SeerrMediaDetailSchema = z.object({
     .object({ id: z.number().int().positive(), name: z.string().min(1) })
     .nullable()
     .optional(),
+  viewerRequest: ViewerRequestSchema.nullable().optional(),
 });
 export type SeerrMediaDetail = z.infer<typeof SeerrMediaDetailSchema>;
 
@@ -894,6 +910,7 @@ export const MusicDetailResponseSchema = z.object({
   artistDiscoveryId: z.string().nullable().optional(),
   tracks: z.array(MusicDetailTrackSchema),
   albums: z.array(MusicDiscoveryItemSchema),
+  viewerRequest: ViewerRequestSchema.nullable().optional(),
 });
 export type MusicDetailResponse = z.infer<typeof MusicDetailResponseSchema>;
 
@@ -1323,6 +1340,18 @@ export const BookRequestRecordSchema = z.object({
   updatedAt: z.string(),
 });
 export type BookRequestRecord = z.infer<typeof BookRequestRecordSchema>;
+
+/** `GET /api/requests/books/detail`: one call per format, `kind` being ebook or audiobook. */
+export const BookDetailQuerySchema = z.object({
+  externalId: z.string().trim().min(1).max(200),
+  kind: BookRequestKindSchema,
+});
+export type BookDetailQuery = z.infer<typeof BookDetailQuerySchema>;
+
+export const BookDetailResponseSchema = z.object({
+  viewerRequest: ViewerRequestSchema.nullable(),
+});
+export type BookDetailResponse = z.infer<typeof BookDetailResponseSchema>;
 
 export const BookRequestsListResponseSchema = z.object({
   scope: RequestListScopeSchema.default('mine'),

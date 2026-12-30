@@ -268,6 +268,9 @@ const recentProvider: DiscoverRowProvider = {
         render: (isFocused, registerRow) =>
           recent.renderRecentRow(recent.filteredRecentRequests, isFocused, registerRow),
       },
+      // A request made or cancelled in a title window changes what this row lists.
+      onItemChanged: recent.refresh,
+      onItemCancelled: recent.refresh,
     };
   },
 };

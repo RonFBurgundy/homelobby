@@ -33,6 +33,7 @@ import {
   type RawSeerrCrewEntry,
   type RawSeerrDetailPayload,
   type RawSeerrDiscoverPayload,
+  type RawSeerrMediaInfo,
   type RawSeerrPersonPayload,
   type RawSeerrRelatedVideo,
   type RawSeerrSearchPerson,
@@ -41,6 +42,8 @@ import {
 const DETAIL_CACHE_TTL_MS = 10 * 60 * 1000;
 const DETAIL_CACHE_MAX = 200;
 const SUMMARY_CACHE_MAX = 1000;
+/** Only bridges a detail read and the viewer-request lookup that follows it. */
+const MEDIA_INFO_TTL_MS = 10_000;
 const PERSON_CREDITS_CAP = 40;
 const PERSON_CREW_CAP = 40;
 const SEARCH_PEOPLE_CAP = 8;
@@ -68,6 +71,7 @@ export interface SeerrMedia {
   ): Promise<SeerrMediaDetail | null>;
   getMediaDetail(mediaType: MediaRequestType, mediaId: number): Promise<SeerrMediaDetail | null>;
   getMediaSummary(mediaType: MediaRequestType, mediaId: number): Promise<SeerrMediaDetail | null>;
+  getMediaInfo(mediaType: MediaRequestType, mediaId: number): Promise<RawSeerrMediaInfo | null>;
   listRecommendations(
     mediaType: MediaRequestType,
     tmdbId: number,
@@ -106,6 +110,25 @@ export function createSeerrMedia(ctx: SeerrTransport): SeerrMedia {
     string,
     { readonly atMs: number; readonly value: SeerrMediaDetail }
   >();
+
+  /** `mediaInfo` of titles just read, so the viewer's request needs no second upstream call. */
+  const mediaInfoCache = new Map<
+    string,
+    { readonly atMs: number; readonly value: RawSeerrMediaInfo | null }
+  >();
+
+  async function getMediaInfo(
+    mediaType: MediaRequestType,
+    mediaId: number,
+  ): Promise<RawSeerrMediaInfo | null> {
+    const key = `${mediaType}:${mediaId}`;
+    const cached = mediaInfoCache.get(key);
+    if (cached && Date.now() - cached.atMs <= MEDIA_INFO_TTL_MS) {
+      return cached.value;
+    }
+    await fetchMediaDetail(mediaType, mediaId, false);
+    return mediaInfoCache.get(key)?.value ?? null;
+  }
 
   async function listRecommendations(
     mediaType: MediaRequestType,
@@ -159,6 +182,12 @@ export function createSeerrMedia(ctx: SeerrTransport): SeerrMedia {
       throw err;
     }
     const payload = detailResult.value;
+    setCached(
+      mediaInfoCache,
+      `${mediaType}:${mediaId}`,
+      payload.mediaInfo ?? null,
+      SUMMARY_CACHE_MAX,
+    );
 
     const resolvedId =
       typeof payload.id === 'number' && Number.isInteger(payload.id) && payload.id > 0
@@ -576,6 +605,7 @@ export function createSeerrMedia(ctx: SeerrTransport): SeerrMedia {
   return {
     fetchMediaDetail,
     getMediaDetail,
+    getMediaInfo,
     getMediaSummary,
     listRecommendations,
     getPersonDetail,

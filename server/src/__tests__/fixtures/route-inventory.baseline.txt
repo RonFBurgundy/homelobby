@@ -117,6 +117,7 @@ GET /api/podcasts/:sourceId/:podcastId/episodes/:episodeId/download
 GET /api/podcasts/recent-episodes
 GET /api/requests/books
 GET /api/requests/books/cover
+GET /api/requests/books/detail
 GET /api/requests/books/discover
 GET /api/requests/books/issues
 GET /api/requests/books/search

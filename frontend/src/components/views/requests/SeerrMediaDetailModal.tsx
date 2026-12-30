@@ -38,7 +38,10 @@ import {
 import { personRef } from '../../../detail';
 import { useMediaRequestOptions } from '../../../hooks';
 import { keepInView, revealElementInView } from '../../../lib';
-import { toExistingRequest } from '../../../requests/existingRequest';
+import {
+  existingRequestFromViewer,
+  toExistingRequest,
+} from '../../../requests/existingRequest';
 import { ApiError } from '../../../services';
 
 export interface SeerrMediaDetailModalProps {
@@ -234,9 +237,25 @@ export function SeerrMediaDetailModal({
   // Requests made from this window, newest first; only ones the viewer can still cancel.
   const [submittedRequests, setSubmittedRequests] = useState<readonly RecentRequestItem[]>([]);
   const { isCancelled, controlFor, reset: resetCancelled } = useRequestCancel(csrfToken);
+  // Without a request from the opener (Discover, Search), the title detail says what the viewer has open.
+  const viewerRequest = useMemo(
+    () =>
+      detail?.viewerRequest
+        ? existingRequestFromViewer(detail.viewerRequest, {
+            domain: 'media',
+            mediaType: detail.mediaType,
+            externalId: String(detail.id),
+            title: detail.title,
+          })
+        : undefined,
+    [detail],
+  );
+  const knownRequest = openedRequest ?? viewerRequest;
   const existingRequest = [
     ...submittedRequests,
-    ...(openedRequest ? [openedRequest] : []),
+    ...(knownRequest ? [knownRequest] : []),
+    // An opened request cancelled here can leave another open one (HD and 4K).
+    ...(openedRequest && viewerRequest ? [viewerRequest] : []),
   ].find((request) => !isCancelled(request));
   const [editingSeasons, setEditingSeasons] = useState<boolean>(false);
   const [localSubmitting, setLocalSubmitting] = useState<boolean>(false);

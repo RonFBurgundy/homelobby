@@ -339,6 +339,13 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
         deletedIds.push(id);
         return new Response(null, { status: 204 });
       }
+      if (new URL(url).pathname === '/api/users/me') {
+        // Only asked for the Home Lobby admin, who is also an admin on TrackSeerr.
+        return new Response(JSON.stringify({ is_admin: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       return new Response('{}', { status: 404 });
     });
 
