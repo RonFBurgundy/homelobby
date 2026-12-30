@@ -436,6 +436,7 @@ export function AdminUpgradesPanel({
   const renderGoalForm = (inModal: boolean): JSX.Element => (
     <form
       id={inModal ? createGoalFormId : `${baseId}-goal-edit-${editingGoalId}`}
+      noValidate
       onSubmit={(event) => {
         void handleGoalSubmit(event);
       }}
@@ -581,6 +582,7 @@ export function AdminUpgradesPanel({
   const renderDonationForm = (inModal: boolean): JSX.Element => (
     <form
       id={inModal ? createDonationFormId : `${baseId}-donation-edit-${editingDonationId}`}
+      noValidate
       onSubmit={(event) => {
         void handleDonationSubmit(event);
       }}
