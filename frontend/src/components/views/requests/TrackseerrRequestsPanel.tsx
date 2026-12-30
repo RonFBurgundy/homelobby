@@ -9,8 +9,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { MusicPlaylist, MusicPlaylistTrack } from '@homelobby/shared';
-import { useOpenTitleDetail } from '../../../actions';
-import { musicRef } from '../../../detail';
 import {
   useTrackseerrRequests,
   type PlaylistTracksTotals,
@@ -21,7 +19,6 @@ import { fetchAccountSummary } from '../../../services/accountApi';
 import { ConfirmButton, OnboardingBanner, ViewToolbar, useToast } from '../../../components/ui';
 import { consumeRequestsFocus } from '../../../navigation/requestsFocus';
 import { AddPlaylistModal } from './AddPlaylistModal';
-import { MusicDetailModal } from './MusicDetailModal';
 import { PlexPlaylistsGroup } from './PlexPlaylistsGroup';
 import { PlaylistTrackList } from './PlaylistTrackList';
 import {
@@ -417,7 +414,6 @@ export function TrackseerrRequestsPanel({
   onOpenAccount,
 }: TrackseerrRequestsPanelProps): JSX.Element {
   const toast = useToast();
-  const openTitleDetail = useOpenTitleDetail();
   const state = useTrackseerrRequests(active, csrfToken, userId);
   const [addPlaylistOpen, setAddPlaylistOpen] = useState<boolean>(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -441,8 +437,6 @@ export function TrackseerrRequestsPanel({
     }
   }, [active]);
 
-  const isDetailOpen =
-    state.detail !== null || state.detailLoading || state.detailError !== null;
   const activeTab =
     state.subTab === 'concerts' ? 'concerts' : state.subTab === 'mixes' ? 'mixes' : 'playlists';
   const refreshing =
@@ -573,29 +567,6 @@ export function TrackseerrRequestsPanel({
         submitting={state.playlistMutating}
         onSubmit={state.addPlaylist}
         onClose={() => setAddPlaylistOpen(false)}
-      />
-
-      <MusicDetailModal
-        open={isDetailOpen}
-        detail={state.detail}
-        loading={state.detailLoading}
-        error={state.detailError}
-        requestingId={state.requestingId}
-        csrfToken={csrfToken}
-        onClose={state.closeDetail}
-        onOpenAlbum={(albumId) =>
-          openTitleDetail
-            ? openTitleDetail(musicRef('album', albumId))
-            : state.openDetail('album', albumId)
-        }
-        onOpenArtist={(artistId) =>
-          openTitleDetail
-            ? openTitleDetail(musicRef('artist', artistId))
-            : state.openDetail('artist', artistId)
-        }
-        onRequestDiscoveryItem={state.submitRequest}
-        onRequestCustom={state.submitCustomRequest}
-        onRequestCancelled={state.reloadDetail}
       />
     </div>
   );

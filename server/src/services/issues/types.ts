@@ -76,7 +76,7 @@ export interface IssueProviderRegistry {
 /** Raised by providers for client-attributable failures; routes send `code` and `message` as-is. */
 export class IssueProviderError extends Error {
   constructor(
-    readonly code: 400 | 403 | 404,
+    readonly code: 400 | 403 | 404 | 409,
     message: string,
   ) {
     super(message);

@@ -10,6 +10,7 @@ import type {
   TitleLinkTarget,
   SaveItemRequest,
   SavedItem,
+  KnownSavedItemKind,
   SendBookToEreaderRequest,
   SendBookToEreaderResponse,
 } from '@homelobby/shared';
@@ -83,6 +84,8 @@ export interface TitleActionItem {
   readonly description?: string;
   readonly active?: boolean;
   readonly busy?: boolean;
+  /** Holds this action's place (disabled and busy) while the server is still being asked about it. */
+  readonly pending?: boolean;
   readonly availability: ActionAvailability;
   readonly surfaces: readonly TitleActionSurface[];
   /** Optional window layout group; defaults by action id (`request` / `consume` / `tool`). */
@@ -109,8 +112,14 @@ export interface SavedItemsApi {
   readonly items: readonly SavedItem[];
   readonly isSaved: (kind: string, itemId: string) => boolean;
   readonly isBusy: (kind: string, itemId: string) => boolean;
-  readonly toggle: (request: SaveItemRequest) => Promise<void>;
+  readonly toggle: (
+    request: SaveItemRequest & { readonly kind: KnownSavedItemKind },
+  ) => Promise<void>;
   readonly remove: (kind: string, itemId: string) => Promise<void>;
+  /** Set when the saved list could not be loaded. */
+  readonly loadError?: string | null;
+  /** Refetches the saved list. */
+  readonly reload?: () => Promise<void>;
 }
 
 export interface EreadersApi {

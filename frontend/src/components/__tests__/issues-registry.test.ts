@@ -10,6 +10,7 @@ import {
   buildRequestIssueReport,
   buildSeerrReport,
   buildMusicDetailReport,
+  descriptor,
   canOpenThread,
   detailFieldsFor,
   messageLimitFor,
@@ -314,5 +315,13 @@ describe('messageLimitFor', () => {
     expect(messageLimitFor(seerr)).toBe(500);
     expect(messageLimitFor(fakeflix)).toBe(120);
     expect(messageLimitFor(undefined)).toBe(DEFAULT_MESSAGE_LIMIT);
+  });
+});
+
+describe('descriptor length clamps', () => {
+  it('trims then clamps title to 300 and subtitle to 200 characters', () => {
+    const { target } = descriptor('books', 'music_library_item', 'x', `  ${'t'.repeat(400)}`, 's'.repeat(400));
+    expect(target.title).toBe('t'.repeat(300));
+    expect(target.subtitle).toBe('s'.repeat(200));
   });
 });

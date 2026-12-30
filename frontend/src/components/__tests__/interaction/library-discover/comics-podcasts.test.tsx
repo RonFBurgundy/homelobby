@@ -3,6 +3,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   FEATURE_IDS,
+  SaveItemRequestSchema,
   type ComicBook,
   type ComicLibrary,
   type ComicSeries,
@@ -254,6 +255,41 @@ describe('ComicsView interactions', () => {
         calls.some((c) => c.method === 'DELETE' && c.path === '/api/saved/comic/komga%3Aseries-1'),
       ).toBe(true);
     });
+  });
+
+  it('saves a series with 25 creators by sending only the first 20', async () => {
+    const series: ComicSeries = {
+      ...COMIC_SERIES_1,
+      authors: Array.from({ length: 25 }, (_, i) => `Creator ${i + 1}`),
+    };
+    const { calls } = stubFetch({
+      'GET /api/library/items/komga/series-1': {
+        format: 'comic',
+        sourceId: 'komga',
+        item: { ...series, books: [COMIC_BOOK_1], totalBooks: 1 },
+      },
+      'PUT /api/saved': { items: [] },
+    });
+
+    const { user } = renderWithActions(
+      <ComicSeriesDetailModal
+        series={series}
+        books={[COMIC_BOOK_1]}
+        totalBooks={1}
+        loading={false}
+        error={null}
+        hasMore={false}
+        onLoadMore={vi.fn()}
+        onClose={vi.fn()}
+        csrfToken="csrf-1"
+      />,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Save comic' }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    const put = calls.find((c) => c.method === 'PUT');
+    const body = SaveItemRequestSchema.parse(JSON.parse(String(put?.init?.body)));
+    expect(body.authors).toEqual(series.authors.slice(0, 20));
   });
 
   it('opens Saved comics grid and Genres tab and opens a series from each', async () => {

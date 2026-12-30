@@ -21,6 +21,7 @@ import { seerrRequestIssueTarget } from '../../requests/adapters/seerr';
 import { oldestSortTime, sourcesToAdvance } from '../views/requests/requestPaging';
 import { MyRequestsView } from '../views/MyRequestsView';
 import { ALL_FEATURES } from './all-features';
+import { resolveReportIssueTarget } from '../../actions';
 
 function item(over: Partial<UnifiedRequestItem> & { key: string }): UnifiedRequestItem {
   return {
@@ -286,6 +287,15 @@ describe('request adapters and feature requirements', () => {
       target: { kind: 'tv', id: '42', title: 'Severance' },
     });
     expect(seerrRequestIssueTarget({ ...base, mediaId: 0, mediaStatus: 'available' })).toBeNull();
+    expect(
+      resolveReportIssueTarget({
+        integration: 'seerr',
+        kind: 'movie',
+        id: '550',
+        title: 'Fight Club',
+        payload: { id: 550, mediaDbId: 12, mediaType: 'movie', title: 'Fight Club' },
+      }).descriptor?.target.id,
+    ).toBe('550');
   });
 });
 

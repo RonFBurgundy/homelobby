@@ -12,7 +12,6 @@ import {
   type CreateEreaderDeviceRequest,
   type EreaderDevice,
   type UpdateEreaderDeviceRequest,
-  type UpsertBookBookmarkRequest,
 } from '@homelobby/shared';
 
 const AuthorsDbSchema = z.array(z.string());
@@ -132,62 +131,6 @@ export function getBookActivityForUser(
     bookmarks: bookmarkRows.map(mapBookmark),
     downloads,
   };
-}
-
-export function upsertBookBookmark(
-  db: Database.Database,
-  userId: number,
-  input: UpsertBookBookmarkRequest,
-): BookBookmark {
-  const now = new Date().toISOString();
-  const row = db
-    .prepare<[number, number, string, string, number, string, string], BookmarkRow>(
-      `
-      INSERT INTO book_bookmarks (
-        user_id,
-        book_id,
-        title,
-        authors,
-        has_cover,
-        formats,
-        created_at
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(user_id, book_id) DO UPDATE SET
-        title = excluded.title,
-        authors = excluded.authors,
-        has_cover = excluded.has_cover,
-        formats = excluded.formats
-      RETURNING book_id, title, authors, has_cover, formats, created_at
-      `,
-    )
-    .get(
-      userId,
-      input.bookId,
-      input.title,
-      JSON.stringify(input.authors),
-      input.hasCover ? 1 : 0,
-      JSON.stringify(input.formats),
-      now,
-    );
-
-  if (!row) {
-    throw new Error('Failed to save book bookmark');
-  }
-  return mapBookmark(row);
-}
-
-export function removeBookBookmark(
-  db: Database.Database,
-  userId: number,
-  bookId: number,
-): boolean {
-  const result = db
-    .prepare<[number, number]>(
-      'DELETE FROM book_bookmarks WHERE user_id = ? AND book_id = ?',
-    )
-    .run(userId, bookId);
-  return result.changes > 0;
 }
 
 export function recordBookDownload(

@@ -78,6 +78,12 @@ function makeSeerrFetch(): ReturnType<typeof vi.fn<typeof fetch>> {
     if (url.pathname === '/api/v1/issue' && method === 'POST') {
       return json({ id: 202 });
     }
+    const detail = /^\/api\/v1\/(?:movie|tv)\/(\d+)$/.exec(url.pathname);
+    if (detail && method === 'GET') {
+      // Seerr's internal media id differs from the TMDB id; TMDB 404404 is not in Seerr yet.
+      const tmdbId = Number(detail[1]);
+      return json({ id: tmdbId, title: 'T', ...(tmdbId === 404404 ? {} : { mediaInfo: { id: tmdbId === 550 ? 12 : tmdbId + 100 } }) });
+    }
     if (url.pathname === '/api/v1/issue/101' && method === 'GET') {
       return json(issue);
     }
@@ -560,14 +566,14 @@ describe('issue providers', () => {
         method: 'POST',
         url: '/api/issues/seerr',
         headers: mut(h.alice),
-        payload: { target: { kind: 'media', id: '5', title: 'Heat' }, issueType: 'video', message: 'Black screen' },
+        payload: { target: { kind: 'movie', id: '5', title: 'Heat' }, issueType: 'video', message: 'Black screen' },
       });
       expect(seerr.statusCode).toBe(201);
       expect(IssueSummarySchema.parse(seerr.json())).toMatchObject({
         provider: 'seerr',
         id: '202',
         title: 'Heat',
-        target: null,
+        target: { kind: 'movie', id: '5' },
       });
 
       const music = await h.app.inject({
@@ -644,6 +650,32 @@ describe('issue providers', () => {
       }
     });
 
+    it('files a Seerr issue against the media id resolved from the TMDB id', async () => {
+      const h = await setup();
+      const post = (id: string) =>
+        h.app.inject({
+          method: 'POST',
+          url: '/api/issues/seerr',
+          headers: mut(h.alice),
+          payload: { target: { kind: 'movie', id, title: 'Fight Club' }, issueType: 'video', message: 'Black screen' },
+        });
+      const upstreamPosts = () =>
+        h.seerrFetch.mock.calls.filter(
+          ([input, init]) => urlOf(input).pathname === '/api/v1/issue' && init?.method === 'POST',
+        );
+
+      const ok = await post('550');
+      expect(ok.statusCode).toBe(201);
+      expect(IssueSummarySchema.parse(ok.json()).target).toEqual({ kind: 'movie', id: '550' });
+      expect(upstreamPosts()).toHaveLength(1);
+      expect(JSON.parse(String(upstreamPosts()[0]?.[1]?.body))).toMatchObject({ mediaId: 12 });
+
+      const missing = await post('404404');
+      expect(missing.statusCode).toBe(409);
+      expect(missing.json()).toEqual({ error: 'This title is not in Seerr yet, so an issue cannot be reported' });
+      expect(upstreamPosts()).toHaveLength(1);
+    });
+
     it('forwards TV season/episode details to Seerr and rejects unknown detail keys', async () => {
       const h = await setup();
       const ok = await h.app.inject({
@@ -661,7 +693,7 @@ describe('issue providers', () => {
       const post = h.seerrFetch.mock.calls.find(
         ([input, init]) => urlOf(input).pathname === '/api/v1/issue' && init?.method === 'POST',
       );
-      expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ mediaId: 9, problemSeason: 2, problemEpisode: 4 });
+      expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ mediaId: 109, problemSeason: 2, problemEpisode: 4 });
 
       const before = h.seerrFetch.mock.calls.length;
       for (const [provider, target] of [

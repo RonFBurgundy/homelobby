@@ -15,15 +15,15 @@ import {
 import {
   FEATURE_IDS,
   type AudiobookItem,
-  type BookBookmark,
   type BookDiscoverItem,
   type BookFormat,
   type BookItem,
   type BookRequestKind,
   type BookSearchResult,
   type SavedItem,
+  type KnownSavedItemKind,
 } from '@homelobby/shared';
-import { safeHref } from '../../lib';
+import { clampList, clampText, safeHref } from '../../lib';
 import { getBookCoverUrl, getBookDownloadUrl, postBookRequest } from '../../services';
 import { encodeNameEntity } from '../../components/browse/nameEntity';
 import { personRef, splitPersonNames } from '../../detail/refs';
@@ -116,16 +116,6 @@ function isBookSearchActionPayload(value: unknown): value is BookSearchActionPay
   );
 }
 
-function isBookBookmark(value: unknown): value is BookBookmark {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.bookId === 'number' &&
-    typeof value.title === 'string' &&
-    isStringArray(value.authors) &&
-    Array.isArray(value.formats)
-  );
-}
-
 function isSavedItem(value: unknown): value is SavedItem {
   if (!isRecord(value)) return false;
   return (
@@ -138,7 +128,7 @@ function isSavedItem(value: unknown): value is SavedItem {
 
 function isSavedBookActionPayload(value: unknown): value is SavedBookActionPayload {
   if (!isRecord(value)) return false;
-  return isSavedItem(value.savedItem) || isBookBookmark(value.bookmark);
+  return isSavedItem(value.savedItem);
 }
 
 function parsePublishYear(value: string | null | undefined): number | null {
@@ -182,7 +172,7 @@ function triggerDownloadUrl(url: string): void {
 }
 
 function buildSaveAction(
-  savedKind: 'book' | 'audiobook',
+  savedKind: Extract<KnownSavedItemKind, 'book' | 'audiobook'>,
   itemId: string,
   title: string,
   authors: readonly string[],
@@ -215,8 +205,8 @@ function buildSaveAction(
       await ctx.saved.toggle({
         kind: savedKind,
         itemId,
-        title,
-        authors: [...authors],
+        title: clampText(title, 500),
+        authors: clampList(authors, 20, 200),
         coverUrl,
       });
     },
@@ -407,18 +397,6 @@ export function extractEreaderBookInfo(target: TitleActionTarget): EreaderBookIn
       format,
     };
   }
-  if (isSavedBookActionPayload(target.payload) && target.payload.bookmark !== undefined) {
-    const bm = target.payload.bookmark;
-    const format = pickPreferredFormat(bm.formats);
-    if (format === null) return null;
-    return {
-      bookId: bm.bookId,
-      title: bm.title,
-      authors: bm.authors,
-      format,
-      ...(target.payload.onBeforeNavigate ? { onBeforeNavigate: target.payload.onBeforeNavigate } : {}),
-    };
-  }
   return null;
 }
 
@@ -477,6 +455,22 @@ function buildNavigationActions(
   return items;
 }
 
+/** Fills a request button's slot while the library lookup is still running, so nothing reshuffles. */
+function checkingLibraryAction(
+  slot: Pick<TitleActionItem, 'id' | 'icon' | 'priority' | 'quota' | 'group'>,
+): TitleActionItem {
+  return {
+    ...slot,
+    label: 'Checking library…',
+    ariaLabel: 'Checking library…',
+    variant: 'default',
+    busy: true,
+    pending: true,
+    availability: { state: 'disabled', reason: 'Checking the library' },
+    surfaces: ['window'],
+  };
+}
+
 function resolveOwnedBookActions(
   payload: BookActionPayload,
   ctx: TitleActionContext,
@@ -525,7 +519,17 @@ function resolveOwnedBookActions(
   const requesting = Boolean(payload.requestingAudiobook);
   const requested = Boolean(payload.audiobookRequested);
 
-  if (!hasAudiobook && !lookupPending && (ctx.csrfToken || payload.onRequestAudiobook)) {
+  const offerRequest = !hasAudiobook && Boolean(ctx.csrfToken || payload.onRequestAudiobook);
+  if (offerRequest && lookupPending && !requested) {
+    items.push(
+      checkingLibraryAction({
+        id: 'request-missing-format',
+        icon: AudiobookIcon,
+        priority: 35,
+        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'audiobook' },
+      }),
+    );
+  } else if (offerRequest) {
     const availability: ActionAvailability = requested
       ? { state: 'disabled', reason: 'Audiobook already requested' }
       : { state: 'enabled' };
@@ -646,7 +650,17 @@ function resolveOwnedAudiobookActions(
   const requesting = Boolean(payload.requestingEbook);
   const requested = Boolean(payload.ebookRequested);
 
-  if (!hasEbook && !lookupPending && (ctx.csrfToken || payload.onRequestEbook)) {
+  const offerRequest = !hasEbook && Boolean(ctx.csrfToken || payload.onRequestEbook);
+  if (offerRequest && lookupPending && !requested) {
+    items.push(
+      checkingLibraryAction({
+        id: 'request-missing-format',
+        icon: BookOpen,
+        priority: 35,
+        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'ebook' },
+      }),
+    );
+  } else if (offerRequest) {
     const availability: ActionAvailability = requested
       ? { state: 'disabled', reason: 'Ebook already requested' }
       : { state: 'enabled' };
@@ -808,11 +822,19 @@ function resolveDiscoverBookActions(
       payload.onRequested?.(kind, book);
     };
 
-    const showEbook = !ebookLookupPending && !hasEbook;
-    const showAudiobook = !audiobookLookupPending && !hasAudiobook;
+    const showEbook = !hasEbook;
+    const showAudiobook = !hasAudiobook;
 
     let ebookAction: TitleActionItem | null = null;
-    if (showEbook) {
+    if (showEbook && ebookLookupPending && !ebookRequested) {
+      ebookAction = checkingLibraryAction({
+        id: 'request',
+        icon: BookOpen,
+        group: 'request',
+        priority: 10,
+        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'ebook' },
+      });
+    } else if (showEbook) {
       let ebookAvailability: ActionAvailability;
       let ebookLabel: string;
       if (ebookRequested) {
@@ -847,7 +869,15 @@ function resolveDiscoverBookActions(
     }
 
     let audiobookAction: TitleActionItem | null = null;
-    if (showAudiobook) {
+    if (showAudiobook && audiobookLookupPending && !audiobookRequested) {
+      audiobookAction = checkingLibraryAction({
+        id: 'request-missing-format',
+        icon: AudiobookIcon,
+        group: 'request',
+        priority: 20,
+        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'audiobook' },
+      });
+    } else if (showAudiobook) {
       let audioAvailability: ActionAvailability;
       let audioLabel: string;
       if (audiobookRequested) {
@@ -1015,43 +1045,6 @@ function resolveSavedBookActions(
   ctx: TitleActionContext,
 ): readonly TitleActionItem[] {
   const items: TitleActionItem[] = [];
-  if (payload.bookmark !== undefined) {
-    const bm = payload.bookmark;
-    items.push(
-      buildSaveAction(
-        'book',
-        String(bm.bookId),
-        bm.title,
-        bm.authors,
-        bm.hasCover ? getBookCoverUrl(bm.bookId, 'thumb') : null,
-        ctx,
-      ),
-    );
-    items.push(
-      buildBookDownloadAction(
-        bm.bookId,
-        bm.title,
-        bm.authors,
-        bm.formats,
-        payload.onDownloadClick,
-      ),
-    );
-    const sendAction = buildSendToEreaderAction(
-      bm.bookId,
-      bm.title,
-      bm.authors,
-      bm.formats,
-      false,
-      payload.onBeforeNavigate,
-      undefined,
-      ctx,
-    );
-    if (sendAction !== null) {
-      items.push(sendAction);
-    }
-    return items;
-  }
-
   if (payload.savedItem !== undefined) {
     const saved = payload.savedItem;
     const savedKind = target.kind === 'audiobook' ? 'audiobook' : 'book';

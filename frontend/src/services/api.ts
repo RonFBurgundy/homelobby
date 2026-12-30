@@ -9,7 +9,6 @@ import {
   AuthProvidersResponseSchema,
   AuthStartResponseSchema,
   BookActivityResponseSchema,
-  BookBookmarkSchema,
   BookDetailResponseSchema,
   BookDiscoverResponseSchema,
   BookRequestRecordSchema,
@@ -51,7 +50,6 @@ import {
   type AuthProvidersResponse,
   type AuthStartResponse,
   type BookActivityResponse,
-  type BookBookmark,
   type BookDetailResponse,
   type BookRequestKind,
   type BookDiscoverResponse,
@@ -100,12 +98,12 @@ import {
   type UpdateUpgradeGoalRequest,
   type UpgradeGoal,
   type UpgradesOverviewResponse,
-  type UpsertBookBookmarkRequest,
   type UserStat,
   type UserStatsResponse,
   type WatchHistoryResponse,
 } from '@homelobby/shared';
 import { ApiError, mutationHeaders, requestJson, requestVoid } from './http';
+import { toBookRequestPayload, toMusicRequestPayload } from './requestPayloads';
 export { ApiError } from './http';
 
 export async function fetchHealth(fetchImpl: typeof fetch = fetch): Promise<HealthResponse> {
@@ -722,41 +720,6 @@ export async function fetchBookActivity(
   return BookActivityResponseSchema.parse(data);
 }
 
-export async function saveBookBookmark(
-  input: UpsertBookBookmarkRequest,
-  csrfToken: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<BookBookmark> {
-  const data = await requestJson(
-    '/api/books/bookmarks',
-    {
-      method: 'POST',
-      headers: mutationHeaders(csrfToken),
-      body: JSON.stringify(input),
-    },
-    fetchImpl,
-  );
-  if (typeof data !== 'object' || data === null || !('bookmark' in data)) {
-    throw new ApiError('Invalid book bookmark response payload', 502);
-  }
-  return BookBookmarkSchema.parse(data.bookmark);
-}
-
-export async function deleteBookBookmark(
-  bookId: number,
-  csrfToken: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<void> {
-  await requestVoid(
-    `/api/books/bookmarks/${bookId}`,
-    {
-      method: 'DELETE',
-      headers: mutationHeaders(csrfToken, false),
-    },
-    fetchImpl,
-  );
-}
-
 export async function fetchEreaderSettings(
   fetchImpl: typeof fetch = fetch,
 ): Promise<EreaderSettingsResponse> {
@@ -914,7 +877,7 @@ export async function postMusicRequest(
     {
       method: 'POST',
       headers: mutationHeaders(csrfToken),
-      body: JSON.stringify(input),
+      body: JSON.stringify(toMusicRequestPayload(input)),
     },
     fetchImpl,
   );
@@ -990,7 +953,7 @@ export async function postBookRequest(
     {
       method: 'POST',
       headers: mutationHeaders(csrfToken),
-      body: JSON.stringify(input),
+      body: JSON.stringify(toBookRequestPayload(input)),
     },
     fetchImpl,
   );

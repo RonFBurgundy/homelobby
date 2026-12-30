@@ -3,7 +3,6 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   BookActivityResponseSchema,
-  BookBookmarkSchema,
   BookCollectionKindSchema,
   BookCollectionsResponseSchema,
   BookFeedSchema,
@@ -15,7 +14,6 @@ import {
   SendBookToEreaderRequestSchema,
   SendBookToEreaderResponseSchema,
   UpdateEreaderDeviceRequestSchema,
-  UpsertBookBookmarkRequestSchema,
 } from '@homelobby/shared';
 import {
   createEreaderDevice,
@@ -24,9 +22,7 @@ import {
   getEreaderDeviceForUser,
   listEreaderDevicesForUser,
   recordBookDownload,
-  removeBookBookmark,
   updateEreaderDevice,
-  upsertBookBookmark,
 } from '../db/books.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { EbookLibrarySource, EbookLibrarySourceRegistry } from '../services/bookLibrary/types.js';
@@ -91,42 +87,6 @@ export async function registerBooksRoutes(
       return BookActivityResponseSchema.parse(
         getBookActivityForUser(opts.db, authSession.user.id),
       );
-    },
-  );
-
-  app.post(
-    '/api/books/bookmarks',
-    {
-      preHandler: [requireAuth, requireCsrf],
-    },
-    async (request, reply) => {
-      const authSession = requireSession(request, reply);
-      if (!authSession) return;
-      const parsed = UpsertBookBookmarkRequestSchema.safeParse(request.body);
-      if (!parsed.success) {
-        return reply.code(400).send({ error: 'Invalid bookmark payload' });
-      }
-      const bookmark = upsertBookBookmark(opts.db, authSession.user.id, parsed.data);
-      return reply.code(201).send({
-        bookmark: BookBookmarkSchema.parse(bookmark),
-      });
-    },
-  );
-
-  app.delete<{ Params: { bookId: string } }>(
-    '/api/books/bookmarks/:bookId',
-    {
-      preHandler: [requireAuth, requireCsrf],
-    },
-    async (request, reply) => {
-      const authSession = requireSession(request, reply);
-      if (!authSession) return;
-      const bookId = parsePositiveIntParam(request.params.bookId);
-      if (bookId === null) {
-        return reply.code(400).send({ error: 'Invalid book ID' });
-      }
-      removeBookBookmark(opts.db, authSession.user.id, bookId);
-      return reply.code(200).send({ ok: true });
     },
   );
 

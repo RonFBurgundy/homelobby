@@ -3,13 +3,13 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   FEATURE_IDS,
-  type BookBookmark,
   type BookCollectionSummary,
   type BookDownloadRecord,
   type BookItem,
   type CollectionGapsResponse,
   type LibraryGenre,
   type LibraryGenreItem,
+  type SavedItem,
 } from '@homelobby/shared';
 import { TitleActionsProvider } from '../../../../actions';
 import { FeaturesProvider } from '../../../../features';
@@ -78,13 +78,22 @@ const BOOK_SERIES_2: BookItem = {
   hasAudiobook: false,
 };
 
-const SAVED_BOOKMARK: BookBookmark = {
-  bookId: 7,
+const SAVED_BOOK: SavedItem = {
+  kind: 'book',
+  itemId: '7',
   title: 'Dune',
   authors: ['Frank Herbert'],
-  hasCover: false,
-  formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
-  createdAt: '2026-01-05T12:00:00.000Z',
+  coverUrl: null,
+  savedAt: '2026-01-05T12:00:00.000Z',
+};
+
+const SAVED_AUDIOBOOK: SavedItem = {
+  kind: 'audiobook',
+  itemId: 'abs-1',
+  title: 'Neuromancer',
+  authors: ['William Gibson'],
+  coverUrl: null,
+  savedAt: '2026-01-05T12:00:00.000Z',
 };
 
 const DOWNLOAD_RECORD: BookDownloadRecord = {
@@ -156,9 +165,7 @@ function BooksHarness({ isAdmin = false }: { readonly isAdmin?: boolean }) {
         username="alice"
         isAdmin={isAdmin}
         navigate={vi.fn()}
-        initialSavedItems={[]}
         initialQuotas={[]}
-        skipFetch
       >
         <BooksView
           state={state}
@@ -223,9 +230,10 @@ function baseBookRoutes() {
       nextOffset: null,
     },
     'GET /api/books/activity': {
-      bookmarks: [SAVED_BOOKMARK],
+      bookmarks: [],
       downloads: [DOWNLOAD_RECORD],
     },
+    'GET /api/saved': { items: [SAVED_BOOK] },
     'GET /api/books/ereaders': {
       smtpConfigured: false,
       devices: [],
@@ -301,6 +309,43 @@ describe('BooksView interactions', () => {
     });
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { level: 3, name: 'Dune' })).toBeTruthy();
+  });
+
+  it('does not show saved items of other kinds in the Saved tab', async () => {
+    stubFetch({ ...baseBookRoutes(), 'GET /api/saved': { items: [SAVED_AUDIOBOOK] } });
+    const { user } = renderWithProviders(<BooksHarness />);
+
+    await user.click(await screen.findByRole('button', { name: 'Saved' }));
+
+    expect(await screen.findByText('No saved books yet')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Neuromancer' })).toBeNull();
+  });
+
+  it('shows a book saved from its window on the Saved tab after closing it', async () => {
+    const saved: SavedItem[] = [];
+    const { calls } = stubFetch({
+      ...baseBookRoutes(),
+      'GET /api/saved': () => ({ items: [...saved] }),
+      'PUT /api/saved': () => {
+        saved.push(SAVED_BOOK);
+        return { items: [...saved] };
+      },
+    });
+    const { user } = renderWithProviders(<BooksHarness />);
+
+    await user.click(await screen.findByRole('button', { name: 'Dune' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Save book' }));
+    expect(
+      await within(dialog).findByRole('button', { name: 'Remove from saved' }),
+    ).toBeTruthy();
+    const put = calls.find((c) => c.method === 'PUT' && c.path === '/api/saved');
+    expect(JSON.parse(String(put?.init?.body))).toMatchObject({ kind: 'book', itemId: '7' });
+
+    await user.click(within(dialog).getByRole('button', { name: /close/i }));
+    await user.click(await screen.findByRole('button', { name: 'Saved (1)' }));
+
+    expect(await screen.findByRole('button', { name: 'Dune' })).toBeTruthy();
   });
 
   it('filters books with the search box and shows empty state when nothing matches', async () => {

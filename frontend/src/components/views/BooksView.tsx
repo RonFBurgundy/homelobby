@@ -12,19 +12,19 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  BookBookmark,
   BookCollectionSummary,
   BookDownloadRecord,
   BookItem,
+  SavedItem,
 } from '@homelobby/shared';
-import { AUDIOBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
+import { AUDIOBOOK_FORMAT, useLibraryFormats, useLibraryGenres, useSavedItems } from '../../hooks';
 import type { BooksTabMode, UseBooksResult } from '../../hooks';
-import { fetchBooks, getBookCoverUrl, getBookDownloadUrl } from '../../services';
+import { fetchBooks, getBookDownloadUrl } from '../../services';
 import { openSavedLibraryItem } from './savedLibraryOpener';
 import { fetchBookCollectionItems, fetchBookCollections } from '../../services/collectionsApi';
 import { BookCoverCard, BookDetailModal } from '../media';
 import { sortBooksBySeriesPosition } from '../media/BookDetailModal';
-import { ArtCard, OnboardingBanner, StatusChip, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
+import { ArtCard, OnboardingBanner, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { SeriesGapsPanel } from './SeriesGapsPanel';
 import { formatDateLabel } from '../../lib';
@@ -80,6 +80,15 @@ export function BooksView({
   const [showGenres, setShowGenres] = useState<boolean>(false);
   const [showGaps, setShowGaps] = useState<boolean>(false);
   const searchId = useId();
+
+  const savedState = useSavedItems('book', {
+    userId,
+    csrfToken,
+    refreshKey: bookCollectionsRefreshTick,
+    noun: 'book',
+    logTag: '[BooksView]',
+  });
+  const { saved: savedItems, error: savedError } = savedState;
 
   useEffect(() => {
     setSelectedBookCollection(null);
@@ -309,10 +318,10 @@ export function BooksView({
   };
 
   const handleOpenSavedBook = useCallback(
-    (bookId: number) => {
+    (itemId: string) => {
       void openSavedLibraryItem({
         target: { sourceId: 'calibre-web', format: 'ebook', onOpen: setSelectedBook },
-        externalId: String(bookId),
+        externalId: itemId,
         latestReqIdRef: openSavedBookReqIdRef,
         errorMessage: 'Could not open this book.',
         logTag: '[BooksView]',
@@ -323,7 +332,7 @@ export function BooksView({
   );
 
   const hasLoadedContent =
-    state.books.length > 0 || state.bookmarks.length > 0 || state.downloads.length > 0;
+    state.books.length > 0 || savedItems.length > 0 || state.downloads.length > 0;
 
   useEffect(() => {
     if (state.sendFeedback) {
@@ -337,6 +346,12 @@ export function BooksView({
       toast.error(state.error);
     }
   }, [state.error, hasLoadedContent, toast]);
+
+  useEffect(() => {
+    if (savedError) {
+      toast.error(savedError);
+    }
+  }, [savedError, toast]);
 
   useEffect(() => {
     if (scrollerRef.current) {
@@ -436,7 +451,7 @@ export function BooksView({
           hasSelectedCollection={selectedBookCollection !== null}
           showGenres={showGenres}
           showGaps={showGaps}
-          savedCount={state.bookmarks.length}
+          savedCount={savedItems.length}
           downloadsCount={state.downloads.length}
           onSelectMode={(mode) => {
             setSelectedBookCollection(null);
@@ -491,8 +506,7 @@ export function BooksView({
           />
         ) : isSavedView ? (
           <SavedBooksGrid
-            bookmarks={state.bookmarks}
-            onDownloadClick={handleDownloadClick}
+            items={savedItems}
             onOpen={handleOpenSavedBook}
           />
         ) : isDownloadsView ? (
@@ -963,21 +977,20 @@ function BookCollectionView({
 }
 
 export function SavedBooksGrid({
-  bookmarks,
+  items,
   onOpen,
 }: {
-  readonly bookmarks: BookBookmark[];
-  readonly onDownloadClick: () => void;
-  readonly onOpen: (bookId: number) => void;
+  readonly items: readonly SavedItem[];
+  readonly onOpen: (itemId: string) => void;
 }): JSX.Element {
   const density = useDensity();
-  if (bookmarks.length === 0) {
+  if (items.length === 0) {
     return (
       <div className="rounded-card border border-line bg-card p-6 text-center">
         <Bookmark className="mx-auto h-7 w-7 text-amber/60" aria-hidden="true" />
         <p className="mt-2 text-sm font-medium text-ink">No saved books yet</p>
         <p className="mt-1 text-xs text-ink-secondary">
-          Open any book and click Save Book to keep your own personal reading list.
+          Open any book and click Save to keep your own personal reading list.
         </p>
       </div>
     );
@@ -985,26 +998,17 @@ export function SavedBooksGrid({
 
   return (
     <div className={cardGridClass(density, 'poster')}>
-      {bookmarks.map((item, index) => (
+      {items.map((item, index) => (
         <ArtCard
-          key={item.bookId}
+          key={item.itemId}
           aspect="book"
-          imageUrl={item.hasCover ? getBookCoverUrl(item.bookId, 'thumb') : null}
+          imageUrl={item.coverUrl}
           imageAlt={`Cover for ${item.title}`}
           placeholderIcon={<BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />}
           title={item.title}
           subtitle={item.authors.join(', ') || 'Unknown author'}
           priority={index < 6}
-          onOpen={() => onOpen(item.bookId)}
-          tag={
-            item.formats.length > 0 ? (
-              <>
-                {item.formats.map((fmt) => (
-                  <StatusChip key={fmt.format} tone="neutral" label={fmt.format} />
-                ))}
-              </>
-            ) : undefined
-          }
+          onOpen={() => onOpen(item.itemId)}
         />
       ))}
     </div>

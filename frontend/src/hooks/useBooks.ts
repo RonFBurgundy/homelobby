@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
-  BookBookmark,
   BookDownloadRecord,
   BookFeed,
   BookFormat,
@@ -10,12 +9,10 @@ import type {
 } from '@homelobby/shared';
 import {
   createEreaderDevice,
-  deleteBookBookmark,
   deleteEreaderDevice,
   fetchBookActivity,
   fetchBooks,
   fetchEreaderSettings,
-  saveBookBookmark,
   sendBookToEreader,
 } from '../services';
 import {
@@ -38,8 +35,6 @@ export interface UseBooksResult {
   readonly mode: BooksTabMode;
   readonly query: string;
   readonly books: BookItem[];
-  readonly bookmarks: BookBookmark[];
-  readonly bookmarkedIds: ReadonlySet<number>;
   readonly downloads: BookDownloadRecord[];
   readonly smtpConfigured: boolean;
   readonly ereaderDevices: EreaderDevice[];
@@ -55,8 +50,6 @@ export interface UseBooksResult {
   readonly refresh: () => void;
   readonly refreshActivity: () => void;
   readonly loadMore: () => void;
-  readonly toggleBookmark: (book: BookItem) => Promise<void>;
-  readonly removeBookmarkById: (bookId: number) => Promise<void>;
   readonly addEreaderDevice: (input: CreateEreaderDeviceRequest) => Promise<void>;
   readonly removeEreaderDevice: (id: number) => Promise<void>;
   readonly sendToEreader: (
@@ -80,7 +73,6 @@ export interface BooksSnapshot {
   readonly books: BookItem[];
   readonly hasMore: boolean;
   readonly nextOffset: number | null;
-  readonly bookmarks: BookBookmark[];
   readonly downloads: BookDownloadRecord[];
   readonly smtpConfigured: boolean;
   readonly ereaderDevices: EreaderDevice[];
@@ -112,7 +104,7 @@ export interface UseBooksOptions {
   readonly initial?: BooksSnapshot;
   /** Called with the latest data whenever it changes. */
   readonly onData?: (snapshot: BooksSnapshot) => void;
-  /** Fetch the eBook catalogue and the user's saved books and downloads. Default true. */
+  /** Fetch the eBook catalogue and the user's downloads. Default true. */
   readonly loadBooks?: boolean;
   /** Fetch e-reader devices and SMTP status. Default true. */
   readonly loadEreaders?: boolean;
@@ -140,7 +132,6 @@ export function useBooks(
   const modeRef = useRef<BooksTabMode>(mode);
   modeRef.current = mode;
   const [query, setQueryState] = useState<string>(initialQuery);
-  const [bookmarks, setBookmarks] = useState<BookBookmark[]>(kept?.bookmarks ?? []);
   const [downloads, setDownloads] = useState<BookDownloadRecord[]>(kept?.downloads ?? []);
   const [smtpConfigured, setSmtpConfigured] = useState<boolean>(kept?.smtpConfigured ?? false);
   const [ereaderDevices, setEreaderDevices] = useState<EreaderDevice[]>(kept?.ereaderDevices ?? []);
@@ -158,11 +149,6 @@ export function useBooks(
 
   const activeFeed: BookFeed = mode === 'hot' || mode === 'all' ? mode : 'new';
   const isFeedMode = mode === 'new' || mode === 'hot' || mode === 'all';
-
-  const bookmarkedIds = useMemo(
-    () => new Set(bookmarks.map((item) => item.bookId)),
-    [bookmarks],
-  );
 
   const fetchBooksPage = useCallback(
     async ({ query: q, cursor, signal }: CatalogPageRequest): Promise<BooksCatalogPage> => {
@@ -233,12 +219,11 @@ export function useBooks(
       fetchBookActivity()
         .then((activity) => {
           if (!cancelled) {
-            setBookmarks(activity.bookmarks);
             setDownloads(activity.downloads);
           }
         })
         .catch((err: unknown) => {
-          // Non-fatal; the catalogue still works without saved books and downloads.
+          // Non-fatal; the catalogue still works without downloads.
           console.warn('Failed to load book activity', err);
         });
     }
@@ -274,7 +259,6 @@ export function useBooks(
       books: paged.items,
       hasMore: paged.hasMore,
       nextOffset: paged.cursor,
-      bookmarks,
       downloads,
       smtpConfigured,
       ereaderDevices,
@@ -290,7 +274,6 @@ export function useBooks(
     paged.items,
     paged.hasMore,
     paged.cursor,
-    bookmarks,
     downloads,
     smtpConfigured,
     ereaderDevices,
@@ -319,42 +302,6 @@ export function useBooks(
     }
     paged.loadMore();
   }, [paged.cursor, paged.loadMore]);
-
-  const removeBookmarkById = useCallback(
-    async (bookId: number): Promise<void> => {
-      if (!csrfToken) {
-        return;
-      }
-      await deleteBookBookmark(bookId, csrfToken);
-      setBookmarks((prev) => prev.filter((item) => item.bookId !== bookId));
-    },
-    [csrfToken],
-  );
-
-  const toggleBookmark = useCallback(
-    async (book: BookItem): Promise<void> => {
-      if (!csrfToken) {
-        return;
-      }
-      if (bookmarkedIds.has(book.id)) {
-        await deleteBookBookmark(book.id, csrfToken);
-        setBookmarks((prev) => prev.filter((item) => item.bookId !== book.id));
-      } else {
-        const saved = await saveBookBookmark(
-          {
-            bookId: book.id,
-            title: book.title,
-            authors: book.authors,
-            hasCover: book.hasCover,
-            formats: book.formats,
-          },
-          csrfToken,
-        );
-        setBookmarks((prev) => [saved, ...prev.filter((item) => item.bookId !== saved.bookId)]);
-      }
-    },
-    [csrfToken, bookmarkedIds],
-  );
 
   const addEreaderDevice = useCallback(
     async (input: CreateEreaderDeviceRequest): Promise<void> => {
@@ -449,8 +396,6 @@ export function useBooks(
     mode,
     query,
     books: paged.items,
-    bookmarks,
-    bookmarkedIds,
     downloads,
     smtpConfigured,
     ereaderDevices,
@@ -466,8 +411,6 @@ export function useBooks(
     refresh,
     refreshActivity,
     loadMore,
-    toggleBookmark,
-    removeBookmarkById,
     addEreaderDevice,
     removeEreaderDevice,
     sendToEreader,

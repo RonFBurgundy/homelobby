@@ -1,7 +1,16 @@
 // @vitest-environment happy-dom
 import { screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { IssueProviderInfo, IssueSummary } from '@homelobby/shared';
+import {
+  FEATURE_IDS,
+  type ComicBook,
+  type ComicSeries,
+  type IssueProviderInfo,
+  type IssueSummary,
+  type PodcastEpisode,
+  type PodcastSummary,
+  type RecentRequestItem,
+} from '@homelobby/shared';
 import { renderWithProviders, stubFetch } from '../../../test/dom';
 import { ReportIssueModal } from '../../media/ReportIssueModal';
 import {
@@ -9,6 +18,15 @@ import {
   buildMediaReport,
   buildMusicReport,
 } from '../../views/issues/issuesRegistry';
+import { searcher as mediaSearcher } from '../../views/issues/searchers/media.searcher';
+import {
+  RowActions,
+  TitleActionsProvider,
+  comicBookActionTarget,
+  podcastEpisodeActionTarget,
+  type TitleActionTarget,
+} from '../../../actions';
+import { FeaturesProvider } from '../../../features';
 
 const CAPS = {
   create: true,
@@ -413,5 +431,215 @@ describe('ReportIssueModal interactions', () => {
     expect(alert.textContent).toContain('Upstream Seerr unavailable');
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+const SERIES: ComicSeries = {
+  sourceId: 'komga',
+  id: 'series-1',
+  libraryId: 'lib-1',
+  title: 'Saga',
+  summary: '',
+  publisher: 'Image',
+  status: 'ONGOING',
+  genres: [],
+  authors: ['Brian K. Vaughan'],
+  bookCount: 1,
+  coverUrl: '/api/comics/komga/series-1/cover',
+};
+
+const ISSUE_BOOK: ComicBook = {
+  id: 'book-7',
+  title: 'Volume One',
+  number: '1',
+  pageCount: 160,
+  sizeBytes: 1000,
+  fileType: 'CBZ',
+  coverUrl: '/api/comics/komga/series-1/books/book-7/cover',
+  downloadUrl: '/api/comics/komga/series-1/books/book-7/download',
+};
+
+const SHOW: PodcastSummary = {
+  sourceId: 'audiobookshelf',
+  id: 'pod-1',
+  title: 'Hardcore History',
+  author: 'Dan Carlin',
+  description: '',
+  episodeCount: 1,
+  genres: [],
+  coverUrl: '/api/podcasts/audiobookshelf/pod-1/cover',
+};
+
+const EPISODE: PodcastEpisode = {
+  id: 'ep-9',
+  title: 'Twilight of the Aesir',
+  description: '',
+  publishedAt: '2026-02-15T12:00:00.000Z',
+  durationSeconds: 60,
+  sizeBytes: 1000,
+  season: null,
+  episode: '68',
+  downloadUrl: '/api/podcasts/audiobookshelf/pod-1/episodes/ep-9/download',
+};
+
+function renderRowTools(target: TitleActionTarget) {
+  return renderWithProviders(
+    <FeaturesProvider
+      available={new Set([FEATURE_IDS.comics, FEATURE_IDS.podcasts, FEATURE_IDS.issues])}
+    >
+      <TitleActionsProvider
+        csrfToken="csrf-1"
+        userId={1}
+        isAdmin={false}
+        navigate={vi.fn()}
+        initialQuotas={[]}
+        initialIssueProviders={PROVIDERS}
+        skipFetch
+      >
+        <RowActions target={target} csrfToken="csrf-1" />
+      </TitleActionsProvider>
+    </FeaturesProvider>,
+  );
+}
+
+describe('row-tool reports use the parent id', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    {
+      name: 'comic issue reports against its series',
+      target: comicBookActionTarget(ISSUE_BOOK, SERIES),
+      expected: {
+        kind: 'comic',
+        id: 'komga:series-1',
+        title: 'Saga · Volume One',
+        subtitle: 'Brian K. Vaughan',
+        posterUrl: SERIES.coverUrl,
+      },
+    },
+    {
+      name: 'podcast episode reports against its show',
+      target: podcastEpisodeActionTarget(EPISODE, SHOW),
+      expected: {
+        kind: 'podcast',
+        id: 'audiobookshelf:pod-1',
+        title: 'Hardcore History · Twilight of the Aesir',
+        subtitle: 'Dan Carlin',
+        posterUrl: SHOW.coverUrl,
+      },
+    },
+  ])('$name', async ({ target, expected }) => {
+    const { calls } = stubFetch({
+      'POST /api/issues/books': (init: RequestInit | undefined) => makeIssueResponse('books', init),
+    });
+    const { user } = renderRowTools(target);
+
+    await user.click(screen.getByRole('button', { name: 'Report issue' }));
+    await user.selectOptions(screen.getByLabelText('Issue type'), 'corrupt_file');
+    await user.type(screen.getByLabelText('Issue details'), 'Broken file.');
+    await user.click(screen.getByRole('button', { name: 'Submit issue' }));
+
+    await waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    expect(calls[0]!.path).toBe('/api/issues/books');
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
+      target: expected,
+      issueType: 'corrupt_file',
+      message: 'Broken file.',
+    });
+  });
+
+  it('offers no Report on a comic issue or episode whose parent is unknown', () => {
+    renderRowTools(comicBookActionTarget(ISSUE_BOOK));
+    renderRowTools(podcastEpisodeActionTarget(EPISODE));
+    expect(screen.queryByRole('button', { name: 'Report issue' })).toBeNull();
+  });
+
+  it('a grouped music request shows Report disabled with the reason', () => {
+    const grouped: RecentRequestItem = {
+      id: 'music:group-1',
+      sourceId: 'trackseerr',
+      domain: 'music',
+      mediaType: 'track',
+      externalId: null,
+      title: 'Road trip',
+      subtitle: null,
+      imageUrl: null,
+      status: 'available',
+      requestedBy: null,
+      requestedByViewer: true,
+      canCancel: false,
+      cancelRemovesRecordOnly: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      group: { id: 'pl-1', kind: 'playlist', label: 'Road trip', count: 3, availableCount: 3 },
+      book: null,
+    };
+    renderRowTools({
+      integration: 'trackseerr',
+      kind: 'request',
+      id: grouped.id,
+      title: grouped.title,
+      subtitle: null,
+      payload: grouped,
+    });
+    const report = screen.getByRole('button', { name: 'Report issue' }) as HTMLButtonElement;
+    expect(report.disabled).toBe(true);
+    expect(report.title).toBe('Report an issue on a single track or album from this group');
+  });
+});
+
+describe('Issues search for Movies & TV', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function descriptorFor(provider: 'seerr' | 'ombi', mediaDbId: number | null) {
+    const item = {
+      id: 550,
+      mediaType: 'movie',
+      title: 'Fight Club',
+      overview: '',
+      releaseDate: '1999-10-15',
+      posterUrl: null,
+      voteAverage: null,
+      status: 'available',
+    };
+    stubFetch({
+      'GET /api/requests/media': {
+        configured: true,
+        feed: 'trending',
+        query: 'fight',
+        page: 1,
+        totalPages: 1,
+        results: [item],
+      },
+      'GET /api/requests/media/detail/movie/550': {
+        ...item,
+        tagline: null,
+        runtime: null,
+        backdropUrl: null,
+        genres: [],
+        status4k: 'unknown',
+        releaseStatus: null,
+        seasons: [],
+        mediaDbId,
+      },
+    });
+    const hits = await mediaSearcher.search('fight', {
+      providers: PROVIDERS.filter((p) => p.domain !== 'media').concat({ ...PROVIDERS[0]!, id: provider }),
+      signal: new AbortController().signal,
+    });
+    return hits[0]!.toDescriptor();
+  }
+
+  it.each(['seerr', 'ombi'] as const)('%s reports by TMDB id', async (provider) => {
+    expect((await descriptorFor(provider, 12))?.target.id).toBe('550');
+  });
+
+  it('seerr cannot report a title Seerr has no media record for', async () => {
+    expect(await descriptorFor('seerr', null)).toBeNull();
   });
 });

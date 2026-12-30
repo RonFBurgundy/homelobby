@@ -553,7 +553,7 @@ describe('reportIssueAdapter with Ombi vs Seerr active', () => {
     });
     expect(withDbId.descriptor).toEqual({
       provider: 'seerr',
-      target: { kind: 'tv', id: '88', title: 'Severance' },
+      target: { kind: 'tv', id: '95396', title: 'Severance' },
       structure: {
         seasons: [
           { number: 1, episodeCount: 9 },

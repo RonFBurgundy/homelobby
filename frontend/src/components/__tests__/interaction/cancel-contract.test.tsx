@@ -27,7 +27,7 @@ import {
   type DetailRef,
 } from '../../../detail';
 import { FeaturesProvider } from '../../../features';
-import { libraryFormatsStore } from '../../../hooks/useLibraryFormats';
+import { libraryFormatKey, libraryFormatsStore } from '../../../hooks/useLibraryFormats';
 import {
   createDefaultRequestUiRegistry,
   type RequestUiAdapter,
@@ -1763,7 +1763,12 @@ function discoverRoutes(): FetchRoutes {
 
 type Entry = 'Discover' | 'Search';
 
-async function openFrom(entry: Entry, c: ViewerCase, request: ViewerRequest | null) {
+async function openFrom(
+  entry: Entry,
+  c: ViewerCase,
+  request: ViewerRequest | null,
+  overrides: FetchRoutes = {},
+) {
   const state: { request: ViewerRequest | null } = { request };
   const { calls } = stubFetch({
     ...discoverRoutes(),
@@ -1772,6 +1777,7 @@ async function openFrom(entry: Entry, c: ViewerCase, request: ViewerRequest | nu
       state.request = null;
       return { ok: true };
     },
+    ...overrides,
   });
   const { user } = renderWithProviders(
     <FeaturesProvider available={VIEWER_FEATURES}>
@@ -1797,9 +1803,15 @@ async function openFrom(entry: Entry, c: ViewerCase, request: ViewerRequest | nu
   const cards = await screen.findAllByRole('button', { name: c.card });
   await user.click(cards[0] as HTMLElement);
   const dialog = await screen.findByRole('dialog');
-  // A book window rearranges its keys once the library lookup answers; wait for both formats.
+  // A book window's keys change when the library lookup answers, and a lookup can sit unseen in the
+  // closed menu. Send it now and wait, unless the test holds it open on purpose.
   if (c.path.includes('/books/')) {
     await within(dialog).findByRole('button', { name: 'More request options' });
+    if (!('POST /api/library/formats' in overrides)) {
+      await act(() => libraryFormatsStore.flush());
+      const key = libraryFormatKey(HAIL_MARY.title, HAIL_MARY.authors);
+      await waitFor(() => expect(libraryFormatsStore.isPending(key)).toBe(false));
+    }
   }
   return { calls, user };
 }
@@ -1839,6 +1851,55 @@ describe.each(ENTRIES)('cancel contract: title window opened from %s', (entry) =
     if (c.rowRoute && entry === 'Discover') {
       await waitFor(() => expect(rowLoads()).toBeGreaterThan(before));
     }
+  });
+
+  it('ebook cancelled before the library lookup answers: menu closes, then requestable', async () => {
+    const c = VIEWER_CASES.find((entryCase) => entryCase.name === 'ebook')!;
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    // A title no earlier test has looked up, so the session cache cannot answer for it.
+    const unseen = { ...HAIL_MARY, title: `Artemis ${entry}` };
+    const { calls, user } = await openFrom(entry, { ...c, card: /^Artemis/ }, c.request, {
+      'GET /api/requests/books/discover': {
+        configured: true,
+        provider: 'openlibrary',
+        canRequest: true,
+        rows: [{ key: 'trending', title: 'Trending books', items: [unseen] }],
+        audiobookRows: [],
+      },
+      'GET /api/requests/books/search': {
+        query: 'hail mary',
+        source: 'openlibrary',
+        results: [
+          {
+            externalId: unseen.id,
+            title: unseen.title,
+            authors: unseen.authors,
+            publishYear: unseen.year,
+            isbn: null,
+            coverUrl: null,
+          },
+        ],
+      },
+      'POST /api/library/formats': async () => {
+        await held;
+        return { results: {}, itemResults: [], itemMatches: [], indexedAt: {} };
+      },
+    });
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'More request options' }));
+    await twoTap(user, await screen.findByRole('menuitem', { name: 'Cancel request' }), calls);
+
+    expect(await screen.findByText('Request cancelled.')).toBeTruthy();
+    expectOneDelete(calls, c.path);
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(within(dialog).getByRole('button', { name: 'Checking library…' })).toBeTruthy();
+
+    await act(async () => answer());
+    const again = await within(dialog).findByRole('button', { name: 'Request eBook' });
+    expect((again as HTMLButtonElement).disabled).toBe(false);
   });
 
   it.each(VIEWER_CASES)('$name: viewerRequest null offers no cancel', async (c) => {

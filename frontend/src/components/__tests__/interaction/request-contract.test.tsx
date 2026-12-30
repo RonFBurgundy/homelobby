@@ -867,3 +867,33 @@ describe.each(CONTRACT_ROWS)(
     });
   },
 );
+
+describe('request contract: oversized book metadata', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('clamps 25 authors and a long title before POSTing', async () => {
+    const { calls } = installFetchMock(
+      '/api/requests/books',
+      () =>
+        new Response(JSON.stringify({ request: makeBookRequestRecord('ebook') }), { status: 201 }),
+    );
+    const authors = Array.from({ length: 25 }, (_, i) => `Writer ${i + 1}`);
+    const { user } = renderWithTestProviders(
+      <BookRequestModal
+        book={{ ...DISCOVER_BOOK, title: 't'.repeat(300), authors }}
+        csrfToken="csrf-1"
+        hasEbook={false}
+        hasAudiobook={false}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Request eBook' }));
+
+    await screen.findByRole('button', { name: 'eBook Requested' });
+    const post = calls.find((c) => c.method === 'POST');
+    expect(post?.body).toMatchObject({ title: 't'.repeat(240), authors: authors.slice(0, 20) });
+  });
+});

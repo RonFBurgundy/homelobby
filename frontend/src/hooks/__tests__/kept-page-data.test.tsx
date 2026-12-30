@@ -31,7 +31,6 @@ function snapshot(overrides: Partial<BooksSnapshot> = {}): BooksSnapshot {
     books: [BOOK],
     hasMore: true,
     nextOffset: 20,
-    bookmarks: [],
     downloads: [],
     smtpConfigured: true,
     ereaderDevices: [],

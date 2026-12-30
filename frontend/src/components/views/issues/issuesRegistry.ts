@@ -131,14 +131,16 @@ export function descriptor(
   posterUrl?: string | null,
   parent?: { readonly kind: string; readonly id: string } | null,
 ): ReportIssueDescriptor {
-  const cleanSubtitle = subtitle?.trim() ?? '';
+  // Clamped to the smallest server limit per field (title 300, local-media author 200).
+  const cleanTitle = title.trim().slice(0, 300);
+  const cleanSubtitle = (subtitle?.trim() ?? '').slice(0, 200);
   const cleanPoster = sameOriginPoster(posterUrl);
   return {
     provider,
     target: {
       kind,
       id,
-      title,
+      title: cleanTitle,
       ...(cleanSubtitle.length > 0 ? { subtitle: cleanSubtitle } : {}),
       ...(cleanPoster !== undefined ? { posterUrl: cleanPoster } : {}),
       ...(parent && parent.kind !== '' && parent.id !== ''
@@ -327,6 +329,9 @@ export interface RequestIssueTarget {
 export const SEERR_ISSUE_UNAVAILABLE_REASON =
   'Issues can be reported once this title is in the library.';
 
+const GROUPED_ISSUE_UNAVAILABLE_REASON =
+  'Report an issue on a single track or album from this group';
+
 /** Builds a report descriptor (or disabled reason) for a `RecentRequestItem` in `RequestDetailModal`. */
 export function buildRequestIssueReport(
   item: RecentRequestItem,
@@ -340,6 +345,9 @@ export function buildRequestIssueReport(
     return { descriptor: buildBookReport(kind, id, item.title, author) };
   }
   if (item.domain === 'music') {
+    if (item.group !== null) {
+      return { descriptor: null, unavailableReason: GROUPED_ISSUE_UNAVAILABLE_REASON };
+    }
     // A single request reports by its request id; `externalId` is the catalogue id.
     const id = item.id.startsWith('music:')
       ? item.id.slice('music:'.length)

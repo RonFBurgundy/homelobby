@@ -1,4 +1,4 @@
-import { createElement, useId, useState } from 'react';
+import { createElement, useEffect, useId, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { safeHref } from '../../lib';
 import {
@@ -170,8 +170,9 @@ function collapseSplitGroup(
     return null;
   }
   const ordered = orderByPriorityThenRank(items);
-  const enabled = ordered.filter((item) => item.availability.state === 'enabled');
-  if (enabled.length === 0) {
+  // A pending item keeps its place, so the buttons do not move when its answer arrives.
+  const slotted = ordered.filter((item) => item.availability.state === 'enabled' || item.pending);
+  if (slotted.length === 0) {
     const firstDisabled = ordered.find((item) => item.availability.state === 'disabled');
     if (!firstDisabled) {
       return null;
@@ -179,7 +180,7 @@ function collapseSplitGroup(
     return { group, primary: firstDisabled, menuItems: subMenuItems(firstDisabled), menuLabel };
   }
 
-  let primary = enabled[0]!;
+  let primary = slotted[0]!;
   const menuItems: OverflowMenuItem[] = [];
 
   if (primary.menuItems && primary.menuItems.length > 0) {
@@ -200,7 +201,7 @@ function collapseSplitGroup(
     }
   }
 
-  for (const extra of enabled.slice(1)) {
+  for (const extra of slotted.slice(1)) {
     if (extra.menuItems && extra.menuItems.length > 0) {
       menuItems.push(...subMenuItems(extra));
     } else {
@@ -368,6 +369,10 @@ export function SplitActionButton({ model, ctx, quotas }: SplitActionButtonProps
   const activeClass = primary.active ? ' border-amber/60 text-amber' : '';
   const splitLeftClass = hasMenu ? ' rounded-r-none' : '';
   const mainTogglesMenu = hasMenu && primary.onRun === undefined && primary.href === undefined;
+  // The menu only closes itself when nothing is left to own it.
+  useEffect(() => {
+    if (!hasMenu) setMenuOpen(false);
+  }, [hasMenu]);
   const quotaBadge =
     primary.quota && quotas ? formatLimitedQuota(primary.quota, quotas) : null;
   const quotaSuffix =
@@ -500,7 +505,7 @@ export function SplitActionButton({ model, ctx, quotas }: SplitActionButtonProps
           items={menuItems}
           triggerVariant="caret"
           allowSingleItemMenu
-          disabled={isBusy}
+          disabled={isBusy && !primary.pending}
           open={menuOpen}
           onOpenChange={setMenuOpen}
           triggerClassName={`rounded-l-none -ml-px ${VARIANT_CLASSES[variant]}${activeClass}`}

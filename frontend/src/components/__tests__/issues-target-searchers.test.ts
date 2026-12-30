@@ -50,12 +50,12 @@ describe('media issue target searcher', () => {
     ]);
   });
 
-  it('builds the descriptor for whichever media provider is active (Seerr media id, Ombi TMDB id)', async () => {
+  it('builds the descriptor for whichever media provider is active (TMDB id for Seerr and Ombi)', async () => {
     services.fetchMediaDiscover.mockResolvedValue({ configured: true, results: [item(1, 'available')] });
     services.fetchSeerrMediaDetail.mockResolvedValue(detail(77));
     const [seerrHit] = (await media?.search('t', ctx([provider('seerr')]))) ?? [];
     expect((await seerrHit?.toDescriptor())?.provider).toBe('seerr');
-    expect((await seerrHit?.toDescriptor())?.target.id).toBe('77');
+    expect((await seerrHit?.toDescriptor())?.target.id).toBe('1');
 
     services.fetchSeerrMediaDetail.mockResolvedValue(detail(null));
     const [ombiHit] = (await media?.search('t', ctx([provider('ombi')]))) ?? [];
@@ -102,7 +102,7 @@ describe('media issue target searcher', () => {
     const desc = await tvHit?.toDescriptor();
     expect(desc?.provider).toBe('seerr');
     expect(desc?.target.kind).toBe('tv');
-    expect(desc?.target.id).toBe('88');
+    expect(desc?.target.id).toBe('10');
 
     // Integration-agnostic: any non-creating provider listed first is skipped for a creating one.
     const fakeReadOnly: IssueProviderInfo = {

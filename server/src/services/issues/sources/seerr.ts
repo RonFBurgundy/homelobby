@@ -10,8 +10,9 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
   other: 'Other',
 };
 
-/** Create target kinds: `media` (legacy) or the media type, so TV-only detail fields can be scoped. */
-const CREATE_KINDS: ReadonlySet<string> = new Set(['media', 'movie', 'tv']);
+function isCreateKind(kind: string): kind is 'movie' | 'tv' {
+  return kind === 'movie' || kind === 'tv';
+}
 
 const DETAIL_FIELDS: readonly IssueDetailField[] = [
   { key: 'problemSeason', label: 'Season', type: 'season', appliesTo: ['tv'], min: 0 },
@@ -39,7 +40,7 @@ function requireNumericId(id: string): number {
 
 /**
  * Seerr issues. The Seerr client enforces ownership (it refuses issues the viewer did not create), so
- * this adapter only translates shapes (admins get the all-users list; the client ignores `allUsers` for everyone else). Create targets use `kind: 'media'` with the Seerr media db id.
+ * this adapter only translates shapes (admins get the all-users list; the client ignores `allUsers` for everyone else). Create targets are `movie` or `tv` with the TMDB id.
  */
 export function createSeerrIssueProvider(deps: {
   readonly seerr: MediaRequestProvider;
@@ -84,16 +85,24 @@ export function createSeerrIssueProvider(deps: {
     },
     async create(viewer: AuthUser, input: CreateIssueRequest): Promise<IssueSummary> {
       assertKnownDetails({ detailFields: DETAIL_FIELDS }, input.details);
-      const mediaDbId = parseNumericId(input.target.id);
+      const { kind } = input.target;
+      const tmdbId = parseNumericId(input.target.id);
+      if (!isCreateKind(kind) || tmdbId === null) {
+        throw new IssueProviderError(400, 'Invalid issue payload');
+      }
+      const mediaDbId = (await seerr.getMediaDetail(kind, tmdbId))?.mediaDbId ?? null;
+      if (mediaDbId === null) {
+        throw new IssueProviderError(409, 'This title is not in Seerr yet, so an issue cannot be reported');
+      }
       const details = input.details ?? {};
       const parsed = CreateSeerrIssueRequestSchema.safeParse({
-        mediaDbId: mediaDbId ?? undefined,
+        mediaDbId,
         issueType: input.issueType,
         message: input.message,
         ...(details['problemSeason'] !== undefined ? { problemSeason: details['problemSeason'] } : {}),
         ...(details['problemEpisode'] !== undefined ? { problemEpisode: details['problemEpisode'] } : {}),
       });
-      if (!CREATE_KINDS.has(input.target.kind) || !parsed.success) {
+      if (!parsed.success) {
         throw new IssueProviderError(400, 'Invalid issue payload');
       }
       const created = await seerr.createIssue(viewer, parsed.data);
@@ -112,8 +121,7 @@ export function createSeerrIssueProvider(deps: {
         subtitle: null,
         adminNote: null,
         posterUrl: null,
-        // Create targets carry Seerr's internal media db id; list refreshes supply the TMDB id.
-        target: null,
+        target: { kind, id: String(tmdbId) },
       };
     },
     thread: (viewer, id) => seerr.getIssueThread(viewer, requireNumericId(id)),

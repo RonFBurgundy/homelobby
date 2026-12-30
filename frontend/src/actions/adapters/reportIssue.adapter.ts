@@ -248,34 +248,14 @@ export function resolveReportIssueTarget(
   const mediaDetail = unwrapMediaDetail(target.payload);
   if (mediaDetail !== null && isMediaIntegrationTarget(target, mediaDetail)) {
     const provider = resolveMediaIssueProvider(target, ctx);
-    const mediaDbId = mediaDetail.mediaDbId;
-    if (provider === 'seerr') {
-      if (typeof mediaDbId === 'number' && mediaDbId > 0) {
-        return {
-          descriptor: buildMediaReport(
-            provider,
-            mediaDbId,
-            mediaDetail.title,
-            mediaDetail.mediaType,
-            mediaDetail.seasons,
-          ),
-        };
-      }
-      return { descriptor: null, unavailableReason: SEERR_ISSUE_UNAVAILABLE_REASON };
-    }
-
-    // Ombi (and non-Seerr media backends) omit Seerr's internal `mediaDbId` and key issues by TMDB `id`.
-    const fallbackId =
-      typeof mediaDbId === 'number' && mediaDbId > 0
-        ? mediaDbId
-        : typeof mediaDetail.id === 'number' && mediaDetail.id > 0
-          ? mediaDetail.id
-          : null;
-    if (fallbackId !== null) {
+    // Every provider keys movie/TV issues by TMDB `id`; Seerr also needs a media record (`mediaDbId`) to exist.
+    const hasSeerrRecord = typeof mediaDetail.mediaDbId === 'number' && mediaDetail.mediaDbId > 0;
+    const tmdbId = mediaDetail.id;
+    if ((provider !== 'seerr' || hasSeerrRecord) && typeof tmdbId === 'number' && tmdbId > 0) {
       return {
         descriptor: buildMediaReport(
           provider,
-          fallbackId,
+          tmdbId,
           mediaDetail.title,
           mediaDetail.mediaType,
           mediaDetail.seasons,

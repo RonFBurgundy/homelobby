@@ -7,6 +7,7 @@ import {
   type LibraryFormatItem,
   type LibraryFormatsResponse,
 } from '@homelobby/shared';
+import { clampList } from '../lib/payloadLimits';
 import { fetchLibraryFormats } from '../services/libraryIndexApi';
 
 export const LIBRARY_FORMATS_DEBOUNCE_MS = 150;
@@ -83,7 +84,12 @@ export class LibraryFormatsStore {
         continue;
       }
       this.failed.delete(normalized);
-      this.queued.set(normalized, authors.length > 0 ? { title: sent, authors } : { title: sent });
+      // The key keeps the full author list; only what goes over the wire is clamped.
+      const sentAuthors = clampList(authors, 10, LIBRARY_FORMATS_MAX_TITLE_LENGTH);
+      this.queued.set(
+        normalized,
+        sentAuthors.length > 0 ? { title: sent, authors: sentAuthors } : { title: sent },
+      );
       added = true;
     }
     if (!added) return;

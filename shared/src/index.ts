@@ -2468,7 +2468,7 @@ export const DiscoverLayoutResponseSchema = z.object({
 export type DiscoverLayoutResponse = z.infer<typeof DiscoverLayoutResponseSchema>;
 
 export const UpdateDiscoverLayoutRequestSchema = z.object({
-  rows: z.array(DiscoverLayoutRowPrefSchema).max(30),
+  rows: z.array(DiscoverLayoutRowPrefSchema).max(200),
 });
 export type UpdateDiscoverLayoutRequest = z.infer<typeof UpdateDiscoverLayoutRequestSchema>;
 

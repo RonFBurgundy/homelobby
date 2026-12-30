@@ -21,6 +21,7 @@ import {
   FEATURE_IDS,
   HealthResponseSchema,
   type HealthResponse,
+  SAVED_ITEM_KINDS,
 } from '@homelobby/shared';
 import { createPrettyStream } from './logging/prettyStream.js';
 import { registerRequestLog } from './logging/requestLog.js';
@@ -757,10 +758,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     },
   });
   // Saved item ids for multi-source kinds are source-qualified (`<sourceId>:<seriesId>` for
-  // comics, `<sourceId>:<podcastId>` for podcasts); ebooks keep their existing bookmark feature.
+  // comics, `<sourceId>:<podcastId>` for podcasts); books use the plain library book id.
   const collect = createCollectService({
     db,
-    kinds: options.collectKinds ?? ['audiobook', 'comic', 'podcast'],
+    kinds: options.collectKinds ?? SAVED_ITEM_KINDS,
   });
   featureService = features;
   const coreFetches: Readonly<Record<string, typeof fetch | undefined>> = {

@@ -2,7 +2,6 @@ import type { CancelControl } from './cancelAction';
 import type { RefObject } from 'react';
 import type {
   AudiobookItem,
-  BookBookmark,
   BookDiscoverItem,
   BookItem,
   BookRequestKind,
@@ -349,7 +348,6 @@ export interface SavedBookActionOptions {
 
 export interface SavedBookActionPayload extends SavedBookActionOptions {
   readonly savedItem?: SavedItem;
-  readonly bookmark?: BookBookmark;
 }
 
 export function bookActionTarget(book: BookItem, options?: BookActionOptions): TitleActionTarget {
@@ -416,19 +414,15 @@ export function bookSearchActionTarget(
 }
 
 export function savedBookActionTarget(
-  entry: SavedItem | BookBookmark,
+  entry: SavedItem,
   kind: 'book' | 'audiobook',
   options?: SavedBookActionOptions,
 ): TitleActionTarget {
-  const isBookmark = 'bookId' in entry;
-  const id = isBookmark ? String(entry.bookId) : entry.itemId;
-  const payload: SavedBookActionPayload = isBookmark
-    ? { bookmark: entry, ...options }
-    : { savedItem: entry, ...options };
+  const payload: SavedBookActionPayload = { savedItem: entry, ...options };
   return {
     integration: kind === 'audiobook' ? 'audiobookshelf' : 'calibre-web',
     kind,
-    id,
+    id: entry.itemId,
     title: entry.title,
     subtitle: entry.authors[0] ?? null,
     payload,

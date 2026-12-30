@@ -3,7 +3,6 @@ import type {
   CreateMusicPlaylistRequest,
   CreateMusicRequest,
   MusicAccountResponse,
-  MusicDetailResponse,
   MusicDiscoveryItem,
   MusicDiscoveryRow,
   MusicLayoutRow,
@@ -18,7 +17,6 @@ import {
   deleteMusicPlaylist,
   describeBatchResult,
   fetchMusicAccount,
-  fetchMusicDetail,
   fetchMusicForMe,
   fetchMusicLayout,
   fetchMusicPlaylists,
@@ -75,13 +73,6 @@ export interface UseTrackseerrRequestsResult {
   readonly saveLayout: (rows: Array<{ key: string; hidden: boolean }>) => Promise<void>;
   readonly refreshRecommendations: () => Promise<void>;
 
-  // Detail modal state
-  readonly detail: MusicDetailResponse | null;
-  readonly detailLoading: boolean;
-  readonly detailError: string | null;
-  readonly openDetail: (kind: 'album' | 'artist', id: string) => void;
-  readonly closeDetail: () => void;
-
   // Requests state
   readonly requests: MusicRequestRecord[];
   readonly requestsLoading: boolean;
@@ -97,8 +88,6 @@ export interface UseTrackseerrRequestsResult {
     key: string,
     playlistId?: string,
   ) => Promise<CreateMusicRequestResponse | boolean>;
-  /** Refetches the open detail window without blanking it. */
-  readonly reloadDetail: () => void;
   readonly batchRequesting: boolean;
   readonly submitBatchRequest: (items: CreateMusicRequest[]) => Promise<boolean>;
 
@@ -152,11 +141,6 @@ export function useTrackseerrRequests(
   const [layoutOpen, setLayoutOpen] = useState<boolean>(false);
   const [layoutSaving, setLayoutSaving] = useState<boolean>(false);
 
-  // Detail modal
-  const [detail, setDetail] = useState<MusicDetailResponse | null>(null);
-  const [detailLoading, setDetailLoading] = useState<boolean>(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
-
   // Requests
   const [requests, setRequests] = useState<MusicRequestRecord[]>([]);
   const [requestsLoading, setRequestsLoading] = useState<boolean>(false);
@@ -180,7 +164,6 @@ export function useTrackseerrRequests(
 
   // Sequence refs to guard against stale responses
   const discoverSeqRef = useRef<number>(0);
-  const detailSeqRef = useRef<number>(0);
   const requestsSeqRef = useRef<number>(0);
   const playlistsSeqRef = useRef<number>(0);
   const playlistTracksSeqRef = useRef<number>(0);
@@ -191,7 +174,6 @@ export function useTrackseerrRequests(
   // Reset state when userId changes
   useEffect(() => {
     discoverSeqRef.current += 1;
-    detailSeqRef.current += 1;
     requestsSeqRef.current += 1;
     playlistsSeqRef.current += 1;
     playlistTracksSeqRef.current += 1;
@@ -206,9 +188,6 @@ export function useTrackseerrRequests(
     setLayoutSaving(false);
     setLoading(false);
     setError(null);
-    setDetail(null);
-    setDetailLoading(false);
-    setDetailError(null);
     setRequests([]);
     setRequestsLoading(false);
     setPlaylists([]);
@@ -432,49 +411,6 @@ export function useTrackseerrRequests(
       }
     }
   }, [csrfToken]);
-
-  const reloadDetail = useCallback((): void => {
-    if (detail === null) return;
-    const seq = ++detailSeqRef.current;
-    fetchMusicDetail(detail.kind, detail.id)
-      .then((res) => {
-        if (detailSeqRef.current === seq) setDetail(res);
-      })
-      .catch((err: unknown) => {
-        if (detailSeqRef.current !== seq) return;
-        setDetailError(err instanceof Error ? err.message : 'Unable to load music details.');
-      });
-  }, [detail]);
-
-  const openDetail = useCallback((kind: 'album' | 'artist', id: string): void => {
-    const seq = ++detailSeqRef.current;
-    setDetail(null);
-    setDetailError(null);
-    setDetailLoading(true);
-
-    fetchMusicDetail(kind, id)
-      .then((res) => {
-        if (detailSeqRef.current !== seq) {
-          return;
-        }
-        setDetail(res);
-        setDetailLoading(false);
-      })
-      .catch((err: unknown) => {
-        if (detailSeqRef.current !== seq) {
-          return;
-        }
-        setDetailError(err instanceof Error ? err.message : 'Unable to load music details.');
-        setDetailLoading(false);
-      });
-  }, []);
-
-  const closeDetail = useCallback((): void => {
-    detailSeqRef.current += 1;
-    setDetail(null);
-    setDetailError(null);
-    setDetailLoading(false);
-  }, []);
 
   const selectPlaylist = useCallback(
     (id: string): void => {
@@ -708,20 +644,6 @@ export function useTrackseerrRequests(
             ),
           })),
         );
-        setDetail((prev) => {
-          if (!prev) {
-            return prev;
-          }
-          if (prev.kind === 'album' && prev.id === item.id) {
-            return { ...prev, status: 'requested' };
-          }
-          return {
-            ...prev,
-            albums: prev.albums.map((entry) =>
-              entry.id === item.id ? markItemRequested(entry, res.status) : entry,
-            ),
-          };
-        });
         return true;
       } catch (err: unknown) {
         // The caller shows this one and marks the title requested.
@@ -755,17 +677,11 @@ export function useTrackseerrRequests(
     loadLayout,
     saveLayout,
     refreshRecommendations,
-    detail,
-    detailLoading,
-    detailError,
-    openDetail,
-    closeDetail,
     requests,
     requestsLoading,
     requestingId,
     submitRequest,
     submitCustomRequest,
-    reloadDetail,
     batchRequesting,
     submitBatchRequest,
     playlists,

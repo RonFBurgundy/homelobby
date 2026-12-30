@@ -300,7 +300,7 @@ describe('ReportTargetPicker', () => {
     await waitFor(() => expect(onPick).toHaveBeenCalledTimes(1));
     expect(onPick).toHaveBeenCalledWith({
       provider: 'seerr',
-      target: { kind: 'tv', id: '88', title: 'Severance' },
+      target: { kind: 'tv', id: '95396', title: 'Severance' },
       structure: { seasons: [{ number: 1, episodeCount: 9 }] },
     });
     expect(calls.some((c) => c.path === '/api/requests/media/detail/tv/95396')).toBe(true);

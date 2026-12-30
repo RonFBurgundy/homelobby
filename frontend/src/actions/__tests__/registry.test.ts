@@ -377,7 +377,7 @@ describe('reportIssueAdapter', () => {
 
     expect(resolveReportIssueTarget(seerrMediaActionTarget(sampleSeerrMovie)).descriptor).toEqual({
       provider: 'seerr',
-      target: { kind: 'movie', id: '42', title: 'The Matrix' },
+      target: { kind: 'movie', id: '603', title: 'The Matrix' },
     });
 
     expect(

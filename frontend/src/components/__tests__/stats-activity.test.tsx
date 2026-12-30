@@ -467,6 +467,24 @@ describe('Stats & Activity UI', () => {
     );
   });
 
+  it('renders a saved book the same whether its mediaType is book or ebook', () => {
+    const feed = sampleFeed('user');
+    const base = feed.items[0]!;
+    const render = (mediaType: string): string =>
+      renderToStaticMarkup(
+        <ActivityFeed
+          data={{ ...feed, items: [{ ...base, kind: 'saved', mediaType, detail: null }] }}
+          loading={false}
+          error={null}
+          filters={{}}
+          onFiltersChange={vi.fn()}
+        />,
+      );
+
+    expect(render('book')).toContain('Saved');
+    expect(render('book')).toBe(render('ebook'));
+  });
+
   it('renders partial source warning, empty/loading/error states, request tone, and refresh', () => {
     const partial = renderToStaticMarkup(
       <ActivityFeed

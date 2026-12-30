@@ -56,7 +56,7 @@ Names in the screenshots are replaced. All pictures are in [docs/screenshots](do
 </details>
 
 <details>
-<summary><strong>What it works with</strong></summary>
+<summary><strong>Current Integrations</strong></summary>
 
 Connect what you run and skip the rest. Anything you don't set up stays hidden.
 
@@ -76,7 +76,7 @@ Home Lobby never talks to `*arr` apps or download clients and never needs the Do
 </details>
 
 <details>
-<summary><strong>Everything it does</strong></summary>
+<summary><strong>What it do</strong></summary>
 
 **For your users**
 - **Discover.** `All`, `Movies`, `TV`, `Music`, `Books` and `Audiobooks` views, a Recently Requested row, "Because you watched", new comics and podcast episodes, and live search across everything. Rows can be reordered or hidden per person.

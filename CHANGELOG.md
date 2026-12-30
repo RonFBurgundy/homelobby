@@ -33,6 +33,13 @@ heading becomes the version and date.
 
 ### Fixed
 
+- Saving a book works again. It used to fail with "Unknown collect kind", and saved books now show on the Books page Saved tab. Old book bookmarks are moved over automatically.
+- Saved tabs on the Books, Audiobooks, Comics and Podcasts pages update as soon as you save something from its window.
+- Reporting an issue from a Seerr request now files it against the right title. Comic issue and podcast episode reports now open from the Issues page.
+- Long titles and long author lists no longer make saves, requests, issue reports or e-reader sends fail.
+- Book request buttons hold their place while the library check runs, so an open menu no longer closes on you.
+- Customising Discover is no longer limited to 30 rows.
+- Requesting an audiobook someone already asked for in AudioBookRequest keeps their note.
 - Home Lobby admins who aren't TrackSeerr admins are no longer offered music cancels that TrackSeerr would refuse.
 - Albums and artists under Recently requested now open the right page.
 - Cancelling an audiobook that someone had already requested in AudioBookRequest itself only removes it from Home Lobby.

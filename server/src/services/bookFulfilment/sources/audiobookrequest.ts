@@ -129,7 +129,8 @@ export function createAudiobookRequestBackend(
       if (asin !== null) {
         const outcome = await client.createRequest(asin);
         if (outcome !== 'not_found') {
-          await annotate(asin, user, ctx.log);
+          // An existing ABR request carries someone else's note; only label the ones we create.
+          if (outcome === 'created') await annotate(asin, user, ctx.log);
           return {
             ref: asin,
             preexisting: outcome === 'already_requested',

@@ -64,16 +64,12 @@ function makeBooksState(overrides: Partial<UseBooksResult> = {}): UseBooksResult
     hasMore: false,
     loadMore: vi.fn(),
     error: null,
-    bookmarks: [],
-    bookmarkedIds: new Set<number>(),
     downloads: [],
     ereaderDevices: [],
     ereaderMutating: false,
     sendingBookId: null,
     sendFeedback: null,
     clearSendFeedback: vi.fn(),
-    toggleBookmark: vi.fn().mockResolvedValue(true),
-    removeBookmarkById: vi.fn().mockResolvedValue(undefined),
     addEreaderDevice: vi.fn().mockResolvedValue(undefined),
     removeEreaderDevice: vi.fn().mockResolvedValue(undefined),
     sendToEreader: vi.fn().mockResolvedValue(undefined),
@@ -1666,10 +1662,10 @@ describe('More in this series row in detail modals', () => {
       },
     });
 
-    const onOpen = vi.fn((bookId: number) => {
+    const onOpen = vi.fn((itemId: string) => {
       void openSavedLibraryItem({
         target: { sourceId: 'calibre-web', format: 'ebook', onOpen: setSelectedBook },
-        externalId: String(bookId),
+        externalId: itemId,
         latestReqIdRef,
         errorMessage: 'Could not open this book.',
         logTag: '[BooksView]',
@@ -1680,17 +1676,16 @@ describe('More in this series row in detail modals', () => {
 
     const html = renderToStaticMarkup(
       <SavedBooksGrid
-        bookmarks={[
+        items={[
           {
-            bookId: 77,
+            kind: 'book',
+            itemId: '77',
             title: 'Hyperion',
             authors: ['Dan Simmons'],
-            hasCover: true,
-            formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
-            createdAt: '2026-01-01T00:00:00.000Z',
+            coverUrl: '/api/books/77/cover?size=thumb',
+            savedAt: '2026-01-01T00:00:00.000Z',
           },
         ]}
-        onDownloadClick={vi.fn()}
         onOpen={onOpen}
       />,
     );
@@ -1698,7 +1693,7 @@ describe('More in this series row in detail modals', () => {
     expect(html).toContain('<button type="button"');
     expect(html).toContain('aria-label="Hyperion"');
 
-    onOpen(77);
+    onOpen('77');
     await vi.waitFor(() => {
       expect(fetchItem).toHaveBeenCalledWith('calibre-web', '77');
       expect(setSelectedBook).toHaveBeenCalledWith(

@@ -5,11 +5,13 @@ import {
   type ComicSeries,
   type PodcastEpisode,
   type PodcastSummary,
+  type KnownSavedItemKind,
 } from '@homelobby/shared';
-import { safeHref } from '../../lib';
+import { clampList, clampText, safeHref } from '../../lib';
 import {
   buildComicReport,
   buildPodcastReport,
+  sameOriginPoster,
 } from '../../components/views/issues/issuesRegistry';
 import type {
   ComicBookActionPayload,
@@ -108,7 +110,7 @@ function unwrapPodcastEpisode(
 }
 
 function buildSaveAction(
-  kind: 'comic' | 'podcast',
+  kind: Extract<KnownSavedItemKind, 'comic' | 'podcast'>,
   itemId: string,
   title: string,
   authors: readonly string[],
@@ -134,8 +136,8 @@ function buildSaveAction(
       ctx.saved.toggle({
         kind,
         itemId,
-        title,
-        authors: [...authors],
+        title: clampText(title, 500),
+        authors: clampList(authors, 20, 200),
         coverUrl,
       }),
   };
@@ -227,12 +229,18 @@ export const libraryAdapter: TitleActionAdapter = {
       if (!unwrapped) return [];
       const { book, series } = unwrapped;
       const items: TitleActionItem[] = [buildDownloadAction(book.title, book.downloadUrl)];
-      if (canReport) {
-        const creator = series?.authors[0] ?? series?.publisher ?? null;
+      // Issues are filed against the series: the Issues page and the server's cover both key on it.
+      if (canReport && series) {
+        const creator = series.authors[0] ?? series.publisher ?? null;
         items.push(
           buildReportAction(['row-tools'], () =>
             ctx.openReportIssue(
-              buildComicReport(target.id, book.title, creator, book.coverUrl ?? series?.coverUrl),
+              buildComicReport(
+                `${series.sourceId}:${series.id}`,
+                `${series.title} · ${book.title}`,
+                creator,
+                sameOriginPoster(book.coverUrl) ?? series.coverUrl,
+              ),
             ),
           ),
         );
@@ -269,11 +277,16 @@ export const libraryAdapter: TitleActionAdapter = {
       const items: TitleActionItem[] = [
         buildDownloadAction(episode.title, episode.downloadUrl, ['row-tools']),
       ];
-      if (canReport) {
+      if (canReport && podcast) {
         items.push(
           buildReportAction(['row-tools'], () =>
             ctx.openReportIssue(
-              buildPodcastReport(target.id, episode.title, podcast?.author, podcast?.coverUrl),
+              buildPodcastReport(
+                `${podcast.sourceId}:${podcast.id}`,
+                `${podcast.title} · ${episode.title}`,
+                podcast.author,
+                podcast.coverUrl,
+              ),
             ),
           ),
         );

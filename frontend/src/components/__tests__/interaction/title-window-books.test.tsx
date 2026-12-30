@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AudiobookItem,
@@ -414,5 +414,122 @@ describe('BookDetailModal and AudiobookDetailModal interactions', () => {
       ).toBe(true);
     });
     expect(await screen.findByRole('button', { name: 'Save audiobook' })).toBeTruthy();
+  });
+});
+
+function inWindowProviders(node: JSX.Element): JSX.Element {
+  return (
+    <FeaturesProvider available={new Set(['books', 'audiobooks'])}>
+      <TitleActionsProvider
+        csrfToken="csrf-1"
+        userId={1}
+        username="alice"
+        isAdmin={false}
+        navigate={vi.fn()}
+        initialSavedItems={[]}
+        initialQuotas={[]}
+        skipFetch
+      >
+        {node}
+      </TitleActionsProvider>
+    </FeaturesProvider>
+  );
+}
+
+/** The window's action buttons in order, by slot: a slot's label may change, its place may not. */
+function actionSlots(): string[] {
+  const row = screen.getByRole('dialog').querySelector('[data-action-surface="window"]');
+  return Array.from(row?.querySelectorAll('button, a') ?? []).map((el) =>
+    (el.getAttribute('aria-label') ?? '').replace(
+      /^(Checking library…|Request audiobook|Request ebook|Request eBook)$/,
+      'request slot',
+    ),
+  );
+}
+
+describe('book window buttons while the library lookup is pending', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const discover = (ebookPending: boolean, audiobookPending: boolean): JSX.Element =>
+    inWindowProviders(
+      <BookRequestModal
+        book={SAMPLE_DISCOVER_BOOK}
+        csrfToken="csrf-1"
+        ebookLookupPending={ebookPending}
+        audiobookLookupPending={audiobookPending}
+        onClose={vi.fn()}
+      />,
+    );
+
+  it('keeps the request menu open and the button order when the lookup answers', async () => {
+    const { user, rerender } = renderWithProviders(discover(false, true));
+    const before = actionSlots();
+
+    await user.click(screen.getByRole('button', { name: 'More request options' }));
+    const checking = await screen.findByRole('menuitem', { name: 'Checking library…' });
+    expect((checking as HTMLButtonElement).disabled).toBe(true);
+
+    rerender(discover(false, false));
+
+    const item = screen.getByRole('menuitem', { name: 'Request audiobook' });
+    expect((item as HTMLButtonElement).disabled).toBe(false);
+    expect(actionSlots()).toEqual(before);
+  });
+
+  it('holds the main button slot when the second format answers first', () => {
+    const { rerender } = renderWithProviders(discover(true, true));
+    const before = actionSlots();
+
+    rerender(discover(true, false));
+    expect(actionSlots()).toEqual(before);
+    const main = screen.getByRole('button', { name: 'Checking library…' }) as HTMLButtonElement;
+    expect(main.disabled).toBe(true);
+    expect(main.getAttribute('aria-busy')).toBe('true');
+
+    rerender(discover(false, false));
+    expect(actionSlots()).toEqual(before);
+    expect(screen.getByRole('button', { name: 'Request eBook' })).toBeTruthy();
+  });
+
+  it.each([
+    {
+      name: 'library ebook',
+      request: 'Request audiobook',
+      window: (pending: boolean) => (
+        <BookDetailModal
+          book={SAMPLE_BOOK}
+          onClose={vi.fn()}
+          csrfToken="csrf-1"
+          audiobookLookupPending={pending}
+        />
+      ),
+    },
+    {
+      name: 'library audiobook',
+      request: 'Request ebook',
+      window: (pending: boolean) => (
+        <AudiobookDetailModal
+          item={SAMPLE_AUDIOBOOK}
+          onClose={vi.fn()}
+          csrfToken="csrf-1"
+          ebookLookupPending={pending}
+        />
+      ),
+    },
+  ])('$name: the missing-format button has its place from the first render', (c) => {
+    const { rerender } = renderWithProviders(inWindowProviders(c.window(true)));
+    const before = actionSlots();
+    const checking = screen.getByRole('button', { name: 'Checking library…' }) as HTMLButtonElement;
+    expect(checking.disabled).toBe(true);
+
+    rerender(inWindowProviders(c.window(false)));
+
+    expect(actionSlots()).toEqual(before);
+    expect((screen.getByRole('button', { name: c.request }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
   });
 });

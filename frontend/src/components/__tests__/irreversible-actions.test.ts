@@ -157,12 +157,12 @@ function fixtureTargets(): readonly TitleActionTarget[] {
     }),
     savedBookActionTarget(
       {
-        bookId: 42,
+        kind: 'book',
+        itemId: '42',
         title: 'Dune',
         authors: ['Frank Herbert'],
-        hasCover: false,
-        formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
-        createdAt: '2026-01-01T00:00:00Z',
+        coverUrl: null,
+        savedAt: '2026-01-01T00:00:00Z',
       },
       'book',
     ),

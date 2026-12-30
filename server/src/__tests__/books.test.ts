@@ -9,7 +9,7 @@ import {
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { openDatabase, upsertUser } from '../db/index.js';
-import { createSession, CSRF_HEADER_NAME, SESSION_COOKIE_NAME } from '../security/sessions.js';
+import { createSession, SESSION_COOKIE_NAME } from '../security/sessions.js';
 import { createCalibreWebClient, parseOpdsFeed } from '../providers/index.js';
 
 const SAMPLE_OPDS_XML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -309,7 +309,7 @@ describe('/api/books routes', () => {
     expect(badIdRes.statusCode).toBe(400);
   });
 
-  it('tracks per-user bookmarks and download history cleanly with CSRF and user isolation', async () => {
+  it('tracks per-user download history', async () => {
     const fakeEpub = Buffer.from('PK\x03\x04fake-epub-content');
     const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(fakeEpub, {
@@ -321,31 +321,7 @@ describe('/api/books routes', () => {
       }),
     );
 
-    const { app: server, sessionCookie, csrfToken } = await setupBooksApp(mockFetch);
-
-    // Bookmark requires CSRF
-    const noCsrf = await server.inject({
-      method: 'POST',
-      url: '/api/books/bookmarks',
-      headers: { cookie: sessionCookie },
-      payload: { bookId: 42, title: 'Dune', authors: ['Frank Herbert'], hasCover: true },
-    });
-    expect(noCsrf.statusCode).toBe(403);
-
-    // Save bookmark
-    const saveRes = await server.inject({
-      method: 'POST',
-      url: '/api/books/bookmarks',
-      headers: { cookie: sessionCookie, [CSRF_HEADER_NAME]: csrfToken },
-      payload: {
-        bookId: 42,
-        title: 'Dune',
-        authors: ['Frank Herbert'],
-        hasCover: true,
-        formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
-      },
-    });
-    expect(saveRes.statusCode).toBe(201);
+    const { app: server, sessionCookie } = await setupBooksApp(mockFetch);
 
     // Download records history automatically
     const dlRes = await server.inject({
@@ -355,7 +331,7 @@ describe('/api/books routes', () => {
     });
     expect(dlRes.statusCode).toBe(200);
 
-    // Activity reflects both bookmark and download for alice
+    // Activity reflects the download for alice
     const actRes = await server.inject({
       method: 'GET',
       url: '/api/books/activity',
@@ -363,31 +339,9 @@ describe('/api/books routes', () => {
     });
     expect(actRes.statusCode).toBe(200);
     const activity = BookActivityResponseSchema.parse(actRes.json());
-    expect(activity.bookmarks).toHaveLength(1);
-    expect(activity.bookmarks[0]?.bookId).toBe(42);
     expect(activity.downloads).toHaveLength(1);
     expect(activity.downloads[0]?.title).toBe('Dune');
     expect(activity.downloads[0]?.format).toBe('epub');
-
-    // Remove bookmark
-    const delRes = await server.inject({
-      method: 'DELETE',
-      url: '/api/books/bookmarks/42',
-      headers: { cookie: sessionCookie, [CSRF_HEADER_NAME]: csrfToken },
-    });
-    expect(delRes.statusCode).toBe(200);
-
-    const actAfterDel = BookActivityResponseSchema.parse(
-      (
-        await server.inject({
-          method: 'GET',
-          url: '/api/books/activity',
-          headers: { cookie: sessionCookie },
-        })
-      ).json(),
-    );
-    expect(actAfterDel.bookmarks).toHaveLength(0);
-    expect(actAfterDel.downloads).toHaveLength(1);
   });
 
   it('returns parsed Calibre-Web shelves and series, fetches collection books, and validates params', async () => {
