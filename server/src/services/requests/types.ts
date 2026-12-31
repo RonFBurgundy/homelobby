@@ -136,6 +136,14 @@ export interface RequestSource extends FeatureScoped {
   itemFeatureIds?(item: SourceRecentRequestItem): readonly string[];
   /** Most recently modified requests across all users, in ONE upstream call. Omit to opt out of the status watcher. */
   listForWatch?(ctx: RequestWatchContext): Promise<WatchedRequest[]>;
+  /**
+   * Optional: the viewer's own all-time request count, `null` when unknown.
+   * Must count only the viewer's requests, never another user's.
+   */
+  countForViewer?(ctx: {
+    readonly viewer: AuthUser;
+    readonly log: RequestSourceLogger;
+  }): Promise<number | null>;
   /** Items without `sourceId`: the feed stamps it with this source's `id`. */
   listRecent(ctx: RequestSourceContext): Promise<SourceRecentRequestItem[]>;
   /**

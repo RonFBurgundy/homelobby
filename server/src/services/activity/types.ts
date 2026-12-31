@@ -31,7 +31,10 @@ export interface ActivitySource {
   ): Promise<ActivitySourceItem[]>;
   /**
    * Optional: exact all-time totals of `user`'s own activity (over what the source retains).
-   * When present, the summary uses these instead of counting fetched rows.
+   * A returned `(kind, serviceSlug)` pair is exact, and a zero count is meaningful. Every
+   * `serviceSlug` that appears in the rows is taken from these totals alone, so a source
+   * returning one must report all of its non-zero kinds for it. Fetched items of any
+   * `serviceSlug` not returned are counted instead.
    */
   countByKind?(user: AuthUser): Promise<
     ReadonlyArray<{

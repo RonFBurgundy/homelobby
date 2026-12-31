@@ -60,8 +60,6 @@ interface UserCollectionResult {
   readonly items: ActivityItem[];
   readonly sources: ActivitySourceStatus[];
   readonly counts: SourceCount[];
-  /** Ids of the sources whose `countByKind` succeeded for this user. */
-  readonly countedSourceIds: string[];
 }
 
 class ActivitySourceTimeoutError extends Error {
@@ -118,24 +116,26 @@ function filterAndSortItems(
   return stamped.map((entry) => entry.item);
 }
 
-function countedKey(userId: number, sourceId: string): string {
-  return `${userId}\0${sourceId}`;
+function countedKey(userId: number, sourceId: string, serviceSlug: string): string {
+  return `${userId}\0${sourceId}\0${serviceSlug}`;
 }
 
 /**
- * Summarises `items` plus exact `counts`. Items from a source that was counted for that user
- * (`countedKeys`) are left out, so nothing is counted twice.
+ * Summarises `items` plus exact `counts`. Items whose user, source and service have an exact
+ * total (including zero) are left out, so nothing is counted twice.
  */
 function buildSummary(
   items: readonly ActivityItem[],
   counts: readonly SourceCount[],
-  countedKeys: ReadonlySet<string>,
   kindSet: ReadonlySet<ActivityKind> | null,
   serviceSet: ReadonlySet<string> | null,
 ): ActivitySummary {
   const kindCounts = new Map<ActivityKind, number>();
   const serviceCounts = new Map<string, number>();
   const userCounts = new Map<number, { user: ActivityUser; count: number }>();
+  const countedKeys = new Set(
+    counts.map((entry) => countedKey(entry.user.id, entry.sourceId, entry.serviceSlug)),
+  );
   let total = 0;
 
   function add(kind: ActivityKind, serviceSlug: string, user: ActivityUser, count: number): void {
@@ -151,7 +151,7 @@ function buildSummary(
   }
 
   for (const item of items) {
-    if (countedKeys.has(countedKey(item.user.id, item.sourceId))) continue;
+    if (countedKeys.has(countedKey(item.user.id, item.sourceId, item.serviceSlug))) continue;
     add(item.kind, item.serviceSlug, item.user, 1);
   }
   for (const entry of counts) {
@@ -217,7 +217,7 @@ export function createActivityService(options: CreateActivityServiceOptions): Ac
     kinds: readonly ActivityKind[] | undefined,
   ): Promise<UserCollectionResult> {
     const activityUser = toActivityUser(user);
-    const [settled, counted] = await Promise.all([
+    const [settled, counts] = await Promise.all([
       Promise.allSettled(
         sources.map((source) =>
           withTimeout(
@@ -255,22 +255,20 @@ export function createActivityService(options: CreateActivityServiceOptions): Ac
       statuses.push({ id: source.id, ok: false });
     });
 
-    return { items, sources: statuses, ...counted };
+    return { items, sources: statuses, counts };
   }
 
   async function countForUser(
     user: AuthUser,
     sources: readonly ActivitySource[],
-  ): Promise<Pick<UserCollectionResult, 'counts' | 'countedSourceIds'>> {
+  ): Promise<SourceCount[]> {
     const activityUser = toActivityUser(user);
     const counts: SourceCount[] = [];
-    const countedSourceIds: string[] = [];
     await Promise.all(
       sources.map(async (source) => {
         if (source.countByKind === undefined) return;
         try {
           const rows = await withTimeout(source.id, timeoutMs, source.countByKind(user));
-          countedSourceIds.push(source.id);
           for (const row of rows) {
             counts.push({ ...row, sourceId: source.id, user: activityUser });
           }
@@ -283,7 +281,7 @@ export function createActivityService(options: CreateActivityServiceOptions): Ac
         }
       }),
     );
-    return { counts, countedSourceIds };
+    return counts;
   }
 
   function storeServerCache(key: string, value: ActivityFeedResponse): void {
@@ -303,15 +301,14 @@ export function createActivityService(options: CreateActivityServiceOptions): Ac
         q.services !== undefined && q.services.length > 0 ? new Set<string>(q.services) : null;
 
       const activeSources = selectSources(kindSet);
-      const { items, sources, counts, countedSourceIds } = await collectForUser(
+      const { items, sources, counts } = await collectForUser(
         user,
         activeSources,
         q.limit,
         q.kinds,
       );
       const filtered = filterAndSortItems(items, kindSet, serviceSet);
-      const countedKeys = new Set(countedSourceIds.map((id) => countedKey(user.id, id)));
-      const summary = buildSummary(filtered, counts, countedKeys, kindSet, serviceSet);
+      const summary = buildSummary(filtered, counts, kindSet, serviceSet);
 
       return {
         scope: 'user',
@@ -362,13 +359,10 @@ export function createActivityService(options: CreateActivityServiceOptions): Ac
       const mergedItems: ActivityItem[] = [];
       const sourceOk = new Map<string, boolean>();
       const counts: SourceCount[] = [];
-      const countedKeys = new Set<string>();
 
-      for (const [index, result] of results.entries()) {
-        const target = users[index];
-        if (result === undefined || target === undefined) continue;
+      for (const result of results) {
+        if (result === undefined) continue;
         counts.push(...result.counts);
-        for (const id of result.countedSourceIds) countedKeys.add(countedKey(target.id, id));
         for (const status of result.sources) {
           const prev = sourceOk.get(status.id);
           sourceOk.set(status.id, prev === undefined ? status.ok : prev && status.ok);
@@ -386,7 +380,7 @@ export function createActivityService(options: CreateActivityServiceOptions): Ac
         ok,
       }));
       const filtered = filterAndSortItems(mergedItems, kindSet, serviceSet);
-      const summary = buildSummary(filtered, counts, countedKeys, kindSet, serviceSet);
+      const summary = buildSummary(filtered, counts, kindSet, serviceSet);
 
       const response: ActivityFeedResponse = {
         scope: 'server',

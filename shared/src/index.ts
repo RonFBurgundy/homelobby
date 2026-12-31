@@ -1741,6 +1741,8 @@ export const WatchHistoryResponseSchema = z.discriminatedUnion('configured', [
     configured: z.literal(true),
     items: z.array(WatchHistoryItemSchema),
     hasMore: z.boolean(),
+    /** All-time plays for this user, when the upstream reports it. */
+    total: z.number().int().nonnegative().optional(),
   }),
 ]);
 export type WatchHistoryResponse = z.infer<typeof WatchHistoryResponseSchema>;

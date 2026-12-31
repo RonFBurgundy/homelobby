@@ -63,6 +63,7 @@ heading becomes the version and date.
 
 - Setup steps on the Stats page only list services this server offers. Comic, podcast, audiobook player and e-reader steps no longer show when those aren't set up.
 - Watchlist and saved activity now shows on the Stats page for everyone, including people whose watchlist syncs to Plex, and server totals are no longer capped per person.
+- Watched and requested totals on the Stats page are exact for Tautulli, Seerr, Ombi and book requests instead of counting only each person's recent history.
 - Changing the activity filters on the Stats page only changes the activity list, not the summary above it, and the page no longer jumps while it updates.
 - The filter button stays in place on Music Playlists, Mixes and Concerts and says there is nothing to filter.
 - Status lights on artwork, like In library, are larger and easier to see on bright covers.

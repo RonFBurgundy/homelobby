@@ -4,6 +4,7 @@ import {
   isSameRequestedWork,
 } from '@homelobby/shared';
 import {
+  countBookRequestsForUser,
   listAllBookRequests,
   listBookRequestsForUser,
   listOpenBookRequestsForUser,
@@ -61,6 +62,9 @@ export function createBooksRequestSource(deps: {
           isbn: r.isbn,
         },
       }));
+    },
+    async countForViewer({ viewer }) {
+      return countBookRequestsForUser(db, viewer.id);
     },
     async findViewerRequest({ viewer, target }) {
       const kind = target.mediaType === 'audiobook' ? 'audiobook' : 'ebook';

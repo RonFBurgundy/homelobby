@@ -110,6 +110,14 @@ export function countBookRequestsSince(
   return row?.n ?? 0;
 }
 
+/** All of a user's book requests of every kind and status (what `listBookRequestsForUser` pages over). */
+export function countBookRequestsForUser(db: Database.Database, userId: number): number {
+  const row = db
+    .prepare<[number], { n: number }>('SELECT COUNT(*) AS n FROM book_requests WHERE user_id = ?')
+    .get(userId);
+  return row?.n ?? 0;
+}
+
 export function listBookRequestsForUser(
   db: Database.Database,
   user: AuthUser,

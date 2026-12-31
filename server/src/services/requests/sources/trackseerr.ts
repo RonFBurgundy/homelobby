@@ -23,6 +23,8 @@ const requestStatusRegistry = createDefaultRequestStatusRegistry();
 
 const SINGLE_PREFIX = 'music:';
 const GROUP_PREFIX = 'music-group:';
+/** TrackSeerr's largest page. */
+const COUNT_PAGE_SIZE = 200;
 
 function groupKey(record: MusicRequestRecord, groupId: string): string {
   return `${record.userId ?? ''}|${groupId}`;
@@ -232,6 +234,13 @@ export function createTrackseerrRequestSource(deps: {
         });
       }
       return items;
+    },
+    async countForViewer({ viewer }) {
+      // TrackSeerr's `total` spans every user for admins and request managers, so it is never used
+      // as the count. Only a page that holds the whole list gives an exact one.
+      const result = await trackseerr.listRequests(viewer, { page: 1, pageSize: COUNT_PAGE_SIZE });
+      if (result.hasMore) return null;
+      return result.requests.filter((r) => r.requestedByViewer === true).length;
     },
     async findViewerRequest({ viewer, target }) {
       const { requests } = await trackseerr.listRequests(viewer);

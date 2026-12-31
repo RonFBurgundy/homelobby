@@ -344,6 +344,10 @@ export function createTautulliClient(options: CreateTautulliClientOptions): Taut
         configured: true,
         items,
         hasMore: start + parsed.data.length < parsed.recordsFiltered,
+        // A missing recordsFiltered parses as 0: never report a total smaller than the rows returned.
+        ...(parsed.recordsFiltered >= start + parsed.data.length || parsed.data.length === 0
+          ? { total: Math.floor(parsed.recordsFiltered) }
+          : {}),
       });
     },
 

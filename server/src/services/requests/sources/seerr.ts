@@ -71,6 +71,10 @@ export function createSeerrRequestSource(deps: { readonly seerr: MediaRequestPro
         book: null,
       }));
     },
+    async countForViewer({ viewer }) {
+      const result = await seerr.listRequests(viewer, { allUsers: false, take: 1 });
+      return result.totalResults;
+    },
     async findViewerRequest({ viewer, target }) {
       const mediaType = MediaRequestTypeSchema.safeParse(target.mediaType);
       const mediaId = Number(target.externalIds[0]);

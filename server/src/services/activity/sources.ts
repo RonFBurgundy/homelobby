@@ -6,8 +6,9 @@ import {
   type AuthUser,
 } from '@homelobby/shared';
 import { listActivityEventsForUser } from '../../db/activityEvents.js';
-import type { FeatureGate } from '../features/visibility.js';
+import { filterVisible, type FeatureGate } from '../features/visibility.js';
 import { buildRecentFeed } from '../requests/feed.js';
+import { redactLogError } from '../requests/redact.js';
 import type { RequestSourceLogger, RequestSourceRegistry } from '../requests/types.js';
 import type { PersonalStatsSourceRegistry } from '../stats/types.js';
 import type { ActivitySource, ActivitySourceItem } from './types.js';
@@ -117,9 +118,7 @@ export function createLocalActivitySource({
     async countByKind(user) {
       const counts: Array<{ kind: ActivityKind; serviceSlug: string; count: number }> = [];
       const downloads = countDownloads.get(user.id)?.count ?? 0;
-      if (downloads > 0) {
-        counts.push({ kind: 'downloaded', serviceSlug: 'homelobby', count: downloads });
-      }
+      counts.push({ kind: 'downloaded', serviceSlug: 'homelobby', count: downloads });
       for (const row of countEvents.all(user.id)) {
         const parsedKind = ActivityKindSchema.safeParse(row.kind);
         if (!parsedKind.success) continue;
@@ -168,6 +167,29 @@ export function createRequestActivitySource({
         occurredAt: item.createdAt,
       }));
     },
+    async countByKind(user) {
+      const countable = filterVisible(features, requestSources.list(), user).filter((source) =>
+        source.isConfigured(),
+      );
+      const rows = await Promise.all(
+        countable.map(async (source) => {
+          if (source.countForViewer === undefined) return null;
+          try {
+            const count = await source.countForViewer({ viewer: user, log });
+            return count === null
+              ? null
+              : { kind: 'requested' as const, serviceSlug: source.id, count };
+          } catch (err) {
+            log.warn(
+              { sourceId: source.id, err: redactLogError(err) },
+              'Request source count failed; counting fetched requests instead',
+            );
+            return null;
+          }
+        }),
+      );
+      return rows.filter((row) => row !== null);
+    },
   };
 }
 
@@ -178,15 +200,16 @@ export interface CreateWatchActivitySourceOptions {
 export function createWatchActivitySource({
   personalStats,
 }: CreateWatchActivitySourceOptions): ActivitySource {
+  const sourceFor = (user: AuthUser) =>
+    personalStats.list().find((candidate) => candidate.isConfigured() && candidate.handles(user));
+
   return {
     id: 'watch',
     serviceSlug: 'homelobby',
     kinds: ['watched'],
     isConfigured: () => personalStats.list().some((source) => source.isConfigured()),
     async list(user, { limit }): Promise<ActivitySourceItem[]> {
-      const source = personalStats
-        .list()
-        .find((candidate) => candidate.isConfigured() && candidate.handles(user));
+      const source = sourceFor(user);
       if (source === undefined) return [];
 
       const history = await source.provider.getHistoryForUser(user, {
@@ -208,6 +231,13 @@ export function createWatchActivitySource({
           item.percentComplete >= 90 ? null : `${Math.round(item.percentComplete)}% watched`,
         occurredAt: item.date,
       }));
+    },
+    async countByKind(user) {
+      const source = sourceFor(user);
+      if (source === undefined) return [];
+      const history = await source.provider.getHistoryForUser(user, { start: 0, length: 1 });
+      if (!history.configured || history.total === undefined) return [];
+      return [{ kind: 'watched', serviceSlug: source.serviceSlug, count: history.total }];
     },
   };
 }

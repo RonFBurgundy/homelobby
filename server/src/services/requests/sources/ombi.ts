@@ -108,6 +108,12 @@ export function createOmbiRequestSource(deps: { readonly ombi: OmbiClient }): Re
       });
     },
 
+    async countForViewer({ viewer }) {
+      const lookup = await ombi.lookupUser(viewer);
+      if (lookup.kind !== 'linked') return 0;
+      // Ombi has no paging here: the owner-scoped list is complete.
+      return (await ombi.listRequests(lookup.user.userName)).length;
+    },
     async findViewerRequest({ viewer, target }) {
       const lookup = await ombi.lookupUser(viewer);
       if (lookup.kind !== 'linked') return null;
