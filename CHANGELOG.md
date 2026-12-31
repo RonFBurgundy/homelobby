@@ -13,6 +13,7 @@ heading becomes the version and date.
 
 ### Added
 
+- Descriptions in title and person windows are larger and brighter, and books with many genres show the first eight with a button for the rest.
 - The filter button now stays in place while a page loads, so the other tools no longer shift around. Open it early and it says it is still loading.
 - The Watchlist page updates a card as soon as you request or cancel from it.
 - Discover can filter podcasts by genre, and the Music "In my library" filter now counts artists you own music by and tracks whose album you own.
@@ -31,6 +32,8 @@ heading becomes the version and date.
 - Windows stack: opening a person from a movie, or a movie from a person, opens on top, and Back or the X takes you back to where you were.
 - Concerts near you is now a row on Discover and the Music tab. Open a show to save it, add it to your calendar, get tickets or go to the artist.
 - The eye now filters the Discover feeds too: pick a type on All, genre and what's in your library on Music, what's in your library on Books and Audiobooks, and genre on Comics.
+- A book's series opens in its own window on top, like authors do, and Back or X returns you to the book.
+- Setup steps on the Stats page each have a button that opens the matching guide or account setting.
 
 ### Changed
 
@@ -58,6 +61,11 @@ heading becomes the version and date.
 
 ### Fixed
 
+- Setup steps on the Stats page only list services this server offers. Comic, podcast, audiobook player and e-reader steps no longer show when those aren't set up.
+- Watchlist and saved activity now shows on the Stats page for everyone, including people whose watchlist syncs to Plex, and server totals are no longer capped per person.
+- Changing the activity filters on the Stats page only changes the activity list, not the summary above it, and the page no longer jumps while it updates.
+- The filter button stays in place on Music Playlists, Mixes and Concerts and says there is nothing to filter.
+- Status lights on artwork, like In library, are larger and easier to see on bright covers.
 - Book requests are matched to the right book: titles in non-Latin scripts and titles that differ only after a colon no longer count as the same book.
 - People without access to a library no longer see its titles through genre lists or "also in another format" hints.
 - Back closes the filter menu on phones, and returns to the Saved page after See all.

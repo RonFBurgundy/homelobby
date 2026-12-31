@@ -62,6 +62,13 @@ const SUB_TABS: ReadonlyArray<{
   { id: 'concerts', label: 'Concerts' },
 ];
 
+/** The eye stays in the tool row on every tab; these pages have nothing to filter. */
+const NO_FILTERS_MESSAGE: Record<PanelTab, string> = {
+  playlists: 'Playlists have no filters.',
+  mixes: 'Mixes have no filters.',
+  concerts: 'Concerts have no filters.',
+};
+
 type UnavailableReason = 'checking' | 'unlinked' | 'unconfigured' | 'unknown';
 
 /**
@@ -477,6 +484,8 @@ export function TrackseerrRequestsPanel({
           onRefresh={state.refresh}
           refreshing={refreshing}
           refreshLabel="Refresh music"
+          filtersState="empty"
+          filtersEmptyMessage={NO_FILTERS_MESSAGE[activeTab]}
         />
       </div>
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OnboardingActionSchema } from './onboardingAction.js';
 
 const SERVICE_SLUG_REGEX = /^[a-z][a-z0-9_-]{0,39}$/;
 
@@ -117,6 +118,16 @@ export type AdminActivityUsersResponse = z.infer<typeof AdminActivityUsersRespon
 export const SetupStateSchema = z.enum(['done', 'dismissed', 'todo']);
 export type SetupState = z.infer<typeof SetupStateSchema>;
 
+/** What completes a setup item: an onboarding action, or a named in-app page (`account:ereaders`). */
+export const SetupActionSchema = z.discriminatedUnion('type', [
+  ...OnboardingActionSchema.options,
+  z.object({
+    type: z.literal('page'),
+    target: z.string().min(1).max(120).regex(/^[a-z0-9-]+(:[a-z0-9-]+)?$/),
+  }),
+]);
+export type SetupAction = z.infer<typeof SetupActionSchema>;
+
 export const SetupItemSchema = z.object({
   id: z.string().min(1),
   sourceId: z.string(),
@@ -125,6 +136,7 @@ export const SetupItemSchema = z.object({
   state: SetupStateSchema,
   detail: z.string().nullable(),
   at: z.string().nullable(),
+  action: SetupActionSchema.nullable(),
 });
 export type SetupItem = z.infer<typeof SetupItemSchema>;
 

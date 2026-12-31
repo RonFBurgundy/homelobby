@@ -20,6 +20,7 @@ const StatsView = lazyPageView('stats', () =>
 
 const statsMemory = createPageMemory<UserStatsResponse>('stats');
 const viewingMemory = createPageMemory<'server' | number>('stats:viewing');
+const EMPTY_FILTERS: ActivityFilters = {};
 
 export function resolveViewingTarget(
   isAdmin: boolean,
@@ -77,6 +78,7 @@ function StatsPage({ ctx }: { readonly ctx: PageContext }): JSX.Element {
   });
   const usersState = useActivityUsers(ctx.isAdmin);
   const activityState = useActivity(activityScope, filters);
+  const summaryState = useActivity(activityScope, EMPTY_FILTERS);
   const setupState = useSetup(activityScope);
 
   const handleViewingChange = useCallback(
@@ -117,11 +119,13 @@ function StatsPage({ ctx }: { readonly ctx: PageContext }): JSX.Element {
       users={usersState.users}
       onViewingChange={handleViewingChange}
       activity={activityState}
+      summary={summaryState}
       setup={setupState}
       filters={filters}
       onFiltersChange={setFilters}
       target={target}
       serviceNames={serviceNames}
+      onNavigate={ctx.navigate}
     />
   );
 }

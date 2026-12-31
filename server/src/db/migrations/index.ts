@@ -56,6 +56,7 @@ import { migration as m066 } from './066_issue_target_hints.js';
 import { migration as m067 } from './067_user_activity_events.js';
 import { migration as m068 } from './068_book_bookmarks_to_saved_items.js';
 import { migration as m069 } from './069_library_title_index_author_key.js';
+import { migration as m070 } from './070_activity_events_backfill.js';
 import type { Migration } from './types.js';
 
 export type { Migration } from './types.js';
@@ -119,4 +120,5 @@ export const MIGRATIONS: readonly Migration[] = [
   m067,
   m068,
   m069,
+  m070,
 ];

@@ -684,7 +684,9 @@ describe('Music playlists inside the Discover tool row', () => {
     expect(toolRow().contains(add)).toBe(false);
     expect(toolRow().contains(link)).toBe(false);
     expect(screen.getAllByRole('button', { name: /^Refresh/ })).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: /^View options/ })).toBeNull();
+    expect(
+      within(toolRow()).getAllByRole('button', { name: /^View options/ }),
+    ).toHaveLength(1);
 
     const tabs = screen.getByRole('tablist', { name: 'TrackSeerr sections' });
     expect(within(tabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([

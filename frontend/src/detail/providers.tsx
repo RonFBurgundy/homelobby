@@ -54,6 +54,7 @@ import {
   requestItemFromSeed,
   seerrRef,
 } from './refs';
+import { createBookSeriesProvider } from './bookSeriesProvider';
 import { createPeopleProvider } from './peopleProvider';
 import { requestDiscoveryMusicItem } from './requestMusicItem';
 import { findRequestSource, type RequestDetailSource } from './requestSources';
@@ -1054,6 +1055,7 @@ export function createDefaultDetailRegistry(
   registry.register(createComicsProvider());
   registry.register(createPodcastsProvider());
   registry.register(createPeopleProvider());
+  registry.register(createBookSeriesProvider());
   registry.register(createConcertsProvider(resolved));
   return registry;
 }

@@ -764,6 +764,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const collect = createCollectService({
     db,
     kinds: options.collectKinds ?? SAVED_ITEM_KINDS,
+    log: app.log,
   });
   featureService = features;
   const coreFetches: Readonly<Record<string, typeof fetch | undefined>> = {
@@ -1007,7 +1008,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const setupRegistry = createSetupSourceRegistry();
   setupRegistry.register(createOnboardingSetupSource({ onboarding: onboardingService }));
   setupRegistry.register(createLinkedAccountsSetupSource({ db }));
-  setupRegistry.register(createLocalSetupSource({ db }));
+  setupRegistry.register(createLocalSetupSource({ db, features }));
   for (const source of options.extraSetupSources ?? []) {
     setupRegistry.register(source);
   }

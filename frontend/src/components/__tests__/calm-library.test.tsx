@@ -189,6 +189,12 @@ describe('calm-library: StatusView, StatsView, UpgradesView, GuidesView, LoginVi
         error: null,
         refresh: vi.fn(async () => undefined),
       },
+      summary: {
+        data: null,
+        loading: false,
+        error: null,
+        refresh: vi.fn(async () => undefined),
+      },
       filters: {},
       onFiltersChange: vi.fn(),
       target: null,

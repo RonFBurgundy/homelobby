@@ -151,7 +151,7 @@ describe('every page keeps its filters in the eye', () => {
     expect(link.getAttribute('href')).toBe('https://trackseerr.example/');
     expect(screen.getByRole('button', { name: 'Add playlist' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /^Refresh/ })).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: /^View options/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^View options/ })).toHaveLength(1);
 
     await user.click(screen.getByRole('tab', { name: 'Mixes' }));
 

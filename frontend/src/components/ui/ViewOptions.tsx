@@ -14,6 +14,8 @@ export type ViewOptionsState = 'ready' | 'loading' | 'empty';
 export interface ViewOptionsButtonProps {
   /** The key is always drawn; this only decides what the popover holds. Defaults to `ready`. */
   readonly state?: ViewOptionsState;
+  /** Popover text when `state` is `empty`. */
+  readonly emptyMessage?: string;
   /** Accessible name of the key and of the popover. */
   readonly label?: string;
   /** Filters narrowing the page right now; lights the key when above zero. */
@@ -27,6 +29,7 @@ export function ViewOptionsButton({
   label = 'View options',
   activeCount = 0,
   state = 'ready',
+  emptyMessage = 'Nothing to filter here yet.',
   children,
 }: ViewOptionsButtonProps): JSX.Element {
   const [open, setOpen] = useState<boolean>(false);
@@ -151,9 +154,7 @@ export function ViewOptionsButton({
                 <span>Loading filters…</span>
               </div>
             ) : state === 'empty' ? (
-              <p className="py-4 text-center text-xs text-ink-secondary">
-                Nothing to filter here yet.
-              </p>
+              <p className="py-4 text-center text-xs text-ink-secondary">{emptyMessage}</p>
             ) : typeof children === 'function' ? (
               children(close)
             ) : (

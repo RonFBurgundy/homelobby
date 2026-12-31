@@ -14,6 +14,7 @@ import {
   recordWatchlistImport,
   removeWatchlistItem,
 } from '../../db/watchlistItems.js';
+import { recordActivityEvent } from '../../db/activityEvents.js';
 import type { MediaAvailabilityService } from '../mediaAvailability/service.js';
 import type { MediaBackendRegistry } from '../mediaBackends/types.js';
 import {
@@ -415,7 +416,37 @@ export function createWatchlistService(options: CreateWatchlistServiceOptions): 
       throw new WatchlistReadOnlyError();
     }
     await prepare(user);
-    await runWithFallback(user, (a) => a.add(user, input));
+    const { adapter } = await runWithFallback(user, (a) => a.add(user, input));
+    recordWatchlisted(user, adapter, input);
+  }
+
+  /** Records the add in the activity events, whichever adapter holds the item. Never fails the add. */
+  function recordWatchlisted(
+    user: AuthUser,
+    adapter: WatchlistAdapter,
+    input: WatchlistMutation,
+  ): void {
+    try {
+      recordActivityEvent(db, {
+        userId: user.id,
+        kind: 'watchlisted',
+        serviceSlug: adapter.id === local.id ? 'homelobby' : adapter.id,
+        mediaType: input.mediaType,
+        itemId: `${input.mediaType}:${input.tmdbId}`,
+        title: fallbackTitleFor({
+          mediaType: input.mediaType,
+          tmdbId: input.tmdbId,
+          title: input.title ?? null,
+          addedAt: null,
+        }),
+        now: now(),
+      });
+    } catch (err) {
+      logger.warn(
+        { userId: user.id, err: err instanceof Error ? err.message : 'Unknown error' },
+        'Watchlist activity event failed',
+      );
+    }
   }
 
   async function remove(

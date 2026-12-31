@@ -1,6 +1,8 @@
+// @vitest-environment happy-dom
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   AdminActivityUser,
   SetupOverviewResponse,
@@ -70,6 +72,8 @@ vi.mock('react', async (importOriginal) => {
   };
 });
 
+import { consumePendingOnboardingGuide } from '../../onboarding/flows';
+import { renderWithProviders } from '../../test/dom';
 import { resolveActivityScope } from '../../pages/builtin/stats';
 import { fetchSetup, fetchSetupOverview } from '../../services/api';
 import { SetupCard, SetupOverview } from '../stats';
@@ -113,6 +117,7 @@ function sampleUserSetup(): UserSetupResponse {
         state: 'done',
         detail: 'bob@example.com',
         at: '2026-12-28T10:00:00Z',
+        action: null,
       },
       {
         id: 'ereader-add',
@@ -122,6 +127,7 @@ function sampleUserSetup(): UserSetupResponse {
         state: 'todo',
         detail: null,
         at: null,
+        action: null,
       },
       {
         id: 'seerr-notify',
@@ -131,6 +137,7 @@ function sampleUserSetup(): UserSetupResponse {
         state: 'dismissed',
         detail: 'Skipped by user',
         at: '2026-12-27T12:00:00Z',
+        action: null,
       },
     ],
     sources: [
@@ -182,6 +189,12 @@ function baseProps(over: Partial<StatsViewProps> = {}): StatsViewProps {
     users: [],
     onViewingChange: vi.fn(),
     activity: {
+      data: null,
+      loading: false,
+      error: null,
+      refresh: vi.fn(async () => undefined),
+    },
+    summary: {
       data: null,
       loading: false,
       error: null,
@@ -281,6 +294,7 @@ describe('Stats setup UI', () => {
               state: 'done',
               detail: null,
               at: null,
+              action: null,
             },
           ],
           sources: [{ id: 'seerr', ok: false }],
@@ -424,7 +438,77 @@ describe('Stats setup UI', () => {
         el.props.className.includes('tape-deck-btn'),
     );
     expect(refreshButtons).toHaveLength(1);
+    // Refresh also reloads highlights through the global fetch; keep it off the network.
+    vi.stubGlobal('fetch', makeFetchMock({ stats: [] }));
     (refreshButtons[0]!.props as { readonly onClick: () => void }).onClick();
     expect(setupRefresh).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('Stats setup item actions', () => {
+  afterEach(() => {
+    cleanup();
+    consumePendingOnboardingGuide();
+    window.location.hash = '';
+  });
+
+  function actionable(): UserSetupResponse {
+    const base = { serviceSlug: 'homelobby', detail: null, at: null } as const;
+    return {
+      items: [
+        {
+          ...base,
+          id: 'onboarding:guide',
+          sourceId: 'onboarding',
+          label: 'Comic readers',
+          state: 'dismissed',
+          action: { type: 'guide', guide: 'comic-readers' },
+        },
+        {
+          ...base,
+          id: 'local:ereader',
+          sourceId: 'homelobby',
+          label: 'E-reader added',
+          state: 'done',
+          action: { type: 'page', target: 'account:ereaders' },
+        },
+        {
+          ...base,
+          id: 'link:seerr',
+          sourceId: 'linked-accounts',
+          label: 'Account linked',
+          state: 'done',
+          action: null,
+        },
+        {
+          ...base,
+          id: 'onboarding:flow',
+          sourceId: 'onboarding',
+          label: 'Unregistered flow',
+          state: 'todo',
+          action: { type: 'flow', flow: 'nobody-registered-this' },
+        },
+      ],
+      sources: [],
+    };
+  }
+
+  it('opens the guide, navigates to the setting, and offers nothing it cannot run', async () => {
+    const onNavigate = vi.fn();
+    const { user } = renderWithProviders(
+      <SetupCard data={actionable()} loading={false} error={null} onNavigate={onNavigate} />,
+    );
+
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: 'Open guide: Comic readers' }));
+    expect(consumePendingOnboardingGuide()).toBe('comic-readers');
+    expect(window.location.hash).toContain('guides');
+    expect(onNavigate).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Open settings: E-reader added' }));
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(onNavigate).toHaveBeenCalledWith('account:ereaders');
   });
 });

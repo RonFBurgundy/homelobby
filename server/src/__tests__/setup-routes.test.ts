@@ -63,6 +63,7 @@ describe('setup status routes', () => {
             state: user.id === alice.id ? 'done' : 'todo',
             detail: null,
             at: null,
+            action: null,
           },
         ];
       },
@@ -123,6 +124,7 @@ describe('setup status routes', () => {
             state: user.id === admin.id ? 'done' : 'todo',
             detail: null,
             at: null,
+            action: null,
           },
           {
             id: 'step-2',
@@ -131,6 +133,7 @@ describe('setup status routes', () => {
             state: 'dismissed',
             detail: null,
             at: null,
+            action: null,
           },
         ];
       },
@@ -199,6 +202,7 @@ describe('setup status routes', () => {
             state: 'todo',
             detail: null,
             at: null,
+            action: null,
           },
         ];
       },
@@ -260,6 +264,7 @@ describe('setup status routes', () => {
             state: 'todo',
             detail: 'Not linked yet',
             at: null,
+            action: null,
           },
         ];
       },
@@ -286,6 +291,7 @@ describe('setup status routes', () => {
       state: 'todo',
       detail: 'Not linked yet',
       at: null,
+      action: null,
     });
   });
 });

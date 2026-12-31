@@ -6,7 +6,7 @@ import {
   type AuthUser,
 } from '@homelobby/shared';
 import { openDatabase, upsertUser } from '../db/index.js';
-import type { FeatureGate } from '../services/features/visibility.js';
+import type { AvailabilityGate } from '../services/features/visibility.js';
 import { upsertIdentity } from '../services/identity/store.js';
 import {
   createOnboardingRegistry,
@@ -159,8 +159,9 @@ describe('setup-status-core', () => {
     // Dismissing a completed card still reports 'done' with at: null.
     recordDismissal(db, alice.id, 'svc.done');
 
-    const features: FeatureGate = {
+    const features: AvailabilityGate = {
       canUse: (ids) => !ids.includes('music'),
+      anyAvailable: (ids) => !ids.includes('music'),
     };
 
     const onboarding = createOnboardingService({
@@ -181,6 +182,7 @@ describe('setup-status-core', () => {
       title: 'Done card',
       state: 'done',
       at: null,
+      action: { type: 'route', route: '#/account' },
     });
 
     const dismissedItem = statuses.find((s) => s.id === 'svc.dismissed');
@@ -200,6 +202,7 @@ describe('setup-status-core', () => {
       title: 'Todo card',
       state: 'todo',
       at: null,
+      action: { type: 'route', route: '#/account' },
     });
   });
 
@@ -295,6 +298,7 @@ describe('setup-status-core', () => {
         state: 'done',
         detail: '2 devices',
         at: '2026-01-12T10:00:00.000Z',
+        action: { type: 'page', target: 'account:ereaders' },
       },
       {
         id: 'local:webhook',
@@ -303,6 +307,7 @@ describe('setup-status-core', () => {
         state: 'done',
         detail: '1 webhook',
         at: '2026-01-11T09:00:00.000Z',
+        action: { type: 'page', target: 'account:notifications' },
       },
       {
         id: 'local:totp',
@@ -311,6 +316,7 @@ describe('setup-status-core', () => {
         state: 'done',
         detail: null,
         at: '2026-01-15T08:00:00.000Z',
+        action: { type: 'page', target: 'account:security' },
       },
     ]);
 
@@ -329,6 +335,7 @@ describe('setup-status-core', () => {
         state: 'todo',
         detail: null,
         at: null,
+        action: { type: 'page', target: 'account:ereaders' },
       },
       {
         id: 'local:totp',
@@ -337,6 +344,7 @@ describe('setup-status-core', () => {
         state: 'todo',
         detail: null,
         at: null,
+        action: { type: 'page', target: 'account:security' },
       },
     ]);
   });
@@ -356,6 +364,7 @@ describe('setup-status-core', () => {
           state: 'dismissed',
           detail: null,
           at: '2026-01-01T00:00:00.000Z',
+          action: null,
         },
         {
           id: 'done-b',
@@ -364,6 +373,7 @@ describe('setup-status-core', () => {
           state: 'done',
           detail: null,
           at: null,
+          action: null,
         },
         {
           id: 'todo-b',
@@ -372,6 +382,7 @@ describe('setup-status-core', () => {
           state: 'todo',
           detail: null,
           at: null,
+          action: null,
         },
         {
           id: 'done-a',
@@ -380,6 +391,7 @@ describe('setup-status-core', () => {
           state: 'done',
           detail: null,
           at: null,
+          action: null,
         },
         {
           id: 'todo-a',
@@ -388,6 +400,7 @@ describe('setup-status-core', () => {
           state: 'todo',
           detail: null,
           at: null,
+          action: null,
         },
         {
           id: 'd-a',
@@ -396,6 +409,7 @@ describe('setup-status-core', () => {
           state: 'dismissed',
           detail: null,
           at: '2026-01-02T00:00:00.000Z',
+          action: null,
         },
       ],
     };
@@ -481,17 +495,18 @@ describe('setup-status-core', () => {
           onboardingCalls += 1;
           if (user.id === alice.id) {
             return [
-              { id: 'a.1', serviceSlug: 'plex', title: 'Plexamp', state: 'done', at: null },
+              { id: 'a.1', serviceSlug: 'plex', title: 'Plexamp', state: 'done', at: null, action: { type: 'guide', guide: 'plexamp' } },
               {
                 id: 'a.2',
                 serviceSlug: 'plex',
                 title: 'Apps',
                 state: 'dismissed',
                 at: '2026-01-01T00:00:00.000Z',
+                action: { type: 'guide', guide: 'plexamp' },
               },
             ];
           }
-          return [{ id: 'a.1', serviceSlug: 'plex', title: 'Plexamp', state: 'todo', at: null }];
+          return [{ id: 'a.1', serviceSlug: 'plex', title: 'Plexamp', state: 'todo', at: null, action: { type: 'guide', guide: 'plexamp' } }];
         },
       },
     });
@@ -561,6 +576,7 @@ describe('setup-status-core', () => {
           state: 'done',
           detail: 'Apple TV',
           at: '2026-02-01T12:00:00.000Z',
+          action: null,
         },
       ],
     };
@@ -584,6 +600,7 @@ describe('setup-status-core', () => {
       state: 'done',
       detail: 'Apple TV',
       at: '2026-02-01T12:00:00.000Z',
+      action: null,
     });
 
     const overviewRes = await service.overview([alice]);
@@ -598,6 +615,109 @@ describe('setup-status-core', () => {
         linkedServices: [],
       },
     ]);
+  });
+
+  it('setup response items carry the effective action for each source', async () => {
+    const db = openTestDb();
+    const alice = seedUser(db, 'alice');
+    const { log } = makeLogger();
+
+    upsertIdentity(db, {
+      userId: alice.id,
+      integration: 'seerr',
+      externalId: 'seerr-1',
+      username: 'alice_seerr',
+    });
+
+    const registry = createOnboardingRegistry({ linkHosts: DEFAULT_ONBOARDING_LINK_HOSTS });
+    registry.register(tpl({ id: 'svc.guide', action: { type: 'guide', guide: 'plexamp' } }));
+    registry.register(tpl({ id: 'svc.overridden' }));
+    saveOverride(db, 'svc.overridden', { action: { type: 'guide', guide: 'comic-readers' } });
+
+    const onboarding = createOnboardingService({ registry, db, providers: {}, log });
+    const service = createSetupService({
+      registry: createSetupSourceRegistry([
+        createOnboardingSetupSource({ onboarding }),
+        createLinkedAccountsSetupSource({ db }),
+        createLocalSetupSource({ db }),
+      ]),
+      log,
+    });
+
+    const response = UserSetupResponseSchema.parse(await service.forUser(alice));
+    const actions = Object.fromEntries(response.items.map((i) => [i.id, i.action]));
+    expect(actions).toEqual({
+      'onboarding:svc.guide': { type: 'guide', guide: 'plexamp' },
+      'onboarding:svc.overridden': { type: 'guide', guide: 'comic-readers' },
+      'link:seerr': null,
+      'local:ereader': { type: 'page', target: 'account:ereaders' },
+      'local:totp': { type: 'page', target: 'account:security' },
+    });
+
+    db.prepare(
+      `INSERT INTO user_webhooks (user_id, label, format, url, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run(alice.id, 'Hook', 'discord', 'https://example.com/hook', '2026-01-11T09:00:00.000Z');
+    const withWebhook = UserSetupResponseSchema.parse(await service.forUser(alice));
+    expect(withWebhook.items.find((i) => i.id === 'local:webhook')?.action).toEqual({
+      type: 'page',
+      target: 'account:notifications',
+    });
+  });
+
+  it('a second integration template is listed only while its feature is available', async () => {
+    const db = openTestDb();
+    const alice = seedUser(db, 'alice');
+    const { log } = makeLogger();
+    const registry = createOnboardingRegistry({ linkHosts: DEFAULT_ONBOARDING_LINK_HOSTS });
+    registry.register(
+      tpl({ id: 'fakeint.start', serviceSlug: 'fakeint', featureIds: ['fakeint'] }),
+    );
+
+    let configured = false;
+    const onboarding = createOnboardingService({
+      registry,
+      db,
+      providers: {},
+      log,
+      features: { canUse: () => true, anyAvailable: () => configured },
+    });
+    const service = createSetupService({
+      registry: createSetupSourceRegistry([createOnboardingSetupSource({ onboarding })]),
+      log,
+    });
+
+    expect((await service.forUser(alice)).items).toEqual([]);
+    configured = true;
+    expect((await service.forUser(alice)).items.map((i) => i.id)).toEqual([
+      'onboarding:fakeint.start',
+    ]);
+  });
+
+  it('the e-reader step is listed only when e-reader delivery is available', async () => {
+    const db = openTestDb();
+    const alice = seedUser(db, 'alice');
+    const asked: string[][] = [];
+    let available = false;
+    const source = createLocalSetupSource({
+      db,
+      features: {
+        canUse: () => true,
+        anyAvailable: (ids) => {
+          asked.push([...ids]);
+          return available;
+        },
+      },
+    });
+
+    expect((await source.list(alice)).map((i) => i.id)).toEqual(['local:totp']);
+    available = true;
+    const items = await source.list(alice);
+    expect(items.find((i) => i.id === 'local:ereader')).toMatchObject({
+      state: 'todo',
+      action: { type: 'page', target: 'account:ereaders' },
+    });
+    expect(asked).toEqual([['ereader_delivery'], ['ereader_delivery']]);
   });
 
   it('registry rejects invalid ids and duplicates', () => {

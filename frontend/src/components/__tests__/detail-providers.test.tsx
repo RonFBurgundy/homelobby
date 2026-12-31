@@ -10,6 +10,7 @@ import {
   createDefaultDetailRegistry,
   createDetailRegistry,
   createDefaultRecentRequestRefRegistry,
+  bookSeriesRef,
   personRef,
   refFromRecentRequest,
   seerrRef,
@@ -101,6 +102,7 @@ describe('detail registry', () => {
       'comics',
       'podcasts',
       'people',
+      'book-series',
       'concerts',
     ]);
     expect(registry.resolve(seerrRef('tv', 5))?.id).toBe('seerr');
@@ -144,6 +146,8 @@ describe('detail registry', () => {
     expect(registry.resolve(personRef('seerr', '287'))?.id).toBe('people');
     expect(registry.resolve(personRef('seerr', ''))).toBeUndefined();
     expect(registry.resolve(personRef('', '287'))).toBeUndefined();
+    expect(registry.resolve(bookSeriesRef('Mistborn'))?.id).toBe('book-series');
+    expect(registry.resolve(bookSeriesRef(''))).toBeUndefined();
   });
 });
 

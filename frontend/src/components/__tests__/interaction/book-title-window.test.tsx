@@ -234,7 +234,7 @@ describe('one book window', () => {
 
       expect(await screen.findByText('Children of Time #1')).toBeTruthy();
       expect(
-        await screen.findByRole('button', { name: 'Browse series Children of Time' }),
+        await screen.findByRole('button', { name: 'Open series Children of Time' }),
       ).toBeTruthy();
     },
   );
@@ -253,7 +253,7 @@ describe('one book window', () => {
     renderWindow(<BookRequestModal book={CATALOGUE} csrfToken="csrf-1" onClose={noop} />);
 
     expect(await screen.findByText('Dune Saga #2')).toBeTruthy();
-    expect(await screen.findByRole('button', { name: 'Browse series Dune Saga' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Open series Dune Saga' })).toBeTruthy();
   });
 
   it('prefers the catalogue series over the library copy series', async () => {
@@ -279,7 +279,7 @@ describe('one book window', () => {
       (await screen.findAllByRole('link', { name: 'Download Dune (EPUB)' })).length,
     ).toBeGreaterThan(0);
     expect(screen.getByText('Catalogue Series #3')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Browse series Catalogue Series' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open series Catalogue Series' })).toBeTruthy();
     expect(screen.queryByText('Copy Series #9')).toBeNull();
   });
 
@@ -295,7 +295,7 @@ describe('one book window', () => {
     );
 
     expect(await screen.findByText('Dune #1')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Browse series Dune' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open series Dune' })).toBeTruthy();
   });
 
   it('shows only server matches, never the first result of a title search', async () => {

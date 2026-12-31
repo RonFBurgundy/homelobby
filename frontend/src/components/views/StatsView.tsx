@@ -26,13 +26,18 @@ export interface StatsViewProps {
   readonly viewing: 'server' | number;
   readonly users: readonly AdminActivityUser[];
   readonly onViewingChange: (next: 'server' | number) => void;
+  /** Filtered results for the activity card. */
   readonly activity: UseActivityResult;
+  /** Unfiltered results for the summary card and the service options. */
+  readonly summary: UseActivityResult;
   readonly setup?: UseSetupResult;
   readonly filters: ActivityFilters;
   readonly onFiltersChange: (next: ActivityFilters) => void;
   readonly target: StatsTarget;
   readonly serviceNames?: ReadonlyMap<string, string>;
   readonly appName?: string;
+  /** Opens an in-app page target from a setup item. */
+  readonly onNavigate?: (target: string) => void;
 }
 
 function getBucketLabel(queryDays: number): string {
@@ -264,12 +269,14 @@ export function StatsView({
   users,
   onViewingChange,
   activity,
+  summary,
   setup,
   filters,
   onFiltersChange,
   target,
   serviceNames,
   appName = 'Home Lobby',
+  onNavigate,
 }: StatsViewProps): JSX.Element {
   const toast = useToast();
   const isServerView = isAdmin && viewing === 'server';
@@ -322,9 +329,11 @@ export function StatsView({
       void loadHighlights();
     }
     void activity.refresh();
+    void summary.refresh();
     void setup?.refresh();
   };
 
+  const serviceOptions = summary.data?.summary.byService ?? [];
   const targetKey = target === null ? 'me' : `user-${target.userId}`;
 
   return (
@@ -389,10 +398,10 @@ export function StatsView({
       <div className="flex-1 min-h-0 overflow-y-auto pt-4 space-y-4">
         {isServerView ? (
           <>
-            {activity.data !== null && (
+            {summary.data !== null && (
               <div className="space-y-1.5">
                 <ActivitySummary
-                  summary={activity.data.summary}
+                  summary={summary.data.summary}
                   onViewingChange={onViewingChange}
                   onServiceSelect={(slug) => onFiltersChange({ ...filters, services: [slug] })}
                   selectedService={filters.services?.[0]}
@@ -422,6 +431,7 @@ export function StatsView({
               error={activity.error}
               filters={filters}
               onFiltersChange={onFiltersChange}
+              serviceOptions={serviceOptions}
               showUser
               serviceNames={serviceNames}
               appName={appName}
@@ -446,6 +456,7 @@ export function StatsView({
                 error={setup.error}
                 serviceNames={serviceNames}
                 appName={appName}
+                onNavigate={onNavigate}
               />
             )}
 
@@ -559,6 +570,7 @@ export function StatsView({
               error={activity.error}
               filters={filters}
               onFiltersChange={onFiltersChange}
+              serviceOptions={serviceOptions}
               serviceNames={serviceNames}
               appName={appName}
             />

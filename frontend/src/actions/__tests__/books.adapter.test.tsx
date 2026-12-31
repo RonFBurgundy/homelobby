@@ -233,6 +233,14 @@ describe('booksAdapter', () => {
     const seriesAction = windowItems.find((i) => i.id === 'open-series');
     const authorAction = windowItems.find((i) => i.id === 'open-author');
     expect(seriesAction?.label).toBe('Series: Hail Mary');
+    expect(seriesAction?.ariaLabel).toBe('Open series Hail Mary');
+    await seriesAction?.onRun?.();
+    expect(ctx.openDetail).toHaveBeenCalledWith({
+      provider: 'book-series',
+      kind: 'series',
+      id: 'Hail Mary',
+    });
+    expect(ctx.navigate).not.toHaveBeenCalled();
     expect(authorAction?.label).toBe('More by Andy Weir');
 
     const downloadAction = windowItems.find((i) => i.id === 'download');

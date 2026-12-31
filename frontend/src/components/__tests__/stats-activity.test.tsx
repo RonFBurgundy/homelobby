@@ -208,6 +208,12 @@ function baseProps(over: Partial<StatsViewProps> = {}): StatsViewProps {
       error: null,
       refresh: vi.fn(async () => undefined),
     },
+    summary: {
+      data: sampleFeed('user'),
+      loading: false,
+      error: null,
+      refresh: vi.fn(async () => undefined),
+    },
     filters: {},
     onFiltersChange: vi.fn(),
     target: null,
@@ -436,6 +442,7 @@ describe('Stats & Activity UI', () => {
         error: null,
         filters: {},
         onFiltersChange,
+        serviceOptions: [],
       }),
     );
 
@@ -448,7 +455,6 @@ describe('Stats & Activity UI', () => {
       'watched',
       'requested',
       'downloaded',
-      'bookmarked',
       'watchlisted',
       'saved',
     ]);
@@ -478,6 +484,7 @@ describe('Stats & Activity UI', () => {
           error={null}
           filters={{}}
           onFiltersChange={vi.fn()}
+          serviceOptions={[]}
         />,
       );
 
@@ -499,6 +506,7 @@ describe('Stats & Activity UI', () => {
         error={null}
         filters={{}}
         onFiltersChange={vi.fn()}
+        serviceOptions={[]}
       />,
     );
     expect(partial).toContain('Some services did not respond; showing what loaded.');
@@ -516,6 +524,7 @@ describe('Stats & Activity UI', () => {
         error={null}
         filters={{}}
         onFiltersChange={vi.fn()}
+        serviceOptions={[]}
       />,
     );
     expect(empty).toContain('No activity yet.');
@@ -527,6 +536,7 @@ describe('Stats & Activity UI', () => {
         error={null}
         filters={{}}
         onFiltersChange={vi.fn()}
+        serviceOptions={[]}
       />,
     );
     expect(loadingHtml).toContain('Loading activity…');
@@ -538,6 +548,7 @@ describe('Stats & Activity UI', () => {
         error="Could not load activity."
         filters={{}}
         onFiltersChange={vi.fn()}
+        serviceOptions={[]}
       />,
     );
     expect(errorHtml).toContain('Could not load activity.');

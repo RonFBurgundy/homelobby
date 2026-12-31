@@ -2,11 +2,12 @@ import type Database from 'better-sqlite3';
 import type {
   AuthUser,
   OnboardingAdminResponse,
+  OnboardingAction,
   OnboardingAdminTemplate,
   OnboardingCard,
   SetupState,
 } from '@homelobby/shared';
-import { isVisible, type FeatureGate } from '../features/visibility.js';
+import type { AvailabilityGate } from '../features/visibility.js';
 import {
   listCustomTemplates,
   listDismissals,
@@ -31,8 +32,11 @@ export interface CreateOnboardingServiceOptions {
   readonly db: Database.Database;
   readonly providers: OnboardingProviders;
   readonly log: OnboardingLogger;
-  /** Cards of switched-off features are left out of the user-facing list (the admin list stays whole). */
-  readonly features?: FeatureGate;
+  /**
+   * Templates whose features are switched off or not configured are left out of the user-facing
+   * lists (the admin list stays whole).
+   */
+  readonly features?: AvailabilityGate;
   readonly checkBudgetMs?: number;
   readonly cacheTtlMs?: number;
   /** Clock override for tests. */
@@ -45,6 +49,8 @@ export interface OnboardingStatusItem {
   readonly title: string;
   readonly state: SetupState;
   readonly at: string | null;
+  /** The effective action: the admin override when set, else the template's. */
+  readonly action: OnboardingAction;
 }
 
 export interface OnboardingService {
@@ -138,10 +144,12 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
     override: OnboardingOverride | undefined,
     user: AuthUser,
   ): boolean {
-    return (
-      isEnabled(template, override?.enabled) &&
-      isVisible(options.features, template.featureIds, user)
-    );
+    if (!isEnabled(template, override?.enabled)) {
+      return false;
+    }
+    const { features } = options;
+    const ids = template.featureIds;
+    return !features || !ids || ids.length === 0 || features.anyAvailable(ids, user);
   }
 
   function allTemplates(): readonly OnboardingTemplate[] {
@@ -242,6 +250,7 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
             title: override?.title ?? t.defaultTitle,
             state,
             at,
+            action: override?.action ?? t.action,
           };
         }),
       );

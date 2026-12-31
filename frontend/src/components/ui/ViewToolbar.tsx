@@ -20,6 +20,8 @@ export interface ViewToolbarProps {
   filtersLabel?: string;
   /** Passing this declares that the page has filters, so the eye is drawn even with none to show. */
   filtersState?: ViewOptionsState;
+  /** Popover text when `filtersState` is `empty`. */
+  filtersEmptyMessage?: string;
 }
 
 /**
@@ -42,6 +44,7 @@ export function ViewToolbar({
   filtersActiveCount,
   filtersLabel,
   filtersState,
+  filtersEmptyMessage,
 }: ViewToolbarProps) {
   const toolRow = useContext(ToolRowContext);
   const setRefresh = toolRow?.setRefresh;
@@ -65,6 +68,7 @@ export function ViewToolbar({
           {...(filtersState !== undefined ? { state: filtersState } : {})}
           {...(filtersLabel !== undefined ? { label: filtersLabel } : {})}
           {...(filtersActiveCount !== undefined ? { activeCount: filtersActiveCount } : {})}
+          {...(filtersEmptyMessage !== undefined ? { emptyMessage: filtersEmptyMessage } : {})}
         >
           {filters}
         </ViewOptionsButton>

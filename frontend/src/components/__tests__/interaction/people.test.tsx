@@ -497,6 +497,14 @@ async function browserBack(): Promise<void> {
   });
 }
 
+/** Makes every paragraph report more text than fits. */
+function mockOverflow(): void {
+  Object.defineProperty(HTMLParagraphElement.prototype, 'scrollHeight', {
+    configurable: true,
+    get: () => 500,
+  });
+}
+
 beforeEach(() => {
   resetLayersForTests();
   window.history.replaceState({ hl: 'home' }, '', '#/discover');
@@ -504,12 +512,14 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(HTMLParagraphElement.prototype, 'scrollHeight');
   resetLayersForTests();
   vi.unstubAllGlobals();
 });
 
 describe('people search, person window, and stacked entry points', () => {
   it('searching "brad pitt" shows a People row; clicking him opens his person window with rows in order', async () => {
+    mockOverflow();
     const { calls } = stubFetch({
       'GET /api/people/search?q=brad+pitt': BRAD_PITT_SEARCH,
       'GET /api/people/seerr/287': BRAD_PITT_PAGE,
@@ -556,7 +566,7 @@ describe('people search, person window, and stacked entry points', () => {
       expect(within(dialog).getByRole('heading', { level: 3, name: 'Brad Pitt' })).toBeTruthy();
     });
 
-    // Facts, roles, bio Show more toggle, and external link with rel="noreferrer".
+    // Facts, roles, bio More toggle, and external link with rel="noreferrer".
     expect(within(dialog).getByText('1963-12-18, Shawnee, Oklahoma, USA')).toBeTruthy();
     const rolesRegion = within(dialog).getByLabelText('Roles');
     expect(within(rolesRegion).getByText('Actor')).toBeTruthy();
@@ -566,10 +576,10 @@ describe('people search, person window, and stacked entry points', () => {
     expect(tmdbLink.getAttribute('href')).toBe('https://www.themoviedb.org/person/287');
     expect(tmdbLink.getAttribute('rel')).toBe('noreferrer');
 
-    const showMoreBtn = within(dialog).getByRole('button', { name: 'Show more' });
+    const showMoreBtn = within(dialog).getByRole('button', { name: 'More' });
     expect(showMoreBtn.getAttribute('aria-expanded')).toBe('false');
     await user.click(showMoreBtn);
-    expect(within(dialog).getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe(
+    expect(within(dialog).getByRole('button', { name: 'Less' }).getAttribute('aria-expanded')).toBe(
       'true',
     );
 

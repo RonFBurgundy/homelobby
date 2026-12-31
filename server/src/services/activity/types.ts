@@ -21,8 +21,25 @@ export interface ActivitySource {
   /** Activity kinds this source can emit; used to skip it when a `kinds` filter excludes it. */
   readonly kinds: readonly ActivityKind[];
   isConfigured(): boolean;
-  /** Must only return `user`'s own activity. */
-  list(user: AuthUser, opts: { readonly limit: number }): Promise<ActivitySourceItem[]>;
+  /**
+   * Must only return `user`'s own activity. `kinds` is the feed's kind filter: a source may apply
+   * it before `limit`, or ignore it (the service filters the results either way).
+   */
+  list(
+    user: AuthUser,
+    opts: { readonly limit: number; readonly kinds?: readonly ActivityKind[] },
+  ): Promise<ActivitySourceItem[]>;
+  /**
+   * Optional: exact all-time totals of `user`'s own activity (over what the source retains).
+   * When present, the summary uses these instead of counting fetched rows.
+   */
+  countByKind?(user: AuthUser): Promise<
+    ReadonlyArray<{
+      readonly kind: ActivityKind;
+      readonly serviceSlug: string;
+      readonly count: number;
+    }>
+  >;
 }
 
 export interface ActivitySourceRegistry {

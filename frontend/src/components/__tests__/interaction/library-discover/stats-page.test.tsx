@@ -126,6 +126,7 @@ const BOB_SETUP: UserSetupResponse = {
       detail: 'Not linked yet',
       state: 'todo',
       at: null,
+      action: null,
     },
     {
       id: 'seerr-ready',
@@ -135,6 +136,7 @@ const BOB_SETUP: UserSetupResponse = {
       detail: null,
       state: 'done',
       at: '2026-12-28T08:00:00.000Z',
+      action: null,
     },
   ],
   sources: [{ id: 'onboarding', ok: true }],
@@ -421,6 +423,12 @@ describe('Stats page interactions', () => {
         users={[ALICE, BOB]}
         onViewingChange={onViewingChange}
         activity={{
+          data: SERVER_ACTIVITY,
+          loading: false,
+          error: null,
+          refresh: vi.fn().mockResolvedValue(undefined),
+        }}
+        summary={{
           data: SERVER_ACTIVITY,
           loading: false,
           error: null,

@@ -5,6 +5,7 @@ import type {
   BookSearchResult,
 } from '@homelobby/shared';
 import { audiobookRef, bookRef, discoverBookRef } from '../../detail/refs';
+import type { DetailRef } from '../../detail/types';
 import { bookSearchResultToDiscoverItem } from '../../search/providers';
 import { fetchAudiobooks, fetchBooks, searchRequestableBooks } from '../../services/api';
 import { AudiobookCoverCard, BookCoverCard, RequestableBookCard } from '../media';
@@ -150,10 +151,10 @@ function isDuplicateOfLibrary(
 
 async function loadPeoplePage(
   mode: 'author' | 'series',
-  entityId: string,
+  rawName: string,
+  { requireOneSource = false }: { readonly requireOneSource?: boolean } = {},
 ): Promise<BrowsePageResult<BookPeopleItem>> {
-  const decoded = decodeNameEntity(entityId);
-  const name = decoded?.trim() ?? '';
+  const name = rawName.trim();
   if (name.length === 0) {
     throw new Error(mode === 'author' ? 'Unknown author' : 'Unknown series');
   }
@@ -163,6 +164,16 @@ async function loadPeoplePage(
     fetchAudiobooks({ q: name, limit: 100 }),
     searchRequestableBooks(name),
   ]);
+
+  const failures = [booksRes, audiobooksRes, searchRes].filter(
+    (res): res is PromiseRejectedResult => res.status === 'rejected',
+  );
+  for (const failure of failures) {
+    console.warn(`Book ${mode} lookup for "${name}" failed:`, failure.reason);
+  }
+  if (requireOneSource && failures.length === 3) {
+    throw new Error(`Every ${mode} lookup failed`);
+  }
 
   const rawEbooks: readonly BookItem[] =
     booksRes.status === 'fulfilled' && booksRes.value.configured ? booksRes.value.books : [];
@@ -214,7 +225,13 @@ async function loadPeoplePage(
   };
 }
 
-function itemKey(entry: BookPeopleItem): string {
+/** Every library and requestable title in one series; rejects only when no source answered. */
+export async function loadBookSeriesItems(seriesName: string): Promise<readonly BookPeopleItem[]> {
+  const page = await loadPeoplePage('series', seriesName, { requireOneSource: true });
+  return page.items;
+}
+
+export function bookPeopleItemKey(entry: BookPeopleItem): string {
   if (entry.kind === 'ebook') {
     return `ebook-${entry.book.id}`;
   }
@@ -224,7 +241,7 @@ function itemKey(entry: BookPeopleItem): string {
   return `request-${entry.book.externalId}`;
 }
 
-function renderItem(entry: BookPeopleItem, open: () => void): JSX.Element {
+export function renderBookPeopleItem(entry: BookPeopleItem, open: () => void): JSX.Element {
   if (entry.kind === 'ebook') {
     return (
       <BookCoverCard
@@ -247,16 +264,23 @@ function renderItem(entry: BookPeopleItem, open: () => void): JSX.Element {
   );
 }
 
-function onOpenItem(entry: BookPeopleItem, host: BrowseHost): void {
+export function openBookPeopleItem(
+  entry: BookPeopleItem,
+  openDetail: (ref: DetailRef) => void,
+): void {
   if (entry.kind === 'ebook') {
-    host.openDetail(bookRef(entry.book));
+    openDetail(bookRef(entry.book));
     return;
   }
   if (entry.kind === 'audiobook') {
-    host.openDetail(audiobookRef(entry.item));
+    openDetail(audiobookRef(entry.item));
     return;
   }
-  host.openDetail(discoverBookRef(bookSearchResultToDiscoverItem(entry.book), inferRequestKind(entry.book)));
+  openDetail(discoverBookRef(bookSearchResultToDiscoverItem(entry.book), inferRequestKind(entry.book)));
+}
+
+function onOpenItem(entry: BookPeopleItem, host: BrowseHost): void {
+  openBookPeopleItem(entry, host.openDetail);
 }
 
 function createBookPeopleSource(
@@ -268,9 +292,9 @@ function createBookPeopleSource(
     id,
     rowTitle,
     listEntities: async () => [],
-    loadPage: (entityId, _page) => loadPeoplePage(mode, entityId),
-    itemKey,
-    renderItem,
+    loadPage: (entityId, _page) => loadPeoplePage(mode, decodeNameEntity(entityId) ?? ''),
+    itemKey: bookPeopleItemKey,
+    renderItem: renderBookPeopleItem,
     onOpenItem,
   };
 }

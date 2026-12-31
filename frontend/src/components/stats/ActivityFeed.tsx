@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Loader2 } from 'lucide-react';
 import {
   RequestStatusSchema,
   type ActivityFeedResponse,
@@ -15,6 +16,8 @@ export interface ActivityFeedProps {
   readonly error: string | null;
   readonly filters: ActivityFilters;
   readonly onFiltersChange: (next: ActivityFilters) => void;
+  /** Services offered in the select; independent of the current filters. */
+  readonly serviceOptions: ReadonlyArray<{ readonly serviceSlug: string; readonly count: number }>;
   readonly showUser?: boolean;
   readonly serviceNames?: ReadonlyMap<string, string>;
   readonly appName?: string;
@@ -25,7 +28,6 @@ const KIND_TABS: ReadonlyArray<{ readonly id: 'all' | ActivityKind; readonly lab
   { id: 'watched', label: 'Watched' },
   { id: 'requested', label: 'Requested' },
   { id: 'downloaded', label: 'Downloaded' },
-  { id: 'bookmarked', label: 'Bookmarked' },
   { id: 'watchlisted', label: 'Watchlist' },
   { id: 'saved', label: 'Saved' },
 ];
@@ -69,6 +71,7 @@ export function ActivityFeed({
   error,
   filters,
   onFiltersChange,
+  serviceOptions,
   showUser = false,
   serviceNames,
   appName = 'Home Lobby',
@@ -79,16 +82,17 @@ export function ActivityFeed({
 
   const serviceSlugs = useMemo(() => {
     const seen = new Set<string>();
-    for (const entry of data?.summary.byService ?? []) {
+    for (const entry of serviceOptions) {
       seen.add(entry.serviceSlug);
     }
     if (selectedService.length > 0) {
       seen.add(selectedService);
     }
     return [...seen];
-  }, [data?.summary.byService, selectedService]);
+  }, [serviceOptions, selectedService]);
 
   const items = data?.items ?? [];
+  const updating = loading && data !== null;
   const hasPartialFailures = data?.sources.some((source) => !source.ok) ?? false;
 
   const handleKindSelect = (id: string): void => {
@@ -129,21 +133,30 @@ export function ActivityFeed({
           />
         </div>
 
-        <div className="w-full sm:w-48 shrink-0">
-          <Field label="Service">
-            <Select
-              name="service"
-              value={selectedService}
-              onChange={(event) => handleServiceChange(event.target.value)}
-            >
-              <option value="">All services</option>
-              {serviceSlugs.map((slug) => (
-                <option key={slug} value={slug}>
-                  {resolveServiceName(slug, serviceNames, appName)}
-                </option>
-              ))}
-            </Select>
-          </Field>
+        <div className="flex w-full shrink-0 items-end gap-2 sm:w-auto">
+          <div className="flex h-10 w-4 shrink-0 items-center justify-center">
+            {updating && (
+              <span role="status" aria-label="Updating">
+                <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
+              </span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1 sm:w-48 sm:flex-none">
+            <Field label="Service">
+              <Select
+                name="service"
+                value={selectedService}
+                onChange={(event) => handleServiceChange(event.target.value)}
+              >
+                <option value="">All services</option>
+                {serviceSlugs.map((slug) => (
+                  <option key={slug} value={slug}>
+                    {resolveServiceName(slug, serviceNames, appName)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
         </div>
       </div>
 
@@ -162,13 +175,13 @@ export function ActivityFeed({
         </p>
       )}
 
-      {loading && data === null ? (
-        <p className="text-xs text-ink-secondary">Loading activity…</p>
-      ) : !loading && !error && items.length === 0 ? (
-        <p className="text-xs text-ink-muted">No activity yet.</p>
-      ) : items.length === 0 ? null : (
-        <div className="space-y-2">
-          {loading && <p className="text-xs text-ink-muted">Updating…</p>}
+      <div
+        aria-busy={updating}
+        className={`min-h-[16rem] ${updating ? 'opacity-60' : ''}`}
+      >
+        {loading && data === null ? (
+          <p className="text-xs text-ink-secondary">Loading activity…</p>
+        ) : items.length > 0 ? (
           <ul className="space-y-2">
             {items.map((item) => (
               <ListRow
@@ -190,8 +203,10 @@ export function ActivityFeed({
               />
             ))}
           </ul>
-        </div>
-      )}
+        ) : !error ? (
+          <p className="text-xs text-ink-muted">No activity yet.</p>
+        ) : null}
+      </div>
     </section>
   );
 }

@@ -22,6 +22,11 @@ export function personRef(sourceId: string, id: string): DetailRef {
   return { provider: 'people', kind: sourceId, id };
 }
 
+/** Detail ref for the window listing every title of one book series. */
+export function bookSeriesRef(seriesName: string): DetailRef {
+  return { provider: 'book-series', kind: 'series', id: seriesName.trim() };
+}
+
 /** Splits library author/narrator lists (which may pack multiple names with `;`) into trimmed display names. */
 export function splitPersonNames(values: readonly string[]): string[] {
   return values

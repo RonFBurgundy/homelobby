@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   FEATURE_IDS,
@@ -136,8 +136,15 @@ describe('nameEntity encoding', () => {
   });
 });
 
+/** The header chip and the tool key share a name; this is the one in the window's tool row. */
+function seriesToolKey(series: string): HTMLElement {
+  const row = document.querySelector<HTMLElement>('[data-tool-row="tools"]');
+  if (row === null) throw new Error('No tool row');
+  return within(row).getByRole('button', { name: `Open series ${series}` });
+}
+
 describe('title window navigation buttons', () => {
-  it('More by <author> opens the author person window and Series: <name> navigates to the series page', async () => {
+  it('More by <author> opens the author person window and Series: <name> opens the series window', async () => {
     const navigate = vi.fn();
     const openDetail = vi.fn();
     const onClose = vi.fn();
@@ -175,9 +182,14 @@ describe('title window navigation buttons', () => {
     onClose.mockClear();
     navigate.mockClear();
 
-    await user.click(screen.getByRole('button', { name: 'Browse series Hail Mary' }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith(`browse:book-series/${encodeNameEntity('Hail Mary')}`);
+    await user.click(seriesToolKey('Hail Mary'));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(openDetail).toHaveBeenCalledWith({
+      provider: 'book-series',
+      kind: 'series',
+      id: 'Hail Mary',
+    });
   });
 
   it('More by <author> and Series: <name> work in audiobook and discover-book windows too', async () => {
@@ -218,14 +230,16 @@ describe('title window navigation buttons', () => {
       </FeaturesProvider>,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Browse series Dune Chronicles' }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith(
-      `browse:book-series/${encodeNameEntity('Dune Chronicles')}`,
-    );
+    await user.click(seriesToolKey('Dune Chronicles'));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(openDetail).toHaveBeenCalledWith({
+      provider: 'book-series',
+      kind: 'series',
+      id: 'Dune Chronicles',
+    });
 
-    onClose.mockClear();
-    navigate.mockClear();
+    openDetail.mockClear();
 
     rerender(
       <FeaturesProvider available={ALL_BOOK_FEATURES}>

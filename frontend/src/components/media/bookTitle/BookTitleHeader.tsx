@@ -1,11 +1,12 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { BookOpen, Clock, Layers, Star } from 'lucide-react';
 import type { AudiobookItem, BookDiscoverItem, BookItem } from '@homelobby/shared';
-import { personRef, splitPersonNames, type DetailRef } from '../../../detail';
+import { bookSeriesRef, personRef, splitPersonNames, type DetailRef } from '../../../detail';
 import { formatDateLabel } from '../../../lib';
 import { AudiobookCover, formatAudiobookDuration } from '../AudiobookCoverCard';
 import { AudiobookIcon } from '../AudiobookIcon';
 import { BookCover } from '../BookCoverCard';
+import { Synopsis } from '../../ui';
 import { cleanDescription } from '../descriptionText';
 import type { TitleSeries } from './series';
 
@@ -27,8 +28,26 @@ export interface BookTitleHeaderProps {
   readonly children?: ReactNode;
 }
 
-const TAG_CLASS =
-  'rounded-ctl border border-line bg-card px-2 py-0.5 text-micro uppercase tracking-wider text-ink-secondary';
+const SERIES_CLASS =
+  'inline-flex items-center gap-1 rounded-ctl border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro text-amber';
+
+const TAG_BASE =
+  'rounded-ctl border border-line bg-card px-2 py-0.5 text-micro uppercase tracking-wider';
+const TAG_CLASS = `${TAG_BASE} text-ink-secondary`;
+
+/** Some books carry a hundred tags; only this many show until asked for. */
+const VISIBLE_TAGS = 8;
+
+/** First spelling wins; blank entries are dropped. */
+function uniqueTags(values: readonly string[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const value of values) {
+    const tag = value.trim();
+    const key = tag.toLowerCase();
+    if (tag && !byKey.has(key)) byKey.set(key, tag);
+  }
+  return [...byKey.values()];
+}
 
 function providerLabel(provider: BookDiscoverItem['provider']): string {
   return provider === 'hardcover' ? 'Hardcover' : 'Open Library';
@@ -38,12 +57,22 @@ function providerLabel(provider: BookDiscoverItem['provider']): string {
 export function BookTitleHeader(props: BookTitleHeaderProps): JSX.Element {
   const { title, authors, catalogue, ebook, audiobook, audiobookSeed, openDetail } = props;
   const [coverFailed, setCoverFailed] = useState<boolean>(false);
+  // Holds the title whose tags are expanded, so another book starts collapsed.
+  const [tagsExpandedFor, setTagsExpandedFor] = useState<string | null>(null);
+  const tagsExpanded = tagsExpandedFor === title;
 
   const narrators = splitPersonNames(audiobook?.narrators ?? []);
   const duration = audiobook ? formatAudiobookDuration(audiobook.durationSeconds) : null;
   const chapters = audiobook?.numChapters ?? null;
   const series = props.series ?? null;
-  const tags = [...new Set([...(ebook?.categories ?? []), ...(audiobook?.genres ?? [])])];
+  const seriesChip = series ? (
+    <>
+      <Layers className="h-3 w-3" aria-hidden="true" />
+      <span>{series.position === null ? series.name : `${series.name} #${series.position}`}</span>
+    </>
+  ) : null;
+  const tags = uniqueTags([...(ebook?.categories ?? []), ...(audiobook?.genres ?? [])]);
+  const hiddenTagCount = Math.max(0, tags.length - VISIBLE_TAGS);
   const published =
     catalogue?.year != null
       ? String(catalogue.year)
@@ -157,14 +186,19 @@ export function BookTitleHeader(props: BookTitleHeaderProps): JSX.Element {
               <span>{catalogue.rating.toFixed(1)}</span>
             </span>
           )}
-          {series && (
-            <span className="inline-flex items-center gap-1 rounded-ctl border border-amber/40 bg-amber/10 px-1.5 py-0.5 text-micro text-amber">
-              <Layers className="h-3 w-3" aria-hidden="true" />
-              <span>
-                {series.position === null ? series.name : `${series.name} #${series.position}`}
-              </span>
-            </span>
-          )}
+          {series &&
+            (openDetail ? (
+              <button
+                type="button"
+                aria-label={`Open series ${series.name}`}
+                onClick={() => openDetail(bookSeriesRef(series.name))}
+                className={`${SERIES_CLASS} transition-colors hover:border-amber hover:text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber`}
+              >
+                {seriesChip}
+              </button>
+            ) : (
+              <span className={SERIES_CLASS}>{seriesChip}</span>
+            ))}
           {catalogue && (
             <span className="rounded-ctl border border-line bg-elevated px-2 py-0.5 font-mono text-micro uppercase tracking-wider text-ink-secondary">
               {providerLabel(catalogue.provider)}
@@ -184,20 +218,30 @@ export function BookTitleHeader(props: BookTitleHeaderProps): JSX.Element {
               </span>
             </span>
           )}
-          {tags.map((tag) => (
+          {(tagsExpanded ? tags : tags.slice(0, VISIBLE_TAGS)).map((tag) => (
             <span key={tag} className={TAG_CLASS}>
               {tag}
             </span>
           ))}
+          {hiddenTagCount > 0 && (
+            <button
+              type="button"
+              aria-expanded={tagsExpanded}
+              onClick={() => setTagsExpandedFor(tagsExpanded ? null : title)}
+              className={`${TAG_BASE} text-amber transition-colors hover:border-amber focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber`}
+            >
+              {tagsExpanded ? 'Show less' : `+${hiddenTagCount} more`}
+            </button>
+          )}
           {props.statusChips}
         </div>
 
         {props.actions}
 
         {description ? (
-          <p className="whitespace-pre-line text-xs leading-relaxed text-ink-secondary">
+          <Synopsis preserveLines collapsedLines={8}>
             {description}
-          </p>
+          </Synopsis>
         ) : (
           <p className="text-xs text-ink-muted">No description available.</p>
         )}

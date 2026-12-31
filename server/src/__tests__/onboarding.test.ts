@@ -117,6 +117,42 @@ describe('onboarding registry', () => {
   });
 });
 
+describe('onboarding feature availability', () => {
+  it.each([
+    ['switched on but not configured', false],
+    ['configured', true],
+  ])('a feature that is %s decides what users see, not what admins see', async (_name, configured) => {
+    const db = openDatabase(':memory:');
+    try {
+      const user = upsertUser(db, {
+        plexUserId: 'plex-alice',
+        username: 'alice',
+        email: 'alice@example.com',
+        thumb: null,
+        role: 'user',
+      });
+      const registry = createOnboardingRegistry({ linkHosts: HOSTS });
+      registry.register(tpl({ id: 'fakeflix.comics', featureIds: ['comics'] }));
+      const service = createOnboardingService({
+        registry,
+        db,
+        providers: {},
+        log: { warn: () => undefined },
+        features: { canUse: () => true, anyAvailable: () => configured },
+      });
+      const expected = configured ? ['fakeflix.comics'] : [];
+      expect((await service.statusFor(user)).map((i) => i.id)).toEqual(expected);
+      expect((await service.cardsFor(user, 'music')).map((c) => c.id)).toEqual(expected);
+      const admin = await service.adminList(user);
+      expect(admin.services.flatMap((s) => s.templates.map((t) => t.id))).toEqual([
+        'fakeflix.comics',
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe('onboarding API', () => {
   let app: FastifyInstance | undefined;
   let db: Database.Database | undefined;

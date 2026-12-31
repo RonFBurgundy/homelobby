@@ -1,5 +1,7 @@
-import type { SetupItem, SetupState, UserSetupResponse } from '@homelobby/shared';
-import { ListRow, StatusChip, type StatusTone } from '../ui';
+import type { SetupAction, SetupItem, SetupState, UserSetupResponse } from '@homelobby/shared';
+import { BookOpen, ExternalLink, Settings } from 'lucide-react';
+import { resolveOnboardingAction } from '../../onboarding/flows';
+import { ListRow, StatusChip, ToolButton, type StatusTone } from '../ui';
 import { formatPlayedAt, resolveServiceName } from './format';
 
 export interface SetupCardProps {
@@ -8,6 +10,8 @@ export interface SetupCardProps {
   readonly error: string | null;
   readonly serviceNames?: ReadonlyMap<string, string>;
   readonly appName?: string;
+  /** Opens an in-app page target such as `account:ereaders`. */
+  readonly onNavigate?: (target: string) => void;
 }
 
 const STATE_GROUPS: ReadonlyArray<{
@@ -33,6 +37,63 @@ function buildSubtitle(
   return serviceName;
 }
 
+function actionLabelFor(type: SetupAction['type']): string {
+  switch (type) {
+    case 'guide':
+      return 'Open guide';
+    case 'page':
+    case 'route':
+      return 'Open settings';
+    case 'link':
+    case 'flow':
+      return 'Open';
+  }
+}
+
+function actionIconFor(type: SetupAction['type']): JSX.Element {
+  switch (type) {
+    case 'guide':
+      return <BookOpen />;
+    case 'page':
+    case 'route':
+      return <Settings />;
+    case 'link':
+    case 'flow':
+      return <ExternalLink />;
+  }
+}
+
+/** The button that completes an item, or undefined when nothing here can run its action. */
+function buildTools(
+  item: SetupItem,
+  onNavigate?: (target: string) => void,
+): JSX.Element | undefined {
+  const { action } = item;
+  if (action === null) {
+    return undefined;
+  }
+  let run: (() => void) | null = null;
+  if (action.type !== 'page') {
+    run = resolveOnboardingAction(action);
+  } else if (onNavigate) {
+    run = () => onNavigate(action.target);
+  }
+  if (run === null) {
+    return undefined;
+  }
+  const label = actionLabelFor(action.type);
+  return (
+    <ToolButton
+      compact
+      icon={actionIconFor(action.type)}
+      label={label}
+      ariaLabel={`${label}: ${item.label}`}
+      title={label}
+      onClick={run}
+    />
+  );
+}
+
 /** Displays a person's onboarding and service setup items grouped by state. */
 export function SetupCard({
   data,
@@ -40,6 +101,7 @@ export function SetupCard({
   error,
   serviceNames,
   appName = 'Home Lobby',
+  onNavigate,
 }: SetupCardProps): JSX.Element {
   const items = data?.items ?? [];
   const hasPartialFailures = data?.sources.some((source) => !source.ok) ?? false;
@@ -92,6 +154,7 @@ export function SetupCard({
                       subtitle={buildSubtitle(item, serviceNames, appName)}
                       meta={item.at !== null ? formatPlayedAt(item.at) : undefined}
                       status={<StatusChip tone={group.tone} label={group.chipLabel} />}
+                      tools={buildTools(item, onNavigate)}
                     />
                   ))}
                 </ul>

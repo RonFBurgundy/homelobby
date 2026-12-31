@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OnboardingActionSchema } from './onboardingAction.js';
 
 import { ServiceIconSchema } from './serviceIcon.js';
 import { ServiceAppLinkSchema, MAX_APP_LINKS, isNonPublicUrl } from './serviceAppLinks.js';
@@ -28,6 +29,7 @@ export * from './connections.js';
 export * from './collectionGaps.js';
 export * from './savedItems.js';
 export * from './activity.js';
+export * from './onboardingAction.js';
 export * from './people.js';
 export * from './banners.js';
 export * from './titleLinks.js';
@@ -2849,14 +2851,6 @@ export const ONBOARDING_PLACEMENTS: readonly OnboardingPlacement[] = [
   'profile',
   'notifications',
 ] as const;
-
-export const OnboardingActionSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('flow'), flow: z.string().min(1).max(80) }),
-  z.object({ type: z.literal('route'), route: z.string().min(3).max(200).startsWith('#/') }),
-  z.object({ type: z.literal('guide'), guide: z.string().min(1).max(80) }),
-  z.object({ type: z.literal('link'), url: z.string().url().max(500).startsWith('https://') }),
-]);
-export type OnboardingAction = z.infer<typeof OnboardingActionSchema>;
 
 export const OnboardingExtraLinkSchema = z.object({
   label: z.string().trim().min(1).max(60),

@@ -1,5 +1,10 @@
 import type Database from 'better-sqlite3';
-import { ActivityKindSchema, type ActivityUser, type AuthUser } from '@homelobby/shared';
+import {
+  ActivityKindSchema,
+  type ActivityKind,
+  type ActivityUser,
+  type AuthUser,
+} from '@homelobby/shared';
 import { listActivityEventsForUser } from '../../db/activityEvents.js';
 import type { FeatureGate } from '../features/visibility.js';
 import { buildRecentFeed } from '../requests/feed.js';
@@ -15,26 +20,10 @@ interface BookDownloadRow {
   readonly downloaded_at: string;
 }
 
-interface BookBookmarkRow {
-  readonly book_id: number;
-  readonly title: string;
-  readonly authors: string;
-  readonly created_at: string;
-}
-
-interface WatchlistRow {
-  readonly media_type: string;
-  readonly tmdb_id: number;
-  readonly title: string | null;
-  readonly added_at: string;
-}
-
-interface SavedItemRow {
+interface KindCountRow {
   readonly kind: string;
-  readonly item_id: string;
-  readonly title: string;
-  readonly authors: string;
-  readonly created_at: string;
+  readonly service_slug: string;
+  readonly count: number;
 }
 
 function toActivityUser(user: AuthUser): ActivityUser {
@@ -72,38 +61,28 @@ export function createLocalActivitySource({
      ORDER BY downloaded_at DESC
      LIMIT ?`,
   );
-  const selectBookmarks = db.prepare<[number, number], BookBookmarkRow>(
-    `SELECT book_id, title, authors, created_at
-     FROM book_bookmarks
-     WHERE user_id = ?
-     ORDER BY created_at DESC
-     LIMIT ?`,
+  const countDownloads = db.prepare<[number], { readonly count: number }>(
+    'SELECT COUNT(*) AS count FROM book_downloads WHERE user_id = ?',
   );
-  const selectWatchlist = db.prepare<[number, number], WatchlistRow>(
-    `SELECT media_type, tmdb_id, title, added_at
-     FROM watchlist_items
+  const countEvents = db.prepare<[number], KindCountRow>(
+    `SELECT kind, service_slug, COUNT(*) AS count
+     FROM user_activity_events
      WHERE user_id = ?
-     ORDER BY added_at DESC
-     LIMIT ?`,
-  );
-  const selectSaved = db.prepare<[number, number], SavedItemRow>(
-    `SELECT kind, item_id, title, authors, created_at
-     FROM saved_items
-     WHERE user_id = ?
-     ORDER BY created_at DESC
-     LIMIT ?`,
+     GROUP BY kind, service_slug`,
   );
 
   return {
     id: 'homelobby',
     serviceSlug: 'homelobby',
-    kinds: ['downloaded', 'bookmarked', 'watchlisted', 'saved'],
+    kinds: ['downloaded', 'watchlisted', 'saved'],
     isConfigured: () => true,
-    async list(user, { limit }): Promise<ActivitySourceItem[]> {
+    async list(user, { limit, kinds }): Promise<ActivitySourceItem[]> {
       const activityUser = toActivityUser(user);
       const items: ActivitySourceItem[] = [];
+      const wantsDownloads =
+        kinds === undefined || kinds.length === 0 || kinds.includes('downloaded');
 
-      for (const row of selectDownloads.all(user.id, limit)) {
+      for (const row of wantsDownloads ? selectDownloads.all(user.id, limit) : []) {
         items.push({
           id: `download:${row.id}`,
           kind: 'downloaded',
@@ -117,49 +96,7 @@ export function createLocalActivitySource({
         });
       }
 
-      for (const row of selectBookmarks.all(user.id, limit)) {
-        items.push({
-          id: `bookmark:${row.book_id}`,
-          kind: 'bookmarked',
-          serviceSlug: 'homelobby',
-          user: activityUser,
-          title: row.title,
-          subtitle: parseAuthorsSubtitle(row.authors),
-          mediaType: 'ebook',
-          detail: null,
-          occurredAt: row.created_at,
-        });
-      }
-
-      for (const row of selectWatchlist.all(user.id, limit)) {
-        items.push({
-          id: `watchlist:${row.media_type}:${row.tmdb_id}`,
-          kind: 'watchlisted',
-          serviceSlug: 'homelobby',
-          user: activityUser,
-          title: row.title ?? 'Untitled',
-          subtitle: null,
-          mediaType: row.media_type,
-          detail: null,
-          occurredAt: row.added_at,
-        });
-      }
-
-      for (const row of selectSaved.all(user.id, limit)) {
-        items.push({
-          id: `saved:${row.kind}:${row.item_id}`,
-          kind: 'saved',
-          serviceSlug: 'homelobby',
-          user: activityUser,
-          title: row.title,
-          subtitle: parseAuthorsSubtitle(row.authors),
-          mediaType: row.kind,
-          detail: null,
-          occurredAt: row.created_at,
-        });
-      }
-
-      for (const row of listActivityEventsForUser(db, user.id, limit)) {
+      for (const row of listActivityEventsForUser(db, user.id, limit, kinds)) {
         const parsedKind = ActivityKindSchema.safeParse(row.kind);
         if (!parsedKind.success) continue;
         items.push({
@@ -176,6 +113,19 @@ export function createLocalActivitySource({
       }
 
       return items;
+    },
+    async countByKind(user) {
+      const counts: Array<{ kind: ActivityKind; serviceSlug: string; count: number }> = [];
+      const downloads = countDownloads.get(user.id)?.count ?? 0;
+      if (downloads > 0) {
+        counts.push({ kind: 'downloaded', serviceSlug: 'homelobby', count: downloads });
+      }
+      for (const row of countEvents.all(user.id)) {
+        const parsedKind = ActivityKindSchema.safeParse(row.kind);
+        if (!parsedKind.success) continue;
+        counts.push({ kind: parsedKind.data, serviceSlug: row.service_slug, count: row.count });
+      }
+      return counts;
     },
   };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   BookOpen,
   Disc3,
@@ -22,6 +22,7 @@ import {
   Modal,
   StatusChip,
   StatusLed,
+  Synopsis,
   type ArtCardAspect,
 } from '../components/ui';
 import { safeHref } from '../lib';
@@ -175,14 +176,11 @@ export function PersonDetailModal({
   ctx,
 }: PersonDetailModalProps): JSX.Element {
   const [state, setState] = useState<PersonLoadState>({ status: 'loading' });
-  const [bioExpanded, setBioExpanded] = useState<boolean>(false);
   const [photoFailed, setPhotoFailed] = useState<boolean>(false);
-  const bioId = useId();
 
   useEffect(() => {
     let cancelled = false;
     setState({ status: 'loading' });
-    setBioExpanded(false);
     setPhotoFailed(false);
 
     void fetchPerson(sourceId, personId)
@@ -317,25 +315,9 @@ export function PersonDetailModal({
 
           {/* Collapsible biography */}
           {state.person.bio !== null && state.person.bio.trim().length > 0 && (
-            <div className="space-y-1.5">
-              <p
-                id={bioId}
-                className={`whitespace-pre-line text-xs leading-relaxed text-ink-secondary ${
-                  bioExpanded ? '' : 'line-clamp-4'
-                }`}
-              >
-                {state.person.bio}
-              </p>
-              <button
-                type="button"
-                aria-expanded={bioExpanded}
-                aria-controls={bioId}
-                onClick={() => setBioExpanded((prev) => !prev)}
-                className="text-micro font-semibold uppercase tracking-wider text-amber hover:text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber"
-              >
-                {bioExpanded ? 'Show less' : 'Show more'}
-              </button>
-            </div>
+            <Synopsis preserveLines collapsedLines={6}>
+              {state.person.bio}
+            </Synopsis>
           )}
 
           {/* Credit rails in server order */}

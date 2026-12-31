@@ -114,14 +114,18 @@ export function listActivityEventsForUser(
   db: Database.Database,
   userId: number,
   limit: number,
+  kinds?: readonly ActivityKind[],
 ): ActivityEventRow[] {
+  const filter = kinds !== undefined && kinds.length > 0 ? kinds : [];
+  const kindClause =
+    filter.length > 0 ? `AND kind IN (${filter.map(() => '?').join(', ')})` : '';
   return db
-    .prepare<[number, number], ActivityEventRow>(
+    .prepare<Array<number | string>, ActivityEventRow>(
       `SELECT id, user_id, kind, service_slug, media_type, item_id, title, subtitle, detail, occurred_at
        FROM user_activity_events
-       WHERE user_id = ?
+       WHERE user_id = ? ${kindClause}
        ORDER BY occurred_at DESC, id DESC
        LIMIT ?`,
     )
-    .all(userId, limit);
+    .all(userId, ...filter, limit);
 }

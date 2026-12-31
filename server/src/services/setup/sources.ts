@@ -1,4 +1,6 @@
 import type Database from 'better-sqlite3';
+import { FEATURE_IDS } from '@homelobby/shared';
+import type { AvailabilityGate } from '../features/visibility.js';
 import { listIdentities } from '../identity/store.js';
 import type { OnboardingService } from '../onboarding/service.js';
 import type { SetupSource, SetupSourceItem } from './types.js';
@@ -31,6 +33,7 @@ export function createOnboardingSetupSource({
         state: item.state,
         detail: null,
         at: item.at,
+        action: item.action,
       }));
     },
   };
@@ -55,6 +58,7 @@ export function createLinkedAccountsSetupSource({
         state: 'done',
         detail: identity.username ?? null,
         at: identity.updatedAt,
+        action: null,
       }));
     },
   };
@@ -62,9 +66,14 @@ export function createLinkedAccountsSetupSource({
 
 export interface CreateLocalSetupSourceOptions {
   readonly db: Database.Database;
+  /** Steps for features this server does not offer the user are left out. */
+  readonly features?: AvailabilityGate;
 }
 
-export function createLocalSetupSource({ db }: CreateLocalSetupSourceOptions): SetupSource {
+export function createLocalSetupSource({
+  db,
+  features,
+}: CreateLocalSetupSourceOptions): SetupSource {
   const countEreaders = db.prepare<[number], CountAndLatestRow>(
     `SELECT COUNT(*) AS count, MAX(created_at) AS latest_at
      FROM user_ereader_devices
@@ -87,26 +96,30 @@ export function createLocalSetupSource({ db }: CreateLocalSetupSourceOptions): S
     async list(user): Promise<SetupSourceItem[]> {
       const items: SetupSourceItem[] = [];
 
-      const ereader = countEreaders.get(user.id);
-      const ereaderCount = ereader?.count ?? 0;
-      if (ereaderCount > 0) {
-        items.push({
-          id: 'local:ereader',
-          serviceSlug: 'homelobby',
-          label: 'E-reader added',
-          state: 'done',
-          detail: `${ereaderCount} ${ereaderCount === 1 ? 'device' : 'devices'}`,
-          at: ereader?.latest_at ?? null,
-        });
-      } else {
-        items.push({
-          id: 'local:ereader',
-          serviceSlug: 'homelobby',
-          label: 'E-reader added',
-          state: 'todo',
-          detail: null,
-          at: null,
-        });
+      if (!features || features.anyAvailable([FEATURE_IDS.ereaderDelivery], user)) {
+        const ereader = countEreaders.get(user.id);
+        const ereaderCount = ereader?.count ?? 0;
+        if (ereaderCount > 0) {
+          items.push({
+            id: 'local:ereader',
+            serviceSlug: 'homelobby',
+            label: 'E-reader added',
+            state: 'done',
+            detail: `${ereaderCount} ${ereaderCount === 1 ? 'device' : 'devices'}`,
+            at: ereader?.latest_at ?? null,
+            action: { type: 'page', target: 'account:ereaders' },
+          });
+        } else {
+          items.push({
+            id: 'local:ereader',
+            serviceSlug: 'homelobby',
+            label: 'E-reader added',
+            state: 'todo',
+            detail: null,
+            at: null,
+            action: { type: 'page', target: 'account:ereaders' },
+          });
+        }
       }
 
       const webhooks = countWebhooks.get(user.id);
@@ -119,6 +132,7 @@ export function createLocalSetupSource({ db }: CreateLocalSetupSourceOptions): S
           state: 'done',
           detail: `${webhookCount} ${webhookCount === 1 ? 'webhook' : 'webhooks'}`,
           at: webhooks?.latest_at ?? null,
+          action: { type: 'page', target: 'account:notifications' },
         });
       }
 
@@ -131,6 +145,7 @@ export function createLocalSetupSource({ db }: CreateLocalSetupSourceOptions): S
           state: 'done',
           detail: null,
           at: totp.enabled_at,
+          action: { type: 'page', target: 'account:security' },
         });
       } else {
         items.push({
@@ -140,6 +155,7 @@ export function createLocalSetupSource({ db }: CreateLocalSetupSourceOptions): S
           state: 'todo',
           detail: null,
           at: null,
+          action: { type: 'page', target: 'account:security' },
         });
       }
 

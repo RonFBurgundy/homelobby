@@ -76,3 +76,5 @@ export type {
 } from './Toast';
 export { TabStrip, nextTabIndex } from './TabStrip';
 export type { TabStripItem, TabStripProps } from './TabStrip';
+export { Synopsis } from './Synopsis';
+export type { SynopsisProps } from './Synopsis';

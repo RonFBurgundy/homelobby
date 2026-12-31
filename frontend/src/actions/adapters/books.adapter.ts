@@ -24,8 +24,7 @@ import {
 } from '@homelobby/shared';
 import { clampList, clampText, safeHref } from '../../lib';
 import { getBookCoverUrl, getBookDownloadUrl, postBookRequest } from '../../services';
-import { encodeNameEntity } from '../../components/browse/nameEntity';
-import { personRef, splitPersonNames } from '../../detail/refs';
+import { bookSeriesRef, personRef, splitPersonNames } from '../../detail/refs';
 import { AudiobookIcon } from '../../components/media/AudiobookIcon';
 import type { OverflowMenuItem } from '../../components/ui';
 import { actionToMenuItem } from '../renderers/actionHelpers';
@@ -403,7 +402,6 @@ function buildNavigationActions(
   authors: readonly string[],
   onOpenSeries: (() => void) | undefined,
   onOpenAuthor: ((author: string) => void) | undefined,
-  onBeforeNavigate: (() => void) | undefined,
   ctx: TitleActionContext,
 ): TitleActionItem[] {
   const items: TitleActionItem[] = [];
@@ -412,7 +410,7 @@ function buildNavigationActions(
     items.push({
       id: 'open-series',
       label: `Series: ${trimmedSeries}`,
-      ariaLabel: `Browse series ${trimmedSeries}`,
+      ariaLabel: `Open series ${trimmedSeries}`,
       icon: Layers,
       variant: 'default',
       availability: { state: 'enabled' },
@@ -423,8 +421,7 @@ function buildNavigationActions(
           onOpenSeries();
           return;
         }
-        onBeforeNavigate?.();
-        ctx.navigate(`browse:book-series/${encodeNameEntity(trimmedSeries)}`);
+        ctx.openDetail(bookSeriesRef(trimmedSeries));
       },
     });
   }
@@ -588,7 +585,6 @@ function resolveOwnedBookActions(
       book.authors,
       payload.onOpenSeries,
       payload.onOpenAuthor,
-      payload.onBeforeNavigate,
       ctx,
     ),
   );
@@ -717,7 +713,6 @@ function resolveOwnedAudiobookActions(
       item.authors,
       payload.onOpenSeries,
       payload.onOpenAuthor,
-      payload.onBeforeNavigate,
       ctx,
     ),
   );
@@ -898,7 +893,6 @@ function resolveDiscoverBookActions(
       book.authors,
       payload.onOpenSeries,
       payload.onOpenAuthor,
-      payload.onBeforeNavigate,
       ctx,
     ),
   );
@@ -988,7 +982,6 @@ function resolveBookSearchActions(
     ...buildNavigationActions(
       book.seriesName,
       book.authors,
-      undefined,
       undefined,
       undefined,
       ctx,

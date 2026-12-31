@@ -23,6 +23,7 @@ export {
   audiobookRef,
   bookIdRef,
   bookRef,
+  bookSeriesRef,
   DEFAULT_AUDIOBOOK_SOURCE_ID,
   DEFAULT_EBOOK_SOURCE_ID,
   comicIdRef,

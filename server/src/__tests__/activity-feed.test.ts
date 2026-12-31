@@ -6,6 +6,7 @@ import {
   type AuthUser,
   type WatchHistoryResponse,
 } from '@homelobby/shared';
+import { recordActivityEvent } from '../db/activityEvents.js';
 import { openDatabase, upsertUser } from '../db/index.js';
 import { createRequestSourceRegistry, type RequestSource, type RequestSourceContext } from '../services/requests/index.js';
 import {
@@ -167,7 +168,7 @@ describe('activity-feed-core', () => {
     expect(feed.summary.total).toBe(3);
   });
 
-  it("local source returns only the given user's downloads, bookmarks, watchlist and saved items", async () => {
+  it("local source returns only the given user's downloads, watchlist adds and saves", async () => {
     const db = openTestDb();
     const alice = upsertUser(db, {
       plexUserId: 'plex-alice',
@@ -193,37 +194,61 @@ describe('activity-feed-core', () => {
        VALUES (?, ?, ?, ?, ?, ?)`,
     ).run(bob.id, 102, 'Bob Book', JSON.stringify(['Bob Author']), 'pdf', '2026-02-01T13:00:00.000Z');
 
-    db.prepare(
-      `INSERT INTO book_bookmarks (user_id, book_id, title, authors, has_cover, formats, created_at)
-       VALUES (?, ?, ?, ?, 0, '[]', ?)`,
-    ).run(alice.id, 201, 'Hyperion', 'not-valid-json', '2026-02-02T12:00:00.000Z');
-    db.prepare(
-      `INSERT INTO book_bookmarks (user_id, book_id, title, authors, has_cover, formats, created_at)
-       VALUES (?, ?, ?, ?, 0, '[]', ?)`,
-    ).run(bob.id, 202, 'Bob Bookmark', JSON.stringify(['Someone']), '2026-02-02T13:00:00.000Z');
-
-    db.prepare(
-      `INSERT INTO watchlist_items (user_id, media_type, tmdb_id, title, added_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    ).run(alice.id, 'movie', 550, null, '2026-02-03T12:00:00.000Z');
-    db.prepare(
-      `INSERT INTO watchlist_items (user_id, media_type, tmdb_id, title, added_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    ).run(bob.id, 'tv', 1396, 'Breaking Bad', '2026-02-03T13:00:00.000Z');
-
-    db.prepare(
-      `INSERT INTO saved_items (user_id, kind, item_id, title, authors, cover_url, created_at)
-       VALUES (?, ?, ?, ?, ?, NULL, ?)`,
-    ).run(alice.id, 'podcast', 'pod-1', 'Darknet Diaries', JSON.stringify(['Jack Rhysider']), '2026-02-04T12:00:00.000Z');
-    db.prepare(
-      `INSERT INTO saved_items (user_id, kind, item_id, title, authors, cover_url, created_at)
-       VALUES (?, ?, ?, ?, ?, NULL, ?)`,
-    ).run(bob.id, 'podcast', 'pod-2', 'Bob Pod', JSON.stringify(['Host']), '2026-02-04T13:00:00.000Z');
+    const events = [
+      {
+        userId: alice.id,
+        kind: 'watchlisted',
+        mediaType: 'movie',
+        itemId: 'movie:550',
+        title: 'Fight Club',
+        subtitle: null,
+        at: '2026-02-03T12:00:00.000Z',
+      },
+      {
+        userId: bob.id,
+        kind: 'watchlisted',
+        mediaType: 'tv',
+        itemId: 'tv:1396',
+        title: 'Breaking Bad',
+        subtitle: null,
+        at: '2026-02-03T13:00:00.000Z',
+      },
+      {
+        userId: alice.id,
+        kind: 'saved',
+        mediaType: 'podcast',
+        itemId: 'podcast:pod-1',
+        title: 'Darknet Diaries',
+        subtitle: 'Jack Rhysider',
+        at: '2026-02-04T12:00:00.000Z',
+      },
+      {
+        userId: bob.id,
+        kind: 'saved',
+        mediaType: 'podcast',
+        itemId: 'podcast:pod-2',
+        title: 'Bob Pod',
+        subtitle: 'Host',
+        at: '2026-02-04T13:00:00.000Z',
+      },
+    ] as const;
+    for (const event of events) {
+      recordActivityEvent(db, {
+        userId: event.userId,
+        kind: event.kind,
+        serviceSlug: 'homelobby',
+        mediaType: event.mediaType,
+        itemId: event.itemId,
+        title: event.title,
+        subtitle: event.subtitle,
+        now: new Date(event.at),
+      });
+    }
 
     const local = createLocalActivitySource({ db });
     const items = await local.list(alice, { limit: 20 });
 
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(3);
     expect(items.every((item) => item.user.id === alice.id)).toBe(true);
 
     const byKind = new Map(items.map((item) => [item.kind, item]));
@@ -236,26 +261,16 @@ describe('activity-feed-core', () => {
       detail: 'EPUB',
       occurredAt: '2026-02-01T12:00:00.000Z',
     });
-    expect(byKind.get('bookmarked')).toMatchObject({
-      id: 'bookmark:201',
-      kind: 'bookmarked',
-      title: 'Hyperion',
-      subtitle: null,
-      mediaType: 'ebook',
-      detail: null,
-      occurredAt: '2026-02-02T12:00:00.000Z',
-    });
+    expect(byKind.has('bookmarked')).toBe(false);
     expect(byKind.get('watchlisted')).toMatchObject({
-      id: 'watchlist:movie:550',
       kind: 'watchlisted',
-      title: 'Untitled',
+      title: 'Fight Club',
       subtitle: null,
       mediaType: 'movie',
       detail: null,
       occurredAt: '2026-02-03T12:00:00.000Z',
     });
     expect(byKind.get('saved')).toMatchObject({
-      id: 'saved:podcast:pod-1',
       kind: 'saved',
       title: 'Darknet Diaries',
       subtitle: 'Jack Rhysider',
@@ -693,10 +708,15 @@ describe('activity-feed-core', () => {
     });
     const { log } = makeLogger();
 
-    db.prepare(
-      `INSERT INTO watchlist_items (user_id, media_type, tmdb_id, title, added_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    ).run(alice.id, 'movie', 603, 'The Matrix', '2026-03-11T10:00:00.000Z');
+    recordActivityEvent(db, {
+      userId: alice.id,
+      kind: 'watchlisted',
+      serviceSlug: 'homelobby',
+      mediaType: 'movie',
+      itemId: 'movie:603',
+      title: 'The Matrix',
+      now: new Date('2026-03-11T10:00:00.000Z'),
+    });
 
     const customIntegration: ActivitySource = {
       id: 'fakeflix',
@@ -725,7 +745,7 @@ describe('activity-feed-core', () => {
     expect(ActivityFeedResponseSchema.parse(feed)).toEqual(feed);
     expect(feed.items.map((item) => [item.id, item.sourceId, item.serviceSlug])).toEqual([
       ['ff-1', 'fakeflix', 'fakeflix'],
-      ['watchlist:movie:603', 'homelobby', 'homelobby'],
+      [expect.stringMatching(/^event:\d+$/), 'homelobby', 'homelobby'],
     ]);
     expect(feed.summary.byService).toEqual([
       { serviceSlug: 'fakeflix', count: 1 },

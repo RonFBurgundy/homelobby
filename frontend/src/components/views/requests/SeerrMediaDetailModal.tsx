@@ -25,7 +25,7 @@ import {
   toggleSeasonInSelection,
 } from './SeerrSeasonPicker';
 import { MediaPosterCard } from '../../media';
-import { Modal, StatusChip, useToast, type StatusTone } from '../../ui';
+import { Modal, StatusChip, Synopsis, useToast, type StatusTone } from '../../ui';
 import {
   TitleToolRow,
   parseMediaRequestId,
@@ -946,7 +946,7 @@ export function SeerrMediaDetailModal({
             )}
 
             {detail.overview.trim().length > 0 && (
-              <p className="text-xs leading-relaxed text-ink-secondary">{detail.overview}</p>
+              <Synopsis>{detail.overview}</Synopsis>
             )}
 
             {isTv && !seasonPickerOpen && summarySeasons.length > 0 && (
