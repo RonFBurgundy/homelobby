@@ -54,9 +54,7 @@ export {
   MusicViewToggle,
   TasteMapLegend,
   TasteMapPanel,
-  readMusicViewPreference,
   resolveMusicViewMode,
-  writeMusicViewPreference,
   type MusicTasteMapViewProps,
   type MusicViewMode,
   type MusicViewToggleProps,
@@ -82,3 +80,11 @@ export {
   type SpotifyHistoryImportBodyProps,
   type SpotifyHistoryImportProps,
 } from './SpotifyHistoryImport';
+export { MusicSavedView, type MusicSavedViewProps } from './MusicSavedView';
+export {
+  favouriteArtistCards,
+  useFavouriteArtistList,
+  type FavouriteArtistCardsProps,
+  type UseFavouriteArtistListReturn,
+} from './favouriteArtistCards';
+export { registerSavedFavouritesRows, useSavedFavouritesRows } from './savedFavouritesRows';

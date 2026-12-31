@@ -10,11 +10,10 @@ import type {
 } from '@homelobby/shared';
 import { FEATURE_IDS } from '@homelobby/shared';
 import { FeedRowFrame, useToast } from '../../components/ui';
+import { formatRoute, parseRoute, subscribe } from '../../navigation';
 import { MusicTasteMapView } from '../../components/music/tasteMap/MusicTasteMapSection';
 import {
-  readMusicViewPreference,
   resolveMusicViewMode,
-  writeMusicViewPreference,
   type MusicViewMode,
 } from '../../components/music/tasteMap/musicViewMode';
 import {
@@ -327,6 +326,8 @@ export interface MusicNotice {
 
 const LB_PROMPT_DISMISSED_KEY = 'homelobby.discover.lbPromptDismissed';
 
+const LEGACY_VIEW_KEY = 'homelobby.discover.music.view';
+
 function lbPromptKey(userId: number | null): string {
   return `${LB_PROMPT_DISMISSED_KEY}.${userId ?? 'anon'}`;
 }
@@ -364,11 +365,11 @@ export interface MusicDiscoverState {
   readonly taste: MusicCardTaste | null;
   /** Setup banner for the top of the feed; null when there is nothing to show. Transient notices are toasts. */
   readonly feedBanner: JSX.Element | null;
-  /** Number of taste sources; the Rows/Map switch needs at least one. */
+  /** Number of taste sources; the Map key needs at least one. */
   readonly tasteSourceCount: number;
   /** True once the taste source lookup finished. */
   readonly tasteReady: boolean;
-  /** Rows, or Map when the saved choice is Map and a taste source exists. */
+  /** Rows, or Map while the Map key is on and a taste source exists. */
   readonly viewMode: MusicViewMode;
   readonly setViewMode: (mode: MusicViewMode) => void;
   /** Patches a requested music discovery item in place without triggering a full Discover reload. */
@@ -411,11 +412,40 @@ export function useMusicDiscover(
   const tasteSources = useTasteSources();
   const tasteAvailable = tasteSources.sourceId !== null;
   const { artists: hiddenArtists, genres: hiddenGenres } = useTasteHidden(userId, tasteAvailable);
-  const [preferredView, setPreferredView] = useState<MusicViewMode>(readMusicViewPreference);
+  const [preferredView, setViewMode] = useState<MusicViewMode>('rows');
   const viewMode = resolveMusicViewMode(tasteSources.sources.length, preferredView, tasteSources.ready);
-  const setViewMode = useCallback((mode: MusicViewMode): void => {
-    setPreferredView(mode);
-    writeMusicViewPreference(mode);
+  // Music always opens on the rows: leaving the filter closes the map.
+  useEffect(() => {
+    if (!musicFilterActive) setViewMode('rows');
+  }, [musicFilterActive]);
+  // So does the header Music key tapped again, and opening one of Music's own pages.
+  useEffect(() => {
+    const currentRoute = (): string => formatRoute(parseRoute(window.location.hash));
+    let last = currentRoute();
+    const follow = (reselect: boolean): void => {
+      const next = currentRoute();
+      const route = parseRoute(next);
+      if (route.filter === 'music' && (route.section !== undefined || (reselect && next === last))) {
+        setViewMode('rows');
+      }
+      last = next;
+    };
+    // A tap on the key already lit is announced without the address changing; Back never is.
+    const unsubscribe = subscribe(() => follow(true));
+    const onPop = (): void => follow(false);
+    window.addEventListener('popstate', onPop);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('popstate', onPop);
+    };
+  }, []);
+  // Earlier builds remembered the chosen view; drop what they left behind.
+  useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_VIEW_KEY);
+    } catch (err: unknown) {
+      console.warn('Could not clear the old Music view setting', err instanceof Error ? err.message : err);
+    }
   }, []);
   const tasteSourceCount = tasteSources.sources.length;
   // Warm the map while the Music tab is open so the first Map tap is instant.

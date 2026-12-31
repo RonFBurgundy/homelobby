@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Bookmark, BookOpen } from 'lucide-react';
 import { FEATURE_IDS, type SavedItem } from '@homelobby/shared';
 import { useOpenTitleDetail } from '../../actions';
@@ -21,9 +21,15 @@ import {
   ViewOptionsGroup,
   ViewOptionsPills,
   ViewToolbar,
-  type FeedRowDensity,
 } from '../ui';
 import { savedKindDef } from './saved/savedKinds';
+import { SavedRowSourceSlot } from './saved/SavedRowSourceSlot';
+import {
+  listSavedRowSources,
+  type SavedRowInput,
+  type SavedRowSourceArgs,
+  type SavedRowSourceResult,
+} from './saved/savedRowSources';
 
 export interface SavedViewProps {
   readonly userId: number | null;
@@ -36,15 +42,6 @@ const WATCHLISTS = [
   { mediaType: 'movie', filterId: 'movies', title: 'Movies watchlist' },
   { mediaType: 'tv', filterId: 'tv', title: 'TV watchlist' },
 ] as const;
-
-interface SavedRow {
-  readonly id: string;
-  readonly label: string;
-  readonly title: string;
-  readonly density: FeedRowDensity;
-  readonly cards: readonly JSX.Element[];
-  readonly seeAll?: { readonly filterId: string; readonly sectionId: string };
-}
 
 /** The saved items of every kind: the app-wide list when there is one, else its own fetch. */
 function useAllSavedItems(userId: number | null): {
@@ -106,9 +103,27 @@ export function SavedView({ userId, csrfToken, availableFeatures }: SavedViewPro
     void refresh();
   }, [refresh]);
 
-  const open = (ref: DetailRef): void => openDetail?.(ref);
+  const openRef = useRef(openDetail);
+  openRef.current = openDetail;
+  const open = useCallback((ref: DetailRef): void => openRef.current?.(ref), []);
 
-  const rows: SavedRow[] = [];
+  const [sourceRefresh, setSourceRefresh] = useState<number>(0);
+  const sourceArgs = useMemo<SavedRowSourceArgs>(
+    () => ({ userId, csrfToken, refreshKey: sourceRefresh, openDetail: open, navigate }),
+    [userId, csrfToken, sourceRefresh, open],
+  );
+  const [sourceResults, setSourceResults] = useState<ReadonlyMap<string, SavedRowSourceResult>>(
+    new Map(),
+  );
+  const onSourceResult = useCallback((sourceId: string, result: SavedRowSourceResult): void => {
+    setSourceResults((current) => new Map(current).set(sourceId, result));
+  }, []);
+  const sources = listSavedRowSources(availableFeatures);
+  const results = sources.map((source) => sourceResults.get(source.id));
+  const sourcesLoading = results.some((result) => result === undefined || result.loading);
+  const busy = refreshing || sourcesLoading;
+
+  const rows: SavedRowInput[] = [];
   for (const { mediaType, filterId, title } of hasWatchlist ? WATCHLISTS : []) {
     const items = watchlist.filter((item) => item.mediaType === mediaType);
     if (items.length === 0) continue;
@@ -154,6 +169,8 @@ export function SavedView({ userId, csrfToken, availableFeatures }: SavedViewPro
     });
   }
 
+  for (const result of results) rows.push(...(result?.rows ?? []));
+
   // A kind whose last item was removed leaves the filter showing everything again.
   const activeShown = rows.some((row) => row.id === shown) ? shown : ALL_KINDS;
   const shownRows = rows.filter((row) => activeShown === ALL_KINDS || row.id === activeShown);
@@ -166,18 +183,22 @@ export function SavedView({ userId, csrfToken, availableFeatures }: SavedViewPro
   const watchlistFailed = hasWatchlist && !watchlistLoaded && !refreshing;
   const errors = [
     ...(savedError ? [savedError] : []),
+    ...new Set(results.flatMap((result) => (result?.error ? [result.error] : []))),
     ...(watchlistFailed ? ['Could not load your watchlist. Refresh to try again.'] : []),
   ];
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ViewToolbar
-        onRefresh={() => void refresh()}
-        refreshing={refreshing}
+        onRefresh={() => {
+          setSourceRefresh((n) => n + 1);
+          void refresh();
+        }}
+        refreshing={busy}
         refreshLabel="Refresh saved"
         filtersLabel="Filters"
         filtersActiveCount={activeShown === ALL_KINDS ? 0 : 1}
-        filtersState={rows.length > 0 ? 'ready' : refreshing ? 'loading' : 'empty'}
+        filtersState={rows.length > 0 ? 'ready' : busy ? 'loading' : 'empty'}
         filters={
           rows.length > 0 ? (
             <ViewOptionsGroup title="Show">
@@ -191,6 +212,14 @@ export function SavedView({ userId, csrfToken, availableFeatures }: SavedViewPro
           ) : undefined
         }
       />
+      {sources.map((source) => (
+        <SavedRowSourceSlot
+          key={source.id}
+          source={source}
+          args={sourceArgs}
+          onResult={onSourceResult}
+        />
+      ))}
       <div ref={scrollerRef} className="min-h-0 flex-1 space-y-8 overflow-y-auto pb-6 pr-1">
         {hasWatchlist && relink !== null && renderWatchlistRelinkNotice(relink.label, signInAgain)}
         {errors.map((message) => (
@@ -237,7 +266,7 @@ export function SavedView({ userId, csrfToken, availableFeatures }: SavedViewPro
         })}
         {rows.length === 0 &&
           errors.length === 0 &&
-          (refreshing ? (
+          (busy ? (
             <p role="status" className="py-6 text-center text-xs text-ink-secondary">
               Loading saved…
             </p>

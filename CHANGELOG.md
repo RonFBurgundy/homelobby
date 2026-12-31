@@ -34,9 +34,11 @@ heading becomes the version and date.
 - The eye now filters the Discover feeds too: pick a type on All, genre and what's in your library on Music, what's in your library on Books and Audiobooks, and genre on Comics.
 - A book's series opens in its own window on top, like authors do, and Back or X returns you to the book.
 - Setup steps on the Stats page each have a button that opens the matching guide or account setting.
+- Music has a Saved section with your favourite artists and genres. Unlike an artist or change genres right there, and All > Saved shows them as rows too.
 
 ### Changed
 
+- Music's Rows and Map buttons are now one map button that opens and closes the map. Music always opens on the rows.
 - A book opens in the same window from anywhere: library copies with download and e-reader tools, plus your request status and cancel. The "View request" and "Open in library" hops are gone from it.
 
 - My requests and Issues have a search bar. Services keeps its search on one row, with categories and hidden services under the eye. Long titles on phones wrap below their labels instead of being cut off.

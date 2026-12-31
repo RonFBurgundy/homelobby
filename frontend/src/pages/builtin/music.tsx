@@ -1,5 +1,6 @@
-import { ListMusic, Music } from 'lucide-react';
+import { Bookmark, ListMusic, Music } from 'lucide-react';
 import { FEATURE_IDS } from '@homelobby/shared';
+import { registerSavedFavouritesRows } from '../../components/music/savedFavouritesRows';
 import { getDefaultDiscoverSections } from '../../discover/sections';
 import { lazyPageView } from '../lazy';
 import type { PageContext, PageDef } from '../types';
@@ -8,6 +9,10 @@ const TrackseerrRequestsPanel = lazyPageView('music', () =>
   import('../../components/views/requests/TrackseerrRequestsPanel').then((m) => ({
     default: m.TrackseerrRequestsPanel,
   })),
+);
+
+const MusicSavedView = lazyPageView('music', () =>
+  import('../../components/music/MusicSavedView').then((m) => ({ default: m.MusicSavedView })),
 );
 
 function MusicPage({
@@ -53,5 +58,19 @@ const releaseSection = getDefaultDiscoverSections().register({
   requiresAnyFeature: [FEATURE_IDS.music],
   render: (ctx) => <MusicPage ctx={ctx} tabs={['playlists', 'mixes']} />,
 });
-// Hot reload re-runs this module: drop the old entry so registering again does not throw.
-import.meta.hot?.dispose(releaseSection);
+const releaseSavedSection = getDefaultDiscoverSections().register({
+  filterId: 'music',
+  id: 'saved',
+  label: 'Saved music',
+  icon: Bookmark,
+  order: 15,
+  requiresAnyFeature: [FEATURE_IDS.music],
+  render: (ctx) => <MusicSavedView ctx={ctx} />,
+});
+const releaseSavedRows = registerSavedFavouritesRows();
+// Hot reload re-runs this module: drop the old entries so registering again does not throw.
+import.meta.hot?.dispose(() => {
+  releaseSection();
+  releaseSavedSection();
+  releaseSavedRows();
+});

@@ -133,6 +133,15 @@ function mount(routes: FetchRoutes = {}) {
     'GET /api/account/discover-layout': { rows: [] },
     'GET /api/watchlist': WATCHLIST,
     'GET /api/saved': SAVED,
+    'GET /api/account/music/favorite-artists': {
+      configured: false,
+      accountLinked: false,
+      artists: [],
+      onboardingDone: false,
+      shareRatings: false,
+      ratingServers: [],
+    },
+    'GET /api/taste/settings': () => errorResponse(404, 'none'),
     ...routes,
   });
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);

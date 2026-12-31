@@ -57,14 +57,15 @@ describe('discover section registry', () => {
     expect(ids(registry.forFilter('music', new Set(['fakezines'])))).toEqual(['library']);
   });
 
-  it('holds the two music sections the page modules register, each behind its own feature', () => {
+  it('holds the three music sections the page modules register, each behind its own feature', () => {
     const registry = getDefaultDiscoverSections();
     const all = new Set<string>([FEATURE_IDS.music, FEATURE_IDS.musicLibrary]);
     expect(registry.forFilter('music', all).map((def) => [def.id, def.label])).toEqual([
       ['playlists', 'Playlists & mixes'],
+      ['saved', 'Saved music'],
       ['library', 'Music library'],
     ]);
     expect(ids(registry.forFilter('music', new Set([FEATURE_IDS.musicLibrary])))).toEqual(['library']);
-    expect(ids(registry.forFilter('music', new Set([FEATURE_IDS.music])))).toEqual(['playlists']);
+    expect(ids(registry.forFilter('music', new Set([FEATURE_IDS.music])))).toEqual(['playlists', 'saved']);
   });
 });

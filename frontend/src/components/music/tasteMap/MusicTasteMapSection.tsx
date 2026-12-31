@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback } from 'react';
-import { LayoutList, Map as MapIcon } from 'lucide-react';
+import { Map as MapIcon } from 'lucide-react';
 import type { TasteMapArtist } from '@homelobby/shared';
 import { useTasteMap } from '../../../hooks/useTasteMap';
 import { searchMusicUnified } from '../../../services/trackseerrApi';
@@ -13,51 +13,40 @@ const LazyTasteMapPanel = lazy(() =>
 export interface MusicViewToggleProps {
   readonly mode: MusicViewMode;
   readonly onChange: (mode: MusicViewMode) => void;
-  /** False while the taste sources are loading: the keys hold their place but do nothing. */
+  /** False while the taste sources are loading: the key holds its place but does nothing. */
   readonly ready?: boolean;
   /** False once loaded with no taste source, so there is no map to open. */
   readonly mapAvailable?: boolean;
 }
 
-/** Rows / Map switch for the Discover toolbar. */
+/** The one Map key in the Discover toolbar: opens the map over the rows, and closes it again. */
 export function MusicViewToggle({
   mode,
   onChange,
   ready = true,
   mapAvailable = true,
 }: MusicViewToggleProps): JSX.Element {
-  const items: ReadonlyArray<{ id: MusicViewMode; label: string; Icon: typeof MapIcon }> = [
-    { id: 'rows', label: 'Rows', Icon: LayoutList },
-    { id: 'map', label: 'Map', Icon: MapIcon },
-  ];
+  const active = mode === 'map';
+  const blocked = !ready
+    ? 'Loading…'
+    : !mapAvailable
+      ? 'No listening history source for a map yet'
+      : null;
   return (
-    <div role="group" aria-label="Music view" className="flex shrink-0 gap-1">
-      {items.map(({ id, label, Icon }) => {
-        const active = mode === id;
-        const blocked = !ready
-          ? 'Loading…'
-          : id === 'map' && !mapAvailable
-            ? 'No listening history source for a map yet'
-            : null;
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={active}
-            aria-label={`${label} view`}
-            aria-disabled={blocked !== null}
-            title={blocked ?? `${label} view`}
-            data-active={active ? 'true' : undefined}
-            onClick={() => {
-              if (blocked === null) onChange(id);
-            }}
-            className={`tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center px-2.5 ${active ? 'text-amber' : 'text-ink/90'} ${blocked !== null ? 'opacity-50' : ''}`}
-          >
-            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        );
-      })}
-    </div>
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label="Taste map"
+      aria-disabled={blocked !== null}
+      title={blocked ?? 'Taste map'}
+      data-active={active ? 'true' : undefined}
+      onClick={() => {
+        if (blocked === null) onChange(active ? 'rows' : 'map');
+      }}
+      className={`tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center px-2.5 ${active ? 'text-amber' : 'text-ink/90'} ${blocked !== null ? 'opacity-50' : ''}`}
+    >
+      <MapIcon className="h-3.5 w-3.5" aria-hidden="true" />
+    </button>
   );
 }
 

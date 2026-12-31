@@ -85,7 +85,7 @@ describe('MusicViewToggle', () => {
     cleanup();
   });
 
-  it('switches between Rows and Map views and updates aria-pressed', async () => {
+  it('opens and closes the map from one key and updates aria-pressed', async () => {
     const onChange = vi.fn<(mode: MusicViewMode) => void>();
     function Harness() {
       const [mode, setMode] = useState<MusicViewMode>('rows');
@@ -101,20 +101,17 @@ describe('MusicViewToggle', () => {
     }
 
     const { user } = renderWithProviders(<Harness />);
-    const rowsBtn = screen.getByRole('button', { name: 'Rows view' });
-    const mapBtn = screen.getByRole('button', { name: 'Map view' });
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    const map = screen.getByRole('button', { name: 'Taste map' });
+    expect(map.getAttribute('aria-pressed')).toBe('false');
 
-    expect(rowsBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(mapBtn.getAttribute('aria-pressed')).toBe('false');
+    await user.click(map);
+    expect(onChange).toHaveBeenLastCalledWith('map');
+    expect(map.getAttribute('aria-pressed')).toBe('true');
 
-    await user.click(mapBtn);
-    expect(onChange).toHaveBeenCalledWith('map');
-    expect(mapBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(rowsBtn.getAttribute('aria-pressed')).toBe('false');
-
-    await user.click(rowsBtn);
-    expect(onChange).toHaveBeenCalledWith('rows');
-    expect(rowsBtn.getAttribute('aria-pressed')).toBe('true');
+    await user.click(map);
+    expect(onChange).toHaveBeenLastCalledWith('rows');
+    expect(map.getAttribute('aria-pressed')).toBe('false');
   });
 });
 

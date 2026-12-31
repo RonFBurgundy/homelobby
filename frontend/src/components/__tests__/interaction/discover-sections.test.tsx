@@ -196,6 +196,33 @@ describe('Music with a library but no TrackSeerr', () => {
   });
 });
 
+describe('Music saved key', () => {
+  it('shows a Saved music key on Music that opens favourites in place', async () => {
+    const { user } = mount(
+      { sections: getDefaultDiscoverSections() },
+      {
+        'GET /api/account/music/favorite-artists': {
+          configured: false,
+          accountLinked: false,
+          artists: [],
+          onboardingDone: false,
+          shareRatings: false,
+          ratingServers: [],
+        },
+      },
+    );
+    expect(screen.queryByRole('button', { name: 'Saved music' })).toBeNull();
+    await user.click(typeKey('Music'));
+    await user.click(key('Saved music'));
+    expect(
+      await screen.findByText(
+        "Your account isn't linked to TrackSeerr yet. Ask the server admin to add you.",
+      ),
+    ).toBeTruthy();
+    expect(key('Saved music').getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
 describe('Discover section keys', () => {
   it('offers none on All and two on Music', async () => {
     const { user } = mount();
@@ -519,8 +546,8 @@ describe('one tool row for library pages', () => {
   });
 });
 
-describe('Music feed keys over an open section', () => {
-  it('stay visible, and Map closes the section and shows the map', async () => {
+describe('Music feed key over an open section', () => {
+  it('stays visible, and Map closes the section and shows the map', async () => {
     const { user } = mount(
       { initialFilter: 'music' },
       {
@@ -540,22 +567,20 @@ describe('Music feed keys over an open section', () => {
         },
       },
     );
-    const map = await screen.findByRole('button', { name: 'Map view' });
+    const map = await screen.findByRole('button', { name: 'Taste map' });
     // The key holds its place from first paint and comes alive once the sources are in.
     await vi.waitFor(() => expect(map.getAttribute('aria-disabled')).toBe('false'));
     expect(map.textContent).toBe('');
-    expect(map.getAttribute('title')).toBe('Map view');
-    const rows = screen.getByRole('button', { name: 'Rows view' });
-    expect(rows.textContent).toBe('');
-    expect(rows.getAttribute('title')).toBe('Rows view');
+    expect(map.getAttribute('title')).toBe('Taste map');
+    expect(screen.queryByRole('button', { name: 'Rows view' })).toBeNull();
 
     await user.click(key('Playlists & mixes'));
     expect(screen.getByText('Fake playlists page')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Rows view' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Taste map' })).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Map view' }));
+    await user.click(screen.getByRole('button', { name: 'Taste map' }));
     expect(screen.queryByText('Fake playlists page')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Map view' }).getAttribute('aria-pressed')).toBe(
+    expect(screen.getByRole('button', { name: 'Taste map' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
     expect(key('Playlists & mixes').getAttribute('aria-pressed')).toBe('false');

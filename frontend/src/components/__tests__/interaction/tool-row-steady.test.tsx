@@ -74,8 +74,8 @@ const keys = (): string[] =>
     .getAllByRole('button')
     .map((button) => button.getAttribute('aria-label') ?? '');
 
-const viewKey = (name: 'Rows view' | 'Map view'): HTMLElement =>
-  within(toolRow()).getByRole('button', { name });
+const mapKey = (): HTMLElement =>
+  within(toolRow()).getByRole('button', { name: 'Taste map' });
 
 afterEach(() => {
   cleanup();
@@ -85,40 +85,35 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-describe('the Music view keys never move the tool row', () => {
+describe('the Music Map key never moves the tool row', () => {
   it('holds their place, disabled, while the sources load, then comes alive', async () => {
     const release = gatedSources([{ id: 'plex', label: 'Plex' }]);
     const { user } = mount();
     await user.click(typeKey('Music'));
     const before = keys();
-    for (const name of ['Rows view', 'Map view'] as const) {
-      expect(viewKey(name).getAttribute('aria-disabled')).toBe('true');
-      expect(viewKey(name).getAttribute('title')).toBe('Loading…');
-    }
-    await user.click(viewKey('Map view'));
-    expect(viewKey('Map view').getAttribute('aria-pressed')).toBe('false');
+    expect(mapKey().getAttribute('aria-disabled')).toBe('true');
+    expect(mapKey().getAttribute('title')).toBe('Loading…');
+    await user.click(mapKey());
+    expect(mapKey().getAttribute('aria-pressed')).toBe('false');
 
     release();
     await vi.waitFor(() =>
-      expect(viewKey('Map view').getAttribute('aria-disabled')).toBe('false'),
+      expect(mapKey().getAttribute('aria-disabled')).toBe('false'),
     );
     expect(keys()).toEqual(before);
   });
 
-  it('keeps both keys with Map disabled, and says why, when there is no source', async () => {
+  it('keeps the key disabled, and says why, when there is no source', async () => {
     const release = gatedSources([]);
     const { user } = mount();
     await user.click(typeKey('Music'));
     const before = keys();
     release();
 
-    await vi.waitFor(() =>
-      expect(viewKey('Rows view').getAttribute('aria-disabled')).toBe('false'),
-    );
-    expect(viewKey('Map view').getAttribute('aria-disabled')).toBe('true');
-    expect(viewKey('Map view').getAttribute('title')).toMatch(/listening history/);
-    await user.click(viewKey('Map view'));
-    expect(viewKey('Map view').getAttribute('aria-pressed')).toBe('false');
+    await vi.waitFor(() => expect(mapKey().getAttribute('title')).toMatch(/listening history/));
+    expect(mapKey().getAttribute('aria-disabled')).toBe('true');
+    await user.click(mapKey());
+    expect(mapKey().getAttribute('aria-pressed')).toBe('false');
     expect(keys()).toEqual(before);
   });
 });
