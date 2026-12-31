@@ -67,13 +67,13 @@ const SAMPLE_DISCOVER_BOOK: BookDiscoverItem = {
   seriesName: 'Hail Mary',
   seriesPosition: 1,
   provider: 'hardcover',
+  genres: [],
 };
 
 function renderBookModal(options: {
   readonly navigate?: (route: string) => void;
   readonly smtpConfigured?: boolean;
   readonly initialSavedItems?: readonly SavedItem[];
-  readonly hasAudiobook?: boolean;
 } = {}) {
   const navigate = options.navigate ?? vi.fn();
   const result = renderWithProviders(
@@ -93,12 +93,7 @@ function renderBookModal(options: {
         initialQuotas={[]}
         skipFetch
       >
-        <BookDetailModal
-          book={SAMPLE_BOOK}
-          onClose={vi.fn()}
-          csrfToken="csrf-1"
-          hasAudiobook={options.hasAudiobook ?? false}
-        />
+        <BookDetailModal book={SAMPLE_BOOK} onClose={vi.fn()} csrfToken="csrf-1" />
       </TitleActionsProvider>
     </FeaturesProvider>,
   );
@@ -119,21 +114,43 @@ function renderAudiobookModal() {
         initialQuotas={[]}
         skipFetch
       >
-        <AudiobookDetailModal
-          item={SAMPLE_AUDIOBOOK}
-          onClose={vi.fn()}
-          csrfToken="csrf-1"
-          hasEbook={false}
-        />
+        <AudiobookDetailModal item={SAMPLE_AUDIOBOOK} onClose={vi.fn()} csrfToken="csrf-1" />
       </TitleActionsProvider>
     </FeaturesProvider>,
   );
 }
 
-function renderDiscoverBookModal(options: {
-  readonly hasEbook?: boolean;
-  readonly hasAudiobook?: boolean;
-} = {}) {
+/** Fake library index holding the given formats of the discovered title, and no open request. */
+function stubLibrary(held: ReadonlyArray<'ebook' | 'audiobook'>): void {
+  const sources = { ebook: ['calibre-web', '7'], audiobook: ['audiobookshelf', 'ab-1'] } as const;
+  stubFetch({
+    'POST /api/library/formats': {
+      results: {},
+      itemResults: [],
+      itemMatches: [
+        held.map((format) => ({
+          format,
+          sourceId: sources[format][0],
+          externalId: sources[format][1],
+        })),
+      ],
+      indexedAt: {},
+    },
+    'GET /api/library/items/calibre-web/7': {
+      format: 'ebook',
+      sourceId: 'calibre-web',
+      item: SAMPLE_BOOK,
+    },
+    'GET /api/library/items/audiobookshelf/ab-1': {
+      format: 'audiobook',
+      sourceId: 'audiobookshelf',
+      item: SAMPLE_AUDIOBOOK,
+    },
+    'GET /api/requests/books/detail': { viewerRequest: null },
+  });
+}
+
+function renderDiscoverBookModal() {
   return renderWithProviders(
     <FeaturesProvider available={new Set(['books', 'audiobooks', 'issues'])}>
       <TitleActionsProvider
@@ -150,8 +167,6 @@ function renderDiscoverBookModal(options: {
         <BookRequestModal
           book={SAMPLE_DISCOVER_BOOK}
           csrfToken="csrf-1"
-          hasEbook={options.hasEbook ?? false}
-          hasAudiobook={options.hasAudiobook ?? false}
           onClose={vi.fn()}
         />
       </TitleActionsProvider>
@@ -301,9 +316,9 @@ describe('BookDetailModal and AudiobookDetailModal interactions', () => {
       },
     });
 
-    const { user } = renderBookModal({ hasAudiobook: false });
+    const { user } = renderBookModal();
 
-    await user.click(screen.getByRole('button', { name: 'Request audiobook' }));
+    await user.click(await screen.findByRole('button', { name: 'Request audiobook' }));
 
     await waitFor(() => {
       expect(calls.some((c) => c.method === 'POST' && c.path === '/api/requests/books')).toBe(
@@ -338,41 +353,29 @@ describe('BookDetailModal and AudiobookDetailModal interactions', () => {
   });
 
   it('discover book window shows both Request eBook and Request audiobook when neither is owned', async () => {
-    const { user } = renderDiscoverBookModal({ hasEbook: false, hasAudiobook: false });
+    stubLibrary([]);
+    const { user } = renderDiscoverBookModal();
 
-    expect(screen.getByRole('button', { name: 'Request eBook' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Request eBook' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'More request options' }));
     expect(await screen.findByRole('menuitem', { name: 'Request audiobook' })).toBeTruthy();
   });
 
-  it('discover book window hides the request button for any already-owned format', () => {
-    stubFetch({
-      'GET /api/books': { configured: true, books: [], total: 0 },
-      'GET /api/audiobooks': { configured: true, items: [], total: 0 },
-    });
+  it.each([
+    { held: ['ebook'] as const, offered: ['Request audiobook'] },
+    { held: ['audiobook'] as const, offered: ['Request ebook'] },
+    { held: ['ebook', 'audiobook'] as const, offered: [] },
+  ])('discover book window only requests what the library lacks: owns $held', async (c) => {
+    stubLibrary(c.held);
+    renderDiscoverBookModal();
 
-    const { unmount: unmountEbookOwned } = renderDiscoverBookModal({
-      hasEbook: true,
-      hasAudiobook: false,
+    await screen.findByRole('region', { name: 'Formats' });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Checking library…' })).toBeNull();
+      expect(
+        screen.queryAllByRole('button', { name: /^Request / }).map((b) => b.getAttribute('aria-label')),
+      ).toEqual(c.offered);
     });
-    expect(screen.queryByRole('button', { name: 'Request eBook' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'More request options' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Request audiobook' })).toBeTruthy();
-    unmountEbookOwned();
-
-    const { unmount: unmountAudioOwned } = renderDiscoverBookModal({
-      hasEbook: false,
-      hasAudiobook: true,
-    });
-    expect(screen.queryByRole('button', { name: 'Request audiobook' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'More request options' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Request eBook' })).toBeTruthy();
-    unmountAudioOwned();
-
-    renderDiscoverBookModal({ hasEbook: true, hasAudiobook: true });
-    expect(screen.queryByRole('button', { name: 'Request eBook' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Request audiobook' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'More request options' })).toBeNull();
   });
 
   it('Save audiobook toggles the bookmark (PUT then DELETE)', async () => {
@@ -453,83 +456,68 @@ describe('book window buttons while the library lookup is pending', () => {
     vi.unstubAllGlobals();
   });
 
-  const discover = (ebookPending: boolean, audiobookPending: boolean): JSX.Element =>
-    inWindowProviders(
-      <BookRequestModal
-        book={SAMPLE_DISCOVER_BOOK}
-        csrfToken="csrf-1"
-        ebookLookupPending={ebookPending}
-        audiobookLookupPending={audiobookPending}
-        onClose={vi.fn()}
-      />,
+  /** A library lookup that answers only when the test says so. */
+  function deferredLookup(): () => void {
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    stubFetch({
+      'POST /api/library/formats': async () => {
+        await answered;
+        return { results: {}, itemResults: [], itemMatches: [[]], indexedAt: {} };
+      },
+      'GET /api/requests/books/detail': { viewerRequest: null },
+    });
+    return () => answer();
+  }
+
+  it('holds the request slots while the lookup is pending, then fills them in place', async () => {
+    const answer = deferredLookup();
+    const { user } = renderWithProviders(
+      inWindowProviders(
+        <BookRequestModal book={SAMPLE_DISCOVER_BOOK} csrfToken="csrf-1" onClose={vi.fn()} />,
+      ),
     );
-
-  it('keeps the request menu open and the button order when the lookup answers', async () => {
-    const { user, rerender } = renderWithProviders(discover(false, true));
     const before = actionSlots();
-
+    const main = screen.getByRole('button', { name: 'Checking library…' }) as HTMLButtonElement;
+    expect(main.disabled).toBe(true);
+    expect(main.getAttribute('aria-busy')).toBe('true');
     await user.click(screen.getByRole('button', { name: 'More request options' }));
     const checking = await screen.findByRole('menuitem', { name: 'Checking library…' });
     expect((checking as HTMLButtonElement).disabled).toBe(true);
 
-    rerender(discover(false, false));
+    answer();
 
-    const item = screen.getByRole('menuitem', { name: 'Request audiobook' });
+    const item = await screen.findByRole('menuitem', { name: 'Request audiobook' });
     expect((item as HTMLButtonElement).disabled).toBe(false);
     expect(actionSlots()).toEqual(before);
-  });
-
-  it('holds the main button slot when the second format answers first', () => {
-    const { rerender } = renderWithProviders(discover(true, true));
-    const before = actionSlots();
-
-    rerender(discover(true, false));
-    expect(actionSlots()).toEqual(before);
-    const main = screen.getByRole('button', { name: 'Checking library…' }) as HTMLButtonElement;
-    expect(main.disabled).toBe(true);
-    expect(main.getAttribute('aria-busy')).toBe('true');
-
-    rerender(discover(false, false));
-    expect(actionSlots()).toEqual(before);
-    expect(screen.getByRole('button', { name: 'Request eBook' })).toBeTruthy();
   });
 
   it.each([
     {
       name: 'library ebook',
       request: 'Request audiobook',
-      window: (pending: boolean) => (
-        <BookDetailModal
-          book={SAMPLE_BOOK}
-          onClose={vi.fn()}
-          csrfToken="csrf-1"
-          audiobookLookupPending={pending}
-        />
-      ),
+      window: <BookDetailModal book={SAMPLE_BOOK} onClose={vi.fn()} csrfToken="csrf-1" />,
     },
     {
       name: 'library audiobook',
       request: 'Request ebook',
-      window: (pending: boolean) => (
-        <AudiobookDetailModal
-          item={SAMPLE_AUDIOBOOK}
-          onClose={vi.fn()}
-          csrfToken="csrf-1"
-          ebookLookupPending={pending}
-        />
+      window: (
+        <AudiobookDetailModal item={SAMPLE_AUDIOBOOK} onClose={vi.fn()} csrfToken="csrf-1" />
       ),
     },
-  ])('$name: the missing-format button has its place from the first render', (c) => {
-    const { rerender } = renderWithProviders(inWindowProviders(c.window(true)));
+  ])('$name: the missing-format button has its place from the first render', async (c) => {
+    const answer = deferredLookup();
+    renderWithProviders(inWindowProviders(c.window));
     const before = actionSlots();
     const checking = screen.getByRole('button', { name: 'Checking library…' }) as HTMLButtonElement;
     expect(checking.disabled).toBe(true);
 
-    rerender(inWindowProviders(c.window(false)));
+    answer();
 
+    const request = (await screen.findByRole('button', { name: c.request })) as HTMLButtonElement;
+    expect(request.disabled).toBe(false);
     expect(actionSlots()).toEqual(before);
-    expect((screen.getByRole('button', { name: c.request }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
   });
 });

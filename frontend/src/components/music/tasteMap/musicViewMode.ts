@@ -19,15 +19,6 @@ export function writeMusicViewPreference(mode: MusicViewMode): void {
   }
 }
 
-/** The Rows/Map switch shows only for the active Music filter, with taste sources and no search typed. */
-export function shouldShowMusicViewToggle(args: {
-  readonly filterActive: boolean;
-  readonly sourceCount: number;
-  readonly searchActive: boolean;
-}): boolean {
-  return args.filterActive && args.sourceCount > 0 && !args.searchActive;
-}
-
 /**
  * Map mode needs the saved preference and at least one taste source. While the sources are
  * still loading the saved choice stands, so a saved Map does not flash Rows first.

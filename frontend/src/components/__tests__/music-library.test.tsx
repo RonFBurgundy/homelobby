@@ -24,7 +24,8 @@ import {
   fetchMusicLibraryAlbums,
   fetchMusicLibraryArtists,
 } from '../../services';
-import { createDefaultPageRegistry, isTabVisible, visibleNavItems } from '../../pages';
+import { createDefaultPageRegistry, visibleNavItems } from '../../pages';
+import { getDefaultDiscoverSections } from '../../discover';
 
 const album: MusicLibraryAlbum = {
   sourceId: 'navidrome',
@@ -109,11 +110,9 @@ describe('music library components', () => {
     expect(artistHtml).toContain('aria-label="View album Abbey &lt;b&gt;Road&lt;/b&gt;"');
   });
 
-  it('renders the page view shell with the three modes, search and refresh', () => {
+  it('renders the page view shell with the eye, search and refresh', () => {
     const html = renderToStaticMarkup(<MusicLibraryView />);
-    expect(html).toContain('Recently added');
-    expect(html).toContain('Albums A-Z');
-    expect(html).toContain('Artists A-Z');
+    expect(html).toContain('aria-label="View options"');
     expect(html).toContain('Search albums…');
     expect(html).toContain('aria-label="Refresh music library"');
   });
@@ -143,7 +142,7 @@ describe('library availability on music discovery', () => {
     return { store, flush: () => store.flush() };
   }
 
-  it('marks an album the library holds, and only an album with an artist', async () => {
+  it('marks what the library holds; a track without an album or an item without an artist is not', async () => {
     const { store, flush } = lookupWith(['music']);
     await flush();
     const lookup = createLibraryFormatsLookup(store, {});
@@ -169,16 +168,16 @@ describe('library availability on music discovery', () => {
 });
 
 describe('music library page registration', () => {
-  it('is hidden unless the music_library feature is available', () => {
+  it('is out of the menu and offered as a Music section only with the music_library feature', () => {
     const registry = createDefaultPageRegistry();
     const media = [FEATURE_IDS.music, FEATURE_IDS.musicLibrary];
-    const off = visibleNavItems(registry.list(), new Set([FEATURE_IDS.music]), media, 'user');
-    const on = visibleNavItems(registry.list(), new Set([FEATURE_IDS.music, FEATURE_IDS.musicLibrary]), media, 'user');
-    expect(off.map((p) => p.id)).not.toContain('music-library');
-    expect(on.map((p) => p.id)).toContain('music-library');
-    expect(isTabVisible('music-library', off, registry)).toBe(false);
-    expect(isTabVisible('music-library', on, registry)).toBe(true);
+    const features = new Set([FEATURE_IDS.music, FEATURE_IDS.musicLibrary]);
+    const items = visibleNavItems(registry.list(), features, media, 'user');
+    expect(items.map((p) => p.id)).not.toContain('music-library');
     expect(registry.get('music-library')?.requiresAnyFeature).toEqual(['music_library']);
+    const sections = getDefaultDiscoverSections();
+    expect(sections.get('music', 'library', new Set([FEATURE_IDS.music]))).toBeUndefined();
+    expect(sections.get('music', 'library', features)?.label).toBe('Music library');
   });
 });
 

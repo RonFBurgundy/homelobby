@@ -69,6 +69,9 @@ function header(items: ReadonlyArray<PageDef>, activeTab = 'services'): string {
       username="alice"
       role="user"
       navItems={items}
+      discoverFilters={[]}
+      activeDiscoverFilter={null}
+      onDiscoverFilterChange={vi.fn()}
       activeTab={activeTab}
       onTabChange={vi.fn()}
       isMenuOpen={false}
@@ -152,12 +155,12 @@ describe('default pages', () => {
       ]);
     expect(rows).toEqual([
       ['discover', 'Discover', 'media', 10, null, true, false, true, false],
-      ['music', 'Music', 'media', 20, ['music'], true, false, false, false],
-      ['music-library', 'Music library', 'media', 21, ['music_library'], false, false, false, false],
-      ['books', 'Books', 'media', 30, ['books'], true, false, false, false],
-      ['audiobooks', 'Audiobooks', 'media', 31, ['audiobooks'], true, false, false, false],
-      ['podcasts', 'Podcasts', 'media', 32, ['podcasts'], false, false, false, false],
-      ['comics', 'Comics', 'media', 33, ['comics'], false, false, false, false],
+      ['music', 'Music', 'media', 20, ['music'], true, false, false, true],
+      ['music-library', 'Music library', 'media', 21, ['music_library'], false, false, false, true],
+      ['books', 'Books', 'media', 30, ['books'], true, false, false, true],
+      ['audiobooks', 'Audiobooks', 'media', 31, ['audiobooks'], true, false, false, true],
+      ['podcasts', 'Podcasts', 'media', 32, ['podcasts'], false, false, false, true],
+      ['comics', 'Comics', 'media', 33, ['comics'], false, false, false, true],
       ['requests', 'My requests', 'media', 40, null, true, false, true, false],
       ['issues', 'Issues', 'media', 50, ['issues'], false, false, true, false],
       ['services', 'Services', 'homelab', 60, null, false, false, false, false],
@@ -185,24 +188,24 @@ describe('default pages', () => {
     const items = visibleNavItems(registry.list(), new Set<string>(), MEDIA_IDS, 'admin');
     expect(items.map((page) => page.id)).toEqual(['services', 'stats', 'guides', 'settings']);
     expect(isTabVisible('account', items, registry)).toBe(true);
-    expect(isTabVisible('books', items, registry)).toBe(false);
+    expect(isTabVisible('status', items, registry)).toBe(false);
     expect(landingTab(items)).toBe('services');
   });
 });
 
 describe('landingTab with a preferred page', () => {
   const registry = createDefaultPageRegistry();
-  const all = new Set<string>(['movies_tv', 'music', 'books', 'audiobooks', 'status', 'plex']);
+  const all = new Set<string>(['movies_tv', 'music', 'books', 'audiobooks', 'comics', 'status', 'plex']);
   const items = visibleNavItems(registry.list(), all, MEDIA_IDS, 'admin');
 
   it('returns a preferred page that is in the menu', () => {
-    expect(items.some((item) => item.id === 'books')).toBe(true);
-    expect(landingTab(items, 'books')).toBe('books');
+    expect(items.some((item) => item.id === 'status')).toBe(true);
+    expect(landingTab(items, 'status')).toBe('status');
   });
 
   it('ignores a preferred page the user cannot see', () => {
     const plexOnly = visibleNavItems(registry.list(), new Set<string>(), MEDIA_IDS, 'user');
-    expect(landingTab(plexOnly, 'books')).toBe('services');
+    expect(landingTab(plexOnly, 'status')).toBe('services');
   });
 
   it('ignores an unknown preferred page', () => {
@@ -229,7 +232,7 @@ describe('renderableTab', () => {
   });
 
   it('renders nothing for a hidden tab', () => {
-    expect(renderableTab('books', false, items, registry)).toBeNull();
+    expect(renderableTab('status', false, items, registry)).toBeNull();
   });
 
   it('renders a visible tab, and account which has no menu entry', () => {

@@ -291,8 +291,8 @@ describe('Books & Audiobooks Discover provider and route', () => {
     });
     expect(secondRes.statusCode).toBe(200);
     expect(secondRes.json()).toEqual(firstParsed);
-    // One book query plus one separate audiobook query; second route call is served from cache.
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Four book row queries plus one audiobook query; second route call is served from cache.
+    expect(fetchMock).toHaveBeenCalledTimes(5);
 
     const authHeader = (seenHeaders[0] as Record<string, string>)?.Authorization;
     expect(authHeader).toBe('Bearer hc-secret-token-123');

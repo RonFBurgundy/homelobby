@@ -19,11 +19,11 @@ export async function fetchLibraryFormats(
   fetchImpl: typeof fetch = fetch,
 ): Promise<LibraryFormatsResponse> {
   const body = LibraryFormatsRequestSchema.parse({
-    items: items.map((item) =>
-      item.authors && item.authors.length > 0
-        ? { title: item.title, authors: [...item.authors] }
-        : { title: item.title },
-    ),
+    items: items.map((item) => ({
+      title: item.title,
+      ...(item.authors && item.authors.length > 0 ? { authors: [...item.authors] } : {}),
+      ...(item.kind ? { kind: item.kind } : {}),
+    })),
   });
   const data = await requestJson(
     '/api/library/formats',

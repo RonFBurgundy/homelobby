@@ -295,14 +295,12 @@ describe('BookDetailModal and AudiobookDetailModal surfaced pairing flags', () =
     expect(html).not.toContain('Request audiobook');
   });
 
-  it('BookDetailModal ignores fallback audiobookLookupPending when book.hasAudiobook is defined', () => {
+  it('BookDetailModal offers the request straight away when book.hasAudiobook is false', () => {
     const html = renderToStaticMarkup(
       <BookDetailModal
         book={{ ...SAMPLE_BOOK, hasAudiobook: false }}
         onClose={vi.fn()}
         csrfToken="csrf-1"
-        hasAudiobook={true}
-        audiobookLookupPending={true}
       />,
     );
 
@@ -323,14 +321,12 @@ describe('BookDetailModal and AudiobookDetailModal surfaced pairing flags', () =
     expect(html).not.toContain('Request ebook');
   });
 
-  it('AudiobookDetailModal ignores fallback ebookLookupPending when item.hasEbook is defined', () => {
+  it('AudiobookDetailModal offers the request straight away when item.hasEbook is false', () => {
     const html = renderToStaticMarkup(
       <AudiobookDetailModal
         item={{ ...SAMPLE_AUDIOBOOK, hasEbook: false }}
         onClose={vi.fn()}
         csrfToken="csrf-1"
-        hasEbook={true}
-        ebookLookupPending={true}
       />,
     );
 

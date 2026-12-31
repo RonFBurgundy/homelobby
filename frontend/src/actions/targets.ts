@@ -20,7 +20,6 @@ import type {
   PodcastEpisode,
   PodcastSummary,
   RecentRequestItem,
-  RequestStatus,
   SavedItem,
   SeerrMediaDetail,
   SeerrMediaItem,
@@ -295,15 +294,6 @@ export interface AudiobookActionPayload extends AudiobookActionOptions {
   readonly item: AudiobookItem;
 }
 
-export interface BookExistingRequestActionInfo {
-  readonly kind: BookRequestKind;
-  readonly status: RequestStatus;
-  readonly requestedBy?: string | null;
-  readonly requestedByViewer?: boolean;
-  readonly onViewRequest?: () => void;
-  readonly onOpenLibrary?: () => void;
-}
-
 export interface BookDiscoverActionOptions {
   readonly cancelControls?: readonly CancelControl[];
   readonly canRequest?: boolean;
@@ -317,7 +307,6 @@ export interface BookDiscoverActionOptions {
   readonly note?: string;
   readonly onRequest?: (kind: BookRequestKind) => void | boolean | Promise<void | boolean>;
   readonly onRequested?: (kind: BookRequestKind, book: BookDiscoverItem) => void;
-  readonly existingRequest?: BookExistingRequestActionInfo;
   readonly onOpenSeries?: () => void;
   readonly onOpenAuthor?: (author: string) => void;
   readonly onBeforeNavigate?: () => void;

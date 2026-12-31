@@ -1,14 +1,17 @@
-import { useEffect, useId, useMemo, useState } from 'react';
-import {
-  Eye,
-  EyeOff,
-  Search,
-  Settings,
-} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Settings } from 'lucide-react';
 import type { ServiceCategory, ServiceItem, ServiceStatusEntry } from '@homelobby/shared';
 import { usePreferencesContext, useServices } from '../../hooks';
 import { detectViewerPlatform } from '../../services/appLinkPlatform';
-import { cardGridClass, useDensity, useToast } from '../ui';
+import {
+  SearchField,
+  ViewOptionsGroup,
+  ViewOptionsPills,
+  ViewToolbar,
+  cardGridClass,
+  useDensity,
+  useToast,
+} from '../ui';
 import { ServiceCard } from './ServiceCard';
 
 export interface ServicesViewProps {
@@ -32,6 +35,11 @@ const CATEGORY_FILTERS: ReadonlyArray<{ readonly id: CategoryFilter; readonly la
   { id: 'utilities', label: 'Utilities' },
   { id: 'other', label: 'Other' },
 ];
+
+const HIDDEN_OPTIONS = [
+  { id: 'hide', label: 'Hide' },
+  { id: 'show', label: 'Show' },
+] as const;
 
 /**
  * Category filters worth showing: "All" plus categories used by at least one card the user can
@@ -102,13 +110,12 @@ export function ServicesView({
     return hiddenSlugs.filter((slug) => known.has(slug)).length;
   }, [hiddenSlugs, services]);
 
-  const searchInputId = useId();
-
   const categoryFilters = useMemo(
     () => availableCategoryFilters(visibleServices(services, hiddenSlugs, showHidden)),
     [hiddenSlugs, services, showHidden],
   );
   const activeCategory = resolveActiveCategory(selectedCategory, categoryFilters);
+  const revealingHidden = showHidden && hiddenCount > 0;
 
   const filteredServices = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -144,78 +151,55 @@ export function ServicesView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-          <div className="relative w-full sm:w-64">
-            <label htmlFor={searchInputId} className="sr-only">
-              Filter services
-            </label>
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-              aria-hidden="true"
-            />
-            <input
-              id={searchInputId}
-              name="serviceSearch"
-              type="search"
-              aria-label="Filter services"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Filter services…"
-              className="h-9 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
-            />
-          </div>
-
-          {loading && services.length === 0 ? (
-            <div
-              aria-hidden="true"
-              className="tape-transport-bay flex h-[38px] w-44 items-center gap-1"
-            >
-              <span className="h-8 flex-1 animate-pulse rounded-ctl bg-elevated" />
-            </div>
-          ) : (
-            categoryFilters.length > 0 && (
-              <div
-                role="group"
-                aria-label="Service categories"
-                className="tape-transport-bay flex max-w-full items-center gap-1 overflow-x-auto"
-              >
-                {categoryFilters.map((filter) => {
-                  const engaged = activeCategory === filter.id;
-                  return (
-                    <button
-                      key={filter.id}
-                      type="button"
-                      data-active={engaged}
-                      onClick={() => setActiveCategory(filter.id)}
-                      className="tape-deck-btn h-8 shrink-0 px-2.5 text-micro"
-                    >
-                      {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-                      <span>{filter.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )
-          )}
-        </div>
-
-        {hiddenCount > 0 && (
-          <button
-            type="button"
-            aria-pressed={showHidden}
-            onClick={() => setShowHidden((prev) => !prev)}
-            className="tape-deck-btn min-h-[40px] shrink-0 px-3 text-xs sm:h-9 sm:min-h-0"
-          >
-            {showHidden ? (
-              <EyeOff className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-            ) : (
-              <Eye className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-            )}
-            <span>{showHidden ? `Hide hidden (${hiddenCount})` : `Show hidden (${hiddenCount})`}</span>
-          </button>
-        )}
-      </div>
+      <ViewToolbar
+        fill
+        right={
+          <SearchField
+            name="serviceSearch"
+            label="Search services"
+            placeholder="Search services…"
+            value={searchQuery}
+            onChange={setSearchQuery}
+          />
+        }
+        filtersActiveCount={(activeCategory !== 'all' ? 1 : 0) + (revealingHidden ? 1 : 0)}
+        filtersState={
+          loading && services.length === 0
+            ? 'loading'
+            : categoryFilters.length > 0 || hiddenCount > 0
+              ? 'ready'
+              : 'empty'
+        }
+        filters={
+          categoryFilters.length > 0 || hiddenCount > 0 ? (
+            <>
+              {categoryFilters.length > 0 && (
+                <ViewOptionsGroup title="Show">
+                  <ViewOptionsPills
+                    items={categoryFilters}
+                    activeId={activeCategory}
+                    onSelect={(id) => {
+                      const next = categoryFilters.find((filter) => filter.id === id);
+                      if (next) setActiveCategory(next.id);
+                    }}
+                    ariaLabel="Filter services by category"
+                  />
+                </ViewOptionsGroup>
+              )}
+              {hiddenCount > 0 && (
+                <ViewOptionsGroup title={`Hidden services (${hiddenCount})`}>
+                  <ViewOptionsPills
+                    items={HIDDEN_OPTIONS}
+                    activeId={showHidden ? 'show' : 'hide'}
+                    onSelect={(id) => setShowHidden(id === 'show')}
+                    ariaLabel="Hidden services"
+                  />
+                </ViewOptionsGroup>
+              )}
+            </>
+          ) : undefined
+        }
+      />
 
       <div className="flex-1 min-h-0 overflow-y-auto pt-4">
         {error && services.length === 0 && (

@@ -34,6 +34,9 @@ describe('Header, NavHub, and OverflowMenu interactions', () => {
         username="alice"
         role="admin"
         navItems={NAV_ITEMS}
+        discoverFilters={[]}
+        activeDiscoverFilter={null}
+        onDiscoverFilterChange={vi.fn()}
         activeTab="discover"
         onTabChange={onTabChange}
         isMenuOpen={false}
@@ -65,8 +68,8 @@ describe('Header, NavHub, and OverflowMenu interactions', () => {
     const activeTabBtn = desktopNav.getByRole('button', { name: 'Discover' });
     expect(activeTabBtn.getAttribute('aria-current')).toBe('page');
 
-    await user.click(desktopNav.getByRole('button', { name: 'Books' }));
-    expect(onTabChange).toHaveBeenCalledWith('books');
+    await user.click(desktopNav.getByRole('button', { name: 'Issues' }));
+    expect(onTabChange).toHaveBeenCalledWith('issues');
 
     await user.click(screen.getAllByRole('button', { name: 'Home Lobby Home' })[0]!);
     expect(onTabChange).toHaveBeenCalledWith('discover');

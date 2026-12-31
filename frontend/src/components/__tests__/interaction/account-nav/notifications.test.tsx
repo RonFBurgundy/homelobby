@@ -308,13 +308,13 @@ describe('SeerrNotificationsPanel, TrackseerrNotificationsPanel, and Notificatio
     expect(await within(dialog).findByText('Dune is ready')).toBeTruthy();
     expect(within(dialog).getByText('Random Access Memories ready')).toBeTruthy();
 
-    // Clicking the local notification marks it read, closes inbox, and navigates to #/books
+    // Clicking the local notification marks it read, closes inbox, and navigates to the Books library
     await user.click(within(dialog).getByRole('button', { name: /^Dune is ready/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Notifications inbox' })).toBeNull();
     });
-    expect(window.location.hash).toBe('#/books');
+    expect(window.location.hash).toBe('#/discover/books/library');
     expect(
       calls.some(
         (c) => c.method === 'POST' && c.path === '/api/account/notifications/inbox/7/read',

@@ -891,13 +891,19 @@ export async function fetchBookDiscover(
   return BookDiscoverResponseSchema.parse(data);
 }
 
-/** The viewer's own open request for one format of a catalogue book. */
+/** The viewer's own open request for one format of a book, by catalogue id or by name. */
 export async function fetchBookDetail(
-  externalId: string,
+  target: { readonly externalId?: string; readonly title?: string; readonly author?: string },
   kind: BookRequestKind,
   fetchImpl: typeof fetch = fetch,
 ): Promise<BookDetailResponse> {
-  const params = new URLSearchParams({ externalId, kind });
+  const { externalId, title, author } = target;
+  const params = new URLSearchParams({
+    ...(externalId !== undefined ? { externalId } : {}),
+    ...(title !== undefined ? { title } : {}),
+    ...(author !== undefined ? { author } : {}),
+    kind,
+  });
   const data = await requestJson(
     `/api/requests/books/detail?${params.toString()}`,
     { method: 'GET' },

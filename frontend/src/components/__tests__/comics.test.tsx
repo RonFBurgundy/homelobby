@@ -8,6 +8,7 @@ import {
   type LibraryItemResponse,
 } from '@homelobby/shared';
 import { ComicsView } from '../views';
+import { getDefaultDiscoverSections } from '../../discover';
 import {
   ComicBookList,
   ComicSeriesDetailModal,
@@ -17,7 +18,7 @@ import { comicBookFacts, comicBookNumberLabel } from '../views/comics/comicForma
 import { ComicFormatSection } from '../media/libraryFormats/ComicFormatSection';
 import { getLibraryFormatSection } from '../media';
 import { fetchComicSeries, fetchComics } from '../../services';
-import { createDefaultPageRegistry, isTabVisible, visibleNavItems } from '../../pages';
+import { createDefaultPageRegistry, visibleNavItems } from '../../pages';
 
 const series: ComicSeries = {
   sourceId: 'komga',
@@ -148,22 +149,16 @@ describe('comic Formats panel section', () => {
 });
 
 describe('comics page registration', () => {
-  it('is hidden unless the comics feature is available', () => {
+  it('keeps the page out of the menu and offers it as a gated Discover section', () => {
     const registry = createDefaultPageRegistry();
     const media = [FEATURE_IDS.audiobooks, FEATURE_IDS.comics];
-    const off = visibleNavItems(registry.list(), new Set([FEATURE_IDS.audiobooks]), media, 'user');
-    const on = visibleNavItems(
-      registry.list(),
-      new Set([FEATURE_IDS.audiobooks, FEATURE_IDS.comics]),
-      media,
-      'user',
-    );
-    expect(off.map((p) => p.id)).not.toContain('comics');
-    expect(on.map((p) => p.id)).toContain('comics');
-    expect(on.findIndex((p) => p.id === 'audiobooks')).toBeLessThan(on.findIndex((p) => p.id === 'comics'));
-    expect(isTabVisible('comics', off, registry)).toBe(false);
-    expect(isTabVisible('comics', on, registry)).toBe(true);
+    const on = visibleNavItems(registry.list(), new Set(media), media, 'user');
+    expect(on.map((p) => p.id)).not.toContain('comics');
+    expect(registry.get('comics')?.hiddenFromMenu).toBe(true);
     expect(registry.get('comics')?.requiresAnyFeature).toEqual([FEATURE_IDS.comics]);
+    const sections = getDefaultDiscoverSections();
+    expect(sections.get('comics', 'library', new Set([FEATURE_IDS.audiobooks]))).toBeUndefined();
+    expect(sections.get('comics', 'library', new Set([FEATURE_IDS.comics]))?.prefersLibrary).toBe(true);
   });
 });
 

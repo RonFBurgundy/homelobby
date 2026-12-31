@@ -6,7 +6,6 @@ import {
   BookmarkCheck,
   Check,
   Download,
-  ExternalLink,
   Layers,
   Plus,
   Send,
@@ -30,7 +29,6 @@ import { personRef, splitPersonNames } from '../../detail/refs';
 import { AudiobookIcon } from '../../components/media/AudiobookIcon';
 import type { OverflowMenuItem } from '../../components/ui';
 import { actionToMenuItem } from '../renderers/actionHelpers';
-import { isRecordOwnedByViewer } from '../ownership';
 import type {
   AudiobookActionPayload,
   BookActionPayload,
@@ -731,206 +729,167 @@ function resolveDiscoverBookActions(
   payload: BookDiscoverActionPayload,
   ctx: TitleActionContext,
 ): readonly TitleActionItem[] {
-  const { book, existingRequest } = payload;
+  const { book } = payload;
   const items: TitleActionItem[] = [];
 
-  if (existingRequest !== undefined) {
-    if (existingRequest.status === 'available' && existingRequest.onOpenLibrary) {
-      // Navigates inside Home Lobby to the library page; the launch link into the library's own app
-      // is the separate `open-in-app` action from the shared adapter.
-      items.push({
-        id: 'open-library',
-        label: 'Open in library',
-        ariaLabel: 'Open in library',
-        icon: BookOpen,
-        variant: 'accent',
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'consume',
-        priority: 12,
-        onRun: existingRequest.onOpenLibrary,
-      });
-    }
-    const canViewRequest =
-      existingRequest.onViewRequest !== undefined &&
-      (ctx.isAdmin ||
-        (existingRequest.requestedBy === undefined && !('requestedByViewer' in existingRequest)
-          ? ctx.username !== null
-          : isRecordOwnedByViewer(existingRequest, ctx.username)));
-    if (canViewRequest && existingRequest.onViewRequest !== undefined) {
-      items.push({
-        id: 'view-request',
-        label: 'View request',
-        ariaLabel: 'View request',
-        icon: ExternalLink,
-        variant: 'accent',
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'request',
-        priority: 20,
-        onRun: existingRequest.onViewRequest,
-      });
-    }
-  } else {
-    const canRequest = payload.canRequest ?? true;
-    const hasEbook = Boolean(payload.hasEbook);
-    const hasAudiobook = Boolean(payload.hasAudiobook);
-    const ebookLookupPending = Boolean(payload.ebookLookupPending);
-    const audiobookLookupPending = Boolean(payload.audiobookLookupPending);
-    const ebookRequested = Boolean(payload.ebookRequested);
-    const audiobookRequested = Boolean(payload.audiobookRequested);
-    const submittingKind = payload.submittingKind ?? null;
-    const note = payload.note?.trim() ?? '';
+  const canRequest = payload.canRequest ?? true;
+  const hasEbook = Boolean(payload.hasEbook);
+  const hasAudiobook = Boolean(payload.hasAudiobook);
+  const ebookLookupPending = Boolean(payload.ebookLookupPending);
+  const audiobookLookupPending = Boolean(payload.audiobookLookupPending);
+  const ebookRequested = Boolean(payload.ebookRequested);
+  const audiobookRequested = Boolean(payload.audiobookRequested);
+  const submittingKind = payload.submittingKind ?? null;
+  const note = payload.note?.trim() ?? '';
 
-    const submitDiscoverRequest = async (kind: BookRequestKind): Promise<void> => {
-      if (payload.onRequest) {
-        const ok = await payload.onRequest(kind);
-        if (ok !== false) {
-          void ctx.quotas.refresh();
-        }
-        return;
+  const submitDiscoverRequest = async (kind: BookRequestKind): Promise<void> => {
+    if (payload.onRequest) {
+      const ok = await payload.onRequest(kind);
+      if (ok !== false) {
+        void ctx.quotas.refresh();
       }
-      if (!ctx.csrfToken) {
-        ctx.toast.error('Session CSRF token missing. Please refresh.');
-        return;
-      }
-      if (!canRequest) {
-        ctx.toast.error('Book requests are currently unavailable.');
-        return;
-      }
-      await postBookRequest(
-        {
-          kind,
-          externalId: book.id,
-          title: book.title,
-          authors: [...book.authors],
-          publishYear: book.year,
-          isbn: book.isbn,
-          coverUrl: book.coverUrl,
-          provider: book.provider,
-          seriesName: book.seriesName,
-          seriesPosition: book.seriesPosition,
-          sourceUrl: null,
-          note,
-        },
-        ctx.csrfToken,
-      );
-      ctx.toast.success(
-        kind === 'ebook' ? 'eBook request submitted.' : 'Audiobook request submitted.',
-      );
-      void ctx.quotas.refresh();
-      payload.onRequested?.(kind, book);
+      return;
+    }
+    if (!ctx.csrfToken) {
+      ctx.toast.error('Session CSRF token missing. Please refresh.');
+      return;
+    }
+    if (!canRequest) {
+      ctx.toast.error('Book requests are currently unavailable.');
+      return;
+    }
+    await postBookRequest(
+      {
+        kind,
+        externalId: book.id,
+        title: book.title,
+        authors: [...book.authors],
+        publishYear: book.year,
+        isbn: book.isbn,
+        coverUrl: book.coverUrl,
+        provider: book.provider,
+        seriesName: book.seriesName,
+        seriesPosition: book.seriesPosition,
+        sourceUrl: null,
+        note,
+      },
+      ctx.csrfToken,
+    );
+    ctx.toast.success(
+      kind === 'ebook' ? 'eBook request submitted.' : 'Audiobook request submitted.',
+    );
+    void ctx.quotas.refresh();
+    payload.onRequested?.(kind, book);
+  };
+
+  const showEbook = !hasEbook;
+  const showAudiobook = !hasAudiobook;
+
+  let ebookAction: TitleActionItem | null = null;
+  if (showEbook && ebookLookupPending && !ebookRequested) {
+    ebookAction = checkingLibraryAction({
+      id: 'request',
+      icon: BookOpen,
+      group: 'request',
+      priority: 10,
+      quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'ebook' },
+    });
+  } else if (showEbook) {
+    let ebookAvailability: ActionAvailability;
+    let ebookLabel: string;
+    if (ebookRequested) {
+      ebookAvailability = { state: 'disabled', reason: 'eBook already requested' };
+      ebookLabel = 'eBook Requested';
+    } else if (!canRequest) {
+      ebookAvailability = {
+        state: 'disabled',
+        reason: 'Book requests are currently unavailable',
+      };
+      ebookLabel = 'Request eBook';
+    } else {
+      ebookAvailability = { state: 'enabled' };
+      ebookLabel = submittingKind === 'ebook' ? 'Requesting…' : 'Request eBook';
+    }
+
+    ebookAction = {
+      id: 'request',
+      label: ebookLabel,
+      ariaLabel: ebookRequested ? 'eBook Requested' : 'Request eBook',
+      icon: ebookRequested ? Check : BookOpen,
+      variant: ebookAvailability.state === 'enabled' || ebookRequested ? 'accent' : 'default',
+      active: ebookRequested,
+      busy: submittingKind === 'ebook',
+      availability: ebookAvailability,
+      surfaces: ['window'],
+      group: 'request',
+      priority: 10,
+      quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'ebook' },
+      onRun: () => submitDiscoverRequest('ebook'),
     };
+  }
 
-    const showEbook = !hasEbook;
-    const showAudiobook = !hasAudiobook;
-
-    let ebookAction: TitleActionItem | null = null;
-    if (showEbook && ebookLookupPending && !ebookRequested) {
-      ebookAction = checkingLibraryAction({
-        id: 'request',
-        icon: BookOpen,
-        group: 'request',
-        priority: 10,
-        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'ebook' },
-      });
-    } else if (showEbook) {
-      let ebookAvailability: ActionAvailability;
-      let ebookLabel: string;
-      if (ebookRequested) {
-        ebookAvailability = { state: 'disabled', reason: 'eBook already requested' };
-        ebookLabel = 'eBook Requested';
-      } else if (!canRequest) {
-        ebookAvailability = {
-          state: 'disabled',
-          reason: 'Book requests are currently unavailable',
-        };
-        ebookLabel = 'Request eBook';
-      } else {
-        ebookAvailability = { state: 'enabled' };
-        ebookLabel = submittingKind === 'ebook' ? 'Requesting…' : 'Request eBook';
-      }
-
-      ebookAction = {
-        id: 'request',
-        label: ebookLabel,
-        ariaLabel: ebookRequested ? 'eBook Requested' : 'Request eBook',
-        icon: ebookRequested ? Check : BookOpen,
-        variant: ebookAvailability.state === 'enabled' || ebookRequested ? 'accent' : 'default',
-        active: ebookRequested,
-        busy: submittingKind === 'ebook',
-        availability: ebookAvailability,
-        surfaces: ['window'],
-        group: 'request',
-        priority: 10,
-        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'ebook' },
-        onRun: () => submitDiscoverRequest('ebook'),
+  let audiobookAction: TitleActionItem | null = null;
+  if (showAudiobook && audiobookLookupPending && !audiobookRequested) {
+    audiobookAction = checkingLibraryAction({
+      id: 'request-missing-format',
+      icon: AudiobookIcon,
+      group: 'request',
+      priority: 20,
+      quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'audiobook' },
+    });
+  } else if (showAudiobook) {
+    let audioAvailability: ActionAvailability;
+    let audioLabel: string;
+    if (audiobookRequested) {
+      audioAvailability = { state: 'disabled', reason: 'Audiobook already requested' };
+      audioLabel = 'Audiobook requested';
+    } else if (!canRequest) {
+      audioAvailability = {
+        state: 'disabled',
+        reason: 'Book requests are currently unavailable',
       };
+      audioLabel = 'Request audiobook';
+    } else {
+      audioAvailability = { state: 'enabled' };
+      audioLabel = submittingKind === 'audiobook' ? 'Requesting…' : 'Request audiobook';
     }
 
-    let audiobookAction: TitleActionItem | null = null;
-    if (showAudiobook && audiobookLookupPending && !audiobookRequested) {
-      audiobookAction = checkingLibraryAction({
-        id: 'request-missing-format',
-        icon: AudiobookIcon,
-        group: 'request',
-        priority: 20,
-        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'audiobook' },
+    audiobookAction = {
+      id: 'request-missing-format',
+      label: audioLabel,
+      ariaLabel: audiobookRequested ? 'Audiobook requested' : 'Request audiobook',
+      icon: audiobookRequested ? Check : AudiobookIcon,
+      variant: audioAvailability.state === 'enabled' || audiobookRequested ? 'accent' : 'default',
+      active: audiobookRequested,
+      busy: submittingKind === 'audiobook',
+      availability: audioAvailability,
+      surfaces: ['window'],
+      group: 'request',
+      priority: 20,
+      quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'audiobook' },
+      onRun: () => submitDiscoverRequest('audiobook'),
+    };
+  }
+
+  if (ebookAction !== null) {
+    if (ebookRequested && audiobookAction !== null) {
+      items.push({
+        ...ebookAction,
+        menuItems: [actionToMenuItem(audiobookAction, ctx)],
       });
-    } else if (showAudiobook) {
-      let audioAvailability: ActionAvailability;
-      let audioLabel: string;
-      if (audiobookRequested) {
-        audioAvailability = { state: 'disabled', reason: 'Audiobook already requested' };
-        audioLabel = 'Audiobook requested';
-      } else if (!canRequest) {
-        audioAvailability = {
-          state: 'disabled',
-          reason: 'Book requests are currently unavailable',
-        };
-        audioLabel = 'Request audiobook';
-      } else {
-        audioAvailability = { state: 'enabled' };
-        audioLabel = submittingKind === 'audiobook' ? 'Requesting…' : 'Request audiobook';
+    } else if (audiobookRequested && audiobookAction !== null) {
+      items.push({
+        ...ebookAction,
+        menuItems: [actionToMenuItem(audiobookAction, ctx)],
+      });
+    } else {
+      items.push(ebookAction);
+      if (audiobookAction !== null) {
+        items.push(audiobookAction);
       }
-
-      audiobookAction = {
-        id: 'request-missing-format',
-        label: audioLabel,
-        ariaLabel: audiobookRequested ? 'Audiobook requested' : 'Request audiobook',
-        icon: audiobookRequested ? Check : AudiobookIcon,
-        variant: audioAvailability.state === 'enabled' || audiobookRequested ? 'accent' : 'default',
-        active: audiobookRequested,
-        busy: submittingKind === 'audiobook',
-        availability: audioAvailability,
-        surfaces: ['window'],
-        group: 'request',
-        priority: 20,
-        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'audiobook' },
-        onRun: () => submitDiscoverRequest('audiobook'),
-      };
     }
-
-    if (ebookAction !== null) {
-      if (ebookRequested && audiobookAction !== null) {
-        items.push({
-          ...ebookAction,
-          menuItems: [actionToMenuItem(audiobookAction, ctx)],
-        });
-      } else if (audiobookRequested && audiobookAction !== null) {
-        items.push({
-          ...ebookAction,
-          menuItems: [actionToMenuItem(audiobookAction, ctx)],
-        });
-      } else {
-        items.push(ebookAction);
-        if (audiobookAction !== null) {
-          items.push(audiobookAction);
-        }
-      }
-    } else if (audiobookAction !== null) {
-      items.push(audiobookAction);
-    }
+  } else if (audiobookAction !== null) {
+    items.push(audiobookAction);
   }
 
   items.push(

@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import {
   normalizeCrossFormatAuthor,
   normalizeCrossFormatTitle,
+  requestMatchAuthorKey,
   type LibraryFormatItem,
   type LibraryFormatMatch,
   type LibraryFormatsResponse,
@@ -375,11 +376,20 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
   function lookup(entries: ReadonlyArray<string | LibraryFormatItem>): LibraryFormatsResponse {
     const items = entries.map((e): LibraryFormatItem => (typeof e === 'string' ? { title: e } : e));
     const rawMatches = store.matchesForEntries(
-      items.map((item) => ({
-        normTitle: normalizeCrossFormatTitle(item.title),
-        normAuthor: normalizeCrossFormatAuthor(item.authors ?? []),
-        refs: item.refs,
-      })),
+      items.map((item) =>
+        item.kind === 'artist'
+          ? {
+              kind: item.kind,
+              normTitle: '',
+              normAuthor: normalizeCrossFormatAuthor([item.title]),
+              authorKey: requestMatchAuthorKey([item.title]),
+            }
+          : {
+              normTitle: normalizeCrossFormatTitle(item.title),
+              normAuthor: normalizeCrossFormatAuthor(item.authors ?? []),
+              refs: item.refs,
+            },
+      ),
     );
     const itemMatches = rawMatches.map((matches) => {
       const seen = new Set<string>();
@@ -397,7 +407,7 @@ export function createLibraryIndexService(options: CreateLibraryIndexServiceOpti
     );
     const results: Record<string, string[]> = {};
     items.forEach((item, i) => {
-      results[item.title] ??= itemResults[i] ?? [];
+      if (item.kind !== 'artist') results[item.title] ??= itemResults[i] ?? [];
     });
 
     const states = store.states();

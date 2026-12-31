@@ -57,15 +57,18 @@ import {
 import {
   ConfirmButton,
   ListRow,
+  NoMatches,
+  SearchField,
   StatusChip,
-  TabStrip,
   ToolButton,
   ToolTray,
+  ViewOptionsGroup,
+  ViewOptionsPills,
   ViewToolbar,
   toneForRequestStatus,
   useToast,
 } from '../ui';
-import { formatDate, keepInView } from '../../lib';
+import { formatDate, keepInView, matchesQuery } from '../../lib';
 import { consumeMyRequestsFocus } from '../../navigation/requestsFocus';
 
 const REQUEST_HIGHLIGHT_MS = 2000;
@@ -209,6 +212,7 @@ export function RequestListRow({
     <li ref={rowRef} data-request-key={item.key} data-highlighted={highlighted ? 'true' : undefined}>
       <ListRow
         as="div"
+        wrapTitle
         className={highlighted ? 'ring-2 ring-amber border-amber transition-colors' : undefined}
         media={media}
         tag={<StatusChip tone="neutral" label={item.domainLabel} />}
@@ -336,6 +340,7 @@ export function RequestGroupRow({
     >
       <ListRow
         as="div"
+        wrapTitle
         className={highlighted ? 'ring-2 ring-amber border-amber transition-colors' : undefined}
         media={media}
         tag={<StatusChip tone="neutral" label={group.kind === 'playlist' ? 'Playlist' : 'Batch'} />}
@@ -412,6 +417,7 @@ export function MyRequestsView({
 }: MyRequestsViewProps): JSX.Element {
   const toast = useToast();
   const [filter, setFilter] = useState<string>(ALL_FILTER);
+  const [query, setQuery] = useState<string>('');
   const [scope, setScope] = useState<RequestListScope>(isAdmin ? 'all' : 'mine');
   const [cancellingKey, setCancellingKey] = useState<string | null>(null);
   const [cancelledKeys, setCancelledKeys] = useState<ReadonlySet<string>>(() => new Set<string>());
@@ -467,6 +473,7 @@ export function MyRequestsView({
     if (focus === null) return;
     const matchedAdapter = adapters.find((adapter) => adapter.domain === focus.domain);
     setFilter(matchedAdapter ? matchedAdapter.id : ALL_FILTER);
+    setQuery('');
     if (focus.scope && isAdmin) {
       setScope(focus.scope);
     }
@@ -616,7 +623,18 @@ export function MyRequestsView({
     lastLoadErrorRef.current = loadError;
   }, [loadError, unified.length, toast]);
 
-  const groupedEntries = groupRequestItems(unified);
+  // Groups are matched whole, so a group's cancel never acts on rows the search hid.
+  const allEntries = groupRequestItems(unified);
+  const matchesItem = (item: UnifiedRequestItem): boolean =>
+    matchesQuery(query, [item.title, item.subtitle, item.requestedBy, item.groupLabel]);
+  const groupedEntries = allEntries.filter((entry) =>
+    entry.type === 'single' ? matchesItem(entry.item) : entry.group.items.some(matchesItem),
+  );
+  const searching = query.trim() !== '';
+  const changeQuery = (next: string): void => {
+    setQuery(next);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  };
 
   const moreAvailable = anySourceHasMore(cursors);
   const advanceable = sourcesToAdvance(cursors).length > 0;
@@ -731,9 +749,8 @@ export function MyRequestsView({
         onChanged: () => {
           void loadRequests({ silent: true });
         },
-        onOpenLibrary: (kind) => onNavigate?.(kind === 'audiobook' ? 'audiobooks' : 'books'),
       }),
-    [loadRequests, onNavigate],
+    [loadRequests],
   );
 
   const executeCancelPendingInGroup = useCallback(
@@ -799,35 +816,52 @@ export function MyRequestsView({
 
   const nav = (
     <ViewToolbar
-      left={
-        <TabStrip
-          items={filterOptions.map((opt) => ({ id: opt.id, label: opt.label }))}
-          activeId={filter}
-          onSelect={(id) => {
-            setFilter(id);
-            if (bodyRef.current) bodyRef.current.scrollTop = 0;
-          }}
-          ariaLabel="Filter requests by domain"
+      fill
+      right={
+        <SearchField
+          name="requestSearch"
+          label="Search requests"
+          placeholder="Search requests…"
+          value={query}
+          onChange={changeQuery}
         />
       }
-      right={
-        isAdmin ? (
-          <TabStrip
-            items={[
-              { id: 'all', label: 'Everyone' },
-              { id: 'mine', label: 'Mine' },
-            ]}
-            activeId={effectiveScope}
-            onSelect={(id) => {
-              if (id === 'all' || id === 'mine') {
-                setScope(id);
-                setEditingKey(null);
+      filtersActiveCount={
+        (filter !== ALL_FILTER ? 1 : 0) + (isAdmin && effectiveScope !== 'all' ? 1 : 0)
+      }
+      filters={
+        <>
+          <ViewOptionsGroup title="Show">
+            <ViewOptionsPills
+              items={filterOptions.map((opt) => ({ id: opt.id, label: opt.label }))}
+              activeId={filter}
+              onSelect={(id) => {
+                setFilter(id);
                 if (bodyRef.current) bodyRef.current.scrollTop = 0;
-              }
-            }}
-            ariaLabel="Filter requests by owner"
-          />
-        ) : undefined
+              }}
+              ariaLabel="Filter requests by domain"
+            />
+          </ViewOptionsGroup>
+          {isAdmin && (
+            <ViewOptionsGroup title="Requested by">
+              <ViewOptionsPills
+                items={[
+                  { id: 'all', label: 'Everyone' },
+                  { id: 'mine', label: 'Mine' },
+                ]}
+                activeId={effectiveScope}
+                onSelect={(id) => {
+                  if (id === 'all' || id === 'mine') {
+                    setScope(id);
+                    setEditingKey(null);
+                    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+                  }
+                }}
+                ariaLabel="Filter requests by owner"
+              />
+            </ViewOptionsGroup>
+          )}
+        </>
       }
       onRefresh={() => void loadRequests(unified.length > 0 ? { silent: true } : undefined)}
       refreshing={loading}
@@ -858,6 +892,8 @@ export function MyRequestsView({
             <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
             <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
           </div>
+        ) : searching && groupedEntries.length === 0 ? (
+          <NoMatches onClear={() => changeQuery('')} />
         ) : unified.length === 0 && !moreAvailable ? (
           <div className="rounded-card border border-line-subtle bg-card p-6 text-center">
             <p className="text-sm font-medium text-ink">No requests found</p>

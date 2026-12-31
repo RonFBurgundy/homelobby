@@ -14,7 +14,7 @@ const normalize = (name: string): string => name.trim().toLowerCase();
 
 /**
  * The artists and genres the signed-in user has hidden, shared by Discover's cards, the taste map and the
- * tuning dialog so a hide or undo shows up everywhere at once. Belongs to one user: switching user clears it.
+ * taste settings in Account so a hide or undo shows up everywhere at once. Belongs to one user: switching user clears it.
  */
 export class TasteHiddenStore {
   private owner: number | null = null;

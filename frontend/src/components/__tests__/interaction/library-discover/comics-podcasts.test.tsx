@@ -20,6 +20,7 @@ import { ComicsView, SavedComicsGrid } from '../../../views/ComicsView';
 import { PodcastsView, SavedPodcastsGrid } from '../../../views/PodcastsView';
 import { ComicSeriesDetailModal } from '../../../views/comics/ComicParts';
 import { PodcastDetailModal } from '../../../views/podcasts/PodcastParts';
+import { pick } from '../../../../test/viewOptions';
 
 const FEATURES = new Set<string>([
   FEATURE_IDS.comics,
@@ -221,13 +222,12 @@ describe('ComicsView interactions', () => {
 
     expect(await screen.findByRole('button', { name: 'Saga' })).toBeTruthy();
 
-    // Filter by library select
-    const libSelect = screen.getByRole('combobox', { name: 'Library' });
-    await user.selectOptions(libSelect, 'komga:lib-2');
+    // Filter by library pill in the eye
+    await pick(user, 'Manga');
     expect(await screen.findByRole('button', { name: 'Akira' })).toBeTruthy();
 
     // Reset library filter and search
-    await user.selectOptions(libSelect, '');
+    await pick(user, 'All libraries');
     const searchInput = screen.getByRole('searchbox', { name: 'Search comics' });
     await user.type(searchInput, 'saga');
     expect(await screen.findByRole('button', { name: 'Saga' })).toBeTruthy();
@@ -330,7 +330,7 @@ describe('ComicsView interactions', () => {
     ]);
     await screen.findByRole('button', { name: 'Saga' });
 
-    await user.click(await screen.findByRole('button', { name: 'Saved (1)' }));
+    await pick(user, 'Saved (1)');
     await user.click(await screen.findByRole('button', { name: 'Saga' }));
 
     const dialog = await screen.findByRole('dialog');
@@ -338,7 +338,7 @@ describe('ComicsView interactions', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Close series details' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    await user.click(screen.getByRole('button', { name: 'Genres' }));
+    await pick(user, 'Genres');
     await user.click(await screen.findByRole('button', { name: 'Browse Sci-Fi (2)' }));
     await waitFor(() => {
       expect(
@@ -512,13 +512,13 @@ describe('PodcastsView interactions', () => {
     ]);
     await screen.findByRole('button', { name: 'Hardcore History' });
 
-    await user.click(await screen.findByRole('button', { name: 'Saved (1)' }));
+    await pick(user, 'Saved (1)');
     await user.click(await screen.findByRole('button', { name: 'Hardcore History' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Close podcast details' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    await user.click(screen.getByRole('button', { name: 'Genres' }));
+    await pick(user, 'Genres');
     await user.click(await screen.findByRole('button', { name: 'Browse History (1)' }));
     await user.click(await screen.findByRole('button', { name: 'Hardcore History' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();

@@ -3,6 +3,7 @@ import { Radio } from 'lucide-react';
 import type { HealthResponse } from '@homelobby/shared';
 import { Header, NavHub, PageFrame, PageSkeleton } from './components/layout';
 import {
+  DISCOVER_ALL_ICON,
   discoverFeatureIds,
   filterDiscoverRegistry,
   getDefaultDiscoverRegistry,
@@ -124,6 +125,14 @@ export function App(): JSX.Element {
     () => filterDiscoverRegistry(getDefaultDiscoverRegistry(), featuresState.available),
     [featuresState.available],
   );
+  const hasDiscover = navItems.some((item) => item.id === 'discover');
+  const discoverFilterKeys = useMemo(
+    () =>
+      hasDiscover
+        ? [{ id: 'all', label: 'All', icon: DISCOVER_ALL_ICON }, ...discoverRegistry.filters()]
+        : [],
+    [hasDiscover, discoverRegistry],
+  );
   // The view's provider list must not change while mounted, so a new feature set remounts it.
   const discoverKey = useMemo(
     () => [...featuresState.available].sort().join(','),
@@ -134,6 +143,9 @@ export function App(): JSX.Element {
   );
   const [discoverFilter, setDiscoverFilter] = useState<DiscoverFilter>(() =>
     parseRoute(window.location.hash).filter,
+  );
+  const [discoverSection, setDiscoverSection] = useState<string | undefined>(
+    () => parseRoute(window.location.hash).section,
   );
   const [browseRef, setBrowseRef] = useState<BrowseRef | undefined>(
     () => parseRoute(window.location.hash).browse,
@@ -190,6 +202,7 @@ export function App(): JSX.Element {
       setHashless(window.location.hash === '');
       setActiveTab(route.tab);
       setDiscoverFilter(route.filter);
+      setDiscoverSection(route.section);
       setBrowseRef((prev) =>
         prev?.sourceId === route.browse?.sourceId && prev?.entityId === route.browse?.entityId
           ? prev
@@ -468,7 +481,10 @@ export function App(): JSX.Element {
     refreshFeatures: featuresState.refresh,
     refreshAppInfo,
     onSignOut: handleSignOut,
-    section: pageSections[activeTab] ?? activePage?.defaultSection,
+    section:
+      activeTab === 'discover'
+        ? discoverSection
+        : (pageSections[activeTab] ?? activePage?.defaultSection),
     filter: discoverFilter,
     browse: browseRef,
     status: { available: statusAvailable, state: statusState },
@@ -497,6 +513,12 @@ export function App(): JSX.Element {
         username={auth.user.username}
         role={auth.user.role}
         navItems={navItems}
+        discoverFilters={discoverFilterKeys}
+        activeDiscoverFilter={navActiveTab === 'discover' ? (hashless ? 'all' : discoverFilter) : null}
+        onDiscoverFilterChange={(filter) => {
+          navigate({ tab: 'discover', filter });
+          setMenuOpen(false);
+        }}
         activeTab={navActiveTab}
         onTabChange={selectTab}
         isMenuOpen={menuOpen}

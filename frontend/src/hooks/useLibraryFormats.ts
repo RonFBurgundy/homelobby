@@ -29,6 +29,12 @@ export function libraryFormatKey(title: string, authors: readonly string[] = [])
   return author.length > 0 ? `${normalized}\u0000${author}` : normalized;
 }
 
+/** Cache key of an artist lookup; never collides with a title key. */
+export function libraryArtistKey(name: string): string {
+  const normalized = normalizeCrossFormatAuthor([name]);
+  return normalized.length > 0 ? `\u0001${normalized}` : '';
+}
+
 /**
  * Session cache and batcher for the server library index. Titles are queued, debounced, and sent
  * in chunks; results are cached per normalised title so each title is looked up once.
@@ -74,7 +80,8 @@ export class LibraryFormatsStore {
       const sent = query.title.trim().slice(0, LIBRARY_FORMATS_MAX_TITLE_LENGTH).trim();
       if (sent.length === 0) continue;
       const authors = (query.authors ?? []).map((a) => a.trim()).filter((a) => a.length > 0);
-      const normalized = libraryFormatKey(sent, authors);
+      const artist = query.kind === 'artist';
+      const normalized = artist ? libraryArtistKey(sent) : libraryFormatKey(sent, authors);
       if (
         normalized.length === 0 ||
         this.cache.has(normalized) ||
@@ -86,10 +93,12 @@ export class LibraryFormatsStore {
       this.failed.delete(normalized);
       // The key keeps the full author list; only what goes over the wire is clamped.
       const sentAuthors = clampList(authors, 10, LIBRARY_FORMATS_MAX_TITLE_LENGTH);
-      this.queued.set(
-        normalized,
-        sentAuthors.length > 0 ? { title: sent, authors: sentAuthors } : { title: sent },
-      );
+      const item: LibraryFormatItem = artist
+        ? { title: sent, kind: 'artist' }
+        : sentAuthors.length > 0
+          ? { title: sent, authors: sentAuthors }
+          : { title: sent };
+      this.queued.set(normalized, item);
       added = true;
     }
     if (!added) return;
@@ -148,7 +157,8 @@ export const libraryFormatsStore = new LibraryFormatsStore();
 
 export interface LibraryFormatsLookup {
   /** True if the title is owned in `format`, per locally loaded titles or the server index. */
-  readonly has: (title: string, format: string, authors?: readonly string[]) => boolean;
+  /** With `kind: 'artist'`, `title` is an artist name and the answer is "owns anything by them". */
+  readonly has: (title: string, format: string, authors?: readonly string[], kind?: 'artist') => boolean;
   /** True while a server lookup for this title is queued or in flight and local data does not already answer. */
   readonly isPending: (title: string, format: string, authors?: readonly string[]) => boolean;
   /** Queue a server lookup for a title (e.g. when its detail opens); no-op if already known. */
@@ -170,7 +180,13 @@ export function createLibraryFormatsLookup(
     }
     localSets.set(format, set);
   }
-  const has = (title: string, format: string, authors: readonly string[] = []): boolean => {
+  const has = (
+    title: string,
+    format: string,
+    authors: readonly string[] = [],
+    kind?: 'artist',
+  ): boolean => {
+    if (kind === 'artist') return store.formatsFor(libraryArtistKey(title)).has(format);
     const normalized = normalizeCrossFormatTitle(title);
     if (normalized.length === 0) return false;
     return (

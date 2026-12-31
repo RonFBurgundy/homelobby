@@ -2,7 +2,16 @@ import { useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
 import { ArrowLeft, Loader2, RefreshCw, Search, X } from 'lucide-react';
 import type { SeerrDiscoverRow, SeerrMediaItem } from '@homelobby/shared';
 import { useFocusedRow, useSeerrRequests } from '../../../hooks';
-import { FeedRowFrame, useDensity, useToast } from '../../../components/ui';
+import {
+  FeedRowFrame,
+  useDensity,
+  useToast,
+  ViewOptionsButton,
+  ViewOptionsGroup,
+  ViewOptionsPills,
+  ViewToolbar,
+  type ViewOptionsState,
+} from '../../../components/ui';
 import { MediaPosterCard } from '../../../components/media';
 import {
   readCachedSeerrRails,
@@ -12,8 +21,8 @@ import {
 } from '../../../discover/seerrSkeletonRails';
 import { SeerrMediaDetailModal } from './SeerrMediaDetailModal';
 
-const SKELETON_GENRE_COUNT = 8;
 const SKELETON_POSTER_COUNT = 8;
+const ALL_GENRES_ID = 'all';
 const noopRegisterRowRef = (): void => undefined;
 
 function SeerrSkeletonCard({
@@ -200,13 +209,6 @@ export function SeerrRequestsPanel({
     state.selectedGenre === null &&
     state.homeRows.length === 0 &&
     (state.loading || (active && state.configured === null && state.error === null));
-  const showGenreStripSkeleton =
-    trimmedQuery.length === 0 &&
-    state.genres.length === 0 &&
-    (state.genresLoading ||
-      state.loading ||
-      (active && state.configured === null && state.error === null));
-
   useEffect(() => {
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = 0;
@@ -234,8 +236,49 @@ export function SeerrRequestsPanel({
     });
   };
 
+  // A typed search ignores the genre, so its filter is not offered then.
+  const genreFilterState: ViewOptionsState =
+    trimmedQuery.length > 0 || state.configured === false
+      ? 'empty'
+      : state.genres.length > 0
+        ? 'ready'
+        : state.genresLoading || (state.configured === null && state.error === null)
+          ? 'loading'
+          : 'empty';
+  const genreFilter = (
+      <ViewOptionsGroup title="Genre">
+        <ViewOptionsPills
+          ariaLabel="Genre"
+          items={[
+            { id: ALL_GENRES_ID, label: 'All genres' },
+            ...state.genres.map((genre) => ({ id: String(genre.id), label: genre.name })),
+          ]}
+          activeId={state.selectedGenre ? String(state.selectedGenre.id) : ALL_GENRES_ID}
+          onSelect={(id) => {
+            if (id === ALL_GENRES_ID) {
+              state.clearGenre();
+              return;
+            }
+            const genre = state.genres.find((entry) => String(entry.id) === id);
+            // Re-picking the current genre would empty its results without refetching them.
+            if (genre && genre.id !== state.selectedGenre?.id) state.selectGenre(genre);
+          }}
+        />
+      </ViewOptionsGroup>
+  );
+  const genreFilterCount = state.selectedGenre ? 1 : 0;
+
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {hideToolbar && (
+        <ViewToolbar
+          filtersState={genreFilterState}
+          filters={genreFilter}
+          filtersActiveCount={genreFilterCount}
+          filtersLabel="Genres"
+        />
+      )}
+
       {/* Top search, Movies | TV toggle & Refresh */}
       {!hideToolbar && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-2.5">
@@ -291,6 +334,14 @@ export function SeerrRequestsPanel({
               )}
             </div>
 
+            <ViewOptionsButton
+              label="Genres"
+              state={genreFilterState}
+              activeCount={genreFilterCount}
+            >
+              {genreFilter}
+            </ViewOptionsButton>
+
             <button
               type="button"
               onClick={state.refresh}
@@ -316,42 +367,6 @@ export function SeerrRequestsPanel({
           </div>
         ) : (
           <div className="space-y-5">
-            {/* Genre strip (when not searching) */}
-            {trimmedQuery.length === 0 && state.genres.length > 0 ? (
-              <div className="flex h-8 items-center gap-1.5 overflow-x-auto py-0.5">
-                {state.genres.map((genre) => {
-                  const activeGenre = state.selectedGenre?.id === genre.id;
-                  return (
-                    <button
-                      key={genre.id}
-                      type="button"
-                      onClick={() => state.selectGenre(genre)}
-                      className={`h-7 shrink-0 whitespace-nowrap rounded-ctl border px-2.5 text-micro font-semibold transition-colors ${
-                        activeGenre
-                          ? 'border-amber bg-amber/15 text-amber'
-                          : 'border-line bg-elevated text-ink-secondary hover:border-amber/40 hover:text-ink'
-                      }`}
-                    >
-                      {genre.name}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : showGenreStripSkeleton ? (
-              <div
-                aria-busy="true"
-                aria-label="Loading genres"
-                className="flex h-8 items-center gap-1.5 overflow-hidden py-0.5"
-              >
-                {Array.from({ length: SKELETON_GENRE_COUNT }).map((_, idx) => (
-                  <div
-                    key={`genre-sk-${idx}`}
-                    className="h-7 w-16 shrink-0 animate-pulse rounded-ctl border border-line bg-elevated"
-                  />
-                ))}
-              </div>
-            ) : null}
-
             {trimmedQuery.length === 0 && leadingRows}
 
             {state.error && !hasVisibleContent && (

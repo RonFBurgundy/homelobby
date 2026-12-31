@@ -204,6 +204,7 @@ function seerrMediaProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Movies & TV',
     domain: 'media',
+    kind: 'catalogue',
     order: 10,
     requiresAnyFeature: [FEATURE_IDS.moviesTv],
     async search(query, signal) {
@@ -245,6 +246,7 @@ function trackseerrMusicProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Music',
     domain: 'music',
+    kind: 'catalogue',
     order: 20,
     requiresAnyFeature: [FEATURE_IDS.music],
     async search(query, signal) {
@@ -308,6 +310,7 @@ function musicLibraryProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Music library',
     domain: 'music',
+    kind: 'library',
     order: 25,
     requiresAnyFeature: [FEATURE_IDS.musicLibrary],
     async search(query, signal) {
@@ -374,6 +377,7 @@ function calibreBooksProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Books',
     domain: 'books',
+    kind: 'library',
     order: 30,
     requiresAnyFeature: [FEATURE_IDS.books],
     async search(query, signal) {
@@ -416,6 +420,7 @@ function audiobookshelfProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Audiobooks',
     domain: 'audiobooks',
+    kind: 'library',
     order: 40,
     requiresAnyFeature: [FEATURE_IDS.audiobooks],
     async search(query, signal) {
@@ -470,6 +475,7 @@ export function bookSearchResultToDiscoverItem(book: BookSearchResult): BookDisc
     provider: (book.provider ?? '').toLowerCase().includes('hardcover')
       ? 'hardcover'
       : 'openlibrary',
+    genres: [],
   };
 }
 
@@ -514,6 +520,7 @@ function bookRequestsProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Book requests',
     domain: 'books',
+    kind: 'catalogue',
     order: 50,
     requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks],
     async search(query, signal) {
@@ -554,6 +561,7 @@ function libraryComicsProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Comics',
     domain: 'comics',
+    kind: 'library',
     order: 60,
     requiresAnyFeature: [FEATURE_IDS.comics],
     async search(query, signal) {
@@ -595,6 +603,7 @@ function libraryPodcastsProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Podcasts',
     domain: 'podcasts',
+    kind: 'library',
     order: 70,
     requiresAnyFeature: [FEATURE_IDS.podcasts],
     async search(query, signal) {

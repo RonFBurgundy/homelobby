@@ -13,6 +13,7 @@ import {
 import { TitleActionsProvider } from '../../../../actions';
 import { FeaturesProvider } from '../../../../features';
 import { errorResponse, renderWithProviders, stubFetch } from '../../../../test/dom';
+import { openViewOptions, pick } from '../../../../test/viewOptions';
 import { AudiobooksView } from '../../../views/AudiobooksView';
 
 const FEATURES = new Set<string>([
@@ -209,13 +210,13 @@ describe('AudiobooksView interactions', () => {
 
     expect(await screen.findByRole('button', { name: 'Project Hail Mary' })).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Title' }));
+    await pick(user, 'Title');
     expect(await screen.findByRole('button', { name: 'A Fire Upon the Deep' })).toBeTruthy();
     expect(calls.some((c) => c.method === 'GET' && c.url === '/api/audiobooks?sort=title')).toBe(
       true,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Author' }));
+    await pick(user, 'Author');
     expect(await screen.findByRole('button', { name: 'The Martian' })).toBeTruthy();
     expect(calls.some((c) => c.method === 'GET' && c.url === '/api/audiobooks?sort=author')).toBe(
       true,
@@ -246,8 +247,7 @@ describe('AudiobooksView interactions', () => {
 
     await screen.findByRole('button', { name: 'Project Hail Mary' });
 
-    await user.click(screen.getByRole('button', { name: 'Filter by collection or series' }));
-    const dropdown = await screen.findByRole('region', { name: 'Collections and series filter' });
+    const dropdown = await openViewOptions(user);
     const filterInput = within(dropdown).getByRole('searchbox', {
       name: 'Filter collections and series',
     });
@@ -255,6 +255,8 @@ describe('AudiobooksView interactions', () => {
     expect(within(dropdown).queryByRole('button', { name: /Hail Mary/ })).toBeNull();
 
     await user.click(within(dropdown).getByRole('button', { name: 'Hugo Winners (1)' }));
+    expect(screen.getByRole('button', { name: 'View options (1)' })).toBeTruthy();
+    await user.keyboard('{Escape}');
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Collection: Hugo Winners' }),
     ).toBeTruthy();
@@ -296,8 +298,7 @@ describe('AudiobooksView interactions', () => {
     const { user } = renderAudiobooks([SAVED_AUDIOBOOK]);
     await screen.findByRole('button', { name: 'Project Hail Mary' });
 
-    const savedTab = await screen.findByRole('button', { name: 'Saved (1)' });
-    await user.click(savedTab);
+    await pick(user, 'Saved (1)');
 
     const savedCard = await screen.findByRole('button', { name: 'Project Hail Mary' });
     await user.click(savedCard);
@@ -319,13 +320,13 @@ describe('AudiobooksView interactions', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
-    await user.click(screen.getByRole('button', { name: 'Genres' }));
+    await pick(user, 'Genres');
     const genreBtn = await screen.findByRole('button', { name: 'Browse Sci-Fi (2)' });
     await user.click(genreBtn);
     expect(await screen.findByRole('heading', { level: 2, name: 'Sci-Fi' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Back to Genres' }));
 
-    await user.click(screen.getByRole('button', { name: 'Missing' }));
+    await pick(user, 'Missing');
     expect(
       await screen.findByText('No missing volumes. Every series you have is complete.'),
     ).toBeTruthy();

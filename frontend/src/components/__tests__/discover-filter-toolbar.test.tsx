@@ -1,3 +1,4 @@
+import { Newspaper as FakeIcon } from 'lucide-react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DiscoverView } from '../views/DiscoverView';
@@ -22,6 +23,7 @@ function makeProvider(fills: boolean, withFooter = false): DiscoverRowProvider {
       {
         id: 'fakeplay',
         label: 'Fakeplay',
+        icon: FakeIcon,
         order: 70,
         toolbar: () => <button type="button">FAKE-TOOLBAR</button>,
         fillsView: () => fills,

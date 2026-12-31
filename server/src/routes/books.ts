@@ -27,6 +27,7 @@ import {
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { EbookLibrarySource, EbookLibrarySourceRegistry } from '../services/bookLibrary/types.js';
 import type { LibraryIndexService } from '../services/libraryIndex/service.js';
+import type { ViewerLibraryLookup } from '../services/libraryIndex/visibility.js';
 import type { IndexedSeriesEntry } from '../services/libraryIndex/store.js';
 import type { SmtpMailer } from '../services/smtpClient.js';
 import { contentDisposition } from '../providers/media.js';
@@ -43,12 +44,13 @@ export interface BooksRoutesOptions {
   readonly db: Database.Database;
   readonly sources: EbookLibrarySourceRegistry;
   readonly libraryIndex: LibraryIndexService;
+  readonly lookupLibrary: ViewerLibraryLookup;
   readonly smtpMailer?: SmtpMailer;
   readonly sessionSecret?: string;
   readonly caches?: Pick<UpstreamCaches, 'booksList' | 'booksCollections'>;
 }
 
-function resolveBookSeries(
+export function resolveBookSeries(
   existingName: string | null | undefined,
   existingPosition: number | null | undefined,
   indexed: IndexedSeriesEntry | undefined,
@@ -314,8 +316,9 @@ export async function registerBooksRoutes(
               hasMore: false,
               nextOffset: null,
             };
-        const formats = opts.libraryIndex.lookup(
+        const formats = opts.lookupLibrary(
           result.books.map((b) => ({ title: b.title, authors: b.authors })),
+          request.authSession?.user,
         );
         const seriesById =
           result.books.length > 0 && source

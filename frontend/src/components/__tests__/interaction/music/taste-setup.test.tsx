@@ -12,7 +12,8 @@ import {
 import { ListenBrainzStep } from '../../../music/ListenBrainzStep';
 import { PickArtistsBanner } from '../../../music/PickArtistsBanner';
 import { TasteSetupLine, tasteSetupNeeds } from '../../../music/TasteSetupLine';
-import { TasteTuningButton, TasteTuningModal } from '../../../music/TasteTuningModal';
+import { TasteTuningSection } from '../../../music/TasteTuningSection';
+import { MusicConcertsTab } from '../../../views/account/MusicConcertsTab';
 import { tasteHiddenStore } from '../../../music/tasteHiddenStore';
 import { tasteMapCache } from '../../../music/tasteMap/tasteMapCache';
 
@@ -313,7 +314,7 @@ describe('TasteSetupLine', () => {
   });
 });
 
-describe('TasteTuningModal and TasteTuningButton', () => {
+describe('Account taste settings: Hidden and boosted', () => {
   const initialSettings: TasteSettings = {
     likedGenres: ['electronic'],
     hiddenGenres: ['country'],
@@ -324,6 +325,7 @@ describe('TasteTuningModal and TasteTuningButton', () => {
 
   function routes(extra: FetchRoutes = {}): FetchRoutes {
     return {
+      ...TAB_ROUTES,
       'GET /api/taste/settings': initialSettings,
       'DELETE /api/taste/feedback/hide_artist/nickelback': {
         ...initialSettings,
@@ -344,20 +346,51 @@ describe('TasteTuningModal and TasteTuningButton', () => {
     };
   }
 
-  function Harness({ csrfToken = 'csrf-tune' }: { readonly csrfToken?: string | null }) {
-    const [open, setOpen] = useState(false);
+  const ACCOUNT_DATA = {
+    requiresUserAuth: false,
+    accountLinked: true,
+    username: 'alice',
+    role: 'user',
+    quota: null,
+    autoApprove: null,
+    scrobbles: null,
+    location: null,
+  };
+
+  function Harness({
+    csrfToken = 'csrf-tune',
+    requiresUserAuth = false,
+  }: {
+    readonly csrfToken?: string | null;
+    readonly requiresUserAuth?: boolean;
+  }) {
     return (
-      <>
-        <TasteTuningButton onOpen={() => setOpen(true)} />
-        <TasteTuningModal
-          open={open}
-          csrfToken={csrfToken}
-          userId={7}
-          onClose={() => setOpen(false)}
-        />
-      </>
+      <MusicConcertsTab
+        data={{ ...ACCOUNT_DATA, requiresUserAuth }}
+        csrfToken={csrfToken}
+        userId={7}
+        notify={() => undefined}
+        updateData={() => undefined}
+      />
     );
   }
+
+  /** The Genres card lists the same genres, so tuning assertions stay inside their own card. */
+  const tuning = () => within(screen.getByRole('region', { name: 'Hidden and boosted' }));
+
+  /** The other cards on the tab load their own data. */
+  const TAB_ROUTES: FetchRoutes = {
+    'GET /api/account/music/favorite-artists': {
+      configured: true,
+      accountLinked: true,
+      shareRatings: false,
+      ratingServers: [],
+      artists: [],
+      onboardingDone: true,
+    },
+    'GET /api/account/music/listens': { configured: true, items: [], hasMore: false },
+    'GET /api/taste/history-import/sources': { sources: [] },
+  };
 
   beforeEach(() => {
     tasteHiddenStore.setOwner(null);
@@ -369,7 +402,7 @@ describe('TasteTuningModal and TasteTuningButton', () => {
     vi.unstubAllGlobals();
   });
 
-  it('opens via TasteTuningButton, adjusts items via Undo with CSRF header, and Cancel/Close sends nothing', async () => {
+  it('lists hidden and boosted choices and removes each one with a CSRF DELETE', async () => {
     let resolveUndo: ((val: TasteSettings) => void) | null = null;
     const { calls } = stubFetch(
       routes({
@@ -385,29 +418,16 @@ describe('TasteTuningModal and TasteTuningButton', () => {
     const invalidateSpy = vi.spyOn(tasteMapCache, 'invalidate');
 
     const { user } = renderWithProviders(<Harness />);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(calls).toHaveLength(0);
-
-    // Close/cancel before making changes sends no mutations.
-    await user.click(screen.getByRole('button', { name: 'Tune your picks' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('Nickelback')).toBeTruthy();
-    expect(within(dialog).getByText('country')).toBeTruthy();
-    expect(within(dialog).getByText('Air')).toBeTruthy();
-
-    await user.click(within(dialog).getByRole('button', { name: 'Close tune your picks' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('heading', { name: 'Hidden and boosted' })).toBeTruthy();
+    expect(await screen.findByText('Nickelback')).toBeTruthy();
+    expect(tuning().getByText('country')).toBeTruthy();
+    expect(screen.getByText('Air')).toBeTruthy();
     expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
 
-    // Reopen and undo each item.
-    await user.click(screen.getByRole('button', { name: 'Tune your picks' }));
-    const reopened = await screen.findByRole('dialog');
-    const undoArtist = (await within(reopened).findByRole('button', {
-      name: 'Undo Nickelback',
-    })) as HTMLButtonElement;
-    const undoGenre = within(reopened).getByRole('button', {
-      name: 'Undo country',
+    const undoArtist = screen.getByRole('button', {
+      name: 'Unhide Nickelback',
     }) as HTMLButtonElement;
+    const undoGenre = tuning().getByRole('button', { name: 'Unhide country' }) as HTMLButtonElement;
 
     await user.click(undoArtist);
     // While in flight, all Undo buttons are disabled.
@@ -421,7 +441,7 @@ describe('TasteTuningModal and TasteTuningButton', () => {
       hiddenArtists: [],
     });
 
-    await waitFor(() => expect(within(reopened).queryByText('Nickelback')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Nickelback')).toBeNull());
     expect(tasteHiddenStore.getSnapshot().artists.has('nickelback')).toBe(false);
     expect(invalidateSpy).toHaveBeenCalledWith(7);
 
@@ -430,20 +450,20 @@ describe('TasteTuningModal and TasteTuningButton', () => {
     );
     expect(csrfHeader(deleteCall?.init)).toBe('csrf-tune');
 
-    await user.click(within(reopened).getByRole('button', { name: 'Undo country' }));
+    await user.click(tuning().getByRole('button', { name: 'Unhide country' }));
     await waitFor(() =>
       expect(
-        within(reopened).getByText(
+        screen.getByText(
           'Nothing hidden. Hide an artist or genre from a card or the map and it shows up here.',
         ),
       ).toBeTruthy(),
     );
     expect(tasteHiddenStore.getSnapshot().genres.has('country')).toBe(false);
 
-    await user.click(within(reopened).getByRole('button', { name: 'Undo Air' }));
+    await user.click(screen.getByRole('button', { name: 'Undo Air' }));
     await waitFor(() =>
       expect(
-        within(reopened).getByText(
+        screen.getByText(
           'No artists yet. Choose More like this on an artist card to lean Discover toward them.',
         ),
       ).toBeTruthy(),
@@ -452,11 +472,11 @@ describe('TasteTuningModal and TasteTuningButton', () => {
 
   it('shows load and undo errors and blocks undo without a CSRF token', async () => {
     stubFetch({
+      ...TAB_ROUTES,
       'GET /api/taste/settings': () => errorResponse(500, 'Could not read settings'),
     });
-    const { user } = renderWithProviders(<Harness />);
-    await user.click(screen.getByRole('button', { name: 'Tune your picks' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('Could not read settings');
+    renderWithProviders(<Harness />);
+    expect((await tuning().findByRole('alert')).textContent).toContain('Could not read settings');
 
     cleanup();
     vi.unstubAllGlobals();
@@ -468,12 +488,11 @@ describe('TasteTuningModal and TasteTuningButton', () => {
       }),
     );
     const second = renderWithProviders(<Harness />);
-    await second.user.click(screen.getByRole('button', { name: 'Tune your picks' }));
-    await second.user.click(await screen.findByRole('button', { name: 'Undo Nickelback' }));
+    await second.user.click(await screen.findByRole('button', { name: 'Unhide Nickelback' }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Undo failed');
+    expect((await screen.findByText('Undo failed')).textContent).toContain('Undo failed');
     expect(
-      (screen.getByRole('button', { name: 'Undo Nickelback' }) as HTMLButtonElement).disabled,
+      (screen.getByRole('button', { name: 'Unhide Nickelback' }) as HTMLButtonElement).disabled,
     ).toBe(false);
     expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1);
 
@@ -481,10 +500,51 @@ describe('TasteTuningModal and TasteTuningButton', () => {
     vi.unstubAllGlobals();
 
     const noCsrf = stubFetch(routes());
-    const third = renderWithProviders(<Harness csrfToken={null} />);
-    await third.user.click(screen.getByRole('button', { name: 'Tune your picks' }));
-    await third.user.click(await screen.findByRole('button', { name: 'Undo Nickelback' }));
+    const third = renderWithProviders(<TasteTuningSection csrfToken={null} userId={7} />);
+    await third.user.click(await screen.findByRole('button', { name: 'Unhide Nickelback' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Sign in again to save that');
     expect(noCsrf.calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
+  });
+
+  it('still offers Unhide when per-user TrackSeerr settings are unavailable', async () => {
+    const { calls } = stubFetch(routes());
+    const { user } = renderWithProviders(<Harness requiresUserAuth />);
+    await user.click(await screen.findByRole('button', { name: 'Unhide Nickelback' }));
+    await waitFor(() => expect(screen.queryByText('Nickelback')).toBeNull());
+    expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toEqual([
+      '/api/taste/feedback/hide_artist/nickelback',
+    ]);
+  });
+
+  it('reloads the hidden list after genres are saved in the artist picker', async () => {
+    const hidPolka: TasteSettings = { ...initialSettings, hiddenGenres: ['country', 'polka'] };
+    let stored: TasteSettings = { ...initialSettings, suggestedGenres: ['polka'] };
+    const { calls } = stubFetch(
+      routes({
+        'GET /api/taste/settings': () => stored,
+        'GET /api/taste/sources': {
+          sources: [{ id: 'src-1', kind: 'listenbrainz', label: 'ListenBrainz', username: 'alice' }],
+        },
+        'GET /api/account/music/favorite-artists/suggestions': { items: [] },
+        'PUT /api/taste/genres': () => {
+          stored = hidPolka;
+          return stored;
+        },
+      }),
+    );
+    const { user } = renderWithProviders(<Harness />);
+    expect(await tuning().findByText('country')).toBeTruthy();
+    expect(tuning().queryByRole('button', { name: 'Unhide polka' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Edit favourite artists' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    // neutral -> liked -> hidden
+    await user.click(await screen.findByRole('button', { name: 'polka: not chosen' }));
+    await user.click(screen.getByRole('button', { name: 'polka: liked' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await tuning().findByRole('button', { name: 'Unhide polka' })).toBeTruthy();
+    const put = calls.find((c) => c.method === 'PUT' && c.path === '/api/taste/genres');
+    expect(parsedBody(put?.init)).toEqual({ liked: ['electronic'], hidden: ['country', 'polka'] });
   });
 });

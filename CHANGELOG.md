@@ -13,6 +13,14 @@ heading becomes the version and date.
 
 ### Added
 
+- The filter button now stays in place while a page loads, so the other tools no longer shift around. Open it early and it says it is still loading.
+- The Watchlist page updates a card as soon as you request or cancel from it.
+- Discover can filter podcasts by genre, and the Music "In my library" filter now counts artists you own music by and tracks whose album you own.
+- All has a Saved page that gathers your watchlist and saved books, audiobooks, comics and podcasts in one place.
+- Comics and Podcasts have a saved button.
+- The filter button on the Books and Audiobooks Discover pages can filter by genre, with or without a connected library.
+- Audiobooks has a saved button next to its library, and Movies and TV have a watchlist button that shows everything on your watchlist for that type.
+- Account > Music & Concerts has a Genres card: search for a genre to like or hide it, and remove or unhide the ones you already picked.
 - The Stats page now shows everything you've done in one history: what you watched, requested, downloaded, bookmarked, saved and added to your watchlist, across every connected service, with filters by type and service.
 - Admins open Stats to a server-wide view with totals by type, service and person, and can pick anyone to see their page the way they see it.
 - A Setup section on Stats shows which onboarding steps you've finished or dismissed, which services your account is linked to, and whether you've added an e-reader, a webhook or an authenticator app. Admins get a table of this for everyone.
@@ -21,9 +29,26 @@ heading becomes the version and date.
 - "Series" in book and audiobook windows opens a page for that series, with what's in your library and what you can request.
 - People: search an actor, director, author, narrator or music artist in Discover and they show up in a People row. Their page has a photo and bio where available, then what's in your library first and what you can request. Cast in movie and TV windows, authors, narrators and "More by" all open it.
 - Windows stack: opening a person from a movie, or a movie from a person, opens on top, and Back or the X takes you back to where you were.
+- Concerts near you is now a row on Discover and the Music tab. Open a show to save it, add it to your calendar, get tickets or go to the artist.
+- The eye now filters the Discover feeds too: pick a type on All, genre and what's in your library on Music, what's in your library on Books and Audiobooks, and genre on Comics.
 
 ### Changed
 
+- A book opens in the same window from anywhere: library copies with download and e-reader tools, plus your request status and cancel. The "View request" and "Open in library" hops are gone from it.
+
+- My requests and Issues have a search bar. Services keeps its search on one row, with categories and hidden services under the eye. Long titles on phones wrap below their labels instead of being cut off.
+- Movies, TV, Music, Books and Audiobooks sit as icons in the top bar, and the row of tabs under it is gone.
+- Music, Books and Audiobooks pages now live inside Discover: pick the type, then use the icons at the end of the search bar for playlists and mixes, your library or saved books. Old links still work.
+- The search bar always searches everything. The type you're on comes first, and everything else is listed below it, so you can find a movie to request from the Music tab.
+- Every library page (books, audiobooks, music, comics, podcasts) plus Issues and My requests keeps everything in one row: the search bar, the page icons, an eye button that holds every filter (feeds, genres, shelves, series) and one Refresh. On All, the search bar just says Search everything.
+- The Music playlists page has its own row for switching between playlists and mixes, adding one, and opening TrackSeerr. The Rows and Map buttons are now icons only.
+- Change a favourite artist's stars or remove them right from Account › Music & Concerts.
+- Movie and TV genres moved into the eye button, so the genre strip no longer takes a row.
+- The eye always sits next to Refresh. On All, "Customize rows" is now inside it.
+- Comics and Podcasts have their own icons in the top bar, with their libraries one tap away.
+- Report an issue searches everything from one box, with the same category pills as Discover.
+- Library pages (books, audiobooks, music) no longer have their own search box. Searching from one shows what you own first, then what you can request, then everything else.
+- "Tune your picks" moved off the Music tab. Hidden and boosted artists and genres are now under Account, Music & Concerts.
 - Stats is now available to everyone, even without a watch-stats service set up.
 - Anything that can't be undone, like cancelling a request or deleting a playlist, now takes a second tap to confirm, the same way Seerr does it. Pop-up confirmations are gone.
 - Admins can cancel anyone's music or book request until it arrives, and AudioBookRequest requests are now removed there too. Books already sent to Shelfmark, or sent to AudioBookRequest as a manual request, can't be cancelled from Home Lobby.
@@ -33,6 +58,10 @@ heading becomes the version and date.
 
 ### Fixed
 
+- Book requests are matched to the right book: titles in non-Latin scripts and titles that differ only after a colon no longer count as the same book.
+- People without access to a library no longer see its titles through genre lists or "also in another format" hints.
+- Back closes the filter menu on phones, and returns to the Saved page after See all.
+- Book Discover rows from Hardcover load again. They had been timing out and quietly falling back to Open Library.
 - Saving a book works again. It used to fail with "Unknown collect kind", and saved books now show on the Books page Saved tab. Old book bookmarks are moved over automatically.
 - Saved tabs on the Books, Audiobooks, Comics and Podcasts pages update as soon as you save something from its window.
 - Reporting an issue from a Seerr request now files it against the right title. Comic issue and podcast episode reports now open from the Issues page.

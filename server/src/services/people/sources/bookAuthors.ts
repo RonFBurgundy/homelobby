@@ -134,6 +134,7 @@ function searchResultItem(book: BookSearchResult): BookDiscoverItem {
     provider: (book.provider ?? '').toLowerCase().includes('hardcover')
       ? 'hardcover'
       : 'openlibrary',
+    genres: [],
   };
 }
 
@@ -150,6 +151,7 @@ function bibliographyItem(book: AuthorBook, author: string): BookDiscoverItem {
     seriesName: null,
     seriesPosition: null,
     provider: book.externalId.startsWith('hardcover:') ? 'hardcover' : 'openlibrary',
+    genres: [],
   };
 }
 

@@ -67,6 +67,7 @@ function useBooksRequestItems(ctx: RequestUiContext): RequestUiSource {
             seriesName: null,
             seriesPosition: null,
             provider: 'openlibrary',
+            genres: [],
           },
           r.kind,
         ),

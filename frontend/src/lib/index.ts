@@ -53,4 +53,5 @@ export {
   type ParsedHistory,
 } from './spotifyHistoryParse';
 export { addTakeoutRows, isTakeoutHistory } from './ytmusicHistoryParse';
+export { matchesQuery } from './textMatch';
 export { clampList, clampText } from './payloadLimits';

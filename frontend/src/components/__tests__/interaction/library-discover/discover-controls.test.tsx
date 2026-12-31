@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { UserEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +23,7 @@ import { createDefaultDetailRegistry, DetailHost, useDetailHost } from '../../..
 import { libraryFormatsStore } from '../../../../hooks/useLibraryFormats';
 import { errorResponse, renderWithProviders, stubFetch } from '../../../../test/dom';
 import { DiscoverCustomizeModal } from '../../../views/DiscoverCustomizeModal';
-import { DiscoverView } from '../../../views/DiscoverView';
+import { DiscoverWithTypeKeys, typeKey } from '../../../../test/discoverKeys';
 
 const ALL_FEATURES = new Set<string>([
   FEATURE_IDS.moviesTv,
@@ -288,7 +289,7 @@ function baseDiscoverRoutes() {
 }
 
 function renderDiscover(
-  props: Partial<Parameters<typeof DiscoverView>[0]> = {},
+  props: Partial<Parameters<typeof DiscoverWithTypeKeys>[0]> = {},
 ) {
   return renderWithProviders(
     <FeaturesProvider available={ALL_FEATURES}>
@@ -302,7 +303,7 @@ function renderDiscover(
         initialQuotas={[]}
         skipFetch
       >
-        <DiscoverView
+        <DiscoverWithTypeKeys
           active={true}
           isAdmin={false}
           csrfToken="csrf-1"
@@ -315,6 +316,12 @@ function renderDiscover(
       </TitleActionsProvider>
     </FeaturesProvider>,
   );
+}
+
+/** "Customize rows…" is the last item of the All eye. */
+async function openCustomize(user: UserEvent): Promise<void> {
+  await user.click(screen.getByRole('button', { name: /^Filters/ }));
+  await user.click(screen.getByRole('button', { name: 'Customize rows…' }));
 }
 
 describe('DiscoverView controls, search, customize modal, and browse pages', () => {
@@ -330,24 +337,24 @@ describe('DiscoverView controls, search, customize modal, and browse pages', () 
 
     expect(await screen.findByText('Trending movies')).toBeTruthy();
 
-    await user.click(screen.getByRole('tab', { name: 'Movies' }));
+    await user.click(typeKey('Movies'));
     expect(await screen.findByRole('button', { name: 'Blade Runner 2049' })).toBeTruthy();
 
-    await user.click(screen.getByRole('tab', { name: 'TV' }));
+    await user.click(typeKey('TV'));
     expect(await screen.findByRole('button', { name: 'Severance' })).toBeTruthy();
 
-    await user.click(screen.getByRole('tab', { name: 'Music' }));
+    await user.click(typeKey('Music'));
     expect(
       await screen.findByRole('button', { name: 'View album details for Dune Sketchbook' }),
     ).toBeTruthy();
 
-    await user.click(screen.getByRole('tab', { name: 'Books' }));
+    await user.click(typeKey('Books'));
     expect((await screen.findAllByRole('button', { name: 'Dune' })).length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole('tab', { name: 'Audiobooks' }));
+    await user.click(typeKey('Audiobooks'));
     expect(await screen.findByRole('button', { name: 'Dune Messiah' })).toBeTruthy();
 
-    await user.click(screen.getByRole('tab', { name: 'All' }));
+    await user.click(typeKey('All'));
     expect(await screen.findByText('Trending movies')).toBeTruthy();
   });
 
@@ -429,7 +436,7 @@ describe('DiscoverView controls, search, customize modal, and browse pages', () 
     await screen.findByText('Trending movies');
 
     const searchInput = screen.getByRole('searchbox', {
-      name: /Search movies, TV, music & books/i,
+      name: /Search movies, TV, music, books, comics & podcasts/i,
     });
     await user.type(searchInput, 'dune');
 
@@ -461,7 +468,7 @@ describe('DiscoverView controls, search, customize modal, and browse pages', () 
     const { user } = renderDiscover();
     await screen.findByText('Trending movies');
 
-    await user.click(screen.getByRole('button', { name: 'Customize Discover rows' }));
+    await openCustomize(user);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: 'Customize Discover rows' })).toBeTruthy();
 
@@ -489,7 +496,7 @@ describe('DiscoverView controls, search, customize modal, and browse pages', () 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     // Re-open customize modal and test Reset defaults
-    await user.click(screen.getByRole('button', { name: 'Customize Discover rows' }));
+    await openCustomize(user);
     const dialog2 = await screen.findByRole('dialog');
     await user.click(within(dialog2).getByRole('button', { name: 'Reset defaults' }));
     expect(within(dialog2).getByRole('button', { name: 'Hide Trending movies' })).toBeTruthy();

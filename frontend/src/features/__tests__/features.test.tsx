@@ -77,6 +77,7 @@ describe('visibleNavItems', () => {
       'comics',
       'movies_tv',
       'music',
+      'music_library',
       'podcasts',
     ]);
   });
@@ -101,13 +102,13 @@ describe('visibleNavItems', () => {
       'discover', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
     ]);
     expect(ids([FEATURE_IDS.music, ...on], media)).toEqual([
-      'discover', 'music', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
+      'discover', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
     ]);
     expect(ids([FEATURE_IDS.books, ...on], media)).toEqual([
-      'discover', 'books', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
+      'discover', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
     ]);
     expect(ids([FEATURE_IDS.audiobooks, ...on], media)).toEqual([
-      'discover', 'audiobooks', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
+      'discover', 'requests', 'issues', 'services', 'status', 'stats', 'upgrades', 'guides',
     ]);
     expect(ids([FEATURE_IDS.audiobooks], media)).not.toContain('books');
     expect(ids([FEATURE_IDS.stats, FEATURE_IDS.status, FEATURE_IDS.upgrades], media)).toEqual([
@@ -150,7 +151,7 @@ describe('landing tab and route guard', () => {
 
   it('hides gated tabs but always allows account', () => {
     const items = visibleNavItems(new Set(), media, 'user');
-    expect(isTabVisible('books', items)).toBe(false);
+    expect(isTabVisible('status', items)).toBe(false);
     expect(isTabVisible('guides', items)).toBe(true);
     expect(isTabVisible('services', items)).toBe(true);
     expect(isTabVisible('account', items)).toBe(true);

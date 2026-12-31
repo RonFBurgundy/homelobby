@@ -4,10 +4,12 @@ import type { FastifyInstance } from 'fastify';
 import {
   AudiobooksResponseSchema,
   BooksListResponseSchema,
+  LibraryItemResponseSchema,
 } from '@homelobby/shared';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { openDatabase, upsertUser } from '../db/index.js';
+import { replaceUserDeniedFeatures } from '../db/featureAccess.js';
 import { createDefaultIntegrationRegistry } from '../integrations/descriptors.js';
 import {
   createAudiobookshelfClient,
@@ -165,6 +167,7 @@ describe('library pairing surfaced on /api/books and /api/audiobooks', () => {
     readonly sources: readonly LibraryTitleSource[];
     readonly books: readonly FixtureBook[];
     readonly audiobooks: readonly FixtureAudiobook[];
+    readonly denied?: readonly string[];
   }): Promise<{ readonly app: FastifyInstance; readonly cookie: string }> {
     db = openDatabase(':memory:');
     const config = loadConfig({
@@ -182,6 +185,7 @@ describe('library pairing surfaced on /api/books and /api/audiobooks', () => {
       thumb: null,
       role: 'user',
     });
+    if (opts.denied) replaceUserDeniedFeatures(db, user.subject ?? '', opts.denied);
     const session = createSession(db, {
       userId: user.id,
       sessionSecret: config.sessionSecret,
@@ -468,6 +472,47 @@ describe('library pairing surfaced on /api/books and /api/audiobooks', () => {
     expect(abBody.items[0]?.libraryMatches).toEqual([
       { format: 'ebook', sourceId: 'calibre-web', externalId: '1', title: 'Cross Format Book' },
     ]);
+  });
+
+  it.each([
+    ['nothing', [], ['audiobook', 'comic', 'ebook', 'music']],
+    ['music_library', ['music_library'], ['audiobook', 'comic', 'ebook']],
+    ['audiobooks', ['audiobooks'], ['comic', 'ebook', 'music']],
+  ])('names only visible formats to a user denied %s', async (_name, denied, visible) => {
+    const sources = ['ebook', 'audiobook', 'comic', 'music'].map((format) =>
+      fakeSource(
+        { ebook: 'calibre-web', audiobook: 'audiobookshelf' }[format] ?? `fake-${format}`,
+        format,
+        () => [indexEntry(format === 'audiobook' ? 'ab-1' : '1', 'Same Name', ['Ann Author'])],
+      ),
+    );
+    const { app: a, cookie } = await setup({
+      sources,
+      books: [{ id: 1, title: 'Same Name', authors: ['Ann Author'] }],
+      audiobooks: [{ id: 'ab-1', title: 'Same Name', authors: ['Ann Author'] }],
+      denied,
+    });
+    const get = (url: string) => a.inject({ method: 'GET', url, headers: { cookie } });
+    const others = (own: string) => visible.filter((f) => f !== own);
+    const formats = (matches: readonly { format: string }[] | undefined) =>
+      matches?.map((m) => m.format).sort();
+
+    const book = BooksListResponseSchema.parse((await get('/api/books')).json()).books[0];
+    expect(formats(book?.libraryMatches)).toEqual(others('ebook'));
+    expect(book?.hasAudiobook).toBe(visible.includes('audiobook'));
+
+    const item = LibraryItemResponseSchema.parse(
+      (await get('/api/library/items/calibre-web/1')).json(),
+    );
+    expect(item.format).toBe('ebook');
+    expect(formats(item.item.libraryMatches)).toEqual(others('ebook'));
+    expect(item.format === 'ebook' && item.item.hasAudiobook).toBe(visible.includes('audiobook'));
+
+    if (visible.includes('audiobook')) {
+      const audio = AudiobooksResponseSchema.parse((await get('/api/audiobooks')).json()).items[0];
+      expect(formats(audio?.libraryMatches)).toEqual(others('audiobook'));
+      expect(audio?.hasEbook).toBe(true);
+    }
   });
 
   it('surfaces matches from any registered LibraryTitleSource (integration-agnostic)', async () => {

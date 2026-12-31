@@ -77,7 +77,6 @@ export {
   type BookActionPayload,
   type BookDiscoverActionOptions,
   type BookDiscoverActionPayload,
-  type BookExistingRequestActionInfo,
   type BookSearchActionOptions,
   type BookSearchActionPayload,
   type CollectionGapVolumeActionPayload,

@@ -1,18 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Mic2, Pencil, Star } from 'lucide-react';
+import { Mic2, Pencil, Star, X } from 'lucide-react';
 import type { FavoriteArtistsResponse } from '@homelobby/shared';
-import { fetchFavoriteArtists } from '../../services/accountApi';
+import { fetchFavoriteArtists, saveFavoriteArtists } from '../../services/accountApi';
 import { ArtistPickerModal } from './ArtistPickerModal';
-import { SettingsCard } from '../ui';
+import { SettingsCard, useToast } from '../ui';
+import { removePick, setPickRating, toFavoriteInputs, type ArtistPick } from './artistPicks';
 
 export interface FavoriteArtistsSectionProps {
   readonly csrfToken: string | null;
+  /** Called after the picker stored the genre choices. */
+  readonly onGenresSaved?: () => void;
 }
 
-export function FavoriteArtistsSection({ csrfToken }: FavoriteArtistsSectionProps): JSX.Element | null {
+export function FavoriteArtistsSection({
+  csrfToken,
+  onGenresSaved,
+}: FavoriteArtistsSectionProps): JSX.Element | null {
   const [data, setData] = useState<FavoriteArtistsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
+  const [saving, setSaving] = useState<boolean>(false);
+  const toast = useToast();
 
   useEffect(() => {
     let cancelled = false;
@@ -36,6 +44,26 @@ export function FavoriteArtistsSection({ csrfToken }: FavoriteArtistsSectionProp
     setData(res);
   }, []);
 
+  // Every save replaces the whole list, so only one may be in flight at a time.
+  const saveArtists = async (artists: ArtistPick[]): Promise<void> => {
+    if (data === null || csrfToken === null) return;
+    const previous = data;
+    setData({ ...previous, artists });
+    setSaving(true);
+    try {
+      // shareRatings is left out so the stored choice stays as it is.
+      setData(await saveFavoriteArtists({ artists: toFavoriteInputs(artists) }, csrfToken));
+    } catch (err: unknown) {
+      setData(previous);
+      toast.error(err instanceof Error ? err.message : 'Unable to save favourite artists.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const locked = saving || csrfToken === null;
+  // The server refuses an empty list.
+  const lastArtist = data?.artists.length === 1;
+
   if (data !== null && !data.configured) {
     return null;
   }
@@ -49,7 +77,7 @@ export function FavoriteArtistsSection({ csrfToken }: FavoriteArtistsSectionProp
         <button
           type="button"
           onClick={() => setPickerOpen(true)}
-          disabled={data === null}
+          disabled={data === null || saving}
           className="tape-deck-btn inline-flex h-8 items-center gap-1.5 px-3 text-micro text-amber disabled:opacity-50"
         >
           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -103,22 +131,41 @@ export function FavoriteArtistsSection({ csrfToken }: FavoriteArtistsSectionProp
                   <Mic2 className="h-4 w-4" aria-hidden="true" />
                 </span>
               )}
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold text-ink">{a.name}</p>
-                <p
-                  className="flex items-center gap-0.5"
-                  role="img"
-                  aria-label={`${a.rating} out of 5 stars`}
-                >
+                <div className="flex" role="group" aria-label={`Rating for ${a.name}`}>
                   {[1, 2, 3, 4, 5].map((n) => (
-                    <Star
+                    <button
                       key={n}
-                      className={`h-3 w-3 ${n <= a.rating ? 'fill-amber text-amber' : 'text-ink-muted'}`}
-                      aria-hidden="true"
-                    />
+                      type="button"
+                      aria-label={`Rate ${a.name} ${n} ${n === 1 ? 'star' : 'stars'}`}
+                      aria-pressed={n === a.rating}
+                      disabled={locked}
+                      onClick={() => {
+                        if (n !== a.rating) {
+                          void saveArtists(setPickRating(data.artists, a.name, n));
+                        }
+                      }}
+                      className="flex h-9 w-7 items-center justify-center rounded-ctl hover:bg-elevated disabled:opacity-50"
+                    >
+                      <Star
+                        className={`h-3.5 w-3.5 ${n <= a.rating ? 'fill-amber text-amber' : 'text-ink-muted'}`}
+                        aria-hidden="true"
+                      />
+                    </button>
                   ))}
-                </p>
+                </div>
               </div>
+              <button
+                type="button"
+                aria-label={`Remove ${a.name}`}
+                title={lastArtist ? 'Keep at least one artist' : `Remove ${a.name}`}
+                disabled={locked || lastArtist}
+                onClick={() => void saveArtists(removePick(data.artists, a.name))}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-ctl text-ink-muted hover:bg-elevated hover:text-ink disabled:opacity-40"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
             </li>
           ))}
         </ul>
@@ -129,6 +176,7 @@ export function FavoriteArtistsSection({ csrfToken }: FavoriteArtistsSectionProp
         initial={data?.artists ?? []}
         onClose={handleClose}
         onSaved={handleSaved}
+        {...(onGenresSaved ? { onGenresSaved } : {})}
       />
     </SettingsCard>
   );

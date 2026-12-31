@@ -15,6 +15,7 @@ import { TitleActionsProvider } from '../../../../actions';
 import { FeaturesProvider } from '../../../../features';
 import { useBooks } from '../../../../hooks';
 import { errorResponse, renderWithProviders, stubFetch } from '../../../../test/dom';
+import { openViewOptions, pick } from '../../../../test/viewOptions';
 import { BooksView } from '../../../views/BooksView';
 import { LibraryGenresPanel } from '../../../views/LibraryGenresPanel';
 import { SeriesGapsPanel } from '../../../views/SeriesGapsPanel';
@@ -284,21 +285,21 @@ describe('BooksView interactions', () => {
 
     expect(await screen.findByRole('button', { name: 'Dune' })).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Popular' }));
+    await pick(user, 'Popular');
     expect(await screen.findByRole('button', { name: 'Foundation' })).toBeTruthy();
     expect(calls.some((c) => c.method === 'GET' && c.url === '/api/books?feed=hot')).toBe(true);
 
-    await user.click(screen.getByRole('button', { name: 'All books' }));
+    await pick(user, 'All books');
     expect(await screen.findByRole('button', { name: 'Hyperion' })).toBeTruthy();
     expect(calls.some((c) => c.method === 'GET' && c.url === '/api/books?feed=all')).toBe(true);
 
-    await user.click(screen.getByRole('button', { name: 'My downloads (1)' }));
+    await pick(user, 'My downloads (1)');
     const downloadLink = await screen.findByRole('link', { name: 'EPUB' });
     expect(downloadLink.getAttribute('href')).toBe(
       '/api/books/7/download/epub?title=Dune&authors=Frank+Herbert',
     );
 
-    await user.click(screen.getByRole('button', { name: 'Saved (1)' }));
+    await pick(user, 'Saved (1)');
     const savedCard = await screen.findByRole('button', { name: 'Dune' });
     await user.click(savedCard);
 
@@ -315,7 +316,7 @@ describe('BooksView interactions', () => {
     stubFetch({ ...baseBookRoutes(), 'GET /api/saved': { items: [SAVED_AUDIOBOOK] } });
     const { user } = renderWithProviders(<BooksHarness />);
 
-    await user.click(await screen.findByRole('button', { name: 'Saved' }));
+    await pick(user, 'Saved');
 
     expect(await screen.findByText('No saved books yet')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Neuromancer' })).toBeNull();
@@ -343,7 +344,7 @@ describe('BooksView interactions', () => {
     expect(JSON.parse(String(put?.init?.body))).toMatchObject({ kind: 'book', itemId: '7' });
 
     await user.click(within(dialog).getByRole('button', { name: /close/i }));
-    await user.click(await screen.findByRole('button', { name: 'Saved (1)' }));
+    await pick(user, 'Saved (1)');
 
     expect(await screen.findByRole('button', { name: 'Dune' })).toBeTruthy();
   });
@@ -373,10 +374,7 @@ describe('BooksView interactions', () => {
 
     await screen.findByRole('button', { name: 'Dune' });
 
-    const filterBtn = screen.getByRole('button', { name: 'Filter by shelf or series' });
-    await user.click(filterBtn);
-
-    const dropdown = await screen.findByRole('region', { name: 'Shelves and series filter' });
+    const dropdown = await openViewOptions(user);
     const filterSearch = within(dropdown).getByRole('searchbox', {
       name: 'Filter shelves and series',
     });
@@ -384,6 +382,8 @@ describe('BooksView interactions', () => {
     expect(within(dropdown).queryByRole('button', { name: /Dune Chronicles/ })).toBeNull();
 
     await user.click(within(dropdown).getByRole('button', { name: 'Sci-Fi Classics (2)' }));
+    expect(screen.getByRole('button', { name: 'View options (1)' }).textContent).toContain('(1)');
+    await user.keyboard('{Escape}');
 
     await waitFor(() => {
       expect(
@@ -418,7 +418,7 @@ describe('BooksView interactions', () => {
     const { user } = renderWithProviders(<BooksHarness />);
     await screen.findByRole('button', { name: 'Dune' });
 
-    await user.click(screen.getByRole('button', { name: 'Genres' }));
+    await pick(user, 'Genres');
     const sciFiGenreBtn = await screen.findByRole('button', { name: 'Browse Sci-Fi (3)' });
     await user.click(sciFiGenreBtn);
 
@@ -463,7 +463,7 @@ describe('BooksView interactions', () => {
     const { user } = renderWithProviders(<BooksHarness isAdmin={true} />);
     await screen.findByRole('button', { name: 'Dune' });
 
-    await user.click(screen.getByRole('button', { name: 'Missing' }));
+    await pick(user, 'Missing');
     expect(await screen.findByText('Dune Chronicles')).toBeTruthy();
     expect(screen.getByText('Children of Dune')).toBeTruthy();
 

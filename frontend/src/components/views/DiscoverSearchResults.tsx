@@ -12,6 +12,8 @@ import type {
   MusicLibraryArtist,
   PodcastSummary,
 } from '@homelobby/shared';
+import { MusicDiscoveryItemSchema } from '@homelobby/shared';
+import { musicLibraryQuery } from '../../discover/providers/music';
 import type { UseUnifiedSearchResult } from '../../hooks/useUnifiedSearch';
 import { useFocusedRow } from '../../hooks/useFocusedRow';
 import { useLibraryFormats, type LibraryFormatsLookup } from '../../hooks/useLibraryFormats';
@@ -26,18 +28,8 @@ import {
 
 const NO_LOCAL_TITLES: Readonly<Record<string, readonly string[]>> = {};
 
-function isMusicAlbumItem(value: unknown): value is MusicDiscoveryItem {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'itemType' in value &&
-    value.itemType === 'album' &&
-    'title' in value &&
-    typeof value.title === 'string' &&
-    'artist' in value &&
-    typeof value.artist === 'string' &&
-    value.artist.trim().length > 0
-  );
+function isMusicItem(value: unknown): value is MusicDiscoveryItem {
+  return MusicDiscoveryItemSchema.safeParse(value).success;
 }
 
 /** 'all' or the id of a domain contributed by a registered search provider. */
@@ -68,6 +60,10 @@ export interface DiscoverSearchResultsProps {
   readonly bookRequestError: string | null;
   readonly canRequest: boolean;
   readonly libraryFormats?: LibraryFormatsLookup;
+  /** Search domain whose rows lead while no category chip is narrowing. It hides nothing. */
+  readonly preferredDomain?: string;
+  /** Within the preferred domain, rows from `library` providers lead. */
+  readonly preferLibrary?: boolean;
 }
 
 export function DiscoverSearchResults({
@@ -95,6 +91,8 @@ export function DiscoverSearchResults({
   bookRequestError,
   canRequest,
   libraryFormats: libraryFormatsProp,
+  preferredDomain,
+  preferLibrary = false,
 }: DiscoverSearchResultsProps): JSX.Element {
   const toast = useToast();
   const lastToastedBookErrorRef = useRef<string | null>(null);
@@ -115,8 +113,9 @@ export function DiscoverSearchResults({
         .filter((group) => group.id === 'music')
         .flatMap((group) =>
           group.items
-            .filter(isMusicAlbumItem)
-            .map((item) => ({ title: item.title, authors: [item.artist] })),
+            .filter(isMusicItem)
+            .map(musicLibraryQuery)
+            .filter((query) => query !== null),
         ),
     [groups],
   );
@@ -126,13 +125,23 @@ export function DiscoverSearchResults({
   });
   const libraryFormats = libraryFormatsProp ?? musicLibraryFormats;
 
-  const visibleGroups = useMemo(
-    () =>
-      groups.filter(
-        (group) => group.items.length > 0 && groupMatchesDomain(group, providers, domainFilter),
-      ),
-    [groups, providers, domainFilter],
-  );
+  const visibleGroups = useMemo(() => {
+    const matching = groups.filter(
+      (group) => group.items.length > 0 && groupMatchesDomain(group, providers, domainFilter),
+    );
+    if (preferredDomain === undefined || domainFilter !== 'all') {
+      return matching;
+    }
+    const isPreferred = (group: (typeof matching)[number]): boolean =>
+      groupMatchesDomain(group, providers, preferredDomain);
+    // Lower ranks lead; the sort is stable, so each bucket keeps provider order.
+    const rank = (group: (typeof matching)[number]): number => {
+      if (!isPreferred(group)) return 2;
+      const owner = providers.find((provider) => provider.id === group.providerId);
+      return preferLibrary && owner?.kind === 'library' ? 0 : 1;
+    };
+    return [...matching].sort((a, b) => rank(a) - rank(b));
+  }, [groups, providers, domainFilter, preferredDomain, preferLibrary]);
 
   const rowKeys = useMemo(
     () => visibleGroups.map((group) => `search-${group.id}`),
@@ -155,7 +164,9 @@ export function DiscoverSearchResults({
   );
 
   const renderContext: SearchRenderContext = {
-    domainFilter,
+    // With no chip narrowing, renderers still see the current type, so an audiobook page
+    // keeps offering audiobook requests.
+    domainFilter: domainFilter === 'all' ? (preferredDomain ?? 'all') : domainFilter,
     focusedKey,
     registerRowRef,
     canRequest,

@@ -56,7 +56,6 @@ export {
   TasteMapPanel,
   readMusicViewPreference,
   resolveMusicViewMode,
-  shouldShowMusicViewToggle,
   writeMusicViewPreference,
   type MusicTasteMapViewProps,
   type MusicViewMode,
@@ -71,8 +70,9 @@ export {
   type TasteHiddenKind,
   type TasteHiddenSnapshot,
 } from './tasteHiddenStore';
+export { TasteGenresSection, type TasteGenresSectionProps } from './TasteGenresSection';
 export { buildTuningLists, type TuningEntry, type TuningLists } from './tasteTuning';
-export { TasteTuningButton, TasteTuningModal, type TasteTuningModalProps } from './TasteTuningModal';
+export { TasteTuningSection, type TasteTuningSectionProps } from './TasteTuningSection';
 export {
   SpotifyHistoryImport,
   SpotifyHistoryImportBody,

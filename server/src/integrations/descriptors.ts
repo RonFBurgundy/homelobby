@@ -496,6 +496,7 @@ export const trackseerrDescriptor: IntegrationDescriptor<MusicRequestProvider> =
         '/api/account/music',
         '/api/account/trackseerr',
         '/api/taste',
+        '/api/music/taste',
       ],
       isConfigured: ({ client }) => client?.isConfigured === true,
     },

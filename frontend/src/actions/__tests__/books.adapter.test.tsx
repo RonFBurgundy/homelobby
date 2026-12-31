@@ -95,6 +95,7 @@ const SAMPLE_DISCOVER_BOOK: BookDiscoverItem = {
   seriesName: 'Mars Chronicles',
   seriesPosition: 1,
   provider: 'hardcover',
+  genres: [],
 };
 
 const KINDLE_DEVICE: EreaderDevice = {
@@ -590,7 +591,8 @@ describe('DiscoverBookPosterCard & BookRequestModal', () => {
     );
 
     expect(html).toContain('data-action-surface="window"');
-    expect(html).toContain('Request eBook');
+    // The first render: the request key holds its place while the library is checked.
+    expect(html).toContain('Checking library…');
     expect(html).toContain('3/5 left');
     expect(html).toContain('aria-label="More request options"');
   });

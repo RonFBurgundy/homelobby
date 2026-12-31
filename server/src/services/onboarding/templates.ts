@@ -18,7 +18,7 @@ export const trackseerrPicksTemplate: OnboardingTemplate = {
   placements: ['discover', 'discover:music'],
   defaultTitle: 'Make Discover yours',
   defaultBody:
-    'Pick a few artists you love and Discover will tailor mixes, new releases and recommendations to your taste.',
+    'Pick a few artists you love and Discover will tailor mixes, new releases and recommendations to your taste. You can change these any time in Account › Music & Concerts.',
   actionLabel: 'Pick artists',
   action: { type: 'flow', flow: 'music.artist-picker' },
   enabledByDefault: true,

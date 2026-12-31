@@ -488,6 +488,11 @@ export function createAudiobookshelfClient(
   }
 
   let podcastLibraryKnown = false;
+  // Genres seen on list and detail reads, for recent-episode payloads that omit the parent's.
+  const podcastGenres = new Map<string, string[]>();
+  function rememberGenres(podcast: AbsPodcastSummary): void {
+    podcastGenres.set(podcast.id, podcast.genres ?? []);
+  }
   let podcastLibraryProbe: Promise<boolean> | null = null;
 
   function refreshPodcastLibraries(): Promise<boolean> {
@@ -544,7 +549,9 @@ export function createAudiobookshelfClient(
     if (!response.ok) {
       throw new Error(`Audiobookshelf podcast responded with status ${response.status}`);
     }
-    return normalizePodcastDetail(await response.json());
+    const detail = normalizePodcastDetail(await response.json());
+    if (detail) rememberGenres(detail.podcast);
+    return detail;
   }
 
   return {
@@ -576,6 +583,7 @@ export function createAudiobookshelfClient(
           hasMore = true;
         }
         for (const podcast of found) {
+          rememberGenres(podcast);
           if (!deduped.has(podcast.id)) {
             deduped.set(podcast.id, podcast);
           }
@@ -612,7 +620,13 @@ export function createAudiobookshelfClient(
         if (vb !== va) return vb - va;
         return a.episode.title.localeCompare(b.episode.title);
       });
-      return sorted.slice(0, clamped);
+      return sorted
+        .slice(0, clamped)
+        .map((item) =>
+          item.genres.length > 0
+            ? item
+            : { ...item, genres: podcastGenres.get(item.podcastId) ?? [] },
+        );
     },
 
     fetchPodcast,

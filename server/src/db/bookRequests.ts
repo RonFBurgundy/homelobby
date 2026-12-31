@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   BookRequestKindSchema,
   BookRequestStatusSchema,
+  isSameRequestedWork,
   type AuthUser,
   type BookRequestKind,
   type BookRequestRecord,
@@ -247,22 +248,11 @@ export function createBookRequest(
     readonly fulfilment?: { readonly backend: string; readonly ref: string | null };
   },
 ): BookRequestRecord {
-  const existing = db
-    .prepare<[number, BookRequestKind, string], { id: number }>(
-      `
-      SELECT id
-      FROM book_requests
-      WHERE user_id = ? AND kind = ? AND lower(title) = lower(?) AND status IN ('pending', 'approved')
-      LIMIT 1
-      `,
-    )
-    .get(user.id, input.kind, input.title);
-
+  const existing = listOpenBookRequestsForUser(db, user, input.kind).find((r) =>
+    isSameRequestedWork(input, r),
+  );
   if (existing) {
-    const found = getBookRequestById(db, existing.id, user.id);
-    if (found) {
-      return found;
-    }
+    return existing;
   }
 
   const now = new Date().toISOString();

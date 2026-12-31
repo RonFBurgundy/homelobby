@@ -14,7 +14,7 @@ import {
   useSavedItems,
 } from '../../hooks';
 import { fetchPodcastDetail, fetchPodcasts } from '../../services';
-import { ArtCard, OnboardingBanner, StatusChip, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
+import { ArtCard, OnboardingBanner, StatusChip, ViewOptionsGroup, ViewOptionsPills, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { PodcastDetailModal, PodcastGrid, podcastSavedId } from './podcasts/PodcastParts';
 
@@ -28,12 +28,15 @@ export interface PodcastsViewProps {
   readonly userId?: number | null;
   readonly csrfToken?: string | null;
   readonly initialTab?: PodcastsTab;
+  /** Leaves out the page's own search box; the host's search bar does the searching. */
+  readonly hideSearch?: boolean;
 }
 
 export function PodcastsView({
   userId = null,
   csrfToken = null,
   initialTab = 'all',
+  hideSearch = false,
 }: PodcastsViewProps = {}): JSX.Element {
   const density = useDensity();
   const toast = useToast();
@@ -135,28 +138,45 @@ export function PodcastsView({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ViewToolbar
+        filtersActiveCount={activeTab !== initialTab ? 1 : 0}
+        filters={
+          <ViewOptionsGroup title="Show">
+            <ViewOptionsPills
+              items={[
+                { id: 'all', label: 'All' },
+                { id: 'genres', label: 'Genres' },
+                { id: 'saved', label: `Saved (${savedItems.length})` },
+              ]}
+              activeId={activeTab}
+              onSelect={(id) => setActiveTab(id as PodcastsTab)}
+              ariaLabel="Podcasts view"
+            />
+          </ViewOptionsGroup>
+        }
         right={
-          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
-            <label htmlFor={searchId} className="sr-only">
-              Search podcasts
-            </label>
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-              aria-hidden="true"
-            />
-            <input
-              id={searchId}
-              name="podcastSearch"
-              type="search"
-              value={query}
-              onChange={(event) => {
-                setActiveTab('all');
-                setQuery(event.target.value);
-              }}
-              placeholder="Search podcasts…"
-              className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
-            />
-          </div>
+          hideSearch ? undefined : (
+            <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
+              <label htmlFor={searchId} className="sr-only">
+                Search podcasts
+              </label>
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
+                aria-hidden="true"
+              />
+              <input
+                id={searchId}
+                name="podcastSearch"
+                type="search"
+                value={query}
+                onChange={(event) => {
+                  setActiveTab('all');
+                  setQuery(event.target.value);
+                }}
+                placeholder="Search podcasts…"
+                className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
+              />
+            </div>
+          )
         }
         onRefresh={() => setRefreshTick((n) => n + 1)}
         refreshing={
@@ -164,45 +184,6 @@ export function PodcastsView({
         }
         refreshLabel="Refresh podcasts"
       />
-
-      <div className="flex shrink-0 flex-col border-b border-line-subtle py-2">
-        <div
-          role="group"
-          aria-label="Podcasts view"
-          className="tape-transport-bay flex max-w-full items-center gap-1 overflow-x-auto"
-        >
-          <button
-            type="button"
-            data-active={activeTab === 'all'}
-            aria-pressed={activeTab === 'all'}
-            onClick={() => setActiveTab('all')}
-            className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-          >
-            {activeTab === 'all' && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <span>All</span>
-          </button>
-          <button
-            type="button"
-            data-active={activeTab === 'genres'}
-            aria-pressed={activeTab === 'genres'}
-            onClick={() => setActiveTab('genres')}
-            className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-          >
-            {activeTab === 'genres' && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <span>Genres</span>
-          </button>
-          <button
-            type="button"
-            data-active={activeTab === 'saved'}
-            aria-pressed={activeTab === 'saved'}
-            onClick={() => setActiveTab('saved')}
-            className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-          >
-            {activeTab === 'saved' && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <span>Saved ({savedItems.length})</span>
-          </button>
-        </div>
-      </div>
 
       <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto pt-4">
         <div className="mb-4 empty:hidden">

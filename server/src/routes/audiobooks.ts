@@ -8,7 +8,7 @@ import {
   AudiobooksResponseSchema,
 } from '@homelobby/shared';
 import type { AudiobookLibrarySourceRegistry } from '../services/bookLibrary/types.js';
-import type { LibraryIndexService } from '../services/libraryIndex/service.js';
+import type { ViewerLibraryLookup } from '../services/libraryIndex/visibility.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { contentDisposition } from '../providers/media.js';
 import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
@@ -21,7 +21,7 @@ const MAX_LIMIT = 100;
 export interface AudiobooksRoutesOptions {
   readonly db: Database.Database;
   readonly sources: AudiobookLibrarySourceRegistry;
-  readonly libraryIndex: LibraryIndexService;
+  readonly lookupLibrary: ViewerLibraryLookup;
   readonly sessionSecret?: string;
 }
 
@@ -65,8 +65,9 @@ export async function registerAudiobooksRoutes(
         const result = source
           ? await source.listAudiobooks({ q, sort, limit })
           : { configured: false, items: [], total: 0 };
-        const formats = opts.libraryIndex.lookup(
+        const formats = opts.lookupLibrary(
           result.items.map((item) => ({ title: item.title, authors: item.authors })),
+          request.authSession?.user,
         );
         const items = result.items.map((item, i) => ({
           ...item,

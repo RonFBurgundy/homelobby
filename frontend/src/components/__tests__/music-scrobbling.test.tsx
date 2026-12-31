@@ -6,6 +6,7 @@ import { MusicConcertsTab } from '../views/account/MusicConcertsTab';
 function render(scrobbles: TrackseerrScrobbleConfig | null): string {
   return renderToStaticMarkup(
     <MusicConcertsTab
+      userId={7}
       data={{
         requiresUserAuth: false,
         accountLinked: true,

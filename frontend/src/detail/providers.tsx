@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type {
   AudiobookItem,
   BookDiscoverItem,
   BookItem,
-  BookRequestKind,
   ComicBook,
   ComicSeries,
   CreateMediaRequest,
@@ -21,9 +20,11 @@ import type {
   RecentRequestItem,
   SeerrMediaDetail,
 } from '@homelobby/shared';
+import { TrackseerrConcertShowSchema } from '@homelobby/shared';
 import { AudiobookDetailModal, BookDetailModal, BookRequestModal } from '../components/media';
 import { Modal } from '../components/ui';
 import { ComicSeriesDetailModal } from '../components/views/comics/ComicParts';
+import { ConcertDetailModal } from '../components/views/requests/ConcertDetailModal';
 import {
   MusicLibraryAlbumModal,
   MusicLibraryArtistModal,
@@ -81,15 +82,6 @@ export interface DefaultDetailDeps {
   ) => Promise<CreateMusicRequestResponse | boolean>;
   readonly musicRequestingId: string | null;
   readonly bookDiscoverCanRequest: boolean;
-  readonly hasEbookTitle: (title: string) => boolean;
-  readonly hasAudiobookTitle: (title: string) => boolean;
-  /** True while the cross-format lookup for a title is unresolved (request buttons stay hidden). */
-  readonly isEbookLookupPending: (title: string) => boolean;
-  readonly isAudiobookLookupPending: (title: string) => boolean;
-  /** Queues the cross-format lookup for a title whose detail just opened. */
-  readonly ensureFormatLookup: (title: string) => void;
-  /** Opens the library for a book kind; the detail is already closed when this runs. */
-  readonly onOpenLibrary: (kind: BookRequestKind) => void;
   /**
    * Adapters for grouped requests, one per integration. Defaults to the built-in ones
    * (TrackSeerr playlists); a new integration adds an adapter here, nothing else.
@@ -103,33 +95,7 @@ const NOOP_DEPS: DefaultDetailDeps = {
   onChanged: () => undefined,
   musicRequestingId: null,
   bookDiscoverCanRequest: true,
-  hasEbookTitle: () => false,
-  hasAudiobookTitle: () => false,
-  isEbookLookupPending: () => false,
-  isAudiobookLookupPending: () => false,
-  ensureFormatLookup: () => undefined,
-  onOpenLibrary: () => undefined,
 };
-
-/** Requests the cross-format lookup for the opened title before paint, whatever path opened it. */
-function EnsureFormatLookup({
-  title,
-  ensure,
-  children,
-}: {
-  readonly title: string;
-  readonly ensure: (title: string) => void;
-  readonly children: ReactNode;
-}): JSX.Element {
-  // Keyed on the title only: the host rebuilds `ensure` whenever lookups resolve, and re-running
-  // it then would retry a failing lookup in a loop.
-  const ensureRef = useRef(ensure);
-  ensureRef.current = ensure;
-  useLayoutEffect(() => {
-    ensureRef.current(title);
-  }, [title]);
-  return <>{children}</>;
-}
 
 interface FetchState<T> {
   readonly data: T | null;
@@ -483,24 +449,38 @@ function createTrackseerrProvider(deps: DefaultDetailDeps): DetailProvider {
   };
 }
 
+function createConcertsProvider(deps: DefaultDetailDeps): DetailProvider {
+  return {
+    id: 'concerts',
+    canOpen: (ref) =>
+      ref.provider === 'concerts' &&
+      ref.kind === 'show' &&
+      TrackseerrConcertShowSchema.safeParse(ref.seed).success,
+    render: (ref, ctx) => {
+      const parsed = TrackseerrConcertShowSchema.safeParse(ref.seed);
+      return parsed.success ? (
+        <ConcertDetailModal show={parsed.data} ctx={ctx} onSavedChange={deps.onChanged} />
+      ) : null;
+    },
+  };
+}
+
 function renderBookDetail(
   book: BookItem,
   ctx: DetailContext,
   deps: DefaultDetailDeps,
+  sourceId: string,
 ): JSX.Element {
   return (
-    <EnsureFormatLookup title={book.title} ensure={deps.ensureFormatLookup}>
       <BookDetailModal
+        sourceId={sourceId}
         book={book}
         onClose={ctx.onClose}
         onOpenDetail={ctx.openDetail}
         csrfToken={ctx.csrfToken}
-        hasAudiobook={deps.hasAudiobookTitle(book.title)}
-        audiobookLookupPending={deps.isAudiobookLookupPending(book.title)}
         onAudiobookRequested={deps.onChanged}
         onRequestCancelled={deps.onCancelled ?? deps.onChanged}
       />
-    </EnsureFormatLookup>
   );
 }
 
@@ -513,7 +493,7 @@ function createCalibreProvider(deps: DefaultDetailDeps): DetailProvider {
       (isBookItemSeed(ref.seed) || (ref.seed === undefined && ref.id !== '')),
     render: (ref, ctx) => {
       if (isBookItemSeed(ref.seed)) {
-        return renderBookDetail(ref.seed, ctx, deps);
+        return renderBookDetail(ref.seed, ctx, deps, ref.provider);
       }
       if (ref.seed === undefined && ref.id !== '') {
         return (
@@ -524,7 +504,7 @@ function createCalibreProvider(deps: DefaultDetailDeps): DetailProvider {
               const entry = await fetchLibraryItem('calibre-web', ref.id);
               return entry?.format === 'ebook' ? entry.item : null;
             }}
-            render={(book) => renderBookDetail(book, ctx, deps)}
+            render={(book) => renderBookDetail(book, ctx, deps, ref.provider)}
           />
         );
       }
@@ -537,20 +517,18 @@ function renderAudiobookDetail(
   item: AudiobookItem,
   ctx: DetailContext,
   deps: DefaultDetailDeps,
+  sourceId: string,
 ): JSX.Element {
   return (
-    <EnsureFormatLookup title={item.title} ensure={deps.ensureFormatLookup}>
       <AudiobookDetailModal
+        sourceId={sourceId}
         item={item}
         onClose={ctx.onClose}
         onOpenDetail={ctx.openDetail}
         csrfToken={ctx.csrfToken}
-        hasEbook={deps.hasEbookTitle(item.title)}
-        ebookLookupPending={deps.isEbookLookupPending(item.title)}
         onEbookRequested={deps.onChanged}
         onRequestCancelled={deps.onCancelled ?? deps.onChanged}
       />
-    </EnsureFormatLookup>
   );
 }
 
@@ -563,7 +541,7 @@ function createAudiobookshelfProvider(deps: DefaultDetailDeps): DetailProvider {
       (isAudiobookSeed(ref.seed) || (ref.seed === undefined && ref.id !== '')),
     render: (ref, ctx) => {
       if (isAudiobookSeed(ref.seed)) {
-        return renderAudiobookDetail(ref.seed, ctx, deps);
+        return renderAudiobookDetail(ref.seed, ctx, deps, ref.provider);
       }
       if (ref.seed === undefined && ref.id !== '') {
         return (
@@ -574,7 +552,7 @@ function createAudiobookshelfProvider(deps: DefaultDetailDeps): DetailProvider {
               const entry = await fetchLibraryItem('audiobookshelf', ref.id);
               return entry?.format === 'audiobook' ? entry.item : null;
             }}
-            render={(item) => renderAudiobookDetail(item, ctx, deps)}
+            render={(item) => renderAudiobookDetail(item, ctx, deps, ref.provider)}
           />
         );
       }
@@ -592,16 +570,11 @@ function createBookDiscoveryProvider(deps: DefaultDetailDeps): DetailProvider {
       const book = ref.seed;
       const existing = ctx.existingRequest;
       return (
-        <EnsureFormatLookup title={book.title} ensure={deps.ensureFormatLookup}>
           <BookRequestModal
             book={book}
             csrfToken={ctx.csrfToken}
             onOpenDetail={ctx.openDetail}
             canRequest={deps.bookDiscoverCanRequest}
-            hasEbook={deps.hasEbookTitle(book.title)}
-            hasAudiobook={deps.hasAudiobookTitle(book.title)}
-            ebookLookupPending={deps.isEbookLookupPending(book.title)}
-            audiobookLookupPending={deps.isAudiobookLookupPending(book.title)}
             onClose={ctx.onClose}
             onRequested={deps.onChanged}
             onRequestCancelled={deps.onCancelled ?? deps.onChanged}
@@ -610,25 +583,14 @@ function createBookDiscoveryProvider(deps: DefaultDetailDeps): DetailProvider {
                 ? {
                     kind: existing.book.kind,
                     status: existing.status,
-                    requestedBy: existing.requestedBy,
-                    ...(existing.requestedByViewer !== undefined
-                      ? { requestedByViewer: existing.requestedByViewer }
-                      : {}),
                     requestId: existing.id,
                     sourceId: existing.sourceId,
                     canCancel: existing.canCancel,
                     cancelRemovesRecordOnly: existing.cancelRemovesRecordOnly,
-                    ...(ctx.onViewRequest ? { onViewRequest: ctx.onViewRequest } : {}),
-                    onOpenLibrary: () => {
-                      const kind = existing.book?.kind;
-                      ctx.onClose();
-                      if (kind !== undefined) deps.onOpenLibrary(kind);
-                    },
                   }
                 : undefined
             }
           />
-        </EnsureFormatLookup>
       );
     },
   };
@@ -1092,5 +1054,6 @@ export function createDefaultDetailRegistry(
   registry.register(createComicsProvider());
   registry.register(createPodcastsProvider());
   registry.register(createPeopleProvider());
+  registry.register(createConcertsProvider(resolved));
   return registry;
 }

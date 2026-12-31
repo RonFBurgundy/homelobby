@@ -84,6 +84,7 @@ function discoverProvider(api: PanelarrApi): DiscoverRowProvider {
       {
         id: 'panelarr',
         label: 'Panelarr',
+        icon: Newspaper,
         order: 70,
         requiresAnyFeature: FEATURE,
         searchPlaceholder: 'Search panelarr…',

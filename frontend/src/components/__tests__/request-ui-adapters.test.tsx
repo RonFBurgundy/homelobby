@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+// @vitest-environment happy-dom
+import { cleanup, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Clapperboard } from 'lucide-react';
 import {
@@ -22,6 +24,25 @@ import { oldestSortTime, sourcesToAdvance } from '../views/requests/requestPagin
 import { MyRequestsView } from '../views/MyRequestsView';
 import { ALL_FEATURES } from './all-features';
 import { resolveReportIssueTarget } from '../../actions';
+import { renderWithProviders, stubFetch } from '../../test/dom';
+import { openViewOptions } from '../../test/viewOptions';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** Mounts the view and returns the domain pills behind its eye. */
+async function domainPills(node: JSX.Element): Promise<{ popover: HTMLElement; names: string[] }> {
+  stubFetch({});
+  const { user } = renderWithProviders(node);
+  const popover = await openViewOptions(user);
+  const group = within(popover).getByRole('group', { name: 'Filter requests by domain' });
+  const names = within(group)
+    .getAllByRole('button')
+    .map((button) => button.textContent ?? '');
+  return { popover, names };
+}
 
 function item(over: Partial<UnifiedRequestItem> & { key: string }): UnifiedRequestItem {
   return {
@@ -145,7 +166,7 @@ describe('domainPresentation', () => {
 });
 
 describe('MyRequestsView with a fake adapter', () => {
-  it('shows a registered fakeflix adapter with a chip, items and cancel, without core edits', () => {
+  it('shows a registered fakeflix adapter with a chip, items and cancel, without core edits', async () => {
     let seenCtx: RequestUiContext | null = null;
     const fakeflix: RequestUiAdapter = {
       id: 'fakeflix',
@@ -179,10 +200,19 @@ describe('MyRequestsView with a fake adapter', () => {
         registry={registry}
       />,
     );
-    expect(html).toContain('<span>Fakeflix</span></button>');
     expect(html).toContain('Fakeflix Original');
     expect(html).toContain('Fakeflix Show');
     expect(html).toContain('Cancel');
+    const { names } = await domainPills(
+      <MyRequestsView
+        active={false}
+        csrfToken="t"
+        userId={1}
+        availableFeatures={ALL_FEATURES}
+        registry={registry}
+      />,
+    );
+    expect(names).toContain('Fakeflix');
     expect(seenCtx).not.toBeNull();
   });
 });
@@ -232,16 +262,24 @@ describe('request adapters and feature requirements', () => {
     const off = view(registry, new Set<string>());
     expect(useItems).not.toHaveBeenCalled();
     expect(off).not.toContain('Comic One');
-    expect(off).not.toContain('<span>Comics</span></button>');
   });
 
-  it('shows a fake second integration once its feature is available', () => {
+  it('shows a fake second integration once its feature is available', async () => {
     const useItems = vi.fn(() => source([item({ key: 'comics-1', adapterId: 'comics', title: 'Comic One' })]));
     const registry = createRequestUiRegistry().register(comicsAdapter(useItems));
     const on = view(registry, new Set(['comics']));
     expect(useItems).toHaveBeenCalled();
     expect(on).toContain('Comic One');
-    expect(on).toContain('<span>Comics</span></button>');
+    const { names } = await domainPills(
+      <MyRequestsView
+        active={false}
+        csrfToken="t"
+        userId={1}
+        availableFeatures={new Set(['comics'])}
+        registry={registry}
+      />,
+    );
+    expect(names).toContain('Comics');
   });
 
   it('offers Report issue on a request only while the issues feature is available', () => {
@@ -300,7 +338,7 @@ describe('request adapters and feature requirements', () => {
 });
 
 describe('MyRequestsView admin Everyone/Mine scope and requester meta', () => {
-  it('defaults admins to Everyone (scope=all), shows Everyone | Mine toggle, and renders requester meta', () => {
+  it('defaults admins to Everyone (scope=all), shows Everyone | Mine toggle, and renders requester meta', async () => {
     let seenScope: string | undefined;
     const fakeflix: RequestUiAdapter = {
       id: 'fakeflix',
@@ -337,9 +375,20 @@ describe('MyRequestsView admin Everyone/Mine scope and requester meta', () => {
     );
     expect(seenScope).toBe('all');
     expect(html).toContain('aria-label="Requests"');
-    expect(html).toContain('<span>Everyone</span>');
-    expect(html).toContain('<span>Mine</span>');
     expect(html).toContain('Requested by bob ·');
+    const { popover } = await domainPills(
+      <MyRequestsView
+        active={false}
+        csrfToken="t"
+        userId={1}
+        isAdmin
+        availableFeatures={ALL_FEATURES}
+        registry={registry}
+      />,
+    );
+    const owners = within(popover).getByRole('group', { name: 'Filter requests by owner' });
+    expect(within(owners).getByRole('button', { name: 'Everyone' })).toBeTruthy();
+    expect(within(owners).getByRole('button', { name: 'Mine' })).toBeTruthy();
   });
 
   it('hides scope toggle for non-admins, passes scope=mine, and omits requester meta', () => {

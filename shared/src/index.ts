@@ -1271,6 +1271,7 @@ export const BookDiscoverItemSchema = z.object({
   seriesName: z.string().nullable(),
   seriesPosition: z.number().nullable(),
   provider: BookDiscoverProviderSchema,
+  genres: z.array(z.string().min(1).max(60)).max(12).default([]),
 });
 export type BookDiscoverItem = z.infer<typeof BookDiscoverItemSchema>;
 
@@ -1341,11 +1342,21 @@ export const BookRequestRecordSchema = z.object({
 });
 export type BookRequestRecord = z.infer<typeof BookRequestRecordSchema>;
 
-/** `GET /api/requests/books/detail`: one call per format, `kind` being ebook or audiobook. */
-export const BookDetailQuerySchema = z.object({
-  externalId: z.string().trim().min(1).max(200),
-  kind: BookRequestKindSchema,
-});
+/**
+ * `GET /api/requests/books/detail`: one call per format, `kind` being ebook or audiobook. The book is
+ * named by `externalId`, by `title` (with its first `author`) for library items that have no
+ * catalogue id, or both.
+ */
+export const BookDetailQuerySchema = z
+  .object({
+    externalId: z.string().trim().min(1).max(200).optional(),
+    title: z.string().trim().min(1).max(300).optional(),
+    author: z.string().trim().min(1).max(300).optional(),
+    kind: BookRequestKindSchema,
+  })
+  .refine((query) => query.externalId !== undefined || query.title !== undefined, {
+    message: 'externalId or title is required',
+  });
 export type BookDetailQuery = z.infer<typeof BookDetailQuerySchema>;
 
 export const BookDetailResponseSchema = z.object({

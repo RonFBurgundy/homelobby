@@ -75,6 +75,34 @@ export const TasteGenresUpdateSchema = z.object({
 });
 export type TasteGenresUpdate = z.infer<typeof TasteGenresUpdateSchema>;
 
+/** Query of the genre search box. */
+export const MusicGenreSearchQuerySchema = z.object({ q: z.string().trim().min(1).max(60) });
+
+export const MUSIC_GENRE_SEARCH_LIMIT = 25;
+
+export const MusicGenreSearchResponseSchema = z.object({
+  genres: z.array(NameSchema).max(MUSIC_GENRE_SEARCH_LIMIT),
+});
+export type MusicGenreSearchResponse = z.infer<typeof MusicGenreSearchResponseSchema>;
+
+const GENRE_LETTER_FOLD: Readonly<Record<string, string>> = {
+  Ø: 'O', Æ: 'AE', Œ: 'OE', Đ: 'D', Ð: 'D', Ł: 'L', Þ: 'TH',
+  ø: 'o', æ: 'ae', œ: 'oe', đ: 'd', ð: 'd', ł: 'l', þ: 'th', ß: 'ss',
+};
+
+/** Compare key for a genre name: accent-folded, lowercase, `-`/`_`/`/` as spaces, whitespace collapsed. */
+export function genreKey(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[ØÆŒĐÐŁÞøæœđðłþß]/g, (ch) => GENRE_LETTER_FOLD[ch] ?? ch)
+    .toLowerCase()
+    .replace(/[-_/]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(' ');
+}
+
 export const TasteFeedbackKindSchema = z.enum([
   'more_artist',
   'hide_artist',

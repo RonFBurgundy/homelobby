@@ -277,6 +277,7 @@ describe('Cards stay clean: no tools, no overflow menus, only the open target bu
     seriesName: null,
     seriesPosition: null,
     provider: 'hardcover',
+    genres: [],
   };
 
   it.each([

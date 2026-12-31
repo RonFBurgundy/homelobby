@@ -1,6 +1,7 @@
 import { BUILTIN_DISCOVER_FILTERS, type DiscoverFilter } from '../discover/filters';
 import {
   beginUnwind,
+  isReleasing,
   layerDepth,
   onAfterPop,
   readEntryState,
@@ -18,6 +19,8 @@ export interface NavRoute {
   readonly tab: string;
   readonly filter: DiscoverFilter;
   readonly browse?: BrowseRef;
+  /** A filter's own page (`#/discover/<filter>/<section>`, `#/discover/all/<section>`). */
+  readonly section?: string;
 }
 
 /**
@@ -94,6 +97,22 @@ function asFilter(value: string | undefined): DiscoverFilter {
   return 'all';
 }
 
+const SECTION_PATTERN = /^[a-z0-9-]{1,40}$/;
+
+/** Former top-level pages that now live inside a Discover filter. */
+const LEGACY_ROUTES: Readonly<Record<string, NavRoute>> = {
+  music: { tab: 'discover', filter: 'music', section: 'playlists' },
+  'music-library': { tab: 'discover', filter: 'music', section: 'library' },
+  books: { tab: 'discover', filter: 'books', section: 'library' },
+  audiobooks: { tab: 'discover', filter: 'audiobooks', section: 'library' },
+  comics: { tab: 'discover', filter: 'comics', section: 'library' },
+  podcasts: { tab: 'discover', filter: 'podcasts', section: 'library' },
+};
+
+function legacyRoute(id: string): NavRoute | undefined {
+  return Object.prototype.hasOwnProperty.call(LEGACY_ROUTES, id) ? LEGACY_ROUTES[id] : undefined;
+}
+
 const BROWSE_SOURCE_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 const BROWSE_ENTITY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
@@ -135,8 +154,10 @@ function parseBrowse(hash: string): BrowseRef | null {
 }
 
 /**
- * `#/discover`, `#/discover/<filter>`, `#/discover/browse/<sourceId>/<entityId>`, `#/<tab>`;
- * legacy `#/movies` and `#/tv` still parse.
+ * `#/discover`, `#/discover/<filter>`, `#/discover/<filter>/<section>`,
+ * `#/discover/browse/<sourceId>/<entityId>`, `#/<tab>`;
+ * legacy `#/movies`, `#/tv`,
+ * `#/music`, `#/music-library`, `#/books`, `#/audiobooks`, `#/comics` and `#/podcasts` still parse.
  */
 export function parseRoute(hash: string): NavRoute {
   const browse = parseBrowse(hash);
@@ -145,8 +166,16 @@ export function parseRoute(hash: string): NavRoute {
   const first = segments[0] ?? '';
   if (first === 'movies') return { tab: 'discover', filter: 'movies' };
   if (first === 'tv') return { tab: 'discover', filter: 'tv' };
+  const legacy = legacyRoute(first);
+  if (legacy) return legacy;
   if (!isPageId(first)) return HOME_ROUTE;
-  return { tab: first, filter: first === 'discover' ? asFilter(segments[1]) : 'all' };
+  const filter = first === 'discover' ? asFilter(segments[1]) : 'all';
+  const section = segments[2] ?? '';
+  // An unknown filter falls back to 'all' and must not open one of its sections.
+  const named = filter !== 'all' || segments[1] === 'all';
+  return first === 'discover' && named && SECTION_PATTERN.test(section)
+    ? { tab: first, filter, section }
+    : { tab: first, filter };
 }
 
 export function formatRoute(route: NavRoute): string {
@@ -154,13 +183,20 @@ export function formatRoute(route: NavRoute): string {
     return `#/discover/browse/${route.browse.sourceId}/${encodeURIComponent(route.browse.entityId)}`;
   }
   if (route.tab === 'discover') {
-    return route.filter === 'all' ? '#/discover' : `#/discover/${route.filter}`;
+    if (route.filter === 'all' && !route.section) return '#/discover';
+    const section = route.section ? `/${route.section}` : '';
+    return `#/discover/${route.filter}${section}`;
   }
   return `#/${route.tab}`;
 }
 
 export function isHomeRoute(route: NavRoute): boolean {
-  return route.tab === homeRoute.tab && route.filter === homeRoute.filter && !route.browse;
+  return (
+    route.tab === homeRoute.tab &&
+    route.filter === homeRoute.filter &&
+    route.section === homeRoute.section &&
+    !route.browse
+  );
 }
 
 const listeners = new Set<() => void>();
@@ -192,12 +228,43 @@ function ensureAfterPop(): void {
   });
 }
 
+/** Opening, closing or changing a section while staying on one Discover filter. */
+function isSectionSwitch(current: NavRoute, next: NavRoute): boolean {
+  return (
+    current.tab === 'discover' &&
+    next.tab === 'discover' &&
+    !current.browse &&
+    !next.browse &&
+    current.filter === next.filter &&
+    current.section !== next.section
+  );
+}
+
+/** Leaving an open section for another filter's section (e.g. Saved's "See all"). */
+function isSectionHop(current: NavRoute, next: NavRoute): boolean {
+  return (
+    current.tab === 'discover' &&
+    next.tab === 'discover' &&
+    !next.browse &&
+    current.section !== undefined &&
+    next.section !== undefined &&
+    current.filter !== next.filter
+  );
+}
+
 /**
  * Moves to a route keeping the app history shallow: home -> page pushes, page -> home
- * goes back, page -> page replaces. Open layers are unwound first.
+ * goes back, page -> page replaces. Switching a Discover section, or going from one
+ * section page to another filter's, stacks an entry. Open layers are unwound first.
  */
-export function navigate(route: NavRoute): void {
+export function navigate(target: NavRoute): void {
+  const route = legacyRoute(target.tab) ?? target;
   ensureAfterPop();
+  if (isReleasing()) {
+    // A closed popover or modal is still popping its entry: move once it has landed.
+    pendingRoute = route;
+    return;
+  }
   const depth = layerDepth();
   if (depth > 0) {
     pendingRoute = route;
@@ -207,23 +274,46 @@ export function navigate(route: NavRoute): void {
   }
   const targetHash = formatRoute(route);
   const current = parseRoute(window.location.hash);
-  const kind = readEntryState(window.history.state)?.hl;
+  const entry = readEntryState(window.history.state);
+  const kind = entry?.hl;
+  const stacked = entry?.depth ?? 0;
+  const currentHash = formatRoute(current);
 
-  if (formatRoute(current) === targetHash) {
+  if (currentHash === targetHash) {
     notify();
     return;
   }
-  if (isHomeRoute(current)) {
+  if (isSectionSwitch(current, route) || isSectionHop(current, route)) {
+    // Returning to the entry below pops it; anything else stacks, so Back retraces the switches.
+    if (entry?.from === targetHash) {
+      window.history.back();
+      return;
+    }
+    // Stacked straight on home it is an ordinary page entry: one step back reaches home.
+    const next: HistoryEntryState = isHomeRoute(current)
+      ? { hl: 'page', from: currentHash }
+      : { hl: 'sub', depth: stacked + 1, from: currentHash };
+    window.history.pushState(next, '', targetHash);
+  } else if (isHomeRoute(current)) {
     window.history.pushState({ hl: 'page' } satisfies HistoryEntryState, '', targetHash);
   } else if (isHomeRoute(route)) {
     if (kind === 'page' || kind === 'sub') {
       // Sub routes (browse pages) are pushed above home: popping them leaves no stray entry.
-      window.history.back();
+      if (stacked > 0) {
+        window.history.go(-(stacked + 1));
+      } else {
+        window.history.back();
+      }
       return;
     }
     window.history.replaceState({ hl: 'home' } satisfies HistoryEntryState, '', targetHash);
   } else {
-    const keep: HistoryEntryState = { hl: kind === 'sub' ? 'sub' : 'page' };
+    // The entry below is unchanged, so what is known about it stays.
+    const keep: HistoryEntryState = {
+      hl: kind === 'sub' ? 'sub' : 'page',
+      ...(stacked > 0 ? { depth: stacked } : {}),
+      ...(entry?.from !== undefined ? { from: entry.from } : {}),
+    };
     window.history.replaceState(keep, '', targetHash);
   }
   notify();
@@ -245,7 +335,16 @@ export function goBackOrHome(): void {
 
 /** For later sub-pages: pushes an entry above the current page. */
 export function pushSubRoute(hash: string): void {
-  window.history.pushState({ hl: 'sub' } satisfies HistoryEntryState, '', hash);
+  if (isReleasing()) {
+    const stop = onAfterPop(() => {
+      stop();
+      pushSubRoute(hash);
+    });
+    return;
+  }
+  const depth = readEntryState(window.history.state)?.depth ?? 0;
+  const state: HistoryEntryState = { hl: 'sub', ...(depth > 0 ? { depth: depth + 1 } : {}) };
+  window.history.pushState(state, '', hash);
   notify();
 }
 

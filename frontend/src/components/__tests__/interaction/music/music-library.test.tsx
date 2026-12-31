@@ -24,6 +24,7 @@ import {
   MusicLibraryGrid,
   MusicLibraryTrackList,
 } from '../../../views/musicLibrary/MusicLibraryParts';
+import { pick } from '../../../../test/viewOptions';
 
 const ALL_FEATURES = new Set(['music', 'music_library', 'issues']);
 
@@ -202,7 +203,7 @@ describe('MusicLibraryView and MusicLibraryParts', () => {
     vi.unstubAllGlobals();
   });
 
-  it('loads recent albums, switches tabs (Albums A-Z, Artists A-Z), paginates, searches, and refreshes', async () => {
+  it('loads recent albums, switches pills (Albums A-Z, Artists A-Z), paginates, searches, and refreshes', async () => {
     const { calls } = stubFetch(baseRoutes());
     const { user } = renderLibraryView();
 
@@ -214,7 +215,7 @@ describe('MusicLibraryView and MusicLibraryParts', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
 
     // Switch to Albums A-Z.
-    await user.click(screen.getByRole('tab', { name: 'Albums A-Z' }));
+    await pick(user, 'Albums A-Z');
     await waitFor(() =>
       expect(
         calls.some((c) => c.url === '/api/music-library/albums?sort=name&limit=24'),
@@ -222,7 +223,7 @@ describe('MusicLibraryView and MusicLibraryParts', () => {
     );
 
     // Switch to Artists A-Z and verify search placeholder updates.
-    await user.click(screen.getByRole('tab', { name: 'Artists A-Z' }));
+    await pick(user, 'Artists A-Z');
     expect(await screen.findByRole('button', { name: 'View artist The Beatles' })).toBeTruthy();
     const searchInput = screen.getByLabelText('Search the music library') as HTMLInputElement;
     expect(searchInput.placeholder).toBe('Search artists…');
@@ -238,7 +239,7 @@ describe('MusicLibraryView and MusicLibraryParts', () => {
     );
 
     // Switch back to Recently added, clear & search albums, and test empty search result.
-    await user.click(screen.getByRole('tab', { name: 'Recently added' }));
+    await pick(user, 'Recently added');
     await user.clear(searchInput);
     await user.type(searchInput, 'blue');
     await waitFor(

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import {
   DetailHost,
   createDefaultDetailRegistry,
@@ -25,16 +25,8 @@ export function TitleActionsRoot({
 }: TitleActionsRootProps): JSX.Element {
   const host = useDetailHost();
   const { navigate, csrfToken, isAdmin } = providerProps;
-  const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
 
-  const registry = useMemo(
-    () =>
-      createDefaultDetailRegistry({
-        onOpenLibrary: (kind) => navigateRef.current(kind === 'audiobook' ? 'audiobooks' : 'books'),
-      }),
-    [],
-  );
+  const registry = useMemo(() => createDefaultDetailRegistry(), []);
 
   const { openDetail, closeAll } = host;
   useEffect(() => {

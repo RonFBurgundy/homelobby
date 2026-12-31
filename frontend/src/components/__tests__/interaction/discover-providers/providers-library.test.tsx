@@ -23,7 +23,7 @@ import { buildPodcastRows, usePodcastsDiscover } from '../../../../discover/prov
 import { FeaturesProvider } from '../../../../features';
 import { libraryFormatsStore } from '../../../../hooks/useLibraryFormats';
 import { errorResponse, renderWithProviders, stubFetch } from '../../../../test/dom';
-import { DiscoverView } from '../../../views/DiscoverView';
+import { DiscoverWithTypeKeys, typeKey } from '../../../../test/discoverKeys';
 
 // Reference direct imports so coverage tooling sees all 5 provider modules are exercised.
 void buildAudiobookRows;
@@ -85,6 +85,7 @@ const DISCOVER_BOOK: BookDiscoverItem = {
   seriesName: null,
   seriesPosition: null,
   provider: 'openlibrary',
+  genres: [],
 };
 
 const AUDIOBOOK_DUNE: AudiobookItem = {
@@ -126,6 +127,7 @@ const PODCAST_EP: RecentPodcastEpisode = {
   sourceId: 'abs-1',
   title: 'Episode 1: The Signal',
   podcastTitle: 'Tech Dispatch',
+  genres: [],
   description: 'First episode.',
   publishedAt: '2026-02-15T00:00:00.000Z',
   durationSeconds: 1800,
@@ -281,7 +283,7 @@ function baseLibraryRoutes() {
   };
 }
 
-function renderLibraryDiscover(props: Partial<Parameters<typeof DiscoverView>[0]> = {}) {
+function renderLibraryDiscover(props: Partial<Parameters<typeof DiscoverWithTypeKeys>[0]> = {}) {
   const onNavigate = props.onNavigate ?? vi.fn();
   return {
     onNavigate,
@@ -297,7 +299,7 @@ function renderLibraryDiscover(props: Partial<Parameters<typeof DiscoverView>[0]
           initialQuotas={[]}
           skipFetch
         >
-          <DiscoverView
+          <DiscoverWithTypeKeys
             active={true}
             isAdmin={false}
             csrfToken="csrf-1"
@@ -416,7 +418,7 @@ describe('Discover library providers (books, audiobooks, comics, podcasts, music
 
     // Switch to Books tab via SeeMoreCard
     await user.click(screen.getByRole('button', { name: 'Browse books — Discovery & library' }));
-    expect(screen.getByRole('tab', { name: 'Books' }).getAttribute('aria-selected')).toBe('true');
+    expect(typeKey('Books').getAttribute('aria-current')).toBe('page');
 
     expect(await screen.findByText('New in Your Library')).toBeTruthy();
     expect(screen.getByText('Popular in Library')).toBeTruthy();
@@ -426,7 +428,7 @@ describe('Discover library providers (books, audiobooks, comics, podcasts, music
     expect(onNavigate).toHaveBeenCalledWith('books');
 
     // Switch to Audiobooks tab
-    await user.click(screen.getByRole('tab', { name: 'Audiobooks' }));
+    await user.click(typeKey('Audiobooks'));
     expect(await screen.findByText('Trending audiobooks')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Request audiobooks — Search & request' }));
     expect(onNavigate).toHaveBeenCalledWith('books');
@@ -446,7 +448,7 @@ describe('Discover library providers (books, audiobooks, comics, podcasts, music
         'Book discovery, Calibre-Web library, and Audiobookshelf are not configured.',
       ),
     ).toBeTruthy();
-    await user2.click(screen.getByRole('tab', { name: 'Audiobooks' }));
+    await user2.click(typeKey('Audiobooks'));
     expect(
       await screen.findByText('Audiobookshelf and book discovery are not configured.'),
     ).toBeTruthy();
@@ -464,7 +466,7 @@ describe('Discover library providers (books, audiobooks, comics, podcasts, music
     ).toBeTruthy();
   });
 
-  it('exercises Music provider: SeeMoreCard, Refresh picks, expanded row Back/See all, Taste toggle/tuning, and PickArtistsBanner dismiss', async () => {
+  it('exercises Music provider: SeeMoreCard, Refresh picks, expanded row Back/See all, Taste toggle, and PickArtistsBanner dismiss', async () => {
     const { calls } = stubFetch({
       ...baseLibraryRoutes(),
       'GET /api/taste/sources': {
@@ -497,7 +499,7 @@ describe('Discover library providers (books, audiobooks, comics, podcasts, music
 
     // Switch to Music filter tab via SeeMoreCard
     await user.click(screen.getByRole('button', { name: 'Browse music — All For-Me picks' }));
-    expect(screen.getByRole('tab', { name: 'Music' }).getAttribute('aria-selected')).toBe('true');
+    expect(typeKey('Music').getAttribute('aria-current')).toBe('page');
 
     // Refresh picks sends POST /api/requests/music/for-me/refresh with x-csrf-token
     await user.click(await screen.findByRole('button', { name: 'Refresh picks' }));
@@ -528,13 +530,9 @@ describe('Discover library providers (books, audiobooks, comics, podcasts, music
       });
     }
 
-    // Open TasteTuningModal and close it
-    const tuningBtn = screen.queryByRole('button', { name: /Tune/i });
-    if (tuningBtn) {
-      await user.click(tuningBtn);
-      const tuningDialog = await screen.findByRole('dialog');
-      await user.click(within(tuningDialog).getByRole('button', { name: /^Close/i }));
-    }
+    // Taste settings live in Account, so the Music filter offers no tuning key next to the view toggle
+    expect(await screen.findByRole('button', { name: /Map/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Tune your picks/i })).toBeNull();
 
     // Toggle Music view mode to Map and back to Rows
     const mapBtn = screen.queryByRole('button', { name: /Map/i });

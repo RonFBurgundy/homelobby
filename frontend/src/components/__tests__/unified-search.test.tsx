@@ -349,7 +349,7 @@ describe('DiscoverView & DiscoverSearchResults unified search UI', () => {
     );
 
     expect(html).toContain('<form');
-    expect(html).toContain('Search movies, TV, music &amp; books…');
+    expect(html).toContain('Search everything…');
     expect(html).not.toContain('Clear search');
   });
 
@@ -489,6 +489,7 @@ describe('DiscoverView & DiscoverSearchResults unified search UI', () => {
       seriesName: 'Dune',
       seriesPosition: 3,
       provider: 'hardcover',
+      genres: [],
     });
 
     const openLibraryNulls = bookSearchResultToDiscoverItem(

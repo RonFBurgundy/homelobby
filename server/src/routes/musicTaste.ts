@@ -2,11 +2,15 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import {
+  type AuthUser,
   DiscoverItemEventSchema,
   HistoryImportBatchRequestSchema,
   HistoryImportBatchResponseSchema,
   HistoryImportProgressSchema,
   HistoryImportSourcesResponseSchema,
+  MUSIC_GENRE_SEARCH_LIMIT,
+  MusicGenreSearchQuerySchema,
+  MusicGenreSearchResponseSchema,
   MusicTasteSourcesResponseSchema,
   StartHistoryImportRequestSchema,
   StartHistoryImportResponseSchema,
@@ -25,12 +29,15 @@ import {
   MusicTasteNotFoundError,
   MusicTasteUnavailableError,
   NoMusicTasteSourceError,
+  searchGenres,
   type MusicTasteService,
 } from '../services/musicTaste/index.js';
 
 export interface MusicTasteRoutesOptions {
   readonly db: Database.Database;
   readonly service: MusicTasteService;
+  /** Genre names held by the music libraries this viewer may see. */
+  readonly libraryGenres: (user: AuthUser) => readonly string[];
   readonly sessionSecret?: string;
 }
 
@@ -115,6 +122,32 @@ export async function registerMusicTasteRoutes(
       return sendError(reply, err);
     }
   });
+
+  app.get(
+    '/api/music/taste/genres/search',
+    { preHandler: [requireAuth], config: READ_LIMIT },
+    async (request, reply) => {
+      const user = request.authSession?.user;
+      if (!user) return reply.code(401).send({ error: 'Authentication required' });
+      const query = MusicGenreSearchQuerySchema.safeParse(request.query);
+      if (!query.success) return reply.code(400).send({ error: 'Search needs 1 to 60 characters' });
+      let taste: string[] = [];
+      try {
+        const settings = await service.tasteSettings(user);
+        taste = [...settings.likedGenres, ...settings.hiddenGenres, ...settings.suggestedGenres];
+      } catch (err) {
+        // The library genres still answer when there is no taste source or it is down.
+        if (err instanceof MusicTasteUnavailableError) {
+          request.log.warn({ err: err.reason }, 'Genre search left out the taste source');
+        } else if (!(err instanceof NoMusicTasteSourceError)) {
+          throw err;
+        }
+      }
+      return MusicGenreSearchResponseSchema.parse({
+        genres: searchGenres([taste, opts.libraryGenres(user)], query.data.q, MUSIC_GENRE_SEARCH_LIMIT),
+      });
+    },
+  );
 
   app.put(
     '/api/taste/genres',

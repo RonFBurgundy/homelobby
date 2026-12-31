@@ -13,10 +13,19 @@ const LazyTasteMapPanel = lazy(() =>
 export interface MusicViewToggleProps {
   readonly mode: MusicViewMode;
   readonly onChange: (mode: MusicViewMode) => void;
+  /** False while the taste sources are loading: the keys hold their place but do nothing. */
+  readonly ready?: boolean;
+  /** False once loaded with no taste source, so there is no map to open. */
+  readonly mapAvailable?: boolean;
 }
 
 /** Rows / Map switch for the Discover toolbar. */
-export function MusicViewToggle({ mode, onChange }: MusicViewToggleProps): JSX.Element {
+export function MusicViewToggle({
+  mode,
+  onChange,
+  ready = true,
+  mapAvailable = true,
+}: MusicViewToggleProps): JSX.Element {
   const items: ReadonlyArray<{ id: MusicViewMode; label: string; Icon: typeof MapIcon }> = [
     { id: 'rows', label: 'Rows', Icon: LayoutList },
     { id: 'map', label: 'Map', Icon: MapIcon },
@@ -25,19 +34,26 @@ export function MusicViewToggle({ mode, onChange }: MusicViewToggleProps): JSX.E
     <div role="group" aria-label="Music view" className="flex shrink-0 gap-1">
       {items.map(({ id, label, Icon }) => {
         const active = mode === id;
+        const blocked = !ready
+          ? 'Loading…'
+          : id === 'map' && !mapAvailable
+            ? 'No listening history source for a map yet'
+            : null;
         return (
           <button
             key={id}
             type="button"
             aria-pressed={active}
             aria-label={`${label} view`}
-            title={`${label} view`}
+            aria-disabled={blocked !== null}
+            title={blocked ?? `${label} view`}
             data-active={active ? 'true' : undefined}
-            onClick={() => onChange(id)}
-            className={`tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center gap-1.5 px-2.5 text-micro ${active ? 'text-amber' : 'text-ink/90'}`}
+            onClick={() => {
+              if (blocked === null) onChange(id);
+            }}
+            className={`tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center px-2.5 ${active ? 'text-amber' : 'text-ink/90'} ${blocked !== null ? 'opacity-50' : ''}`}
           >
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{label}</span>
           </button>
         );
       })}

@@ -59,6 +59,7 @@ export function createAudiobookshelfPodcastSource(client: AudiobookshelfClient):
         sourceId,
         podcastId: row.podcastId,
         podcastTitle: row.podcastTitle,
+        genres: row.genres,
         coverUrl: `${routeBase(sourceId, row.podcastId)}/cover`,
       }));
     },

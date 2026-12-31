@@ -12,12 +12,18 @@ export type HistoryKind = 'home' | 'page' | 'sub' | 'layer';
 export interface HistoryEntryState {
   readonly hl: HistoryKind;
   readonly layers?: ReadonlyArray<number>;
+  /** Stacked in-page entries above the first page entry, so Home can pop all of them. */
+  readonly depth?: number;
+  /** Hash of the entry directly below, when this one was stacked on it. */
+  readonly from?: string;
 }
 
 export interface HistoryLayer {
   readonly id: number;
   onClose: () => void;
   released: boolean;
+  /** Its history entry waits for an in-flight release traversal to land. */
+  pending?: boolean;
 }
 
 const KINDS: ReadonlyArray<string> = ['home', 'page', 'sub', 'layer'];
@@ -31,7 +37,14 @@ export function readEntryState(state: unknown): HistoryEntryState | null {
   const layers = Array.isArray(rawLayers)
     ? rawLayers.filter((value): value is number => typeof value === 'number')
     : undefined;
-  return { hl: hl as HistoryKind, ...(layers ? { layers } : {}) };
+  const depth = record['depth'];
+  const from = record['from'];
+  return {
+    hl: hl as HistoryKind,
+    ...(layers ? { layers } : {}),
+    ...(typeof depth === 'number' && depth > 0 ? { depth } : {}),
+    ...(typeof from === 'string' ? { from } : {}),
+  };
 }
 
 const stack: HistoryLayer[] = [];
@@ -39,14 +52,17 @@ const afterPopListeners = new Set<() => void>();
 let nextId = 1;
 let listening = false;
 let unwinding = false;
+/** A release's `history.back()` has been asked for and its popstate has not arrived. */
+let releasing = false;
 
 function handlePopState(): void {
   unwinding = false;
+  releasing = false;
   const alive = new Set(readEntryState(window.history.state)?.layers ?? []);
   const popped: HistoryLayer[] = [];
   for (let i = stack.length - 1; i >= 0; i -= 1) {
     const layer = stack[i];
-    if (layer && !alive.has(layer.id)) {
+    if (layer && !layer.pending && !alive.has(layer.id)) {
       stack.splice(i, 1);
       popped.push(layer);
     }
@@ -56,6 +72,11 @@ function handlePopState(): void {
       layer.onClose();
     }
   }
+  stack.forEach((layer, index) => {
+    if (!layer.pending) return;
+    layer.pending = false;
+    pushEntry(stack.slice(0, index + 1));
+  });
   for (const listener of [...afterPopListeners]) {
     listener();
   }
@@ -80,6 +101,16 @@ export function layerDepth(): number {
   return stack.length;
 }
 
+/** True while a closed layer's entry is still being popped; history must not change until then. */
+export function isReleasing(): boolean {
+  return releasing;
+}
+
+function pushEntry(layers: ReadonlyArray<HistoryLayer>): void {
+  const state: HistoryEntryState = { hl: 'layer', layers: layers.map((entry) => entry.id) };
+  window.history.pushState(state, '', window.location.href);
+}
+
 /** Marks that the caller is about to pop `layerDepth()` entries in a single traversal. */
 export function beginUnwind(): number {
   unwinding = stack.length > 0;
@@ -99,8 +130,11 @@ export function pushLayer(onClose: () => void): HistoryLayer {
   const layer: HistoryLayer = { id: nextId, onClose, released: false };
   nextId += 1;
   stack.push(layer);
-  const state: HistoryEntryState = { hl: 'layer', layers: stack.map((entry) => entry.id) };
-  window.history.pushState(state, '', window.location.href);
+  if (releasing) {
+    layer.pending = true;
+  } else {
+    pushEntry(stack);
+  }
   return layer;
 }
 
@@ -113,6 +147,7 @@ function finalizeRelease(layer: HistoryLayer): void {
   if (unwinding || !wasTop) return;
   const layers = readEntryState(window.history.state)?.layers;
   if (layers && layers[layers.length - 1] === layer.id) {
+    releasing = true;
     window.history.back();
   }
 }
@@ -132,5 +167,6 @@ export function resetLayersForTests(): void {
   }
   listening = false;
   unwinding = false;
+  releasing = false;
   nextId = 1;
 }

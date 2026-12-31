@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { useFocusedRow } from '../../hooks/useFocusedRow';
 import { FeedRowFrame, ViewToolbar } from '../ui';
 import { DiscoverView } from '../views/DiscoverView';
+import { DiscoverWithTypeKeys } from '../../test/discoverKeys';
 import { AddPlaylistModal } from '../views/requests/AddPlaylistModal';
 import { TrackseerrConcertsTab } from '../views/requests/TrackseerrConcertsTab';
 import { TrackseerrRequestsPanel } from '../views/requests/TrackseerrRequestsPanel';
@@ -64,7 +65,7 @@ describe('FeedRowFrame focus-behind-title behavior', () => {
 describe('DiscoverView & TrackseerrConcertsTab SSR smoke', () => {
   it('renders DiscoverView empty/initial state with quick-filter input', () => {
     const html = renderToStaticMarkup(
-      <DiscoverView
+      <DiscoverWithTypeKeys
         availableFeatures={ALL_FEATURES}
         active={false}
         isAdmin={true}
@@ -74,16 +75,15 @@ describe('DiscoverView & TrackseerrConcertsTab SSR smoke', () => {
       />,
     );
 
-    expect(html).toContain('Search movies, TV, music &amp; books…');
+    expect(html).toContain('Search everything…');
     expect(html).toContain('flex-col gap-2.5');
     expect(html).toContain('sm:flex-row sm:items-center sm:justify-between');
-    expect(html).toContain('>All<');
-    expect(html).toContain('>Movies<');
-    expect(html).toContain('>TV<');
-    expect(html).toContain('>Music<');
-    expect(html).toContain('>Books<');
-    expect(html).toContain('h-8 whitespace-nowrap px-3 text-micro sm:text-xs');
-    expect(html).toContain('Customize');
+    expect(html).toContain('aria-label="All"');
+    expect(html).toContain('aria-label="Movies"');
+    expect(html).toContain('aria-label="TV"');
+    expect(html).toContain('aria-label="Music"');
+    expect(html).toContain('aria-label="Books"');
+    expect(html).toContain('aria-label="Filters"');
     expect(html).toContain('aria-label="Refresh discover feed"');
     expect(html).toContain('Nothing to show yet');
     expect(html).toContain('Check connections');
@@ -134,8 +134,7 @@ describe('DiscoverView & TrackseerrConcertsTab SSR smoke', () => {
       />,
     );
 
-    expect(html).toContain('Playlists');
-    expect(html).toContain('Concerts');
+    expect(html).toContain('aria-label="TrackSeerr sections"');
     expect(html).not.toContain('>Discover<');
     expect(html).toContain('Add playlist');
   });

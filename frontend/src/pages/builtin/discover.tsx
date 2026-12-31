@@ -19,6 +19,11 @@ function DiscoverPage({ ctx }: { readonly ctx: PageContext }): JSX.Element {
       username={ctx.user.username}
       initialFilter={ctx.filter}
       browse={ctx.browse}
+      pageContext={ctx}
+      initialSection={ctx.section}
+      onSectionChange={(filter, section) =>
+        navigate({ tab: 'discover', filter, ...(section ? { section } : {}) })
+      }
       onFilterChange={(filter) => navigate({ tab: 'discover', filter })}
       onNavigate={ctx.navigate}
     />

@@ -42,15 +42,18 @@ import {
 } from './issues/issuesRegistry';
 import {
   ListRow,
+  NoMatches,
+  SearchField,
   StatusChip,
-  TabStrip,
   ToolButton,
   ToolTray,
+  ViewOptionsGroup,
+  ViewOptionsPills,
   ViewToolbar,
   toneForIssueStatus,
   useToast,
 } from '../ui';
-import { formatDate, keepInView } from '../../lib';
+import { formatDate, keepInView, matchesQuery } from '../../lib';
 
 export interface IssuesViewProps {
   readonly active: boolean;
@@ -186,9 +189,9 @@ export function IssueListRow({
     <button
       type="button"
       onClick={() => onOpenTitle(issue)}
-      className="max-w-full truncate rounded-ctl text-left transition-colors hover:text-amber focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+      className="max-w-full rounded-ctl text-left transition-colors hover:text-amber focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
     >
-      {issue.title}
+      <span className="line-clamp-2 break-words">{issue.title}</span>
     </button>
   ) : (
     issue.title
@@ -232,9 +235,10 @@ export function IssueListRow({
     <li ref={rowRef}>
       <ListRow
         as="div"
+        wrapTitle
         media={media}
         tag={
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex flex-wrap items-center gap-1.5">
             <StatusChip tone="neutral" label={provider?.label ?? issue.provider} />
             <StatusChip tone="neutral" label={issue.issueType.replace(/_/g, ' ')} />
             {unread ? <StatusChip tone="attention" label="New reply" /> : null}
@@ -293,6 +297,7 @@ export function IssuesView({
   const appOpenDetail = useOpenTitleDetail();
   const localDetailHost = useDetailHost();
   const openDetail = appOpenDetail ?? localDetailHost.openDetail;
+  const [query, setQuery] = useState<string>('');
 
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
@@ -385,6 +390,14 @@ export function IssuesView({
 
   const chips = useMemo(() => buildFilterChips(providers), [providers]);
   const visible = useMemo(() => filterIssues(issues, providers, filter), [issues, providers, filter]);
+  const matching = visible.filter((issue) =>
+    matchesQuery(query, [issue.title, issue.subtitle, issue.reportedBy, issue.message]),
+  );
+  const searching = query.trim() !== '';
+  const changeQuery = (next: string): void => {
+    setQuery(next);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  };
   const detailRegistry = useMemo(
     () =>
       appOpenDetail === null
@@ -399,26 +412,40 @@ export function IssuesView({
 
   const nav = (
     <ViewToolbar
-      left={
-        <TabStrip
-          items={chips.map((opt) => ({ id: opt.id, label: opt.label }))}
-          activeId={filter}
-          onSelect={(id) => {
-            setFilter(id);
-            if (bodyRef.current) bodyRef.current.scrollTop = 0;
-          }}
-          ariaLabel="Filter issues by domain"
-        />
+      fill
+      filtersActiveCount={filter !== ALL_DOMAINS ? 1 : 0}
+      filtersState={chips.length > 1 ? 'ready' : loading ? 'loading' : 'empty'}
+      filters={
+        <ViewOptionsGroup title="Show">
+          <ViewOptionsPills
+            items={chips.map((opt) => ({ id: opt.id, label: opt.label }))}
+            activeId={filter}
+            onSelect={(id) => {
+              setFilter(id);
+              if (bodyRef.current) bodyRef.current.scrollTop = 0;
+            }}
+            ariaLabel="Filter issues by domain"
+          />
+        </ViewOptionsGroup>
       }
       right={
-        canReport ? (
-          <ToolButton
-            variant="accent"
-            icon={<AlertTriangle />}
-            label="Report an issue"
-            onClick={() => setPickerOpen(true)}
+        <>
+          <SearchField
+            name="issueSearch"
+            label="Search issues"
+            placeholder="Search issues…"
+            value={query}
+            onChange={changeQuery}
           />
-        ) : undefined
+          {canReport ? (
+            <ToolButton
+              variant="accent"
+              icon={<AlertTriangle />}
+              label="Report an issue"
+              onClick={() => setPickerOpen(true)}
+            />
+          ) : null}
+        </>
       }
       onRefresh={() => void loadIssues()}
       refreshing={loading}
@@ -439,10 +466,6 @@ export function IssuesView({
           </div>
         )}
 
-        <div className="rounded-card border border-line-subtle bg-surface px-3 py-2 text-xs text-ink-secondary">
-          Report an issue from any title&apos;s window, from My Requests, or with Report an issue above.
-        </div>
-
         {loading && visible.length === 0 ? (
           <div
             aria-busy="true"
@@ -453,16 +476,21 @@ export function IssuesView({
             <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
             <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
           </div>
+        ) : matching.length === 0 && searching ? (
+          <NoMatches onClear={() => changeQuery('')} />
         ) : visible.length === 0 ? (
           <div className="rounded-card border border-line-subtle bg-card p-6 text-center">
             <p className="text-sm font-medium text-ink">No issues reported</p>
             <p className="mt-1 text-xs text-ink-secondary">
               Everything looks clean.
             </p>
+            <p className="mt-1 text-xs text-ink-secondary">
+              Report an issue from any title&apos;s window, from My Requests, or with Report an issue above.
+            </p>
           </div>
         ) : (
           <ul className="space-y-2">
-            {visible.map((issue) => {
+            {matching.map((issue) => {
               const key = issueKey(issue);
               const provider = findProvider(providers, issue.provider) ?? null;
               return (

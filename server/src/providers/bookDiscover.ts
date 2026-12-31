@@ -4,15 +4,21 @@ import type {
   BookDiscoverRow,
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
+import { hardcoverGenres, openLibraryGenres } from './bookGenres.js';
 
 const HARDCOVER_GRAPHQL_URL = 'https://api.hardcover.app/v1/graphql';
-const OPEN_LIBRARY_TRENDING_URL = 'https://openlibrary.org/trending/weekly.json?limit=24';
+const OPEN_LIBRARY_TRENDING_URL =
+  'https://openlibrary.org/trending/weekly.json?limit=24' +
+  // `subject` is not in the trending endpoint's default fields.
+  '&fields=key,title,author_name,first_publish_year,cover_i,subject';
 const OPEN_LIBRARY_SCIFI_URL = 'https://openlibrary.org/subjects/science_fiction.json?limit=20';
 const OPEN_LIBRARY_MYSTERY_URL =
   'https://openlibrary.org/subjects/mystery_and_detective_stories.json?limit=20';
 
 const REQUEST_TIMEOUT_MS = 8_000;
 const CACHE_TTL_MS = 30 * 60 * 1000;
+/** A response missing rows because something failed is retried soon. */
+const PARTIAL_CACHE_TTL_MS = 2 * 60 * 1000;
 
 export interface BookDiscoverLogger {
   warn: (obj: Record<string, unknown>, msg: string) => void;
@@ -27,6 +33,12 @@ export interface CreateBookDiscoverClientOptions {
 
 export interface BookDiscoverProvider {
   getDiscoverRows(): Promise<BookDiscoverResponse>;
+}
+
+interface HardcoverFetchResult {
+  readonly rows: BookDiscoverRow[];
+  /** True when a query failed, so rows may be missing. */
+  readonly partial: boolean;
 }
 
 interface RawHardcoverContribution {
@@ -60,6 +72,7 @@ interface RawHardcoverBook {
   readonly authors?: readonly string[] | null;
   readonly editions?: readonly RawHardcoverEdition[] | null;
   readonly book_series?: readonly RawHardcoverBookSeries[] | null;
+  readonly cached_tags?: unknown;
 }
 
 interface RawHardcoverGraphqlResponse {
@@ -88,6 +101,8 @@ interface RawOpenLibraryWork {
   readonly cover_id?: number;
   readonly isbn?: readonly string[];
   readonly ratings_average?: number;
+  readonly subject?: readonly string[];
+  readonly subjects?: readonly string[];
 }
 
 interface RawOpenLibraryListResponse {
@@ -132,98 +147,69 @@ function deduplicateItems(items: readonly BookDiscoverItem[]): BookDiscoverItem[
   return result;
 }
 
-function buildHardcoverQuery(currentYear: number): string {
-  const minReleaseYear = currentYear - 1;
+type HardcoverRowKey = 'trending' | 'new_releases' | 'scifi_fantasy' | 'mystery_thriller';
+
+interface HardcoverRowSpec {
+  readonly key: HardcoverRowKey;
+  readonly title: string;
+  readonly where: string;
+  readonly limit: number;
+}
+
+/**
+ * Genre filter on the denormalized `cached_tags` JSON. Do not filter through
+ * `taggings.tag.tag`: live on 2026-12-31 that took 15 s (HTTP 408) for Sci-Fi/Fantasy and
+ * 7 s for Mystery/Thriller, against 280 ms and 160 ms for this shape.
+ */
+function cachedGenreFilter(genres: readonly string[]): string {
+  const clauses = genres.map(
+    (genre) => `{ cached_tags: { _contains: { Genre: [{ tag: "${genre}" }] } } }`,
+  );
+  return `_or: [${clauses.join(', ')}]`;
+}
+
+function hardcoverRowSpecs(currentYear: number): readonly HardcoverRowSpec[] {
+  return [
+    { key: 'trending', title: 'Trending Books', where: '', limit: 20 },
+    {
+      key: 'new_releases',
+      title: 'New Releases',
+      where: `release_year: { _gte: ${currentYear - 1} }`,
+      limit: 18,
+    },
+    {
+      key: 'scifi_fantasy',
+      title: 'Sci-Fi & Fantasy',
+      where: cachedGenreFilter(['Science Fiction', 'Fantasy']),
+      limit: 18,
+    },
+    {
+      key: 'mystery_thriller',
+      title: 'Mystery & Thriller',
+      where: cachedGenreFilter(['Mystery', 'Thriller']),
+      limit: 18,
+    },
+  ];
+}
+
+/** One query per row, so a slow row cannot time out the others. */
+function buildHardcoverRowQuery(spec: HardcoverRowSpec): string {
   return `
-    query BookDiscoverRows {
-      trending: books(
-        order_by: { users_count: desc }
-        where: { image: { url: { _is_null: false } } }
-        limit: 20
-      ) {
-        id
-        title
-        description
-        release_year
-        rating
-        image { url }
-        contributions(limit: 5) {
-          author { name }
-        }
-        editions(limit: 1) {
-          isbn_13
-          isbn_10
-        }
-        book_series(limit: 1) {
-          position
-          series { name }
-        }
-      }
-      new_releases: books(
+    query BookDiscoverRow {
+      ${spec.key}: books(
         where: {
-          release_year: { _gte: ${minReleaseYear} }
+          ${spec.where}
           image: { url: { _is_null: false } }
         }
         order_by: { users_count: desc }
-        limit: 18
+        limit: ${spec.limit}
       ) {
         id
         title
         description
         release_year
         rating
-        image { url }
-        contributions(limit: 5) {
-          author { name }
-        }
-        editions(limit: 1) {
-          isbn_13
-          isbn_10
-        }
-        book_series(limit: 1) {
-          position
-          series { name }
-        }
-      }
-      scifi_fantasy: books(
-        where: {
-          taggings: { tag: { tag: { _in: ["Science Fiction", "Fantasy"] } } }
-          image: { url: { _is_null: false } }
-        }
-        order_by: { users_count: desc }
-        limit: 18
-      ) {
-        id
-        title
-        description
-        release_year
-        rating
-        image { url }
-        contributions(limit: 5) {
-          author { name }
-        }
-        editions(limit: 1) {
-          isbn_13
-          isbn_10
-        }
-        book_series(limit: 1) {
-          position
-          series { name }
-        }
-      }
-      mystery_thriller: books(
-        where: {
-          taggings: { tag: { tag: { _in: ["Mystery", "Thriller"] } } }
-          image: { url: { _is_null: false } }
-        }
-        order_by: { users_count: desc }
-        limit: 18
-      ) {
-        id
-        title
-        description
-        release_year
-        rating
+        cached_tags
         image { url }
         contributions(limit: 5) {
           author { name }
@@ -258,6 +244,7 @@ function buildHardcoverAudiobookQuery(currentYear: number): string {
         description
         release_year
         rating
+        cached_tags
         image { url }
         contributions(limit: 5) {
           author { name }
@@ -285,6 +272,7 @@ function buildHardcoverAudiobookQuery(currentYear: number): string {
         description
         release_year
         rating
+        cached_tags
         image { url }
         contributions(limit: 5) {
           author { name }
@@ -340,6 +328,7 @@ function mapHardcoverBook(raw: RawHardcoverBook): BookDiscoverItem | null {
     seriesName: cleanText(seriesEntry?.series?.name),
     seriesPosition: toSafeNumber(seriesEntry?.position),
     provider: 'hardcover',
+    genres: hardcoverGenres(raw.cached_tags),
   };
 }
 
@@ -384,6 +373,7 @@ function mapOpenLibraryWork(raw: RawOpenLibraryWork): BookDiscoverItem | null {
     seriesName: null,
     seriesPosition: null,
     provider: 'openlibrary',
+    genres: openLibraryGenres(raw.subject ?? raw.subjects),
   };
 }
 
@@ -413,6 +403,7 @@ export function createBookDiscoverClient(
 
   let cachedResponse: BookDiscoverResponse | null = null;
   let cachedAtMs = 0;
+  let cachedTtlMs = CACHE_TTL_MS;
 
   async function postHardcover(
     token: string,
@@ -442,62 +433,60 @@ export function createBookDiscoverClient(
     return payload.data;
   }
 
-  async function fetchHardcoverRows(): Promise<BookDiscoverRow[] | null> {
+  async function fetchHardcoverRows(): Promise<HardcoverFetchResult | null> {
     const token = config.hardcoverApiToken.trim();
     if (!token) {
       return null;
     }
 
     const currentYear = new Date(nowFn()).getUTCFullYear();
-    const data = await postHardcover(token, buildHardcoverQuery(currentYear));
-    if (!data) {
-      return [];
-    }
+    const specs = hardcoverRowSpecs(currentYear);
+    const settled = await Promise.allSettled(
+      specs.map(async (spec) => {
+        const data = await postHardcover(token, buildHardcoverRowQuery(spec));
+        // Neither data nor errors is a failed row, not an empty one.
+        if (!data) {
+          throw new Error('Hardcover GraphQL returned no data');
+        }
+        return buildRow(
+          spec.key,
+          spec.title,
+          (data[spec.key] ?? [])
+            .map(mapHardcoverBook)
+            .filter((item): item is BookDiscoverItem => item !== null),
+        );
+      }),
+    );
 
-    const candidates: Array<BookDiscoverRow | null> = [
-      buildRow(
-        'trending',
-        'Trending Books',
-        (data.trending ?? [])
-          .map(mapHardcoverBook)
-          .filter((item): item is BookDiscoverItem => item !== null),
-      ),
-      buildRow(
-        'new_releases',
-        'New Releases',
-        (data.new_releases ?? [])
-          .map(mapHardcoverBook)
-          .filter((item): item is BookDiscoverItem => item !== null),
-      ),
-      buildRow(
-        'scifi_fantasy',
-        'Sci-Fi & Fantasy',
-        (data.scifi_fantasy ?? [])
-          .map(mapHardcoverBook)
-          .filter((item): item is BookDiscoverItem => item !== null),
-      ),
-      buildRow(
-        'mystery_thriller',
-        'Mystery & Thriller',
-        (data.mystery_thriller ?? [])
-          .map(mapHardcoverBook)
-          .filter((item): item is BookDiscoverItem => item !== null),
-      ),
-    ];
-
-    return candidates.filter((row): row is BookDiscoverRow => row !== null);
+    const rows: BookDiscoverRow[] = [];
+    settled.forEach((outcome, index) => {
+      if (outcome.status === 'fulfilled') {
+        if (outcome.value !== null) {
+          rows.push(outcome.value);
+        }
+      } else {
+        logger?.warn(
+          {
+            rowKey: specs[index]?.key ?? 'unknown',
+            err: outcome.reason instanceof Error ? outcome.reason.message : 'Unknown error',
+          },
+          'Hardcover discover row fetch failed',
+        );
+      }
+    });
+    return { rows, partial: settled.some((outcome) => outcome.status === 'rejected') };
   }
 
-  async function fetchHardcoverAudiobookRows(): Promise<BookDiscoverRow[]> {
+  async function fetchHardcoverAudiobookRows(): Promise<HardcoverFetchResult> {
     const token = config.hardcoverApiToken.trim();
     if (!token) {
-      return [];
+      return { rows: [], partial: false };
     }
     try {
       const currentYear = new Date(nowFn()).getUTCFullYear();
       const data = await postHardcover(token, buildHardcoverAudiobookQuery(currentYear));
       if (!data) {
-        return [];
+        return { rows: [], partial: true };
       }
       const toItems = (raw: readonly RawHardcoverBook[] | null | undefined): BookDiscoverItem[] =>
         (raw ?? [])
@@ -511,13 +500,16 @@ export function createBookDiscoverClient(
           toItems(data.new_audiobooks),
         ),
       ];
-      return rows.filter((row): row is BookDiscoverRow => row !== null);
+      return {
+        rows: rows.filter((row): row is BookDiscoverRow => row !== null),
+        partial: false,
+      };
     } catch (err) {
       logger?.warn(
         { err: err instanceof Error ? err.message : 'Unknown error' },
         'Hardcover audiobook discover failed; audiobook rows omitted',
       );
-      return [];
+      return { rows: [], partial: true };
     }
   }
 
@@ -590,64 +582,76 @@ export function createBookDiscoverClient(
     return response.rows.some((row) => row.items.length > 0);
   }
 
+  /** The load every caller that missed the cache is waiting on. */
+  let pending: Promise<BookDiscoverResponse> | null = null;
+
+  async function loadDiscoverRows(): Promise<BookDiscoverResponse> {
+    if (config.hardcoverApiToken.trim().length > 0) {
+      try {
+        const [bookSettled, audiobooks] = await Promise.all([
+          fetchHardcoverRows().then(
+            (rows) => ({ ok: true as const, rows }),
+            (err: unknown) => ({ ok: false as const, err }),
+          ),
+          fetchHardcoverAudiobookRows(),
+        ]);
+        if (!bookSettled.ok) {
+          throw bookSettled.err;
+        }
+        const books = bookSettled.rows;
+        if (books && books.rows.some((row) => row.items.length > 0)) {
+          const result: BookDiscoverResponse = {
+            configured: true,
+            provider: 'hardcover',
+            canRequest,
+            rows: books.rows,
+            audiobookRows: audiobooks.rows,
+          };
+          cachedResponse = result;
+          cachedAtMs = nowFn();
+          cachedTtlMs = books.partial || audiobooks.partial ? PARTIAL_CACHE_TTL_MS : CACHE_TTL_MS;
+          return result;
+        }
+        logger?.warn({}, 'Hardcover discover returned zero rows; falling back to Open Library');
+      } catch (err) {
+        logger?.warn(
+          { err: err instanceof Error ? err.message : 'Unknown error' },
+          'Hardcover discover failed; falling back to Open Library',
+        );
+      }
+    }
+
+    const openLibraryRows = await fetchOpenLibraryRows();
+    const fallbackResult: BookDiscoverResponse = {
+      configured: true,
+      provider: 'openlibrary',
+      canRequest,
+      rows: openLibraryRows,
+      audiobookRows: [],
+    };
+    if (hasNonEmptyRows(fallbackResult)) {
+      cachedResponse = fallbackResult;
+      cachedAtMs = nowFn();
+      // With a token configured, reaching Open Library means Hardcover did not deliver.
+      cachedTtlMs =
+        config.hardcoverApiToken.trim().length > 0 ? PARTIAL_CACHE_TTL_MS : CACHE_TTL_MS;
+    }
+    return fallbackResult;
+  }
+
   return {
-    async getDiscoverRows(): Promise<BookDiscoverResponse> {
-      const currentMs = nowFn();
+    getDiscoverRows(): Promise<BookDiscoverResponse> {
       if (
         cachedResponse !== null &&
         hasNonEmptyRows(cachedResponse) &&
-        currentMs - cachedAtMs < CACHE_TTL_MS
+        nowFn() - cachedAtMs < cachedTtlMs
       ) {
-        return cachedResponse;
+        return Promise.resolve(cachedResponse);
       }
-
-      if (config.hardcoverApiToken.trim().length > 0) {
-        try {
-          const [bookSettled, audiobookRows] = await Promise.all([
-            fetchHardcoverRows().then(
-              (rows) => ({ ok: true as const, rows }),
-              (err: unknown) => ({ ok: false as const, err }),
-            ),
-            fetchHardcoverAudiobookRows(),
-          ]);
-          if (!bookSettled.ok) {
-            throw bookSettled.err;
-          }
-          const hardcoverRows = bookSettled.rows;
-          if (hardcoverRows && hardcoverRows.some((row) => row.items.length > 0)) {
-            const result: BookDiscoverResponse = {
-              configured: true,
-              provider: 'hardcover',
-              canRequest,
-              rows: hardcoverRows,
-              audiobookRows,
-            };
-            cachedResponse = result;
-            cachedAtMs = nowFn();
-            return result;
-          }
-          logger?.warn({}, 'Hardcover discover returned zero rows; falling back to Open Library');
-        } catch (err) {
-          logger?.warn(
-            { err: err instanceof Error ? err.message : 'Unknown error' },
-            'Hardcover discover failed; falling back to Open Library',
-          );
-        }
-      }
-
-      const openLibraryRows = await fetchOpenLibraryRows();
-      const fallbackResult: BookDiscoverResponse = {
-        configured: true,
-        provider: 'openlibrary',
-        canRequest,
-        rows: openLibraryRows,
-        audiobookRows: [],
-      };
-      if (hasNonEmptyRows(fallbackResult)) {
-        cachedResponse = fallbackResult;
-        cachedAtMs = nowFn();
-      }
-      return fallbackResult;
+      pending ??= loadDiscoverRows().finally(() => {
+        pending = null;
+      });
+      return pending;
     },
   };
 }

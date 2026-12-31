@@ -60,6 +60,8 @@ export interface SearchProvider extends FeatureRequirement {
   readonly label: string;
   /** Filter chip this provider's results belong to, e.g. 'media', 'music', 'books'. */
   readonly domain: string;
+  /** library = items the server already has; catalogue = things to request. */
+  readonly kind?: 'library' | 'catalogue';
   /** Ascending render order. */
   readonly order: number;
   readonly isEnabled?: () => boolean;

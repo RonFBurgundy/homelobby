@@ -42,3 +42,8 @@ export {
   type LibraryItemResolver,
   type LibraryItemResolverRegistry,
 } from './itemResolvers.js';
+export {
+  canSeeLibraryFormat,
+  createViewerLibraryLookup,
+  type ViewerLibraryLookup,
+} from './visibility.js';

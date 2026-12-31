@@ -1,5 +1,8 @@
 import type Database from 'better-sqlite3';
-import { createDefaultRequestStatusRegistry } from '@homelobby/shared';
+import {
+  createDefaultRequestStatusRegistry,
+  isSameRequestedWork,
+} from '@homelobby/shared';
 import {
   listAllBookRequests,
   listBookRequestsForUser,
@@ -62,8 +65,11 @@ export function createBooksRequestSource(deps: {
     async findViewerRequest({ viewer, target }) {
       const kind = target.mediaType === 'audiobook' ? 'audiobook' : 'ebook';
       const wanted = new Set(target.externalIds.map(catalogueId));
+      const wantedWork = { title: target.title ?? '', authors: target.authors ?? [] };
       const matches = listOpenBookRequestsForUser(db, viewer, kind).filter(
-        (r) => r.externalId !== null && wanted.has(catalogueId(r.externalId)),
+        (r) =>
+          (r.externalId !== null && wanted.has(catalogueId(r.externalId))) ||
+          isSameRequestedWork(wantedWork, r),
       );
       if (matches.length === 0) return null;
       const reconciled = await bookReconciler.reconcile(matches);

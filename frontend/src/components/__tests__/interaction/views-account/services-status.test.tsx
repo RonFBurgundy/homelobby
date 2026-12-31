@@ -10,6 +10,7 @@ import {
 } from '@homelobby/shared';
 import { PreferencesProvider, usePreferences } from '../../../../hooks';
 import { errorResponse, renderWithProviders, stubFetch } from '../../../../test/dom';
+import { pick } from '../../../../test/viewOptions';
 import { ServiceCard } from '../../../views/ServiceCard';
 import { ServicesView } from '../../../views/ServicesView';
 import { StatusView } from '../../../views/StatusView';
@@ -145,13 +146,13 @@ describe('services-status interactions', () => {
     expect(screen.getByText('LAN only')).toBeTruthy();
 
     // Filter by category: Music
-    await user.click(screen.getByRole('button', { name: 'Music' }));
+    await pick(user, 'Music');
     expect(screen.queryByText('Plex')).toBeNull();
     expect(screen.getByText('Navidrome')).toBeTruthy();
 
     // Back to All, then filter by search
-    await user.click(screen.getByRole('button', { name: 'All' }));
-    const searchInput = screen.getByLabelText('Filter services');
+    await pick(user, 'All');
+    const searchInput = screen.getByLabelText('Search services');
     await user.type(searchInput, 'Plex');
     expect(screen.getByText('Plex')).toBeTruthy();
     expect(screen.queryByText('Navidrome')).toBeNull();
@@ -170,8 +171,8 @@ describe('services-status interactions', () => {
     });
     expect(screen.queryByText('Plex')).toBeNull();
 
-    // Toggle Show hidden (1) -> reveals Plex, then Unhide Plex
-    await user.click(screen.getByRole('button', { name: 'Show hidden (1)' }));
+    // Show hidden services from the eye -> reveals Plex, then Unhide Plex
+    await pick(user, 'Show');
     expect(screen.getByText('Plex')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Unhide Plex' }));
     await waitFor(() => {

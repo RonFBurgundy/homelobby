@@ -350,6 +350,84 @@ describe('viewerRequest on book detail', () => {
     }
   });
 
+  function insertNamed(
+    database: Database.Database,
+    userId: number,
+    title: string,
+    authors: readonly string[] = ['J. R. R. Tolkien'],
+  ): void {
+    database
+      .prepare(
+        `INSERT INTO book_requests (id, user_id, kind, external_id, title, authors, status, note, created_at, updated_at)
+         VALUES (1, ?, 'ebook', 'hc:1', ?, ?, 'pending', '', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+      )
+      .run(userId, title, JSON.stringify(authors));
+  }
+
+  async function byName(
+    h: Awaited<ReturnType<typeof setup>>,
+    query: Record<string, string>,
+  ): Promise<ViewerRequest | null> {
+    const params = new URLSearchParams({ kind: 'ebook', ...query });
+    const res = await h.get('owner', `/api/requests/books/detail?${params.toString()}`);
+    expect(res.statusCode, res.body).toBe(200);
+    return BookDetailResponseSchema.parse(res.json()).viewerRequest;
+  }
+
+  it('books detail matches by title and author when no externalId', async () => {
+    const h = await setup({}, async () => json({}));
+    insertNamed(h.database, h.users.owner.user.id, 'The Hobbit');
+    for (const author of ['J. R. R. Tolkien', 'Tolkien, J. R. R.']) {
+      expect(await byName(h, { title: 'The Hobbit', author }), author).toMatchObject({
+        id: 'book:1',
+        sourceId: 'books',
+      });
+    }
+    expect(await byName(h, { title: 'The Hobbit' })).toMatchObject({ id: 'book:1' });
+    expect(await byName(h, { title: 'The Hobbit', kind: 'audiobook' })).toBeNull();
+    expect(await byName(h, { title: 'The Silmarillion' })).toBeNull();
+    // A wrong catalogue id still falls back to the name.
+    expect(await byName(h, { externalId: 'OL9W', title: 'The Hobbit' })).toMatchObject({
+      id: 'book:1',
+    });
+  });
+
+  it('title match ignores subtitle/case', async () => {
+    const h = await setup({}, async () => json({}));
+    insertNamed(h.database, h.users.owner.user.id, 'The Hobbit: or There and Back Again');
+    const author = 'J. R. R. Tolkien';
+    expect(await byName(h, { title: 'the hobbit', author })).toMatchObject({ id: 'book:1' });
+    // Without the same author a bare main title is not enough, and another subtitle is another book.
+    expect(await byName(h, { title: 'the hobbit' })).toBeNull();
+    expect(await byName(h, { title: 'the hobbit', author: 'Someone Else' })).toBeNull();
+    expect(await byName(h, { title: 'The Hobbit: The Desolation of Smaug', author })).toBeNull();
+  });
+
+  it('different author does not match', async () => {
+    const h = await setup({}, async () => json({}));
+    insertNamed(h.database, h.users.owner.user.id, 'The Hobbit');
+    expect(await byName(h, { title: 'The Hobbit', author: 'Someone Else' })).toBeNull();
+  });
+
+  it("other user's request does not match by title", async () => {
+    const h = await setup({}, async () => json({}));
+    insertNamed(h.database, h.users.other.user.id, 'The Hobbit');
+    expect(await byName(h, { title: 'The Hobbit', author: 'J. R. R. Tolkien' })).toBeNull();
+  });
+
+  it('a title that normalizes to nothing matches no other such title', async () => {
+    const h = await setup({}, async () => json({}));
+    insertNamed(h.database, h.users.owner.user.id, 'Война и мир');
+    expect(await byName(h, { title: 'Идиот' })).toBeNull();
+  });
+
+  it('neither externalId nor title is a 400', async () => {
+    const h = await setup({}, async () => json({}));
+    for (const query of ['kind=ebook', 'kind=ebook&author=Tolkien']) {
+      expect((await h.get('owner', `/api/requests/books/detail?${query}`)).statusCode).toBe(400);
+    }
+  });
+
   it('is null when the lookup fails and rejects a bad query', async () => {
     const h = await setup({}, async () => json({}));
     expect((await h.get('owner', url('OL1W', 'vinyl'))).statusCode).toBe(400);

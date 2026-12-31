@@ -176,7 +176,9 @@ export async function registerHomelobbyRoutes(
         viewer: authSession.user,
         target: {
           mediaType: query.data.kind === 'audiobook' ? 'audiobook' : 'book',
-          externalIds: [query.data.externalId],
+          externalIds: query.data.externalId ? [query.data.externalId] : [],
+          ...(query.data.title !== undefined ? { title: query.data.title } : {}),
+          ...(query.data.author !== undefined ? { authors: [query.data.author] } : {}),
         },
         features: core.features,
         log: request.log,

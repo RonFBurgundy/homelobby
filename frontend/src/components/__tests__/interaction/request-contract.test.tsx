@@ -216,6 +216,7 @@ const DISCOVER_BOOK: BookDiscoverItem = {
   seriesName: 'Hail Mary',
   seriesPosition: 1,
   provider: 'hardcover',
+  genres: [],
 };
 
 const LIBRARY_BOOK: BookItem = {
@@ -394,8 +395,18 @@ function installFetchMock(
     }
     calls.push({ method, path, body: parsedBody, csrf: new Headers(init?.headers).get('x-csrf-token') });
 
-    const extra = method === 'GET' ? extraGets[path] : undefined;
+    const extra = method === 'GET' || path === '/api/library/formats' ? extraGets[path] : undefined;
     if (extra !== undefined) return extra();
+
+    // The book window's own lookups: nothing in the library, no open request.
+    if (method === 'POST' && path === '/api/library/formats') {
+      return new Response(JSON.stringify({ results: {}, itemResults: [], itemMatches: [[]], indexedAt: {} }), {
+        status: 200,
+      });
+    }
+    if (method === 'GET' && path === '/api/requests/books/detail') {
+      return new Response(JSON.stringify({ viewerRequest: null }), { status: 200 });
+    }
 
     if (method === 'GET' && path === '/api/requests/media/request-options') {
       return new Response(JSON.stringify(BASIC_REQUEST_OPTIONS), {
@@ -443,6 +454,25 @@ interface ContractRow {
   /** Extra GET routes the row's window needs. */
   readonly gets?: Record<string, () => Response>;
 }
+
+/** The server's library index holds an ebook of the discovered title. */
+const OWNED_EBOOK_GETS: Record<string, () => Response> = {
+  '/api/library/formats': () =>
+    new Response(
+      JSON.stringify({
+        results: {},
+        itemResults: [],
+        itemMatches: [[{ format: 'ebook', sourceId: 'calibre-web', externalId: '7' }]],
+        indexedAt: {},
+      }),
+      { status: 200 },
+    ),
+  '/api/library/items/calibre-web/7': () =>
+    new Response(
+      JSON.stringify({ format: 'ebook', sourceId: 'calibre-web', item: LIBRARY_BOOK }),
+      { status: 200 },
+    ),
+};
 
 const CONTRACT_ROWS: readonly ContractRow[] = [
   {
@@ -497,8 +527,6 @@ const CONTRACT_ROWS: readonly ContractRow[] = [
       <BookRequestModal
         book={DISCOVER_BOOK}
         csrfToken="csrf-1"
-        hasEbook={false}
-        hasAudiobook={false}
         onClose={vi.fn()}
       />
     ),
@@ -527,8 +555,6 @@ const CONTRACT_ROWS: readonly ContractRow[] = [
       <BookRequestModal
         book={DISCOVER_BOOK}
         csrfToken="csrf-1"
-        hasEbook={true}
-        hasAudiobook={false}
         onClose={vi.fn()}
       />
     ),
@@ -550,6 +576,7 @@ const CONTRACT_ROWS: readonly ContractRow[] = [
       note: '',
     },
     successResponse: { request: makeBookRequestRecord('audiobook') },
+    gets: OWNED_EBOOK_GETS,
   },
   {
     name: 'library ebook -> request audiobook',
@@ -557,7 +584,6 @@ const CONTRACT_ROWS: readonly ContractRow[] = [
       <BookDetailModal
         book={LIBRARY_BOOK}
         csrfToken="csrf-1"
-        hasAudiobook={false}
         onClose={vi.fn()}
       />
     ),
@@ -586,7 +612,6 @@ const CONTRACT_ROWS: readonly ContractRow[] = [
       <AudiobookDetailModal
         item={LIBRARY_AUDIOBOOK}
         csrfToken="csrf-1"
-        hasEbook={false}
         onClose={vi.fn()}
       />
     ),
@@ -761,7 +786,7 @@ describe.each(CONTRACT_ROWS)(
         await prepare(user);
       }
 
-      const btn = screen.getByRole('button', { name: buttonName }) as HTMLButtonElement;
+      const btn = (await screen.findByRole('button', { name: buttonName })) as HTMLButtonElement;
       expect(btn.disabled).toBe(false);
 
       await user.click(btn);
@@ -825,7 +850,7 @@ describe.each(CONTRACT_ROWS)(
         await prepare(user);
       }
 
-      await user.click(screen.getByRole('button', { name: buttonName }));
+      await user.click(await screen.findByRole('button', { name: buttonName }));
 
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toContain(serverMessage);
@@ -854,7 +879,7 @@ describe.each(CONTRACT_ROWS)(
         await prepare(user);
       }
 
-      await user.click(screen.getByRole('button', { name: buttonName }));
+      await user.click(await screen.findByRole('button', { name: buttonName }));
 
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toContain('Upstream service failed');
@@ -884,16 +909,14 @@ describe('request contract: oversized book metadata', () => {
       <BookRequestModal
         book={{ ...DISCOVER_BOOK, title: 't'.repeat(300), authors }}
         csrfToken="csrf-1"
-        hasEbook={false}
-        hasAudiobook={false}
         onClose={vi.fn()}
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Request eBook' }));
+    await user.click(await screen.findByRole('button', { name: 'Request eBook' }));
 
     await screen.findByRole('button', { name: 'eBook Requested' });
-    const post = calls.find((c) => c.method === 'POST');
+    const post = calls.find((c) => c.method === 'POST' && c.path === '/api/requests/books');
     expect(post?.body).toMatchObject({ title: 't'.repeat(240), authors: authors.slice(0, 20) });
   });
 });

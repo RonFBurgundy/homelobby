@@ -38,7 +38,6 @@ export {
 export {
   readMusicViewPreference,
   resolveMusicViewMode,
-  shouldShowMusicViewToggle,
   writeMusicViewPreference,
   type MusicViewMode,
 } from './musicViewMode';

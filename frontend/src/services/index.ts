@@ -115,6 +115,7 @@ export {
   finishHistoryImport,
   recordDiscoverEvent,
   saveTasteGenres,
+  searchTasteGenres,
   sendHistoryImportPlays,
   sendTasteFeedback,
   startHistoryImport,

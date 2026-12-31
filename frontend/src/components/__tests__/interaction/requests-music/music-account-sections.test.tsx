@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TrackseerrConcertShow } from '@homelobby/shared';
-import { renderWithProviders, stubFetch } from '../../../../test/dom';
+import { errorResponse, renderWithProviders, stubFetch } from '../../../../test/dom';
 import { FavoriteArtistsSection } from '../../../music/FavoriteArtistsSection';
 import { ListeningHistorySection } from '../../../music/ListeningHistorySection';
 import { TrackseerrConcertsTab } from '../../../views/requests/TrackseerrConcertsTab';
@@ -34,6 +34,81 @@ describe('FavoriteArtistsSection', () => {
     expect(within(dialog).getByRole('button', { name: 'Remove Air' })).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('FavoriteArtistsSection rating and removing', () => {
+  const GET = 'GET /api/account/music/favorite-artists';
+  const PUT = 'PUT /api/account/music/favorite-artists';
+  const air = { name: 'Air', deezerId: '1', imageUrl: '', rating: 5 };
+  const beck = { name: 'Beck', deezerId: '2', imageUrl: '', rating: 4 };
+  const response = (artists: readonly (typeof air)[]) => ({
+    configured: true,
+    accountLinked: true,
+    artists,
+    onboardingDone: true,
+    shareRatings: true,
+    ratingServers: [],
+  });
+  const star = (name: string, n: number) =>
+    screen.getByRole<HTMLButtonElement>('button', {
+      name: `Rate ${name} ${n} ${n === 1 ? 'star' : 'stars'}`,
+    });
+  const remove = (name: string) =>
+    screen.getByRole<HTMLButtonElement>('button', { name: `Remove ${name}` });
+  const puts = (calls: ReturnType<typeof stubFetch>['calls']) =>
+    calls.filter((c) => c.method === 'PUT').map((c) => JSON.parse(String(c.init?.body)) as unknown);
+  const render = () => renderWithProviders(<FavoriteArtistsSection csrfToken="csrf-1" />);
+
+  it('clicking a star saves the whole list once and blocks further clicks while saving', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const { calls } = stubFetch({
+      [GET]: response([air, beck]),
+      [PUT]: () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    });
+    const { user } = render();
+    await screen.findByText('Air');
+
+    await user.click(star('Air', 3));
+
+    expect(star('Air', 3).getAttribute('aria-pressed')).toBe('true');
+    expect(star('Air', 5).getAttribute('aria-pressed')).toBe('false');
+    expect(star('Beck', 2).disabled).toBe(true);
+    expect(remove('Air').disabled).toBe(true);
+    release(response([{ ...air, rating: 3 }, beck]));
+    await waitFor(() => expect(star('Air', 3).disabled).toBe(false));
+    expect(star('Air', 3).getAttribute('aria-pressed')).toBe('true');
+    expect(puts(calls)).toEqual([{ artists: [{ ...air, rating: 3 }, beck] }]);
+  });
+
+  it('a failed save rolls the stars back and shows a toast', async () => {
+    stubFetch({ [GET]: response([air, beck]), [PUT]: () => errorResponse(502, 'upstream down') });
+    const { user } = render();
+    await screen.findByText('Air');
+
+    await user.click(star('Air', 2));
+
+    expect(await screen.findByText(/upstream down/)).toBeTruthy();
+    expect(star('Air', 5).getAttribute('aria-pressed')).toBe('true');
+    expect(star('Air', 2).getAttribute('aria-pressed')).toBe('false');
+    expect(star('Air', 2).disabled).toBe(false);
+  });
+
+  it('Remove saves the list without that artist, and the last one cannot be removed', async () => {
+    const { calls } = stubFetch({ [GET]: response([air, beck]), [PUT]: response([beck]) });
+    const { user } = render();
+    await screen.findByText('Air');
+
+    await user.click(remove('Air'));
+
+    await waitFor(() => expect(screen.queryByText('Air')).toBeNull());
+    expect(puts(calls)).toEqual([{ artists: [beck] }]);
+    expect(remove('Beck').disabled).toBe(true);
+    expect(remove('Beck').title).toBe('Keep at least one artist');
+    expect(star('Beck', 1).disabled).toBe(false);
   });
 });
 

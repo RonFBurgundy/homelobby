@@ -5,6 +5,7 @@ import {
   FEATURE_IDS,
   PodcastDetailResponseSchema,
   PodcastsResponseSchema,
+  RecentPodcastEpisodesResponseSchema,
 } from '@homelobby/shared';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
@@ -490,5 +491,76 @@ describe('podcast routes', () => {
       (f) => f.id === 'podcasts',
     );
     expect(entry?.available).toBe(true);
+  });
+});
+
+describe('recent episode genres', () => {
+  const POD_WITH_GENRES = {
+    ...POD_ITEM,
+    media: { ...POD_ITEM.media, metadata: { ...POD_ITEM.media.metadata, genres: ['Comedy', 'News'] } },
+  };
+  const episode = (id: string, extra: object) => ({ id, title: id, libraryItemId: 'li_pod1', ...extra });
+
+  function client(episodes: readonly object[]) {
+    const calls: string[] = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const path = String(input).slice(BASE.length);
+      calls.push(path);
+      if (path === '/api/libraries') return json(LIBRARIES);
+      if (path.startsWith('/api/libraries/lib_pods/recent-episodes')) return json({ episodes });
+      if (path.startsWith('/api/libraries/lib_pods/items')) return json({ results: [POD_WITH_GENRES] });
+      return new Response('not found', { status: 404 });
+    });
+    return { calls, abs: createAudiobookshelfClient({ config: makeConfig(), fetchImpl }) };
+  }
+
+  it('takes the genres from the embedded parent podcast, with no extra calls', async () => {
+    const { abs, calls } = client([
+      episode('e1', { podcast: { metadata: { title: 'The Show', genres: ['Comedy', ' News ', 'Comedy', 7] } } }),
+      episode('e2', { libraryItem: { id: 'li_pod1', media: { metadata: { genres: ['History'] } } } }),
+      episode('e3', {}),
+    ]);
+    const rows = await abs.listRecentPodcastEpisodes!(10);
+    expect(rows.map((r) => [r.episode.id, r.genres])).toEqual([
+      ['e1', ['Comedy', 'News']],
+      ['e2', ['History']],
+      ['e3', []],
+    ]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('joins from the last podcast list when the payload omits them', async () => {
+    const { abs, calls } = client([episode('e1', {})]);
+    await abs.listPodcasts!();
+    calls.length = 0;
+    const rows = await abs.listRecentPodcastEpisodes!(10);
+    expect(rows[0]?.genres).toEqual(['Comedy', 'News']);
+    expect(calls).toEqual(['/api/libraries', '/api/libraries/lib_pods/recent-episodes?limit=10&page=0']);
+  });
+
+  it('are served by the recent-episodes route', async () => {
+    const { abs } = client([
+      episode('e1', { podcast: { metadata: { genres: ['Comedy'] } } }),
+    ]);
+    const config = makeConfig();
+    const db = openDatabase(':memory:');
+    const user = upsertUser(db, {
+      plexUserId: 'plex-genres',
+      username: 'listener',
+      email: 'g@example.com',
+      thumb: null,
+      role: 'user',
+    });
+    const session = createSession(db, { userId: user.id, sessionSecret: config.sessionSecret, ttlDays: 7 });
+    const app = await buildApp({ config, db, logger: false, startBackgroundWorkers: false, audiobookshelf: abs });
+    await abs.refreshPodcastLibraries?.();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/podcasts/recent-episodes',
+      headers: { cookie: `${SESSION_COOKIE_NAME}=${session.rawToken}` },
+    });
+    expect(RecentPodcastEpisodesResponseSchema.parse(res.json()).items[0]?.genres).toEqual(['Comedy']);
+    await app.close();
+    db.close();
   });
 });

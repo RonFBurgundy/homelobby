@@ -434,6 +434,18 @@ describe('onboarding API', () => {
     expect(missing.statusCode).toBe(404);
   });
 
+  it('tells new users where to change their picks later', async () => {
+    const h = await setup();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/onboarding/cards?placement=discover',
+      headers: h.alice.headers,
+    });
+    const card = OnboardingCardsResponseSchema.parse(res.json()).cards[0];
+    expect(card).toMatchObject({ title: 'Make Discover yours', actionLabel: 'Pick artists' });
+    expect(card?.body.endsWith('You can change these any time in Account › Music & Concerts.')).toBe(true);
+  });
+
   it('hides cards once the integration reports completion', async () => {
     const h = await setup();
     expect(await cards(h, h.alice, 'music')).toEqual(['trackseerr.listenbrainz']);

@@ -126,12 +126,6 @@ function renderRef(
     requestCustomMusic: async () => false,
     musicRequestingId: null,
     bookDiscoverCanRequest: true,
-    hasEbookTitle: () => false,
-    hasAudiobookTitle: () => false,
-    isEbookLookupPending: () => false,
-    isAudiobookLookupPending: () => false,
-    ensureFormatLookup: vi.fn(),
-    onOpenLibrary: vi.fn(),
     ...deps,
   });
   return renderToStaticMarkup(
@@ -490,6 +484,7 @@ describe('Discover Movies and TV recent row', () => {
       isAdmin: false,
       csrfToken: null,
       userId: 1,
+      isSettled: () => true,
       reloadTick: 0,
       filter: 'movies',
       savedLayout: [],
@@ -506,6 +501,7 @@ describe('Discover Movies and TV recent row', () => {
       registerRowRef: () => () => undefined,
       hasFilteredRecent: true,
       renderFilteredRecent: () => <div data-testid="recent-marker">RECENT-ROW-MARKER</div>,
+      extraRows: null,
       onboardingBanner: null,
       footer: null,
     };

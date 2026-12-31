@@ -7,7 +7,15 @@ import {
   fetchMusicLibraryArtist,
   fetchMusicLibraryArtists,
 } from '../../services';
-import { OnboardingBanner, TabStrip, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
+import {
+  OnboardingBanner,
+  ViewOptionsGroup,
+  ViewOptionsPills,
+  ViewToolbar,
+  cardGridClass,
+  useDensity,
+  useToast,
+} from '../ui';
 import {
   MusicLibraryAlbumCard,
   MusicLibraryAlbumModal,
@@ -36,9 +44,14 @@ const artistKey = (a: MusicLibraryArtist): string => `${a.sourceId}:${a.id}`;
 
 export interface MusicLibraryViewProps {
   readonly csrfToken?: string | null;
+  /** Leaves out the page's own search box; the host's search bar does the searching. */
+  readonly hideSearch?: boolean;
 }
 
-export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {}): JSX.Element {
+export function MusicLibraryView({
+  csrfToken = null,
+  hideSearch = false,
+}: MusicLibraryViewProps = {}): JSX.Element {
   const density = useDensity();
   const toast = useToast();
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -175,33 +188,38 @@ export function MusicLibraryView({ csrfToken = null }: MusicLibraryViewProps = {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ViewToolbar
-        left={
-          <TabStrip
-            items={MODES}
-            activeId={mode}
-            onSelect={(id) => setMode(id as Mode)}
-            ariaLabel="Music library view"
-          />
+        filtersActiveCount={mode !== 'recent' ? 1 : 0}
+        filters={
+          <ViewOptionsGroup title="Show">
+            <ViewOptionsPills
+              items={MODES}
+              activeId={mode}
+              onSelect={(id) => setMode(id as Mode)}
+              ariaLabel="Music library view"
+            />
+          </ViewOptionsGroup>
         }
         right={
-          <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
-            <label htmlFor={searchId} className="sr-only">
-              Search the music library
-            </label>
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
-              aria-hidden="true"
-            />
-            <input
-              id={searchId}
-              name="musicLibrarySearch"
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={mode === 'artists' ? 'Search artists…' : 'Search albums…'}
-              className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
-            />
-          </div>
+          hideSearch ? undefined : (
+            <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
+              <label htmlFor={searchId} className="sr-only">
+                Search the music library
+              </label>
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
+                aria-hidden="true"
+              />
+              <input
+                id={searchId}
+                name="musicLibrarySearch"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={mode === 'artists' ? 'Search artists…' : 'Search albums…'}
+                className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
+              />
+            </div>
+          )
         }
         onRefresh={() => setRefreshTick((n) => n + 1)}
         refreshing={loading}

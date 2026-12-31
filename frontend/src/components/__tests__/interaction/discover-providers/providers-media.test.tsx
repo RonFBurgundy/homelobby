@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Newspaper as FakeIcon } from 'lucide-react';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -16,7 +17,7 @@ import { buildWatchlistRows, useWatchlistRow } from '../../../../discover/provid
 import { FeaturesProvider } from '../../../../features';
 import { libraryFormatsStore } from '../../../../hooks/useLibraryFormats';
 import { errorResponse, renderWithProviders, stubFetch } from '../../../../test/dom';
-import { DiscoverView } from '../../../views/DiscoverView';
+import { DiscoverWithTypeKeys, typeKey } from '../../../../test/discoverKeys';
 
 // Reference direct imports so coverage tooling sees all 4 modules are exercised.
 void DEFAULT_DISCOVER_PROVIDERS;
@@ -179,7 +180,7 @@ function baseMediaRoutes() {
   };
 }
 
-function renderMediaDiscover(props: Partial<Parameters<typeof DiscoverView>[0]> = {}) {
+function renderMediaDiscover(props: Partial<Parameters<typeof DiscoverWithTypeKeys>[0]> = {}) {
   const onNavigate = props.onNavigate ?? vi.fn();
   return {
     onNavigate,
@@ -195,7 +196,7 @@ function renderMediaDiscover(props: Partial<Parameters<typeof DiscoverView>[0]> 
           initialQuotas={[]}
           skipFetch
         >
-          <DiscoverView
+          <DiscoverWithTypeKeys
             active={true}
             isAdmin={false}
             csrfToken="csrf-1"
@@ -209,6 +210,18 @@ function renderMediaDiscover(props: Partial<Parameters<typeof DiscoverView>[0]> 
       </FeaturesProvider>,
     ),
   };
+}
+
+/**
+ * A card in the loaded "Recently requested" row. While loading, a skeleton with the same heading
+ * stands in that slot, and the loaded row replaces its <section> rather than filling it. So the
+ * section is looked up on every poll; one held across an await can be detached and stay empty.
+ */
+function findRecentCard(name: RegExp): Promise<HTMLElement> {
+  return waitFor(() => {
+    const section = screen.getByRole('heading', { name: 'Recently requested' }).closest('section');
+    return within(section as HTMLElement).getByRole('button', { name });
+  });
 }
 
 describe('Discover media providers (seerr, recentRequests, watchlist, defaultProviders)', () => {
@@ -236,12 +249,12 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
 
     // SeeMoreCard on TV row switches to TV tab
     await user.click(screen.getByRole('button', { name: 'Browse TV — Filter & genres' }));
-    expect(screen.getByRole('tab', { name: 'TV' }).getAttribute('aria-selected')).toBe('true');
+    expect(typeKey('TV').getAttribute('aria-current')).toBe('page');
 
     // Switch back to All, then SeeMoreCard on movie row switches to Movies tab
-    await user.click(screen.getByRole('tab', { name: 'All' }));
+    await user.click(typeKey('All'));
     await user.click(screen.getAllByRole('button', { name: 'Browse movies — Filter & genres' })[0]!);
-    expect(screen.getByRole('tab', { name: 'Movies' }).getAttribute('aria-selected')).toBe('true');
+    expect(typeKey('Movies').getAttribute('aria-current')).toBe('page');
   });
 
   it('renders Recently requested row, opens owned request detail, and navigates via SeeMoreCard', async () => {
@@ -422,8 +435,7 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
     const watchlistLoads = (): number => calls.filter((c) => c.path === '/api/watchlist').length;
     const before = watchlistLoads();
 
-    const recent = screen.getByRole('heading', { name: 'Recently requested' }).closest('section');
-    await user.click(within(recent as HTMLElement).getByRole('button', { name: /Blade Runner 2049/ }));
+    await user.click(await findRecentCard(/Blade Runner 2049/));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByRole('heading', { level: 3, name: 'Blade Runner 2049' });
     const direct = within(dialog).queryByRole('button', { name: 'Cancel request' });
@@ -469,13 +481,11 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
         },
       });
       const { user } = renderMediaDiscover();
-      const row = async (): Promise<HTMLElement> =>
-        (await screen.findByRole('heading', { name: 'Recently requested' })).closest('section') as HTMLElement;
       await screen.findByRole('heading', { name: 'Recently requested' });
-      if (tab === 'Movies') await user.click(screen.getByRole('tab', { name: tab }));
+      if (tab === 'Movies') await user.click(typeKey(tab));
 
-      const keptCard = await within(await row()).findByRole('button', { name: /Arrival/ });
-      await user.click(within(await row()).getByRole('button', { name: /Blade Runner 2049/ }));
+      const keptCard = await findRecentCard(/Arrival/);
+      await user.click(await findRecentCard(/Blade Runner 2049/));
       const dialog = await screen.findByRole('dialog');
       const direct = await within(dialog).findByRole('button', { name: /^(Cancel request|More request options)$/ });
       await user.click(direct);
@@ -488,7 +498,7 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
       await screen.findByText('Request cancelled.');
       await user.click(within(dialog).getByRole('button', { name: /^Close/i }));
 
-      const section = await row();
+      const section = keptCard.closest('section') as HTMLElement;
       await waitFor(() => expect(within(section).queryByRole('button', { name: /Blade Runner 2049/ })).toBeNull());
       // Reloaded in place: the surviving card was never unmounted.
       expect(within(section).getByRole('button', { name: /Arrival/ })).toBe(keptCard);
@@ -502,7 +512,7 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
     const { calls } = stubFetch(cancellableRoutes('unknown'));
     const { user } = renderMediaDiscover();
     await screen.findByText('Trending movies');
-    await user.click(screen.getByRole('tab', { name: 'Movies' }));
+    await user.click(typeKey('Movies'));
 
     await user.click((await screen.findAllByRole('button', { name: 'Blade Runner 2049' }))[0]!);
     await requestThenCancel(user);
@@ -549,6 +559,7 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
         {
           id: 'fake-extra',
           label: 'Fake Extra',
+          icon: FakeIcon,
           order: 99,
           recentScope: { domain: 'media', mediaType: 'movie' },
           searchPlaceholder: 'Search Fake Extra…',
@@ -564,7 +575,7 @@ describe('Discover media providers (seerr, recentRequests, watchlist, defaultPro
       expect(await screen.findByRole('heading', { name: 'Fake Extra Row' })).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Fake Extra Card' })).toBeTruthy();
 
-      await user.click(screen.getByRole('tab', { name: 'Fake Extra' }));
+      await user.click(typeKey('Fake Extra'));
       expect(await screen.findByText('Fake Extra Filter Body')).toBeTruthy();
     } finally {
       unregister();

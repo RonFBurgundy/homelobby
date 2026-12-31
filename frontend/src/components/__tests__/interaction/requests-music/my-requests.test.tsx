@@ -13,6 +13,7 @@ import { renderWithProviders, stubFetch, type FetchRoutes } from '../../../../te
 import { MyRequestsView } from '../../../views/MyRequestsView';
 import { SeerrRequestsPanel } from '../../../views/requests/SeerrRequestsPanel';
 import { TrackseerrRequestsPanel } from '../../../views/requests/TrackseerrRequestsPanel';
+import { openViewOptions, pick } from '../../../../test/viewOptions';
 
 const BACKEND: MediaBackendInfo = {
   id: 'seerr',
@@ -171,28 +172,29 @@ describe('MyRequestsView', () => {
     books: [{ ...BOOK_RECORD, canCancel: true }],
   });
 
-  it('domain tabs narrow the list to one source', async () => {
+  it('domain pills narrow the list to one source', async () => {
     stubFetch(listRoutes(full()));
     const { user } = renderView();
     await screen.findByText('The Matrix');
     expect(screen.getByText('Discovery')).toBeTruthy();
     expect(screen.getByText('Dune')).toBeTruthy();
 
-    await user.click(screen.getByRole('tab', { name: 'Music' }));
+    await pick(user, 'Music');
     expect(screen.getByText('Discovery')).toBeTruthy();
     expect(screen.queryByText('The Matrix')).toBeNull();
     expect(screen.queryByText('Dune')).toBeNull();
 
-    await user.click(screen.getByRole('tab', { name: 'Books & Audio' }));
+    await pick(user, 'Books & Audio');
     expect(screen.getByText('Dune')).toBeTruthy();
     expect(screen.queryByText('Discovery')).toBeNull();
   });
 
-  it('a regular user only loads their own requests and has no owner tabs', async () => {
+  it('a regular user only loads their own requests and has no owner filter', async () => {
     const { calls } = stubFetch(listRoutes(full()));
-    renderView();
+    const { user } = renderView();
     await screen.findByText('The Matrix');
-    expect(screen.queryByRole('tab', { name: 'Everyone' })).toBeNull();
+    const popover = await openViewOptions(user);
+    expect(within(popover).queryByRole('button', { name: 'Everyone' })).toBeNull();
     expect(calls.map((c) => c.url).every((url) => url.includes('scope=mine'))).toBe(true);
   });
 
@@ -203,7 +205,7 @@ describe('MyRequestsView', () => {
     expect(within(row('The Matrix')).getByText(/Requested by sam/)).toBeTruthy();
     expect(calls.some((c) => c.url.includes('scope=all'))).toBe(true);
 
-    await user.click(screen.getByRole('tab', { name: 'Mine' }));
+    await pick(user, 'Mine');
     await waitFor(() => expect(calls.some((c) => c.url.includes('scope=mine'))).toBe(true));
     await waitFor(() =>
       expect(within(row('The Matrix')).queryByText(/Requested by sam/)).toBeNull(),
@@ -435,7 +437,9 @@ describe('SeerrRequestsPanel', () => {
     const { user } = renderPanel();
     await screen.findByText('Alpha');
 
-    await user.click(await screen.findByRole('button', { name: 'Action' }));
+    await user.click(await screen.findByRole('button', { name: 'Genres' }));
+    await user.click(screen.getByRole('button', { name: 'Action' }));
+    await user.keyboard('{Escape}');
     expect(await screen.findByText('Bravo')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Load more' }));
     expect(await screen.findByText('Charlie')).toBeTruthy();
@@ -491,14 +495,14 @@ describe('TrackseerrRequestsPanel sections', () => {
     await user.click(screen.getByRole('button', { name: 'Refresh music' }));
     await waitFor(() => expect(playlistCalls()).toBe(before + 1));
 
-    await user.click(screen.getByRole('button', { name: 'Mixes' }));
-    expect(await screen.findByRole('button', { name: 'New mix' })).toBeTruthy();
+    await user.click(screen.getByRole('tab', { name: 'Mixes' }));
+    expect(await screen.findByRole('button', { name: 'Add mix' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add playlist' })).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Concerts' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'New mix' })).toBeNull());
+    await user.click(screen.getByRole('tab', { name: 'Concerts' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Add mix' })).toBeNull());
 
-    await user.click(screen.getByRole('button', { name: 'Playlists' }));
+    await user.click(screen.getByRole('tab', { name: 'Playlists' }));
     expect(await screen.findByRole('button', { name: 'Add playlist' })).toBeTruthy();
   });
 });

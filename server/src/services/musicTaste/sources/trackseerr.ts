@@ -1,4 +1,4 @@
-import type { AuthUser } from '@homelobby/shared';
+import { genreKey, type AuthUser } from '@homelobby/shared';
 import type { MusicRequestProvider } from '../../../providers/index.js';
 import { TrackseerrHttpError } from '../../../providers/trackseerr.js';
 import {
@@ -46,23 +46,8 @@ async function guard<T>(run: () => Promise<T>, notFoundOn404 = false): Promise<T
   }
 }
 
-const LETTER_FOLD: Readonly<Record<string, string>> = {
-  Ø: 'O', Æ: 'AE', Œ: 'OE', Đ: 'D', Ð: 'D', Ł: 'L', Þ: 'TH',
-  ø: 'o', æ: 'ae', œ: 'oe', đ: 'd', ð: 'd', ł: 'l', þ: 'th', ß: 'ss',
-};
-
-/** TrackSeerr's `genre_key`: accent-folded, lowercase, `-`/`_`/`/` as spaces, whitespace collapsed. */
-export function trackseerrGenreKey(name: string): string {
-  return name
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[ØÆŒĐÐŁÞøæœđðłþß]/g, (ch) => LETTER_FOLD[ch] ?? ch)
-    .toLowerCase()
-    .replace(/[-_/]/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean)
-    .join(' ');
-}
+/** TrackSeerr's `genre_key` matches the shared one. */
+export const trackseerrGenreKey = genreKey;
 
 /**
  * TrackSeerr's per-user taste: the map, liked/hidden genres, "more like this" feedback and the

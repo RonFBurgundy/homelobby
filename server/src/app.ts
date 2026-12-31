@@ -58,6 +58,8 @@ import {
   createComicItemResolver,
   createComicTitleSource,
   createMusicLibraryTitleSource,
+  canSeeLibraryFormat,
+  createViewerLibraryLookup,
   createPodcastTitleSources,
   createLibraryIndexService,
   createLibraryItemResolverRegistry,
@@ -1031,10 +1033,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     sessionSecret: config.sessionSecret,
   });
   await registerUpgradesRoutes(app, { db, sessionSecret: config.sessionSecret });
+  const lookupLibrary = createViewerLibraryLookup(libraryIndex, registries.libraryTitleSources, features);
   await registerBooksRoutes(app, {
     db,
     sources: registries.ebookLibrarySources,
     libraryIndex,
+    lookupLibrary,
     smtpMailer,
     sessionSecret: config.sessionSecret,
     caches: upstreamCaches,
@@ -1131,6 +1135,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     libraryIndex,
     itemResolvers,
+    sources: registries.libraryTitleSources,
+    lookupLibrary,
+    features,
     sessionSecret: config.sessionSecret,
   });
   await registerTitleLinksRoutes(app, {
@@ -1153,6 +1160,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerMusicTasteRoutes(app, {
     db,
     service: createMusicTasteService({ sources: registries.musicTaste, logger: app.log }),
+    libraryGenres: (user) =>
+      libraryIndex
+        .listGenres()
+        .filter(
+          (genre) =>
+            genre.format === 'music' &&
+            canSeeLibraryFormat(registries.libraryTitleSources, features, genre.format, user),
+        )
+        .map((genre) => genre.name),
     sessionSecret: config.sessionSecret,
   });
   await registerComicsRoutes(app, { db, sources: registries.comicSources, sessionSecret: config.sessionSecret });
@@ -1165,7 +1181,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerAudiobooksRoutes(app, {
     db,
     sources: registries.audiobookLibrarySources,
-    libraryIndex,
+    lookupLibrary,
     sessionSecret: config.sessionSecret,
   });
   await registerRequestsRoutes(app, {

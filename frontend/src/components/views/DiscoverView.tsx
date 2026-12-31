@@ -1,15 +1,12 @@
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Compass,
   Loader2,
   Search,
-  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import {
   FEATURE_IDS,
-  type BookDiscoverItem,
-  type BookRequestKind,
   type CreateMusicRequest,
   type CreateMusicRequestResponse,
   type DiscoverLayoutRowPref,
@@ -22,22 +19,29 @@ import {
   DiscoverFooter,
   FeedRowFrame,
   OnboardingBanner,
+  ToolRowContext,
+  ViewOptionsButton,
+  ViewOptionsGroup,
+  ViewOptionsPills,
   ViewToolbar,
+  type ViewOptionsState,
   useDensity,
   type FeedRowDensity,
+  type ToolRow,
+  type ToolRowRefresh,
 } from '../ui';
 import { keepInView } from '../../lib';
 import { useFooterStats } from '../../hooks/useFooterStats';
 import { postMusicRequest } from '../../services/api';
 import { fetchDiscoverLayout, saveDiscoverLayout } from '../../services/accountApi';
 import { placementForDiscoverFilter } from '../../onboarding';
-import { DiscoverSearchResults, type SearchDomainFilter } from './DiscoverSearchResults';
+import type { SearchDomainFilter } from './DiscoverSearchResults';
 import { DiscoverCustomizeModal, type DiscoverRowOption } from './DiscoverCustomizeModal';
 import { computeFilterRowKeys, RECENT_ROW_KEY } from '../../discover/activeRowKeys';
-import { createDetailOpeners } from '../../discover/detailOpeners';
-import { discoverBookRef } from '../../detail';
-import { AUDIOBOOKS_VIEW, BOOKS_VIEW, MUSIC_VIEW } from '../../discover/defaultProviders';
+import { BOOKS_VIEW, MUSIC_VIEW } from '../../discover/defaultProviders';
 import type { DiscoverFilter } from '../../discover/filters';
+import { getDefaultDiscoverSections, type DiscoverSectionRegistry } from '../../discover/sections';
+import type { PageContext } from '../../pages/types';
 import { defineLoad } from '../../discover/registryTypes';
 import { createPeerContext } from '../../discover/peers';
 import {
@@ -61,17 +65,16 @@ import {
   searchPlaceholderFor,
 } from '../../discover/topics';
 import type {
+  DiscoverFeedType,
   DiscoverFilterContext,
   DiscoverHostContext,
   DiscoverProviderInstance,
 } from '../../discover/registryTypes';
+import { FeedFilterGroups, feedEyeActiveCount, feedEyeState } from '../../discover/feedFilters';
 import { concatRowGroups } from '../../discover/unifiedRows';
 import type { RegisterRowRef, UnifiedRowEntry } from '../../discover/providers/types';
 import {
-  AUDIOBOOK_FORMAT,
-  EBOOK_FORMAT,
   runThenNotifyRequested,
-  type LibraryFormatsLookup,
 } from '../../hooks';
 import {
   CollectionPageView,
@@ -79,6 +82,8 @@ import {
   getBrowseSource,
   type BrowseHost,
 } from '../browse';
+import { PageSkeleton } from '../layout';
+import { UnifiedSearchPanel } from '../search';
 import type { BrowseRef } from '../../navigation';
 import { DetailHost, createDefaultDetailRegistry, useDetailHost, type DetailRef } from '../../detail';
 import { requestDiscoveryMusicItem } from '../../detail/requestMusicItem';
@@ -91,6 +96,13 @@ export interface DiscoverViewProps {
   readonly username?: string | null;
   readonly initialFilter?: DiscoverFilter;
   readonly onFilterChange?: (filter: DiscoverFilter) => void;
+  /** What section pages render with; without it no section buttons are offered. */
+  readonly pageContext?: PageContext;
+  /** The open section of the active filter; an unknown id shows the feed. */
+  readonly initialSection?: string;
+  readonly onSectionChange?: (filter: DiscoverFilter, section: string | undefined) => void;
+  /** Section pages per filter; defaults to the app-wide registry. */
+  readonly sections?: DiscoverSectionRegistry;
   /** When set, the browse-collection page for this entity replaces the Discover feed. */
   readonly browse?: BrowseRef;
   readonly onNavigate: (tab: string) => void;
@@ -103,15 +115,9 @@ export interface DiscoverViewProps {
   readonly registry?: DiscoverRegistry;
 }
 
-const NO_LIBRARY_FORMATS: LibraryFormatsLookup = {
-  has: () => false,
-  isPending: () => false,
-  ensure: () => undefined,
-};
-const NO_REQUESTED_BOOKS: ReadonlySet<string> = new Set<string>();
-const noopAsync = (): Promise<void> => Promise.resolve();
 const noop = (): void => undefined;
 const SKELETON_CARD_COUNT = 8;
+const ALL_TYPES_ID = 'all';
 
 function FeedRowSkeleton({
   rowKey,
@@ -215,6 +221,10 @@ export function DiscoverView({
   onNavigate,
   availableFeatures,
   registry: registryProp,
+  pageContext,
+  initialSection,
+  onSectionChange,
+  sections: sectionsProp,
 }: DiscoverViewProps): JSX.Element {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputId = useId();
@@ -230,7 +240,21 @@ export function DiscoverView({
   // A filter id nobody registered shows the unified feed.
   const filter = registry.getFilter(requestedFilter) ? requestedFilter : 'all';
   const activeFilter = registry.getFilter(filter);
+  // Controlled by the route when `onSectionChange` is given, local otherwise.
+  const [localSection, setLocalSection] = useState<string | undefined>(initialSection);
+  const requestedSection = onSectionChange ? initialSection : localSection;
+  const sectionRegistry = sectionsProp ?? getDefaultDiscoverSections();
+  const filterSections = pageContext ? sectionRegistry.forFilter(filter, availableFeatures) : [];
+  const activeSection = filterSections.find((section) => section.id === requestedSection);
+  const setSection = (next: string | undefined): void => {
+    if (onSectionChange) {
+      onSectionChange(filter, next);
+    } else {
+      setLocalSection(next);
+    }
+  };
   const setFilter = (next: DiscoverFilter): void => {
+    setLocalSection(undefined);
     if (onFilterChange) {
       onFilterChange(next);
     } else {
@@ -240,6 +264,19 @@ export function DiscoverView({
   useEffect(() => {
     setLocalFilter(initialFilter);
   }, [initialFilter]);
+
+  // The open section draws its tools in the tool row and lends it its Refresh.
+  const [toolSlot, setToolSlot] = useState<HTMLDivElement | null>(null);
+  const [sectionRefresh, setSectionRefresh] = useState<ToolRowRefresh | null>(null);
+  const toolRow = useMemo<ToolRow>(
+    () => ({ target: toolSlot, setRefresh: setSectionRefresh }),
+    [toolSlot],
+  );
+  // A filter body draws its filters there too; Refresh stays the feed's.
+  const filterToolRow = useMemo<ToolRow>(
+    () => ({ target: toolSlot, setRefresh: () => undefined }),
+    [toolSlot],
+  );
 
   const [loading, setLoading] = useState<boolean>(active);
   const [reloadTick, setReloadTick] = useState<number>(0);
@@ -275,18 +312,12 @@ export function DiscoverView({
     />
   );
   const [quickQuery, setQuickQuery] = useState<string>('');
-  const [searchDomainFilter, setSearchDomainFilter] = useState<SearchDomainFilter>(
-    () => registry.getFilter(initialFilter)?.searchDomain ?? 'all',
-  );
+  // The category chips in the results narrow only when clicked; changing page type resets them.
+  const [searchDomainFilter, setSearchDomainFilter] = useState<SearchDomainFilter>('all');
 
-  const filterSearchDomain = activeFilter?.searchDomain;
   useEffect(() => {
-    if (filterSearchDomain !== undefined) {
-      setSearchDomainFilter(filterSearchDomain);
-    } else if (filter === 'all') {
-      setSearchDomainFilter('all');
-    }
-  }, [filter, filterSearchDomain]);
+    setSearchDomainFilter('all');
+  }, [filter]);
 
   const search = useUnifiedSearch({
     query: quickQuery,
@@ -295,6 +326,8 @@ export function DiscoverView({
   });
 
   const [savedLayout, setSavedLayout] = useState<DiscoverLayoutRowPref[]>([]);
+  // What the unified feed is narrowed to: a view choice, never part of the saved layout.
+  const [shownType, setShownType] = useState<string>(ALL_TYPES_ID);
 
   // Customize Rows Modal state
   const [customizeOpen, setCustomizeOpen] = useState<boolean>(false);
@@ -332,6 +365,15 @@ export function DiscoverView({
   }
   const instancesRef = useRef<readonly DiscoverProviderInstance[]>(instances);
   instancesRef.current = instances;
+  // The type keys live in the site header, so providers hear of a tap through the filter itself.
+  const selectedFilterRef = useRef<DiscoverFilter>(filter);
+  useEffect(() => {
+    if (selectedFilterRef.current === filter) return;
+    selectedFilterRef.current = filter;
+    for (const instance of instancesRef.current) {
+      instance.onFilterSelect?.();
+    }
+  }, [filter]);
   const currentDetailRef = useRef<DetailRef | null>(detailHost.current?.ref ?? null);
   currentDetailRef.current = detailHost.current?.ref ?? null;
   const peerCtx = createPeerContext(hostCtx, providers, instances);
@@ -340,17 +382,12 @@ export function DiscoverView({
   const books = providers.some((provider) => provider.id === BOOKS_VIEW.id)
     ? peerCtx.view(BOOKS_VIEW)
     : null;
-  const audiobooks = providers.some((provider) => provider.id === AUDIOBOOKS_VIEW.id)
-    ? peerCtx.view(AUDIOBOOKS_VIEW)
-    : null;
   const music = providers.some((provider) => provider.id === MUSIC_VIEW.id)
     ? peerCtx.view(MUSIC_VIEW)
     : null;
   const musicRef = useRef(music);
   musicRef.current = music;
   const bookDiscoverCanRequest = books?.bookDiscoverCanRequest ?? false;
-  const ebookFormats = books?.libraryFormats ?? NO_LIBRARY_FORMATS;
-  const audiobookFormats = audiobooks?.libraryFormats ?? NO_LIBRARY_FORMATS;
   const filteredRecent = instances.find((instance) => instance.filteredRecent)?.filteredRecent;
   const showFilteredRecentRow = filteredRecent?.show ?? false;
 
@@ -459,27 +496,6 @@ export function DiscoverView({
     };
   }, [active, userId, reloadTick]);
 
-  const {
-    openSeerrDetail,
-    openMusicDetail,
-    openMusicLibraryAlbum,
-    openMusicLibraryArtist,
-    openBook,
-    openAudiobook,
-    openComic,
-    openPodcast,
-  } = useMemo(
-    () => createDetailOpeners(openDetail),
-    [openDetail],
-  );
-
-  const handleOpenDiscoverBook = useCallback(
-    (book: BookDiscoverItem, kind: BookRequestKind) => {
-      openDetail(discoverBookRef(book, kind));
-    },
-    [openDetail],
-  );
-
   const handleRequestMusicItem = useCallback(
     async (item: MusicDiscoveryItem): Promise<CreateMusicRequestResponse> => {
       setMusicRequestingId(item.id);
@@ -553,28 +569,12 @@ export function DiscoverView({
         requestCustomMusic: handleRequestCustomMusic,
         musicRequestingId,
         bookDiscoverCanRequest,
-        hasEbookTitle: (title) => ebookFormats.has(title, EBOOK_FORMAT),
-        hasAudiobookTitle: (title) => audiobookFormats.has(title, AUDIOBOOK_FORMAT),
-        isEbookLookupPending: (title) => ebookFormats.isPending(title, EBOOK_FORMAT),
-        isAudiobookLookupPending: (title) => audiobookFormats.isPending(title, AUDIOBOOK_FORMAT),
-        ensureFormatLookup: (title) => ebookFormats.ensure(title),
-        onOpenLibrary: (kind) => {
-          if (kind === 'audiobook') {
-            setFilter('audiobooks');
-          } else {
-            onNavigate('books');
-          }
-        },
       }),
     [
       handleRequestMusicItem,
       handleRequestCustomMusic,
       musicRequestingId,
       bookDiscoverCanRequest,
-      ebookFormats,
-      audiobookFormats,
-      onNavigate,
-      onFilterChange,
     ],
   );
 
@@ -679,12 +679,40 @@ export function DiscoverView({
     writeCachedRowSlots(userId, resolvedCacheEntries);
   }, [active, loading, userId, resolvedCacheSignature]);
 
+  // The kinds of content with a row in the feed, in provider order.
+  const slotProviderIds = new Set(displaySlots.map((slot) => slot.providerId));
+  const feedTypes = new Map<string, DiscoverFeedType>();
+  for (const provider of providers) {
+    if (provider.feedType && slotProviderIds.has(provider.id)) {
+      feedTypes.set(provider.feedType.id, provider.feedType);
+    }
+  }
+  const activeType = feedTypes.has(shownType) ? shownType : ALL_TYPES_ID;
+  const isShownType = (providerId: string | null): boolean =>
+    activeType === ALL_TYPES_ID ||
+    providers.find((provider) => provider.id === providerId)?.feedType?.id === activeType;
+  const shownSlots = displaySlots.filter((slot) => isShownType(slot.providerId));
+
+  // Rows another provider shares with the active filter; hidden rows stay hidden there too.
+  const activeFilterOwner = providers.find((p) => p.filters?.some((f) => f.id === filter))?.id;
+  const sharedKeys = new Set(
+    declaredSlots
+      .filter((slot) => slot.providerId !== activeFilterOwner && slot.alsoOnFilters?.includes(filter))
+      .map((slot) => slot.key),
+  );
+  const extraRowEntries = visibleUnifiedRows.filter((row) => sharedKeys.has(row.key));
+
   const rawRowKeys = computeFilterRowKeys({
     filter,
-    visibleRowKeys: visibleUnifiedRows.map((r) => r.key),
+    visibleRowKeys: visibleUnifiedRows
+      .map((r) => r.key)
+      .filter((key) => isShownType(rowProviderByKey.get(key) ?? null)),
     showFilteredRecentRow,
     filterKeys: activeFilter?.activeRowKeys
-      ? () => activeFilter.activeRowKeys?.(peerCtx) ?? []
+      ? () => [
+          ...extraRowEntries.map((row) => row.key),
+          ...(activeFilter.activeRowKeys?.(peerCtx) ?? []),
+        ]
       : undefined,
   });
   // Rows are rebuilt every render; keep the key list's identity while its content holds.
@@ -792,12 +820,42 @@ export function DiscoverView({
     hasFilteredRecent: showFilteredRecentRow,
     renderFilteredRecent: (isFocused = focusedKey === RECENT_ROW_KEY) =>
       filteredRecent?.show ? filteredRecent.render(isFocused, registerRowRef) : false,
+    extraRows: extraRowEntries.map((row) => row.render(focusedKey === row.key, registerRowRef)),
+    isSettled: (providerId) =>
+      !enabledProviderIds.has(providerId) || settledProviders.has(providerId),
     onboardingBanner,
     footer,
   };
 
   const filterFooter = filter !== 'all' ? activeFilter?.footer?.(filterCtx) : null;
   const activeFooter = filterFooter ?? footer;
+
+  // One key for every feed, so it never mounts or unmounts while data arrives. A typed search
+  // ignores the feed's filters. A filter without `eye` draws its own, or has none.
+  const isAllFeed = filter === 'all';
+  const feedEye = !search.active && !activeSection && !isAllFeed ? activeFilter?.eye?.(filterCtx) : undefined;
+  const showHostEye = search.active || (!activeSection && (isAllFeed || feedEye !== undefined));
+  const hostEyeState: ViewOptionsState = search.active
+    ? 'empty'
+    : feedEye
+      ? feedEyeState(feedEye)
+      : loading && ![...enabledProviderIds].every((id) => settledProviders.has(id))
+        ? 'loading'
+        : 'ready';
+  const hostEyeActiveCount = feedEye
+    ? feedEyeActiveCount(feedEye)
+    : activeType === ALL_TYPES_ID
+      ? 0
+      : 1;
+
+  const shownRefresh = activeSection && !search.active ? sectionRefresh : null;
+
+  const renderFilterBody = (): ReactNode =>
+    activeFilter ? (
+      <ToolRowContext.Provider value={filterToolRow}>
+        {activeFilter.render(filterCtx)}
+      </ToolRowContext.Provider>
+    ) : null;
 
   const browseSource = browse ? getBrowseSource(browse.sourceId) : undefined;
   const browseHost: BrowseHost = {
@@ -820,47 +878,15 @@ export function DiscoverView({
       ) : (
       <>
       <ViewToolbar
-        left={
-          <div
-            className="tape-transport-bay flex max-w-full items-center gap-1 overflow-x-auto"
-            role="tablist"
-            aria-label="Discover domain filter"
-          >
-            {[{ id: 'all', label: 'All' }, ...registry.filters()].map((opt) => {
-              const isSelected = filter === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    setFilter(opt.id);
-                    for (const instance of instances) {
-                      instance.onFilterSelect?.();
-                    }
-                  }}
-                  className={`tape-deck-btn relative h-8 whitespace-nowrap px-3 text-micro sm:text-xs ${
-                    isSelected ? 'is-active text-ink' : 'text-ink-secondary'
-                  }`}
-                >
-                  {isSelected && <span className="tape-deck-indicator" aria-hidden="true" />}
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        }
+        fill
         right={
           <>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!activeFilter?.ownsSearch) {
-                  search.submitNow();
-                }
+                search.submitNow();
               }}
-              className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial"
+              className="relative min-w-0 flex-1"
             >
               <label htmlFor={searchInputId} className="sr-only">
                 {searchLabelFor(topics)}
@@ -875,7 +901,9 @@ export function DiscoverView({
                 type="search"
                 value={quickQuery}
                 onChange={(e) => setQuickQuery(e.target.value)}
-                placeholder={searchPlaceholderFor(activeFilter, topics)}
+                placeholder={
+                  filter === 'all' ? 'Search everything…' : searchPlaceholderFor(activeFilter, topics)
+                }
                 className="h-8 w-full rounded-ctl border border-line bg-obsidian pl-8 pr-8 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
               />
               {quickQuery.length > 0 && (
@@ -889,64 +917,149 @@ export function DiscoverView({
                 </button>
               )}
             </form>
-            {!search.active && activeFilter?.toolbar?.(filterCtx)}
-            {filter === 'all' && !search.active && (
-              <button
-                type="button"
-                onClick={handleOpenCustomize}
-                aria-label="Customize Discover rows"
-                title="Customize Discover rows"
-                className="tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center px-2.5 text-micro text-ink/90"
+            {filterSections.map((section) => {
+              const Icon = section.icon;
+              // Typed search results cover the section, so its key is not lit then.
+              const pressed = !search.active && activeSection?.id === section.id;
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  onClick={() => {
+                    const hasQuery = quickQuery.length > 0;
+                    setQuickQuery('');
+                    // With a query typed the tap means "show this page", never "close it".
+                    setSection(!hasQuery && pressed ? undefined : section.id);
+                  }}
+                  aria-label={section.label}
+                  aria-pressed={pressed}
+                  title={section.label}
+                  className={`tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center px-2.5 ${
+                    pressed ? 'is-active' : ''
+                  }`}
+                >
+                  <Icon
+                    className={`h-3.5 w-3.5 ${pressed ? 'text-amber' : 'text-ink/70'}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              );
+            })}
+            {!search.active && (
+              // A feed key tapped over an open section goes back to the feed to show its effect.
+              <div
+                role="presentation"
+                className="contents"
+                onClick={(event) => {
+                  if (!activeSection || !(event.target instanceof Element)) return;
+                  if (event.target.closest('button')) setSection(undefined);
+                }}
               >
-                <SlidersHorizontal className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-              </button>
+                {activeFilter?.toolbar?.(filterCtx)}
+              </div>
+            )}
+            <div ref={setToolSlot} className="flex shrink-0 items-center gap-2 empty:hidden" />
+            {/* The feed's eye. It sits here, not in the feed, to stay beside Refresh. */}
+            {showHostEye && (
+              <ViewOptionsButton label="Filters" state={hostEyeState} activeCount={hostEyeActiveCount}>
+                {(close) =>
+                  feedEye ? (
+                    <FeedFilterGroups eye={feedEye} />
+                  ) : (
+                    <>
+                      {feedTypes.size > 0 && (
+                        <ViewOptionsGroup title="Show">
+                          <ViewOptionsPills
+                            ariaLabel="Show"
+                            items={[{ id: ALL_TYPES_ID, label: 'All' }, ...feedTypes.values()]}
+                            activeId={activeType}
+                            onSelect={setShownType}
+                          />
+                        </ViewOptionsGroup>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          close();
+                          handleOpenCustomize();
+                        }}
+                        className="tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center px-3 text-micro text-ink/90"
+                      >
+                        Customize rows…
+                      </button>
+                    </>
+                  )
+                }
+              </ViewOptionsButton>
             )}
           </>
         }
-        onRefresh={() => {
-          freshRefreshRef.current = true;
-          setReloadTick((t) => t + 1);
-        }}
-        refreshing={loading}
-        refreshLabel="Refresh discover feed"
+        onRefresh={
+          shownRefresh
+            ? shownRefresh.onRefresh
+            : () => {
+                freshRefreshRef.current = true;
+                setReloadTick((t) => t + 1);
+              }
+        }
+        refreshing={shownRefresh ? shownRefresh.refreshing : loading}
+        refreshLabel={shownRefresh ? shownRefresh.label : 'Refresh discover feed'}
       />
 
       {/* Main Content */}
-      {activeFilter?.ownsSearch ? (
-        activeFilter.render(filterCtx)
+      {activeFilter?.ownsSearch && !activeSection && !search.active ? (
+        renderFilterBody()
       ) : search.active ? (
         <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto pt-4 pr-1">
-          <DiscoverSearchResults
+          <UnifiedSearchPanel
             query={quickQuery}
+            available={availableFeatures}
+            enabled={active}
             search={search}
             domainFilter={searchDomainFilter}
+            {...(activeFilter?.searchDomain !== undefined
+              ? { preferredDomain: activeFilter.searchDomain }
+              : {})}
+            preferLibrary={activeSection?.prefersLibrary === true}
             onChangeDomainFilter={setSearchDomainFilter}
             onClearSearch={handleClearSearch}
             scrollContainerRef={scrollContainerRef}
-            onOpenSeerrDetail={openSeerrDetail}
-            onOpenMusicDetail={openMusicDetail}
-            onOpenMusicLibraryAlbum={openMusicLibraryAlbum}
-            onOpenMusicLibraryArtist={openMusicLibraryArtist}
+            openDetail={openDetail}
             onRequestMusicItem={async (item) => {
               await handleRequestMusicItem(item);
             }}
             musicRequestingId={musicRequestingId}
-            onOpenLibraryBook={openBook}
-            onOpenAudiobook={openAudiobook}
-            onOpenComic={openComic}
-            onOpenPodcast={openPodcast}
-            onOpenDiscoverBook={handleOpenDiscoverBook}
-            onOpenPerson={openDetail}
-            onRequestBook={books?.handleRequestBook ?? noopAsync}
-            requestingBookId={books?.requestingBookId ?? null}
-            requestedBookIds={books?.requestedBookIds ?? NO_REQUESTED_BOOKS}
-            bookRequestError={books?.bookRequestError ?? null}
+            {...(books
+              ? {
+                  onRequestBook: books.handleRequestBook,
+                  requestingBookId: books.requestingBookId,
+                  requestedBookIds: books.requestedBookIds,
+                  bookRequestError: books.bookRequestError,
+                }
+              : {})}
             canRequest={csrfToken !== null}
           />
         </div>
+      ) : activeSection && pageContext ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-4">
+          <ToolRowContext.Provider value={toolRow}>
+            <Suspense
+              fallback={
+                <>
+                  {activeSection.hasFilters === true && (
+                    <ViewToolbar filtersLabel="Filters" filtersState="loading" />
+                  )}
+                  <PageSkeleton />
+                </>
+              }
+            >
+              {activeSection.render(pageContext)}
+            </Suspense>
+          </ToolRowContext.Provider>
+        </div>
       ) : filter !== 'all' && activeFilter?.fillsView?.(filterCtx) ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {activeFilter.render(filterCtx)}
+          {renderFilterBody()}
           {activeFooter}
         </div>
       ) : (
@@ -995,7 +1108,7 @@ export function DiscoverView({
                 ))}
                 <BannerStack csrfToken={csrfToken} />
                 {onboardingBanner}
-                {displaySlots.map((slot) => {
+                {shownSlots.map((slot) => {
                   const entry = resolvedByKey.get(slot.key);
                   return entry ? (
                     entry.render(focusedKey === entry.key, registerFeedRowRef)
@@ -1012,7 +1125,7 @@ export function DiscoverView({
               </div>
             )
           ) : (
-            activeFilter?.render(filterCtx)
+            renderFilterBody()
           )}
           {activeFooter}
         </div>

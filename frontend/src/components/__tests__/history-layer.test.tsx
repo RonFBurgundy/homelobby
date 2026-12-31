@@ -91,11 +91,11 @@ describe('navigate()', () => {
   });
 
   it('deep link gets home underneath so Back lands on home', async () => {
-    startHistory('#/books');
+    startHistory('#/requests');
     expect(win.historyLength()).toBe(2);
     // The home entry below a deep link is hashless; the landing page fills it in on arrival.
     expect(win.entries[0]?.hash).toBe('');
-    expect(win.currentHash()).toBe('#/books');
+    expect(win.currentHash()).toBe('#/requests');
     win.backSpy();
     await win.flush();
     expect(win.currentHash()).toBe('');
@@ -120,14 +120,14 @@ describe('navigate()', () => {
     const seen = vi.fn();
     const off = subscribe(seen);
 
-    navigate({ tab: 'music', filter: 'all' });
+    navigate({ tab: 'requests', filter: 'all' });
     expect(win.historyLength()).toBe(2);
-    expect(win.currentHash()).toBe('#/music');
+    expect(win.currentHash()).toBe('#/requests');
     expect(seen).toHaveBeenCalledTimes(1);
 
-    navigate({ tab: 'books', filter: 'all' });
+    navigate({ tab: 'issues', filter: 'all' });
     expect(win.historyLength()).toBe(2);
-    expect(win.currentHash()).toBe('#/books');
+    expect(win.currentHash()).toBe('#/issues');
 
     navigate(HOME_ROUTE);
     await win.flush();
@@ -278,11 +278,11 @@ describe('useHistoryLayer', () => {
     const menu = new Mounted();
     menu.render(true, onClose);
 
-    navigate({ tab: 'music', filter: 'all' });
+    navigate({ tab: 'requests', filter: 'all' });
     menu.render(false, onClose); // the app closes the menu in the same handler
     await win.flush();
 
-    expect(win.currentHash()).toBe('#/music');
+    expect(win.currentHash()).toBe('#/requests');
     expect(win.historyLength()).toBe(2);
     expect(win.entries[0]?.hash).toBe('#/discover');
     expect(win.goSpy).toHaveBeenCalledTimes(1);
@@ -291,7 +291,7 @@ describe('useHistoryLayer', () => {
 
   it('Back from a page with a modal open closes the modal first, then goes home', async () => {
     startHistory('');
-    navigate({ tab: 'books', filter: 'all' });
+    navigate({ tab: 'requests', filter: 'all' });
     const onClose = vi.fn();
     const modal = new Mounted();
     modal.render(true, onClose);
@@ -299,7 +299,7 @@ describe('useHistoryLayer', () => {
     win.backSpy();
     await win.flush();
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(win.currentHash()).toBe('#/books');
+    expect(win.currentHash()).toBe('#/requests');
 
     win.backSpy();
     await win.flush();

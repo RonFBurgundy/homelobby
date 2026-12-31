@@ -200,6 +200,7 @@ describe('title window navigation buttons', () => {
       seriesName: 'Dune Chronicles',
       seriesPosition: 2,
       provider: 'hardcover',
+      genres: [],
     };
 
     const { user, rerender } = renderWithProviders(

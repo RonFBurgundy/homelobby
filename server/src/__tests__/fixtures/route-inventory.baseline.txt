@@ -106,6 +106,7 @@ GET /api/music-library/:sourceId/artists/:artistId
 GET /api/music-library/:sourceId/cover/:coverId
 GET /api/music-library/albums
 GET /api/music-library/artists
+GET /api/music/taste/genres/search
 GET /api/onboarding/cards
 GET /api/people/:sourceId/:id
 GET /api/people/search

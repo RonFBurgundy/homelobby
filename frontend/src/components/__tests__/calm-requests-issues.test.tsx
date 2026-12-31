@@ -100,9 +100,8 @@ describe('MyRequestsView and SeerrSeasonEditor calm UI', () => {
         registry={createRequestUiRegistry().register(loadingAdapter)}
       />,
     );
-    expect(html).toContain('role="tablist"');
-    expect(html).toContain('overflow-x-auto');
-    expect(html).not.toContain('flex-wrap items-center gap-1" role="tablist"');
+    expect(html).not.toContain('role="tablist"');
+    expect(html).toContain('aria-label="View options"');
     expect(html).toContain('aria-label="Loading your requests"');
     expect(html).toContain('min-h-[18rem]');
     expect(html).not.toContain('role="alert"');
@@ -180,13 +179,12 @@ describe('IssuesView and IssueThreadPanel calm UI', () => {
     expect(applyIssueStatusUpdate(updated, 'trackseerr:1', 'open')[0]?.status).toBe('open');
   });
 
-  it('uses TabStrip without wrapping and omits top success/error banners in IssuesView', () => {
+  it('keeps the domain filter in the eye and omits top success/error banners in IssuesView', () => {
     const html = renderToStaticMarkup(
       <IssuesView active={false} csrfToken="csrf-1" userId={1} isAdmin />,
     );
-    expect(html).toContain('role="tablist"');
-    expect(html).toContain('overflow-x-auto');
-    expect(html).not.toContain('flex-wrap items-center gap-1" role="tablist"');
+    expect(html).not.toContain('role="tablist"');
+    expect(html).toContain('aria-label="View options"');
     expect(html).not.toContain('role="status"');
     expect(html).not.toContain('role="alert"');
   });

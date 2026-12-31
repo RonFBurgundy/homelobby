@@ -37,6 +37,7 @@ import { cancelRequestItem } from '../../../services';
 import { errorResponse, renderWithProviders, stubFetch, type FetchCall, type FetchRoutes } from '../../../test/dom';
 import { DiscoverView } from '../../views/DiscoverView';
 import { MyRequestsView } from '../../views/MyRequestsView';
+import { openViewOptions } from '../../../test/viewOptions';
 
 const NOTE = 'Removes the request. A download already started keeps going.';
 const CSRF = 'csrf-cancel';
@@ -350,9 +351,13 @@ describe('cancel contract: Requests page rows', () => {
         ],
       }),
     );
-    renderRequests({ isAdmin: true });
+    const { user } = renderRequests({ isAdmin: true });
     await screen.findByText('Allowed');
-    expect(screen.getByRole('tab', { name: 'Everyone' }).getAttribute('aria-selected')).toBe('true');
+    const popover = await openViewOptions(user);
+    expect(
+      within(popover).getByRole('button', { name: 'Everyone' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    await user.keyboard('{Escape}');
     expect(within(row('Allowed')).getByRole('button', { name: 'Cancel' })).toBeTruthy();
     expect(within(row('Refused')).queryByRole('button', { name: 'Cancel' })).toBeNull();
   });
@@ -742,6 +747,7 @@ const BOOK_REF = discoverBookRef({
   seriesName: null,
   seriesPosition: null,
   provider: 'openlibrary',
+  genres: [],
 });
 
 /** Two taps on a cancel control that is already on screen; nothing is sent after the first. */
@@ -758,6 +764,10 @@ async function dialogButton(name: string | RegExp): Promise<HTMLElement> {
 /** A request control, whether it is the split button's main key or an entry in its menu. */
 async function requestControl(user: UserEvent, name: string): Promise<HTMLElement> {
   const dialog = await screen.findByRole('dialog');
+  // Book request keys move between the row and its menu until the window's library lookup answers.
+  await waitFor(() =>
+    expect(within(dialog).queryByRole('button', { name: 'Checking library…' })).toBeNull(),
+  );
   let found: HTMLElement | null = null;
   await waitFor(() => {
     found =
@@ -1564,6 +1574,7 @@ const HAIL_MARY: BookDiscoverItem = {
   seriesName: null,
   seriesPosition: null,
   provider: 'openlibrary',
+  genres: [],
 };
 
 const DISCOVERY_ALBUM: MusicDiscoveryItem = {
@@ -1618,13 +1629,18 @@ interface ViewerCase {
   readonly detailRoutes: (current: () => ViewerRequest | null) => FetchRoutes;
 }
 
+/** The window asks by catalogue id and by name, so requests made from a library copy are found. */
+function bookDetailPath(externalId: string, title: string, author: string, kind: string): string {
+  return `GET /api/requests/books/detail?${new URLSearchParams({ externalId, title, author, kind })}`;
+}
+
 const bookDetailRoutes =
   (kind: 'ebook' | 'audiobook') =>
   (current: () => ViewerRequest | null): FetchRoutes => ({
-    'GET /api/requests/books/detail?externalId=ol-1&kind=ebook': () => ({
+    [bookDetailPath('ol-1', HAIL_MARY.title, HAIL_MARY.authors[0]!, 'ebook')]: () => ({
       viewerRequest: kind === 'ebook' ? current() : null,
     }),
-    'GET /api/requests/books/detail?externalId=ol-1&kind=audiobook': () => ({
+    [bookDetailPath('ol-1', HAIL_MARY.title, HAIL_MARY.authors[0]!, 'audiobook')]: () => ({
       viewerRequest: kind === 'audiobook' ? current() : null,
     }),
   });
@@ -1861,6 +1877,7 @@ describe.each(ENTRIES)('cancel contract: title window opened from %s', (entry) =
     });
     // A title no earlier test has looked up, so the session cache cannot answer for it.
     const unseen = { ...HAIL_MARY, title: `Artemis ${entry}` };
+    let cancelled = false;
     const { calls, user } = await openFrom(entry, { ...c, card: /^Artemis/ }, c.request, {
       'GET /api/requests/books/discover': {
         configured: true,
@@ -1868,6 +1885,16 @@ describe.each(ENTRIES)('cancel contract: title window opened from %s', (entry) =
         canRequest: true,
         rows: [{ key: 'trending', title: 'Trending books', items: [unseen] }],
         audiobookRows: [],
+      },
+      [bookDetailPath('ol-1', unseen.title, unseen.authors[0]!, 'ebook')]: () => ({
+        viewerRequest: cancelled ? null : c.request,
+      }),
+      [bookDetailPath('ol-1', unseen.title, unseen.authors[0]!, 'audiobook')]: {
+        viewerRequest: null,
+      },
+      [`DELETE ${c.path}`]: () => {
+        cancelled = true;
+        return { ok: true };
       },
       'GET /api/requests/books/search': {
         query: 'hail mary',
@@ -1944,7 +1971,7 @@ describe('cancel contract: viewerRequest precedence and failures', () => {
     expect(await findCancel(user, 'The Matrix')).toBeNull();
   });
 
-  it('a book window opened with a request does not ask for another', async () => {
+  it('a book window opened with a request only asks about the other format', async () => {
     const { calls } = stubFetch({});
     renderWindow(BOOK_REF, {
       extras: {
@@ -1960,13 +1987,19 @@ describe('cancel contract: viewerRequest precedence and failures', () => {
       },
     });
     await screen.findByRole('dialog');
-    expect(calls.filter((call) => call.path === '/api/requests/books/detail')).toHaveLength(0);
+    await waitFor(() => {
+      const asked = calls.filter((call) => call.path === '/api/requests/books/detail');
+      expect(asked.map((call) => new URL(call.url, 'http://x').searchParams.get('kind'))).toEqual([
+        'audiobook',
+      ]);
+    });
   });
 
   it('a failed book lookup leaves an ordinary request window with no error', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     stubFetch({
       'GET /api/requests/books/detail': () => errorResponse(502, 'Lookup exploded'),
+      'POST /api/library/formats': { results: {}, itemResults: [], itemMatches: [], indexedAt: {} },
     });
     const { user } = renderWindow(BOOK_REF);
     await waitFor(() => expect(warn).toHaveBeenCalledTimes(2));
@@ -1979,8 +2012,8 @@ describe('cancel contract: viewerRequest precedence and failures', () => {
   it('a book already requested (409) picks up the cancel from the lookup', async () => {
     let known: ViewerRequest | null = null;
     stubFetch({
-      'GET /api/requests/books/detail?externalId=OL1W&kind=ebook': () => ({ viewerRequest: known }),
-      'GET /api/requests/books/detail?externalId=OL1W&kind=audiobook': { viewerRequest: null },
+      [bookDetailPath('OL1W', 'Dune', 'Frank Herbert', 'ebook')]: () => ({ viewerRequest: known }),
+      [bookDetailPath('OL1W', 'Dune', 'Frank Herbert', 'audiobook')]: { viewerRequest: null },
       'POST /api/requests/books': () => {
         known = viewer({ id: 'book:5', sourceId: 'books' });
         return new Response(JSON.stringify({ error: 'Already requested', code: 'already_requested' }), {

@@ -21,6 +21,20 @@ import {
 import type {
   AudiobooksDiscoverState,
 } from './audiobooks';
+import {
+  NothingMatches,
+  activeGenre,
+  collectGenres,
+  filterRows,
+  genreGroup,
+  matchesGenre,
+  libraryOnly,
+  matchesSource,
+  sourceGroup,
+  useFeedFilters,
+  type FeedFilters,
+  type FeedEye,
+} from '../feedFilters';
 import type {
   DiscoverLoadStep,
   FilterViewContext,
@@ -125,6 +139,7 @@ export interface BooksDiscoverState {
   readonly trendingBooksRow: BookDiscoverRow | null;
   /** Ebook ownership: locally loaded Calibre titles merged with the server library index. */
   readonly libraryFormats: LibraryFormatsLookup;
+  readonly filters: FeedFilters;
   readonly requestingBookId: string | null;
   readonly requestedBookIds: Set<string>;
   readonly bookRequestError: string | null;
@@ -226,13 +241,16 @@ export function useBooksDiscover(csrfToken: string | null): BooksDiscoverState {
     () => [
       ...newBooks.map((book) => ({ title: book.title, authors: book.authors })),
       ...popularBooks.map((book) => ({ title: book.title, authors: book.authors })),
-      ...nonEmptyBookDiscoverRows.flatMap((row) =>
+      // The Audiobooks tab's own rows need ownership too, for their chips and source filter.
+      ...[...nonEmptyBookDiscoverRows, ...nonEmptyAudiobookDiscoverRows].flatMap((row) =>
         row.items.map((book) => ({ title: book.title, authors: book.authors })),
       ),
     ],
-    [newBooks, popularBooks, nonEmptyBookDiscoverRows],
+    [newBooks, popularBooks, nonEmptyBookDiscoverRows, nonEmptyAudiobookDiscoverRows],
   );
   const libraryFormats = useLibraryFormats({ titles: lookupTitles, local: localFormatTitles });
+
+  const filters = useFeedFilters();
 
   const clearBookRequestError = useCallback((): void => setBookRequestError(null), []);
 
@@ -289,6 +307,7 @@ export function useBooksDiscover(csrfToken: string | null): BooksDiscoverState {
     audiobookTabDiscoverRows,
     trendingBooksRow,
     libraryFormats,
+    filters,
     requestingBookId,
     requestedBookIds,
     bookRequestError,
@@ -306,6 +325,61 @@ export interface BooksFilterViewArgs extends FilterViewContext {
   readonly onNavigate: (tab: string) => void;
 }
 
+/**
+ * The Books tab under its source and genre filters; "in my library" means the ebook is owned.
+ * Genre pills come from the discovery items; library rows match on their own categories.
+ */
+export function filterBooksFeed(books: BooksDiscoverState, audiobooks: AudiobooksDiscoverState) {
+  // Without a connected library there is nothing to split by.
+  const source = books.configured ? books.filters.source : 'all';
+  const options = collectGenres(
+    books.nonEmptyBookDiscoverRows.flatMap((row) => row.items),
+    (book) => book.genres,
+  );
+  const genre = activeGenre(books.filters.genre, options);
+  const discoverRows =
+    source === 'all' && genre === null
+      ? books.nonEmptyBookDiscoverRows
+      : filterRows(
+          books.nonEmptyBookDiscoverRows,
+          (book: BookDiscoverItem) =>
+            matchesGenre(book.genres, genre) &&
+            (source === 'all' ||
+              matchesSource(
+                books.libraryFormats.has(book.title, EBOOK_FORMAT, book.authors),
+                source,
+              )),
+        );
+  const inGenre = (book: BookItem): boolean => matchesGenre(book.categories, genre);
+  return {
+    source,
+    options,
+    genre,
+    discoverRows,
+    newBooks: libraryOnly(books.newBooks, source).filter(inGenre),
+    popularBooks: libraryOnly(books.popularBooks, source).filter(inGenre),
+    newAudiobooks: libraryOnly(audiobooks.newAudiobooks, source).filter((item) =>
+      matchesGenre(item.genres, genre),
+    ),
+  };
+}
+
+/** The Books tab's eye. */
+export function booksFeedEye(
+  books: BooksDiscoverState,
+  audiobooks: AudiobooksDiscoverState,
+  loading: boolean,
+): FeedEye {
+  const feed = filterBooksFeed(books, audiobooks);
+  return {
+    loading,
+    groups: [
+      genreGroup(feed.options, feed.genre, books.filters.setGenre),
+      books.configured ? sourceGroup(feed.source, books.filters.setSource) : null,
+    ],
+  };
+}
+
 /** The Books filter tab body. */
 export function renderBooksFilterView({
   books,
@@ -318,25 +392,24 @@ export function renderBooksFilterView({
   registerRowRef,
   renderFilteredRecent,
 }: BooksFilterViewArgs): JSX.Element {
-  const {
-    configured: booksConfigured,
-    newBooks,
-    popularBooks,
-    nonEmptyBookDiscoverRows,
-  } = books;
-  const {
-    configured: audiobooksConfigured,
-    newAudiobooks,
-    libraryFormats,
-  } = audiobooks;
+  const { configured: booksConfigured } = books;
+  const { configured: audiobooksConfigured, libraryFormats } = audiobooks;
+  const feed = filterBooksFeed(books, audiobooks);
+  const { newBooks, popularBooks, newAudiobooks, discoverRows: nonEmptyBookDiscoverRows } = feed;
+  const filteredOut =
+    (feed.source !== 'all' || feed.genre !== null) &&
+    nonEmptyBookDiscoverRows.length === 0 &&
+    !(booksConfigured && newBooks.length + popularBooks.length > 0) &&
+    !(audiobooksConfigured && newAudiobooks.length > 0);
   return (
-    !booksConfigured && !audiobooksConfigured && nonEmptyBookDiscoverRows.length === 0 ? (
+    !booksConfigured && !audiobooksConfigured && books.nonEmptyBookDiscoverRows.length === 0 ? (
     <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
       Book discovery, Calibre-Web library, and Audiobookshelf are not configured.
     </div>
   ) : (
     <div className="space-y-8 pb-6">
       {renderFilteredRecent()}
+      {filteredOut && <NothingMatches onClear={books.filters.clear} />}
       {nonEmptyBookDiscoverRows.map((row, rowIndex) => {
         const rowKey = `book-discover-${row.key}`;
         return (
@@ -353,7 +426,7 @@ export function renderBooksFilterView({
               <DiscoverBookPosterCard
                 key={`${row.key}-${book.id}`}
                 book={book}
-                hasEbook={libraryFormats.has(book.title, EBOOK_FORMAT, book.authors)}
+                hasEbook={books.libraryFormats.has(book.title, EBOOK_FORMAT, book.authors)}
                 hasAudiobook={libraryFormats.has(book.title, AUDIOBOOK_FORMAT, book.authors)}
                 priority={rowIndex === 0 && index < 8}
                 onOpen={openDiscoverBook}

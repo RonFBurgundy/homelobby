@@ -12,6 +12,8 @@ export interface ListRowProps {
   readonly children?: ReactNode;
   readonly as?: 'li' | 'div';
   readonly className?: string;
+  /** Phones put the tag chips above the title, and a long title runs to two lines. */
+  readonly wrapTitle?: boolean;
 }
 
 export function ListRow({
@@ -25,6 +27,7 @@ export function ListRow({
   children,
   as = 'li',
   className,
+  wrapTitle = false,
 }: ListRowProps) {
   const Root = as;
   const compact = useDensity() === 'compact';
@@ -43,9 +46,19 @@ export function ListRow({
     >
       {media ? <div className="col-start-1 row-span-2 row-start-1 self-start">{media}</div> : null}
       <div className={`${infoCol} row-start-1 min-w-0`}>
-        <div className="flex min-w-0 items-center gap-2">
-          {tag ? <span className="shrink-0">{tag}</span> : null}
-          <div className="min-w-0 truncate text-sm font-semibold text-ink">{title}</div>
+        <div
+          className={
+            wrapTitle
+              ? 'flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2'
+              : 'flex min-w-0 items-center gap-2'
+          }
+        >
+          {tag ? <span className={wrapTitle ? 'max-w-full sm:shrink-0' : 'shrink-0'}>{tag}</span> : null}
+          <div
+            className={`min-w-0 text-sm font-semibold text-ink ${wrapTitle ? 'line-clamp-2 max-w-full break-words' : 'truncate'}`}
+          >
+            {title}
+          </div>
         </div>
         {subtitle ? <div className="mt-0.5 truncate text-xs text-ink-secondary">{subtitle}</div> : null}
         {meta ? <div className="mt-0.5 text-tiny text-ink-muted">{meta}</div> : null}

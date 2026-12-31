@@ -83,6 +83,7 @@ describe('MusicConcertsTab and TrackseerrConcertsTab interactions', () => {
 
     const { user, rerender } = renderWithProviders(
       <MusicConcertsTab
+        userId={7}
         data={BASE_ACCOUNT_DATA}
         csrfToken="csrf-concert-1"
         notify={notify}
@@ -133,6 +134,7 @@ describe('MusicConcertsTab and TrackseerrConcertsTab interactions', () => {
     // Re-render with the saved location and clear it
     rerender(
       <MusicConcertsTab
+        userId={7}
         data={{ ...BASE_ACCOUNT_DATA, location: SAVED_LOCATION }}
         csrfToken="csrf-concert-1"
         notify={notify}
@@ -222,7 +224,7 @@ describe('MusicConcertsTab and TrackseerrConcertsTab interactions', () => {
       'GET /api/account/trackseerr/location/search': () => errorResponse(502, 'Search is unavailable.'),
     });
     const { user } = renderWithProviders(
-      <MusicConcertsTab data={BASE_ACCOUNT_DATA} csrfToken="c" notify={vi.fn()} updateData={vi.fn()} />,
+      <MusicConcertsTab userId={7} data={BASE_ACCOUNT_DATA} csrfToken="c" notify={vi.fn()} updateData={vi.fn()} />,
     );
 
     await user.type(screen.getByLabelText('Search city or place'), 'Austin');
@@ -249,6 +251,7 @@ describe('MusicConcertsTab and TrackseerrConcertsTab interactions', () => {
     });
     const { user } = renderWithProviders(
       <MusicConcertsTab
+        userId={7}
         data={{ ...BASE_ACCOUNT_DATA, scrobbles }}
         csrfToken="c"
         notify={notify}

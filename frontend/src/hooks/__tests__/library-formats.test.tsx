@@ -1,7 +1,5 @@
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AudiobookItem, BookItem, LibraryFormatItem, LibraryFormatsResponse } from '@homelobby/shared';
-import { AudiobookDetailModal, BookDetailModal } from '../../components/media';
+import type { BookItem, LibraryFormatItem, LibraryFormatsResponse } from '@homelobby/shared';
 import { fetchLibraryFormats } from '../../services/libraryIndexApi';
 import {
   AUDIOBOOK_FORMAT,
@@ -30,23 +28,6 @@ const book: BookItem = {
   formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
 };
 
-const audiobook: AudiobookItem = {
-  id: 'ab-42',
-  libraryId: 'lib-1',
-  title: 'Project Hail Mary',
-  subtitle: null,
-  authors: ['Andy Weir'],
-  narrators: ['Ray Porter'],
-  seriesName: null,
-  publishedYear: '2021',
-  description: 'A lone astronaut must save Earth.',
-  genres: ['Sci-Fi'],
-  durationSeconds: 58200,
-  numChapters: 30,
-  addedAt: '2026-01-10T00:00:00.000Z',
-  coverUrl: '/api/audiobooks/ab-42/cover',
-  downloadUrl: '/api/audiobooks/ab-42/download',
-};
 
 describe('LibraryFormatsStore', () => {
   beforeEach(() => {
@@ -166,60 +147,6 @@ describe('LibraryFormatsStore', () => {
   });
 });
 
-describe('cross-format status without the other library loading', () => {
-  it('shows an audiobook-owned badge on an ebook card with no audiobook library loaded', async () => {
-    vi.useFakeTimers();
-    const store = new LibraryFormatsStore(
-      async () => response({ [book.title]: [AUDIOBOOK_FORMAT] }),
-      150,
-    );
-    store.request([book.title]);
-    const render = (): string => {
-      const lookup = createLibraryFormatsLookup(store, { [EBOOK_FORMAT]: [book.title] });
-      return renderToStaticMarkup(
-        <BookDetailModal
-          book={book}
-          onClose={vi.fn()}
-          csrfToken="csrf-1"
-          hasAudiobook={lookup.has(book.title, AUDIOBOOK_FORMAT)}
-          audiobookLookupPending={lookup.isPending(book.title, AUDIOBOOK_FORMAT)}
-        />,
-      );
-    };
-    const pending = render();
-    expect(pending).not.toContain('Request audiobook');
-    expect(pending).not.toContain('In audiobook library');
-
-    await vi.advanceTimersByTimeAsync(150);
-    const resolved = render();
-    expect(resolved).not.toContain('In audiobook library');
-    expect(resolved).not.toContain('Request audiobook');
-    vi.useRealTimers();
-  });
-
-  it('offers the request once the lookup resolves with no match, and hides it while pending', async () => {
-    vi.useFakeTimers();
-    const store = new LibraryFormatsStore(async () => response({ [audiobook.title]: [] }), 150);
-    store.request([audiobook.title]);
-    const render = (): string => {
-      const lookup = createLibraryFormatsLookup(store, {});
-      return renderToStaticMarkup(
-        <AudiobookDetailModal
-          item={audiobook}
-          onClose={vi.fn()}
-          csrfToken="csrf-1"
-          hasEbook={lookup.has(audiobook.title, EBOOK_FORMAT)}
-          ebookLookupPending={lookup.isPending(audiobook.title, EBOOK_FORMAT)}
-        />,
-      );
-    };
-    expect(render()).not.toContain('Request ebook');
-    await vi.advanceTimersByTimeAsync(150);
-    expect(render()).toMatch(/Request E-?book/i);
-    vi.useRealTimers();
-  });
-});
-
 describe('opening a detail for a title that is in no row', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -232,35 +159,21 @@ describe('opening a detail for a title that is in no row', () => {
     expect(lookup.has('Unlisted Book', AUDIOBOOK_FORMAT)).toBe(false);
   });
 
-  it('ensure() queues the lookup, hides the button while pending, and shows it after a no-match', async () => {
+  it('ensure() queues the lookup and settles it after a no-match', async () => {
     vi.useFakeTimers();
     const fetcher = vi.fn(async () => response({ [book.title]: [] }));
     const store = new LibraryFormatsStore(fetcher, 150);
     const listener = vi.fn();
     store.subscribe(listener);
     const lookup = createLibraryFormatsLookup(store, {});
-    const render = (): string => {
-      const current = createLibraryFormatsLookup(store, {});
-      return renderToStaticMarkup(
-        <BookDetailModal
-          book={book}
-          onClose={vi.fn()}
-          csrfToken="csrf-1"
-          hasAudiobook={current.has(book.title, AUDIOBOOK_FORMAT)}
-          audiobookLookupPending={current.isPending(book.title, AUDIOBOOK_FORMAT)}
-        />,
-      );
-    };
     lookup.ensure(book.title);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(lookup.isPending(book.title, AUDIOBOOK_FORMAT)).toBe(true);
-    expect(render()).not.toContain('Request audiobook');
 
     await vi.advanceTimersByTimeAsync(150);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(lookup.isPending(book.title, AUDIOBOOK_FORMAT)).toBe(false);
-    expect(render()).toContain('Request audiobook');
-    expect(render()).not.toContain('In audiobook library');
+    expect(lookup.has(book.title, AUDIOBOOK_FORMAT)).toBe(false);
   });
 });
 

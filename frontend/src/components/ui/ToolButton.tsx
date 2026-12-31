@@ -49,7 +49,10 @@ export function ToolButton({
   const shown = busy ? (busyLabel ?? label) : label;
   const sizeClass = iconOnly
     ? 'h-8 w-8 min-h-0 shrink-0 justify-center px-0'
-    : compact ? 'h-8 min-h-0 shrink-0 px-2 sm:px-2.5' : 'min-h-[40px] sm:min-h-0 px-2.5 py-1';
+    : compact
+      ? 'h-8 min-h-0 shrink-0 px-2 sm:px-2.5'
+      // 32px key like the toolbar refresh; the pseudo-element keeps a 40px touch target on phones.
+      : "h-8 min-h-0 px-2.5 after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] sm:after:hidden";
   return (
     <button
       type="button"

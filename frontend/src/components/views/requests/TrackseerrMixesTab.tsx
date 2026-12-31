@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, Loader2, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import {
   MUSIC_MIX_MAX_COUNT,
@@ -46,6 +47,11 @@ export interface TrackseerrMixesTabProps {
   readonly active: boolean;
   readonly csrfToken: string | null;
   readonly onOpenAccount?: () => void;
+  /**
+   * Where the Add mix key is drawn: the host page's own row, null until it is mounted.
+   * Left out, the key sits above the list.
+   */
+  readonly addSlot?: HTMLElement | null;
 }
 
 type MixPanel =
@@ -61,6 +67,7 @@ export function TrackseerrMixesTab({
   active,
   csrfToken,
   onOpenAccount,
+  addSlot,
 }: TrackseerrMixesTabProps): JSX.Element {
   const toast = useToast();
   const [mixes, setMixes] = useState<MusicMix[]>([]);
@@ -273,6 +280,15 @@ export function TrackseerrMixesTab({
   };
 
   const atLimit = mixes.length >= maxMixes;
+  const addKey = (
+    <ToolButton
+      variant="accent"
+      icon={<Plus />}
+      label="Add mix"
+      disabled={atLimit || !csrfToken}
+      onClick={() => setEditor({ open: true })}
+    />
+  );
 
   const renderRow = (mix: MusicMix): JSX.Element => {
     const busy = busyId === mix.id;
@@ -346,31 +362,24 @@ export function TrackseerrMixesTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
-            Mixes
-          </h2>
-          <p className="text-micro text-ink-secondary">
-            Mixes are playlists TrackSeerr builds from your listening, synced to Plex.
+      {addSlot === undefined ? (
+        <div className="flex justify-end">{addKey}</div>
+      ) : addSlot ? (
+        createPortal(addKey, addSlot)
+      ) : null}
+
+      <div>
+        <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
+          Mixes
+        </h2>
+        <p className="text-micro text-ink-secondary">
+          Mixes are playlists TrackSeerr builds from your listening, synced to Plex.
+        </p>
+        {atLimit && (
+          <p className="text-micro text-ink-muted">
+            Limit of {maxMixes} mixes reached. Delete one to add another.
           </p>
-        </div>
-        <div className="flex flex-col items-end gap-1">
-          <button
-            type="button"
-            onClick={() => setEditor({ open: true })}
-            disabled={atLimit || !csrfToken}
-            className="tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-micro text-amber disabled:opacity-50"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>New mix</span>
-          </button>
-          {atLimit && (
-            <p className="text-micro text-ink-muted">
-              Limit of {maxMixes} mixes reached. Delete one to add another.
-            </p>
-          )}
-        </div>
+        )}
       </div>
 
       {loadError && mixes.length === 0 && (

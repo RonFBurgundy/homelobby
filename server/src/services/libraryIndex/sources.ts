@@ -273,6 +273,8 @@ export function createMusicLibraryTitleSource(
             externalId: album.id,
             title: album.title,
             authors: album.artist ? [album.artist] : [],
+            ...(album.genres.length > 0 ? { genres: album.genres } : {}),
+            coverUrl: album.coverUrl,
             ...(album.musicBrainzId ? { refs: { musicbrainz: album.musicBrainzId } } : {}),
           };
         }

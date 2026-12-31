@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { useRef } from 'react';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   BookItem,
@@ -19,11 +19,29 @@ import {
 } from '../../../detail';
 import { createDetailOpeners } from '../../../discover/detailOpeners';
 import { FeaturesProvider } from '../../../features';
-import type { LibraryFormatsLookup } from '../../../hooks/useLibraryFormats';
+import { libraryFormatsStore, type LibraryFormatsLookup } from '../../../hooks/useLibraryFormats';
 import { useUnifiedSearch } from '../../../hooks/useUnifiedSearch';
-import { createDefaultSearchRegistry, type SearchProviderDeps } from '../../../search';
+import {
+  createDefaultSearchRegistry,
+  createSearchRegistry,
+  type SearchProvider,
+  type SearchProviderDeps,
+  type SearchRegistry,
+} from '../../../search';
 import { renderWithProviders, stubFetch } from '../../../test/dom';
 import { DiscoverSearchResults } from '../../views/DiscoverSearchResults';
+import { DiscoverWithTypeKeys, typeKey } from '../../../test/discoverKeys';
+
+const fakeSearch = vi.hoisted(() => ({ registry: null as unknown }));
+
+vi.mock('../../../search', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../search')>();
+  return {
+    ...actual,
+    getDefaultSearchRegistry: (): SearchRegistry =>
+      (fakeSearch.registry as SearchRegistry | null) ?? actual.getDefaultSearchRegistry(),
+  };
+});
 
 const AVAILABLE_FEATURES = new Set(['movies_tv', 'books', 'issues']);
 
@@ -252,5 +270,132 @@ describe('DiscoverSearchResults interactions', () => {
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByRole('heading', { level: 3, name: 'Dune: Part Two' })).toBeTruthy();
     expect(await within(dialog).findByRole('button', { name: 'Request movie' })).toBeTruthy();
+  });
+});
+
+const VIEW_FEATURES = new Set(['movies_tv', 'music', 'books', 'audiobooks']);
+
+function fakeProvider(id: string, domain: string, order: number, title: string): SearchProvider {
+  return {
+    id,
+    label: id,
+    domain,
+    order,
+    search: async () => [
+      {
+        id,
+        title,
+        providerId: id,
+        items: [title],
+        render: (ctx) => (
+          <button type="button" data-testid="fake-row">
+            {ctx.domainFilter === 'audiobooks' ? `${title} (audio)` : title}
+          </button>
+        ),
+      },
+    ],
+  };
+}
+
+function rowTitles(): string[] {
+  return screen.queryAllByTestId('fake-row').map((row) => row.textContent ?? '');
+}
+
+describe('one search bar on every Discover type', () => {
+  function renderView() {
+    const registry = createSearchRegistry();
+    registry.register(fakeProvider('fake-movies', 'media', 10, 'Movie row'));
+    registry.register(fakeProvider('fake-music', 'music', 20, 'Music row'));
+    registry.register(fakeProvider('fake-books', 'books', 30, 'Book row'));
+    fakeSearch.registry = registry;
+    const stub = stubFetch({
+      'GET /api/requests/media/home': { configured: true, rows: [] },
+      'GET /api/requests/media/genres/movie': { configured: true, mediaType: 'movie', genres: [] },
+      'GET /api/account/discover-layout': { rows: [] },
+    });
+    const rendered = renderWithProviders(
+      <FeaturesProvider available={VIEW_FEATURES}>
+        <TitleActionsProvider
+          csrfToken="csrf-1"
+          userId={1}
+          username="alice"
+          isAdmin={false}
+          navigate={vi.fn()}
+          initialSavedItems={[]}
+          initialQuotas={[]}
+          skipFetch
+        >
+          <DiscoverWithTypeKeys
+            active={true}
+            isAdmin={false}
+            csrfToken="csrf-1"
+            userId={1}
+            username="alice"
+            availableFeatures={VIEW_FEATURES}
+            onNavigate={vi.fn()}
+          />
+        </TitleActionsProvider>
+      </FeaturesProvider>,
+    );
+    return { ...rendered, ...stub };
+  }
+
+  async function typeQuery(user: ReturnType<typeof renderView>['user']): Promise<void> {
+    await user.type(screen.getByRole('searchbox'), 'dune');
+    await screen.findAllByTestId('fake-row');
+  }
+
+  afterEach(async () => {
+    cleanup();
+    fakeSearch.registry = null;
+    await libraryFormatsStore.flush();
+    vi.unstubAllGlobals();
+  });
+
+  it('music chip: a movie query still shows movie results, after the music row', async () => {
+    const { user } = renderView();
+
+    await user.click(typeKey('Music'));
+    await typeQuery(user);
+
+    expect(rowTitles()).toEqual(['Music row', 'Movie row', 'Book row']);
+    expect(screen.getByRole('button', { name: /^All \(/ }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('movies chip: typing replaces the movie feed with unified results', async () => {
+    const { user, calls } = renderView();
+
+    await user.click(typeKey('Movies'));
+    await typeQuery(user);
+
+    expect(rowTitles()).toEqual(['Movie row', 'Music row', 'Book row']);
+    expect(
+      calls.some((c) => c.path === '/api/requests/media/discover' && c.url.includes('query=')),
+    ).toBe(false);
+
+    const [clearInBox] = screen.getAllByRole('button', { name: 'Clear search' });
+    if (!clearInBox) throw new Error('No clear button');
+    await user.click(clearInBox);
+    expect(rowTitles()).toEqual([]);
+  });
+
+  it('category chip still narrows, and changing page type resets it to All', async () => {
+    const { user } = renderView();
+
+    await typeQuery(user);
+    await user.click(screen.getByRole('button', { name: /^Books \(/ }));
+    expect(rowTitles()).toEqual(['Book row']);
+
+    await user.click(typeKey('Music'));
+    expect(rowTitles()).toEqual(['Music row', 'Movie row', 'Book row']);
+  });
+
+  it('audiobooks chip: results still render in audiobook terms without hiding others', async () => {
+    const { user } = renderView();
+
+    await user.click(typeKey('Audiobooks'));
+    await typeQuery(user);
+
+    expect(rowTitles()).toEqual(['Movie row (audio)', 'Music row (audio)', 'Book row (audio)']);
   });
 });

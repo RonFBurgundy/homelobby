@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { LogOut, Menu, X } from 'lucide-react';
 import type { AccountSection } from '../views/AccountView';
 import type { HealthResponse } from '@homelobby/shared';
+import { DiscoverTypeKeys, type DiscoverFilterKey } from './DiscoverTypeKeys';
 import type { PageDef, PageGroup } from '../../pages/types';
 import { prefetchPage } from '../../pages/lazy';
 import { NotificationBell, NotificationPollProvider } from './NotificationBell';
@@ -14,8 +15,8 @@ export type NavGroup = PageGroup;
 /** What the menus render: a registered page. */
 export type NavItemConfig = PageDef;
 
-/** Past this many media pages the desktop bar scrolls inside itself instead of overflowing. */
-const DESKTOP_BAR_FIT = 5;
+/** The page the type keys stand in for. */
+const DISCOVER_PAGE_ID = 'discover';
 
 export interface HeaderProps {
   appName: string;
@@ -24,6 +25,11 @@ export interface HeaderProps {
   username: string;
   role: 'admin' | 'user';
   navItems: ReadonlyArray<NavItemConfig>;
+  /** Discover type keys; empty when the viewer has no Discover page. */
+  discoverFilters: ReadonlyArray<DiscoverFilterKey>;
+  /** The lit type key, or null away from Discover. */
+  activeDiscoverFilter: string | null;
+  onDiscoverFilterChange: (filter: string) => void;
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
   isMenuOpen: boolean;
@@ -50,6 +56,9 @@ export function Header({
   username,
   role,
   navItems,
+  discoverFilters,
+  activeDiscoverFilter,
+  onDiscoverFilterChange,
   activeTab,
   onTabChange,
   isMenuOpen,
@@ -65,8 +74,22 @@ export function Header({
 }: HeaderProps): JSX.Element {
   const [logoFailed, setLogoFailed] = useState<boolean>(false);
   const menuItems = navItems.filter((item) => !item.hiddenFromMenu);
-  const mediaItems = menuItems.filter((item) => item.group === 'media');
-  const mobileItems = menuItems.filter((item) => item.mobile === true);
+  const hasTypeKeys = discoverFilters.length > 0;
+  // The type keys stand in for the Discover page key.
+  const pageItems = menuItems.filter(
+    (item) => item.group === 'media' && !(hasTypeKeys && item.id === DISCOVER_PAGE_ID),
+  );
+  // Phones give the whole bay to the type keys; other pages are reached through the menu.
+  const mobileItems = hasTypeKeys ? [] : menuItems.filter((item) => item.mobile === true);
+
+  const typeKeys = (sizeClass: string): JSX.Element => (
+    <DiscoverTypeKeys
+      filters={discoverFilters}
+      active={activeDiscoverFilter}
+      onChange={onDiscoverFilterChange}
+      sizeClass={sizeClass}
+    />
+  );
 
   useEffect(() => {
     setLogoFailed(false);
@@ -152,11 +175,15 @@ export function Header({
         {/* Desktop Transport Bay (media-first pages) */}
         <nav aria-label="Primary navigation" className="hidden min-w-0 items-center md:flex">
           <div
-            className={`tape-transport-bay items-center gap-1 p-1 ${mediaItems.length > 0 ? 'flex' : 'hidden'} ${
-              mediaItems.length > DESKTOP_BAR_FIT ? 'max-w-full overflow-x-auto' : ''
+            className={`tape-transport-bay max-w-full items-center gap-1 overflow-x-auto p-1 ${
+              hasTypeKeys || pageItems.length > 0 ? 'flex' : 'hidden'
             }`}
           >
-            {mediaItems.map((item) => {
+            {typeKeys('px-3')}
+            {hasTypeKeys && pageItems.length > 0 && (
+              <span className="mx-1 h-5 w-px shrink-0 bg-line" aria-hidden="true" />
+            )}
+            {pageItems.map((item) => {
               const engaged = activeTab === item.id;
               return (
                 <button
@@ -173,20 +200,24 @@ export function Header({
                     void prefetchPage(item.id);
                   }}
                   title={item.label}
-                  className="tape-deck-btn h-9 px-3 text-xs"
+                  className="tape-deck-btn h-9 shrink-0 px-3"
                 >
                   {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
                   <item.icon className="h-4 w-4" aria-hidden="true" />
-                  <span className="hidden lg:inline">{item.label}</span>
                 </button>
               );
             })}
           </div>
         </nav>
 
-        {/* Mobile Transport Bay (4 primary icon-only keys) */}
+        {/* Mobile Transport Bay (icon-only keys; scrolls sideways when they outgrow the screen) */}
         <nav aria-label="Primary navigation" className="flex min-w-0 flex-1 justify-center md:hidden">
-          <div className={`tape-transport-bay items-center gap-1 p-[2px] ${mobileItems.length > 0 ? 'flex' : 'hidden'}`}>
+          <div
+            className={`tape-transport-bay max-w-full items-center gap-1 overflow-x-auto p-[2px] ${
+              hasTypeKeys || mobileItems.length > 0 ? 'flex' : 'hidden'
+            }`}
+          >
+            {typeKeys('w-9 p-0')}
             {mobileItems.map((item) => {
               const engaged = activeTab === item.id;
               return (

@@ -305,7 +305,7 @@ describe('SettingsView', () => {
 describe('ServicesView for an admin', () => {
   it('has no Manage button', () => {
     const html = renderToStaticMarkup(<ServicesView isAdmin csrfToken="t" userId={1} />);
-    expect(html).toContain('aria-label="Filter services"');
+    expect(html).toContain('aria-label="Search services"');
     expect(html).not.toContain('Manage');
     expect(html).not.toContain('Back to Launchpad');
   });

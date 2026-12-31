@@ -55,6 +55,12 @@ export interface ViewerRequestTarget {
   readonly mediaType: string;
   /** Every id the title is known by (a route id and the id upstream resolved it to). */
   readonly externalIds: readonly string[];
+  /**
+   * Fallback for titles known only by name (library items); a source that can match by name may
+   * use it.
+   */
+  readonly title?: string;
+  readonly authors?: readonly string[];
 }
 
 export interface ViewerRequestContext {

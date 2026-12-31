@@ -77,6 +77,7 @@ function bookDiscoverItem(id: string): BookDiscoverItem {
     seriesName: null,
     seriesPosition: null,
     provider: 'hardcover',
+    genres: [],
   };
 }
 

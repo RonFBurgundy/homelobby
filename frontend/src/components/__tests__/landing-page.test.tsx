@@ -11,7 +11,7 @@ import {
 } from '../../navigation';
 import { resetLayersForTests } from '../../navigation/layers';
 
-const BOOKS: NavRoute = { tab: 'books', filter: 'all' };
+const REQUESTS: NavRoute = { tab: 'requests', filter: 'all' };
 
 let win: FakeWindow;
 
@@ -35,11 +35,11 @@ describe('opening without a page in the URL', () => {
     initHistory('');
     const listener = vi.fn();
     const off = subscribe(listener);
-    applyLanding(BOOKS);
+    applyLanding(REQUESTS);
     off();
     expect(win.historyLength()).toBe(1);
     expect(win.pushSpy).not.toHaveBeenCalled();
-    expect(win.currentHash()).toBe('#/books');
+    expect(win.currentHash()).toBe('#/requests');
     expect(win.currentState()).toEqual({ hl: 'home' });
     expect(listener).toHaveBeenCalledTimes(1);
   });
@@ -50,7 +50,7 @@ describe('opening without a page in the URL', () => {
     const listener = vi.fn();
     const off = subscribe(listener);
     const replaceCalls = win.replaceSpy.mock.calls.length;
-    applyLanding(BOOKS);
+    applyLanding(REQUESTS);
     off();
     expect(win.currentHash()).toBe('#/status');
     expect(win.replaceSpy.mock.calls.length).toBe(replaceCalls);
@@ -60,13 +60,13 @@ describe('opening without a page in the URL', () => {
   it('navigating from the landing page pushes, and Back returns to it', async () => {
     win = installFakeWindow('');
     initHistory('');
-    setHomeRoute(BOOKS);
-    applyLanding(BOOKS);
+    setHomeRoute(REQUESTS);
+    applyLanding(REQUESTS);
     navigate({ tab: 'status', filter: 'all' });
     expect(win.historyLength()).toBe(2);
-    navigate(BOOKS);
+    navigate(REQUESTS);
     await win.flush();
-    expect(win.currentHash()).toBe('#/books');
+    expect(win.currentHash()).toBe('#/requests');
     expect(win.historyLength()).toBe(2);
   });
 });
@@ -82,8 +82,8 @@ describe('a deep link', () => {
     window.history.back();
     await win.flush();
     expect(win.currentHash()).toBe('');
-    applyLanding(BOOKS);
-    expect(win.currentHash()).toBe('#/books');
+    applyLanding(REQUESTS);
+    expect(win.currentHash()).toBe('#/requests');
     expect(win.historyLength()).toBe(2);
   });
 

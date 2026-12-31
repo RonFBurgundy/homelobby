@@ -5,6 +5,7 @@ import type { IssueProviderInfo, IssueSummary } from '@homelobby/shared';
 import { FeaturesProvider } from '../../../../features';
 import { renderWithProviders, stubFetch, type FetchRoutes } from '../../../../test/dom';
 import { IssuesView } from '../../../views/IssuesView';
+import { pick } from '../../../../test/viewOptions';
 
 const CAPS = { create: true, threads: true, comment: true, setStatus: true, unread: false };
 
@@ -97,16 +98,16 @@ afterEach(() => {
 });
 
 describe('IssuesView', () => {
-  it('filter tabs narrow the list by domain', async () => {
+  it('filter pills in the eye narrow the list by domain', async () => {
     stubFetch(routes());
     const { user } = renderIssues();
     await screen.findByText('The Matrix');
 
-    await user.click(screen.getByRole('tab', { name: 'Music' }));
+    await pick(user, 'Music');
     expect(screen.getByText('Discovery')).toBeTruthy();
     expect(screen.queryByText('The Matrix')).toBeNull();
 
-    await user.click(screen.getByRole('tab', { name: 'All' }));
+    await pick(user, 'All');
     expect(screen.getByText('The Matrix')).toBeTruthy();
   });
 
@@ -248,7 +249,7 @@ describe('IssuesView', () => {
     await screen.findByText('The Matrix');
 
     await user.click(screen.getByRole('button', { name: 'Report an issue' }));
-    await user.type(await screen.findByLabelText('Search Movies & TV'), 'matrix');
+    await user.type(await screen.findByLabelText('Search titles'), 'matrix');
     await user.click(await screen.findByRole('button', { name: 'Report Matrix Reloaded' }));
 
     await user.type(await screen.findByLabelText('Issue details'), 'No sound at all');

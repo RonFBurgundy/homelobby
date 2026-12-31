@@ -16,7 +16,14 @@ import {
 } from '../../../hooks';
 import { keepInView, safeHref } from '../../../lib';
 import { fetchAccountSummary } from '../../../services/accountApi';
-import { ConfirmButton, OnboardingBanner, ViewToolbar, useToast } from '../../../components/ui';
+import {
+  ConfirmButton,
+  OnboardingBanner,
+  TabStrip,
+  ToolButton,
+  ViewToolbar,
+  useToast,
+} from '../../../components/ui';
 import { consumeRequestsFocus } from '../../../navigation/requestsFocus';
 import { AddPlaylistModal } from './AddPlaylistModal';
 import { PlexPlaylistsGroup } from './PlexPlaylistsGroup';
@@ -40,10 +47,14 @@ export interface TrackseerrRequestsPanelProps {
   readonly csrfToken: string | null;
   readonly userId: number | null;
   readonly onOpenAccount?: () => void;
+  /** Which sub-tabs this instance offers; all by default. */
+  readonly tabs?: ReadonlyArray<PanelTab>;
 }
 
+type PanelTab = Extract<TrackseerrSubTab, 'playlists' | 'mixes' | 'concerts'>;
+
 const SUB_TABS: ReadonlyArray<{
-  readonly id: Extract<TrackseerrSubTab, 'playlists' | 'mixes' | 'concerts'>;
+  readonly id: PanelTab;
   readonly label: string;
 }> = [
   { id: 'playlists', label: 'Playlists' },
@@ -116,7 +127,6 @@ function MusicPlaylistsSection({
   playlistTracks,
   playlistTracksTotals,
   playlistTracksLoading,
-  trackseerrUrl,
   requestingId,
   onSelectPlaylist,
   onTogglePlaylist,
@@ -132,7 +142,6 @@ function MusicPlaylistsSection({
   readonly playlistTracks: MusicPlaylistTrack[];
   readonly playlistTracksTotals: PlaylistTracksTotals | null;
   readonly playlistTracksLoading: boolean;
-  readonly trackseerrUrl: string | null;
   readonly requestingId: string | null;
   readonly onSelectPlaylist: (id: string) => void;
   readonly onTogglePlaylist: (playlistId: string, enabled: boolean) => Promise<void>;
@@ -211,25 +220,9 @@ function MusicPlaylistsSection({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-          Synced Playlists ({playlists.length})
-        </h2>
-        {(() => {
-          const safeTrackseerrUrl = safeHref(trackseerrUrl);
-          return safeTrackseerrUrl ? (
-            <a
-              href={safeTrackseerrUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="tape-deck-btn h-8 px-2.5 text-micro text-amber"
-            >
-              <span>Open in TrackSeerr</span>
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            </a>
-          ) : null;
-        })()}
-      </div>
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+        Synced Playlists ({playlists.length})
+      </h2>
 
       {loading && playlists.length === 0 ? (
         <div
@@ -412,10 +405,15 @@ export function TrackseerrRequestsPanel({
   csrfToken,
   userId,
   onOpenAccount,
+  tabs,
 }: TrackseerrRequestsPanelProps): JSX.Element {
+  const subTabs = tabs ? SUB_TABS.filter((tab) => tabs.includes(tab.id)) : SUB_TABS;
+  const offersPlaylists = subTabs.some((tab) => tab.id === 'playlists');
   const toast = useToast();
   const state = useTrackseerrRequests(active, csrfToken, userId);
   const [addPlaylistOpen, setAddPlaylistOpen] = useState<boolean>(false);
+  // Where the Mixes tab draws its Add key, in this page's own row.
+  const [addMixSlot, setAddMixSlot] = useState<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const lastErrorRef = useRef<string | null>(null);
 
@@ -423,7 +421,7 @@ export function TrackseerrRequestsPanel({
   const stateRef = useRef(state);
   stateRef.current = state;
   useEffect(() => {
-    if (!active) {
+    if (!active || !offersPlaylists) {
       return;
     }
     const focus = consumeRequestsFocus('music');
@@ -435,10 +433,10 @@ export function TrackseerrRequestsPanel({
     if (focus.itemId !== undefined && current.selectedPlaylistId !== focus.itemId) {
       current.selectPlaylist(focus.itemId);
     }
-  }, [active]);
+  }, [active, offersPlaylists]);
 
-  const activeTab =
-    state.subTab === 'concerts' ? 'concerts' : state.subTab === 'mixes' ? 'mixes' : 'playlists';
+  const activeTab: PanelTab =
+    subTabs.find((tab) => tab.id === state.subTab)?.id ?? subTabs[0]?.id ?? 'playlists';
   const refreshing =
     state.loading || state.requestsLoading || state.playlistsLoading || state.accountLoading;
   const showInitialPlaylistsError =
@@ -446,6 +444,8 @@ export function TrackseerrRequestsPanel({
     activeTab === 'playlists' &&
     state.playlists.length === 0 &&
     !state.playlistsLoading;
+
+  const trackseerrHref = safeHref(state.trackseerrUrl);
 
   useEffect(() => {
     if (state.playlistFeedback) {
@@ -472,47 +472,52 @@ export function TrackseerrRequestsPanel({
       <div className="shrink-0 empty:hidden [&:not(:empty)]:pb-3">
         <OnboardingBanner placement="music" csrfToken={csrfToken} />
       </div>
-      <div className="shrink-0 pb-4">
+      <div className="shrink-0 pb-4 empty:hidden">
         <ViewToolbar
-        left={
-          <nav
-            aria-label="TrackSeerr sections"
-            className="tape-transport-bay flex min-w-0 items-center gap-1 overflow-x-auto"
-          >
-            {SUB_TABS.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  data-active={isActive ? 'true' : 'false'}
-                  onClick={() => state.setSubTab(tab.id)}
-                  className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-                >
-                  {isActive && <span className="tape-deck-indicator" aria-hidden="true" />}
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        }
-        right={
-          activeTab === 'playlists' && state.configured !== false ? (
-            <button
-              type="button"
-              onClick={() => setAddPlaylistOpen(true)}
-              className="tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-micro text-amber"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Add playlist</span>
-            </button>
-          ) : undefined
-        }
-        onRefresh={state.refresh}
-        refreshing={refreshing}
-        refreshLabel="Refresh music"
-      />
+          onRefresh={state.refresh}
+          refreshing={refreshing}
+          refreshLabel="Refresh music"
+        />
       </div>
+
+      {/* Not filters: these switch what the page is, so they stay out of the eye. */}
+      {state.configured !== false && (
+        <div className="flex shrink-0 items-center gap-2 pb-3">
+          {subTabs.length > 1 && (
+            <div className="min-w-0 flex-1">
+              <TabStrip
+                items={subTabs}
+                activeId={activeTab}
+                onSelect={(id) => state.setSubTab(id as PanelTab)}
+                ariaLabel="TrackSeerr sections"
+              />
+            </div>
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {activeTab === 'playlists' && (
+              <ToolButton
+                variant="accent"
+                icon={<Plus />}
+                label="Add playlist"
+                onClick={() => setAddPlaylistOpen(true)}
+              />
+            )}
+            {activeTab === 'mixes' && <div ref={setAddMixSlot} className="flex empty:hidden" />}
+            {trackseerrHref && (
+              <a
+                href={trackseerrHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open in TrackSeerr"
+                title="Open in TrackSeerr"
+                className="tape-deck-btn inline-flex h-8 w-8 shrink-0 items-center justify-center text-ink-secondary hover:text-amber"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto">
       {showInitialPlaylistsError && state.error && (
@@ -535,7 +540,6 @@ export function TrackseerrRequestsPanel({
           playlistTracks={state.playlistTracks}
           playlistTracksTotals={state.playlistTracksTotals}
           playlistTracksLoading={state.playlistTracksLoading}
-          trackseerrUrl={state.trackseerrUrl}
           requestingId={state.requestingId}
           onSelectPlaylist={state.selectPlaylist}
           onTogglePlaylist={state.togglePlaylist}
@@ -551,6 +555,7 @@ export function TrackseerrRequestsPanel({
           active={active && activeTab === 'mixes'}
           csrfToken={csrfToken}
           onOpenAccount={onOpenAccount}
+          addSlot={addMixSlot}
         />
       ) : (
         <TrackseerrConcertsTab

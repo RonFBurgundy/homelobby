@@ -69,6 +69,7 @@ const sampleEpisode: RecentPodcastEpisode = {
   sourceId: 'audiobookshelf',
   podcastId: 'pod-1',
   podcastTitle: 'Hardcore History',
+  genres: [],
   title: 'Twilight of the Aesir',
   description: 'Viking age.',
   publishedAt: '2026-02-15T12:00:00.000Z',
@@ -127,11 +128,10 @@ describe('recent comics and podcast episodes API clients', () => {
 });
 
 describe('Comics Genres and Saved tabs + save toggles', () => {
-  it('renders All, Genres, and Saved tabs in ComicsView', () => {
+  it('keeps All, Genres, and Saved behind the eye in ComicsView', () => {
     const allHtml = renderToStaticMarkup(<ComicsView />);
-    expect(allHtml).toContain('>All<');
-    expect(allHtml).toContain('>Genres<');
-    expect(allHtml).toContain('Saved (0)');
+    expect(allHtml).toContain('aria-label="View options"');
+    expect(allHtml).not.toContain('Saved (0)');
 
     const genresHtml = renderToStaticMarkup(<ComicsView initialTab="genres" />);
     expect(genresHtml).toContain('No comic genres indexed yet.');
@@ -260,11 +260,10 @@ describe('Comics Genres and Saved tabs + save toggles', () => {
 });
 
 describe('Podcasts Genres and Saved tabs + save toggles', () => {
-  it('renders All, Genres, and Saved tabs in PodcastsView', () => {
+  it('keeps All, Genres, and Saved behind the eye in PodcastsView', () => {
     const allHtml = renderToStaticMarkup(<PodcastsView />);
-    expect(allHtml).toContain('>All<');
-    expect(allHtml).toContain('>Genres<');
-    expect(allHtml).toContain('Saved (0)');
+    expect(allHtml).toContain('aria-label="View options"');
+    expect(allHtml).not.toContain('Saved (0)');
 
     const genresHtml = renderToStaticMarkup(<PodcastsView initialTab="genres" />);
     expect(genresHtml).toContain('No podcast genres indexed yet.');

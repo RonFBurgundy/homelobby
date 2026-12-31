@@ -222,7 +222,7 @@ describe('IssueThreadPanel', () => {
 });
 
 describe('ReportTargetPicker', () => {
-  it('switches tabs, searches media, resolves TV season/episode descriptor, and picks it', async () => {
+  it('searches from the one input, resolves TV season/episode descriptor, and picks it', async () => {
     const onPick = vi.fn();
     const onClose = vi.fn();
     const { calls } = stubFetch({
@@ -284,11 +284,8 @@ describe('ReportTargetPicker', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Type a title to find it.')).toBeTruthy();
 
-    await user.click(within(dialog).getByRole('tab', { name: 'Music' }));
-    expect(within(dialog).getByLabelText('Search Music')).toBeTruthy();
-    await user.click(within(dialog).getByRole('tab', { name: 'Movies & TV' }));
-
-    await user.type(within(dialog).getByLabelText('Search Movies & TV'), 'severance');
+    expect(within(dialog).queryByRole('tab')).toBeNull();
+    await user.type(within(dialog).getByLabelText('Search titles'), 'severance');
     expect(await within(dialog).findByText('Severance')).toBeTruthy();
     expect(within(dialog).getByText('Not in the library yet')).toBeTruthy();
     expect(
@@ -367,13 +364,13 @@ describe('ReportTargetPicker', () => {
       </FeaturesProvider>,
     );
 
-    const searchInput = screen.getAllByLabelText('Search Movies & TV')[0]!;
+    const searchInput = screen.getByLabelText('Search titles');
     await user.type(searchInput, 'none');
     expect(await screen.findByText('No matches.')).toBeTruthy();
 
     await user.clear(searchInput);
     await user.type(searchInput, 'boom');
-    expect((await screen.findByRole('alert')).textContent).toBe('Search is unavailable right now.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Movies & TV search is unavailable right now.');
 
     await user.clear(searchInput);
     await user.type(searchInput, 'ok');

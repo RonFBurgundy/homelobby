@@ -15,6 +15,7 @@ import {
 import { AudiobooksView } from '../../../views/AudiobooksView';
 import { BooksView } from '../../../views/BooksView';
 import { ComicsView } from '../../../views/ComicsView';
+import { openViewOptions, pick } from '../../../../test/viewOptions';
 
 const FEATURES = new Set<string>([
   FEATURE_IDS.books,
@@ -222,13 +223,14 @@ describe('saved lists stay in sync with the title window', () => {
       };
 
       await clickInWindow(save);
-      await user.click(await screen.findByRole('button', { name: 'Saved (1)' }));
+      await pick(user, 'Saved (1)');
       expect(await screen.findByRole('button', { name: card })).toBeTruthy();
       expect(savedReads(calls)).toBe(1);
 
       await clickInWindow('Remove from saved');
       await waitFor(() => expect(screen.queryByRole('button', { name: card })).toBeNull());
-      expect(screen.queryByRole('button', { name: 'Saved (1)' })).toBeNull();
+      const tabs = await openViewOptions(user);
+      expect(within(tabs).queryByRole('button', { name: 'Saved (1)' })).toBeNull();
       expect(savedReads(calls)).toBe(1);
     },
   );
@@ -241,7 +243,7 @@ describe('saved lists stay in sync with the title window', () => {
     });
     const { user } = renderWithProviders(inProvider(comics.page()));
 
-    await user.click(await screen.findByRole('button', { name: 'Saved (0)' }));
+    await pick(user, 'Saved (0)');
 
     const alerts = await screen.findAllByRole('alert');
     expect(alerts.some((a) => a.textContent?.includes('Saved list unavailable'))).toBe(true);

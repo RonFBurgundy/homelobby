@@ -10,6 +10,20 @@ import {
   useLibraryFormats,
   type LibraryFormatsLookup,
 } from '../../hooks';
+import {
+  NothingMatches,
+  activeGenre,
+  collectGenres,
+  filterRows,
+  genreGroup,
+  matchesGenre,
+  libraryOnly,
+  matchesSource,
+  sourceGroup,
+  useFeedFilters,
+  type FeedFilters,
+  type FeedEye,
+} from '../feedFilters';
 import type {
   DiscoverLoadStep,
   FilterViewContext,
@@ -68,6 +82,7 @@ export interface AudiobooksDiscoverState {
   readonly newAudiobooks: AudiobookItem[];
   /** Audiobook ownership: locally loaded titles merged with the server library index. */
   readonly libraryFormats: LibraryFormatsLookup;
+  readonly filters: FeedFilters;
 }
 
 export function useAudiobooksDiscover(): AudiobooksDiscoverState {
@@ -100,7 +115,9 @@ export function useAudiobooksDiscover(): AudiobooksDiscoverState {
   );
   const libraryFormats = useLibraryFormats({ titles: lookupTitles, local: localFormatTitles });
 
-  return { load, configured: audiobooksConfigured, newAudiobooks, libraryFormats };
+  const filters = useFeedFilters();
+
+  return { load, configured: audiobooksConfigured, newAudiobooks, libraryFormats, filters };
 }
 
 export interface AudiobooksFilterViewArgs extends FilterViewContext {
@@ -109,6 +126,61 @@ export interface AudiobooksFilterViewArgs extends FilterViewContext {
   readonly openAudiobook: (item: AudiobookItem) => void;
   readonly openDiscoverBook: (book: BookDiscoverItem) => void;
   readonly onNavigate: (tab: string) => void;
+}
+
+/**
+ * The Audiobooks tab under its source and genre filters; "in my library" means the audiobook is
+ * owned. Genre pills come from the discovery items; library rows match on their own genres.
+ */
+export function filterAudiobooksFeed(
+  audiobooks: AudiobooksDiscoverState,
+  rows: readonly BookDiscoverRow[],
+) {
+  // Without a connected library there is nothing to split by.
+  const source = audiobooks.configured ? audiobooks.filters.source : 'all';
+  const options = collectGenres(
+    rows.flatMap((row) => row.items),
+    (book) => book.genres,
+  );
+  const genre = activeGenre(audiobooks.filters.genre, options);
+  return {
+    source,
+    options,
+    genre,
+    discoverRows:
+      source === 'all' && genre === null
+        ? rows
+        : filterRows(
+            rows,
+            (book: BookDiscoverItem) =>
+              matchesGenre(book.genres, genre) &&
+              (source === 'all' ||
+                matchesSource(
+                  audiobooks.libraryFormats.has(book.title, AUDIOBOOK_FORMAT, book.authors),
+                  source,
+                )),
+          ),
+    newAudiobooks: libraryOnly(audiobooks.newAudiobooks, source).filter((item) =>
+      matchesGenre(item.genres, genre),
+    ),
+  };
+}
+
+/** The Audiobooks tab's eye: nothing to offer when the tab has nothing to show. */
+export function audiobooksFeedEye(
+  audiobooks: AudiobooksDiscoverState,
+  rows: readonly BookDiscoverRow[],
+  loading: boolean,
+): FeedEye {
+  if (audiobooks.newAudiobooks.length === 0 && rows.length === 0) return { loading, groups: [] };
+  const feed = filterAudiobooksFeed(audiobooks, rows);
+  return {
+    loading,
+    groups: [
+      genreGroup(feed.options, feed.genre, audiobooks.filters.setGenre),
+      audiobooks.configured ? sourceGroup(feed.source, audiobooks.filters.setSource) : null,
+    ],
+  };
 }
 
 /** The Audiobooks filter tab body. */
@@ -122,23 +194,26 @@ export function renderAudiobooksFilterView({
   registerRowRef,
   renderFilteredRecent,
 }: AudiobooksFilterViewArgs): JSX.Element {
-  const {
-    configured: audiobooksConfigured,
-    newAudiobooks,
-    libraryFormats,
-  } = audiobooks;
+  const { configured: audiobooksConfigured, libraryFormats } = audiobooks;
+  const feed = filterAudiobooksFeed(audiobooks, audiobookTabDiscoverRows);
+  const { newAudiobooks, discoverRows } = feed;
+  const filteredOut =
+    (feed.source !== 'all' || feed.genre !== null) &&
+    discoverRows.length === 0 &&
+    !(audiobooksConfigured && newAudiobooks.length > 0);
   return (
     !audiobooksConfigured && audiobookTabDiscoverRows.length === 0 ? (
       <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
         Audiobookshelf and book discovery are not configured.
       </div>
-    ) : newAudiobooks.length === 0 && audiobookTabDiscoverRows.length === 0 ? (
+    ) : audiobooks.newAudiobooks.length === 0 && audiobookTabDiscoverRows.length === 0 ? (
       <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
         No audiobooks or discovery rows available yet.
       </div>
     ) : (
       <div className="space-y-8 pb-6">
         {renderFilteredRecent()}
+        {filteredOut && <NothingMatches onClear={audiobooks.filters.clear} />}
         {audiobooksConfigured && newAudiobooks.length > 0 && (
           <FeedRowFrame
             rowKey="audiobooks-tab-new"
@@ -164,7 +239,7 @@ export function renderAudiobooksFilterView({
           </FeedRowFrame>
         )}
 
-        {audiobookTabDiscoverRows.map((row) => {
+        {discoverRows.map((row) => {
           const rowKey = `audiobooks-discover-${row.key}`;
           return (
             <FeedRowFrame

@@ -69,7 +69,7 @@ describe('TrackseerrMixesTab and MixEditorModal', () => {
     const { user } = renderMixes();
     await screen.findByText('Monday finds');
 
-    await user.click(screen.getByRole('button', { name: 'New mix' }));
+    await user.click(screen.getByRole('button', { name: 'Add mix' }));
     const dialog = await screen.findByRole('dialog');
     await user.selectOptions(within(dialog).getByLabelText('Type'), 'artist_radio');
     await user.type(within(dialog).getByLabelText('Seed artist'), 'Air');
@@ -99,7 +99,7 @@ describe('TrackseerrMixesTab and MixEditorModal', () => {
     });
     const { user } = renderMixes();
     await screen.findByText('Monday finds');
-    await user.click(screen.getByRole('button', { name: 'New mix' }));
+    await user.click(screen.getByRole('button', { name: 'Add mix' }));
     await user.click(await screen.findByRole('button', { name: 'Create mix' }));
 
     expect((await screen.findByRole('alert')).textContent).toBe(

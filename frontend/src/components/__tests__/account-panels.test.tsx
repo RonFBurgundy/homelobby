@@ -331,7 +331,7 @@ describe('built-in panels', () => {
 
   it('Music tab says TrackSeerr is not configured when it sent nothing, and the gateway-user note when asked', () => {
     const tab = (data: unknown): string =>
-      renderToStaticMarkup(<MusicConcertsTab data={data} csrfToken={null} notify={() => undefined} updateData={() => undefined} />);
+      renderToStaticMarkup(<MusicConcertsTab userId={7} data={data} csrfToken={null} notify={() => undefined} updateData={() => undefined} />);
     expect(tab(undefined)).toContain('TrackSeerr is not configured on this server.');
     expect(tab({ ...trackseerrData, requiresUserAuth: true })).toContain(
       'Per-user TrackSeerr scrobbling and concert location settings require a non-admin Plex gateway user.',
