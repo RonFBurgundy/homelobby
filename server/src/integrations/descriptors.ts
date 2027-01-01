@@ -16,6 +16,7 @@ import { createMusicArtistPersonSource } from '../services/people/sources/musicA
 import { createUptimeKumaUptimeSource } from '../services/status/uptimeKuma.js';
 import { createLibraryIndexMediaAvailabilitySource } from '../services/mediaAvailability/libraryIndexSource.js';
 import { createBookDiscoverClient, type BookDiscoverProvider } from '../providers/bookDiscover.js';
+import { sharedHardcoverLimiter } from '../lib/hardcoverLimiter.js';
 import {
   testAudiobookshelf,
   testAudioBookRequest,
@@ -663,7 +664,7 @@ export const shelfmarkDescriptor: IntegrationDescriptor<BookToolsProvider> = {
   ],
   create({ config, logger, overrides }) {
     const bookMetadata = overrides.bookMetadata ?? createBookMetadataClient({ config, logger });
-    const bookDiscover = overrides.bookDiscover ?? createBookDiscoverClient({ config });
+    const bookDiscover = overrides.bookDiscover ?? createBookDiscoverClient({ config, hardcoverLimiter: sharedHardcoverLimiter });
     return {
       provider: { bookMetadata, bookDiscover },
       summaries: () => [

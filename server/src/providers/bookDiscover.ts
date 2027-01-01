@@ -4,6 +4,7 @@ import type {
   BookDiscoverRow,
 } from '@homelobby/shared';
 import type { AppConfig } from '../config.js';
+import { passthroughHardcoverLimiter, type HardcoverLimiter } from '../lib/hardcoverLimiter.js';
 import { hardcoverGenres, openLibraryGenres } from './bookGenres.js';
 
 const HARDCOVER_GRAPHQL_URL = 'https://api.hardcover.app/v1/graphql';
@@ -29,6 +30,7 @@ export interface CreateBookDiscoverClientOptions {
   readonly fetchImpl?: typeof fetch;
   readonly logger?: BookDiscoverLogger;
   readonly now?: () => number;
+  readonly hardcoverLimiter?: HardcoverLimiter;
 }
 
 export interface BookDiscoverProvider {
@@ -399,6 +401,7 @@ export function createBookDiscoverClient(
   const { config, logger } = options;
   const fetchFn = options.fetchImpl ?? fetch;
   const nowFn = options.now ?? (() => Date.now());
+  const limiter = options.hardcoverLimiter ?? passthroughHardcoverLimiter;
   const canRequest = config.shelfmarkUrl.trim().length > 0;
 
   let cachedResponse: BookDiscoverResponse | null = null;
@@ -410,16 +413,18 @@ export function createBookDiscoverClient(
     query: string,
   ): Promise<RawHardcoverGraphqlResponse['data']> {
     const authHeader = token.startsWith('Bearer ') ? token : `Bearer ${token}`;
-    const response = await fetchFn(HARDCOVER_GRAPHQL_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Authorization: authHeader,
-      },
-      body: JSON.stringify({ query }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    const response = await limiter.run(() =>
+      fetchFn(HARDCOVER_GRAPHQL_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: authHeader,
+        },
+        body: JSON.stringify({ query }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }),
+    );
 
     if (!response.ok) {
       throw new Error(`Hardcover GraphQL returned HTTP ${response.status}`);

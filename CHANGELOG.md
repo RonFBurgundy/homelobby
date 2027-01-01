@@ -63,6 +63,7 @@ heading becomes the version and date.
 
 ### Fixed
 
+- Book and author lookups from Hardcover are spaced out and retried after a rate-limit reply, so a burst at startup no longer falls back to Open Library.
 - Setup steps on the Stats page only list services this server offers. Comic, podcast, audiobook player and e-reader steps no longer show when those aren't set up.
 - Watchlist and saved activity now shows on the Stats page for everyone, including people whose watchlist syncs to Plex, and server totals are no longer capped per person.
 - Watched and requested totals on the Stats page are exact for Tautulli, Seerr, Ombi and book requests instead of counting only each person's recent history.

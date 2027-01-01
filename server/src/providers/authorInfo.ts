@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AppConfig } from '../config.js';
+import { passthroughHardcoverLimiter, type HardcoverLimiter } from '../lib/hardcoverLimiter.js';
 import { authorMatchKey } from './authorNames.js';
 
 const HARDCOVER_GRAPHQL_URL = 'https://api.hardcover.app/v1/graphql';
@@ -87,6 +88,7 @@ export interface CreateAuthorInfoClientOptions {
   readonly fetchImpl?: typeof fetch;
   readonly log: AuthorInfoLogger;
   readonly now?: () => number;
+  readonly hardcoverLimiter?: HardcoverLimiter;
 }
 
 const optionalText = z.string().nullish().catch(null);
@@ -238,6 +240,7 @@ export function createAuthorInfoClient(options: CreateAuthorInfoClientOptions): 
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? Date.now;
   const token = config.hardcoverApiToken.trim();
+  const limiter = options.hardcoverLimiter ?? passthroughHardcoverLimiter;
 
   const searchCache = new Map<string, { value: AuthorSearchHit[]; expiresAt: number }>();
   const authorCache = new Map<string, { value: AuthorProfile | null; expiresAt: number }>();
@@ -269,17 +272,19 @@ export function createAuthorInfoClient(options: CreateAuthorInfoClientOptions): 
   }
 
   async function postHardcover(query: string, variables: Record<string, string>): Promise<unknown> {
-    const response = await fetchImpl(HARDCOVER_GRAPHQL_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}`,
-      },
-      body: JSON.stringify({ query, variables }),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    const response = await limiter.run(() =>
+      fetchImpl(HARDCOVER_GRAPHQL_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}`,
+        },
+        body: JSON.stringify({ query, variables }),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }),
+    );
     if (!response.ok) {
       throw new Error(`Hardcover GraphQL returned HTTP ${response.status}`);
     }

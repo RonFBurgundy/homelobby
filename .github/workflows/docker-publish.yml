@@ -152,6 +152,8 @@ jobs:
             type=raw,value=main,enable=${{ steps.ctx.outputs.is_main == 'true' }}
             type=raw,value=dev,enable=${{ steps.ctx.outputs.is_dev == 'true' }}
             type=raw,value=dev-${{ steps.ctx.outputs.short }},enable=${{ steps.ctx.outputs.is_dev == 'true' }}
+          labels: |
+            org.opencontainers.image.revision=${{ steps.ctx.outputs.sha }}
 
       - name: Release version guard
         if: startsWith(github.ref, 'refs/tags/v')

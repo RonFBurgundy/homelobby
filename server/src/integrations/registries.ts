@@ -8,6 +8,7 @@ import { createBannerRegistry } from '../services/banners/index.js';
 import type { BannerRegistryLogger } from '../services/banners/registry.js';
 import { createAuthProviderRegistry } from '../services/auth/registry.js';
 import { createAuthorInfoClient } from '../providers/authorInfo.js';
+import { sharedHardcoverLimiter } from '../lib/hardcoverLimiter.js';
 import { createPersonSourceRegistry } from '../services/people/registry.js';
 import { createBookAuthorPersonSource } from '../services/people/sources/bookAuthors.js';
 import { createNarratorPersonSource } from '../services/people/sources/narrators.js';
@@ -130,6 +131,7 @@ function registerCoreBookAuthors(registries: CapabilityRegistries, shared: Capab
         config: core.config,
         fetchImpl: core.fetchFor?.('book-authors') ?? ((input, init) => fetch(input, init)),
         log: core.logger,
+        hardcoverLimiter: sharedHardcoverLimiter,
       }),
       log: core.logger,
       features: core.features,
