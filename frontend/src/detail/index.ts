@@ -14,10 +14,18 @@ export {
 } from './host';
 export { createDefaultDetailRegistry, type DefaultDetailDeps } from './providers';
 export {
+  createPeopleProvider,
+  PersonDetailModal,
+  type PersonDetailModalProps,
+} from './peopleProvider';
+export {
   audiobookIdRef,
   audiobookRef,
   bookIdRef,
   bookRef,
+  bookSeriesRef,
+  DEFAULT_AUDIOBOOK_SOURCE_ID,
+  DEFAULT_EBOOK_SOURCE_ID,
   comicIdRef,
   comicRef,
   discoverBookRef,
@@ -27,7 +35,9 @@ export {
   musicLibraryArtistIdRef,
   musicLibraryArtistRef,
   musicLibraryArtistRefFromAlbum,
+  concertRef,
   musicRef,
+  personRef,
   podcastEpisodeRef,
   podcastIdRef,
   podcastRef,
@@ -37,6 +47,7 @@ export {
   requestItemIdRef,
   requestTrackRef,
   seerrRef,
+  splitPersonNames,
 } from './refs';
 export {
   createDefaultRecentRequestRefRegistry,

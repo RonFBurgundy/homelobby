@@ -3,19 +3,25 @@ import { ArrowLeft, RefreshCw } from 'lucide-react';
 import type {
   CreateMusicRequest,
   FavoriteArtist,
+  LibraryFormatItem,
   MusicDiscoveryItem,
   MusicDiscoveryRow,
   MusicForMeSetup,
 } from '@homelobby/shared';
+import { FEATURE_IDS } from '@homelobby/shared';
 import { FeedRowFrame, useToast } from '../../components/ui';
+import { formatRoute, parseRoute, subscribe } from '../../navigation';
 import { MusicTasteMapView } from '../../components/music/tasteMap/MusicTasteMapSection';
 import {
-  readMusicViewPreference,
   resolveMusicViewMode,
-  writeMusicViewPreference,
   type MusicViewMode,
 } from '../../components/music/tasteMap/musicViewMode';
-import { MusicCoverCard, SeeMoreCard, resolveMusicDetailTarget } from '../../components/media';
+import {
+  MusicCoverCard,
+  SeeMoreCard,
+  musicFeedbackName,
+  resolveMusicDetailTarget,
+} from '../../components/media';
 import {
   appendRowPage,
   MUSIC_ROW_PAGE_SIZE,
@@ -48,6 +54,22 @@ import {
   refreshMusicForMe,
 } from '../../services/trackseerrApi';
 import { registerOnboardingFlow } from '../../onboarding';
+import { useFeatureAvailable } from '../../features';
+import {
+  NothingMatches,
+  activeGenre,
+  collectGenres,
+  filterRows,
+  genreGroup,
+  matchesGenre,
+  matchesSource,
+  sourceGroup,
+  useFeedFilters,
+  type FeedFilterOption,
+  type FeedFilters,
+  type FeedEye,
+  type FeedSource,
+} from '../feedFilters';
 import type {
   DiscoverLoadStep,
   FilterViewContext,
@@ -168,10 +190,26 @@ const TASTE_MAP_PREFETCH_WINDOW = '365d' as const;
 /** Format id the server index reports for connected music libraries. */
 export const MUSIC_FORMAT = 'music';
 
-/** An album whose title and artist a connected music library holds; other item kinds are not looked up. */
+/**
+ * What to ask the library index about a discovery item. Libraries are indexed per album, so a track
+ * is asked about through its album. Null when there is nothing to ask (a track with no album title,
+ * an item with no artist): such items count as not in the library.
+ */
+export function musicLibraryQuery(item: MusicDiscoveryItem): LibraryFormatItem | null {
+  if (item.itemType === 'artist') {
+    const name = musicFeedbackName(item);
+    return name.length > 0 ? { title: name, kind: 'artist' } : null;
+  }
+  const title = (item.itemType === 'album' ? item.title : (item.album ?? '')).trim();
+  if (title.length === 0 || item.artist.trim().length === 0) return null;
+  return { title, authors: [item.artist] };
+}
+
+/** Whether a connected music library holds the item: its album, or for an artist any album of theirs. */
 export function isInMusicLibrary(item: MusicDiscoveryItem, formats: LibraryFormatsLookup | undefined): boolean {
-  if (!formats || item.itemType !== 'album' || item.artist.trim().length === 0) return false;
-  return formats.has(item.title, MUSIC_FORMAT, [item.artist]);
+  const query = musicLibraryQuery(item);
+  if (!formats || !query) return false;
+  return formats.has(query.title, MUSIC_FORMAT, query.authors, query.kind);
 }
 
 export function buildMusicRows(
@@ -230,6 +268,30 @@ export function buildMusicRows(
   return entries;
 }
 
+/** The Music tab's rows under its genre and source filters. */
+export function filterMusicFeed(
+  music: Pick<MusicDiscoverState, 'allMusicRows' | 'filters' | 'hasLibrary' | 'libraryFormats'>,
+): {
+  readonly options: FeedFilterOption[];
+  readonly genre: string | null;
+  readonly source: FeedSource;
+  readonly rows: readonly MusicDiscoveryRow[];
+  readonly matches: (item: MusicDiscoveryItem) => boolean;
+} {
+  const { allMusicRows, filters, hasLibrary, libraryFormats } = music;
+  const options = collectGenres(
+    allMusicRows.flatMap((row) => row.items),
+    (item) => item.genres,
+  );
+  const genre = activeGenre(filters.genre, options);
+  const source = hasLibrary ? filters.source : 'all';
+  const matches = (item: MusicDiscoveryItem): boolean =>
+    matchesGenre(item.genres, genre) && matchesSource(isInMusicLibrary(item, libraryFormats), source);
+  const rows =
+    genre === null && source === 'all' ? allMusicRows : filterRows(allMusicRows, matches);
+  return { options, genre, source, rows, matches };
+}
+
 export interface ArtistPickerState {
   readonly open: boolean;
   readonly initial: FavoriteArtist[];
@@ -242,6 +304,19 @@ export interface ArtistPickerState {
   readonly onFinished: (message: string) => void;
 }
 
+/** The Music tab's eye: nothing to offer while unconfigured or on the taste map. */
+export function musicFeedEye(music: MusicDiscoverState, loading: boolean): FeedEye {
+  if (loading || !music.configured || music.viewMode === 'map') return { loading, groups: [] };
+  const feed = filterMusicFeed(music);
+  return {
+    loading,
+    groups: [
+      genreGroup(feed.options, feed.genre, music.filters.setGenre),
+      music.hasLibrary ? sourceGroup(feed.source, music.filters.setSource) : null,
+    ],
+  };
+}
+
 /** A short status line under the feed banner, e.g. the effect of a "More like" tap. */
 export interface MusicNotice {
   readonly message: string;
@@ -250,6 +325,8 @@ export interface MusicNotice {
 }
 
 const LB_PROMPT_DISMISSED_KEY = 'homelobby.discover.lbPromptDismissed';
+
+const LEGACY_VIEW_KEY = 'homelobby.discover.music.view';
 
 function lbPromptKey(userId: number | null): string {
   return `${LB_PROMPT_DISMISSED_KEY}.${userId ?? 'anon'}`;
@@ -269,6 +346,9 @@ export interface MusicDiscoverState {
   readonly load: DiscoverLoadStep<MusicDiscoverLoadResult>;
   readonly configured: boolean;
   readonly allMusicRows: MusicDiscoveryRow[];
+  readonly filters: FeedFilters;
+  /** A music library is connected, so picks can be split by what it holds. */
+  readonly hasLibrary: boolean;
   readonly topMusicRows: MusicDiscoveryRow[];
   readonly loadMoreMusicRow: (key: string) => Promise<void>;
   readonly expandedMusicRow: MusicDiscoveryRow | null;
@@ -285,11 +365,12 @@ export interface MusicDiscoverState {
   readonly taste: MusicCardTaste | null;
   /** Setup banner for the top of the feed; null when there is nothing to show. Transient notices are toasts. */
   readonly feedBanner: JSX.Element | null;
-  /** Number of taste sources; the Rows/Map switch needs at least one. */
+  /** Number of taste sources; the Map key needs at least one. */
   readonly tasteSourceCount: number;
-  /** Rows, or Map when the saved choice is Map and a taste source exists. */
+  /** True once the taste source lookup finished. */
+  readonly tasteReady: boolean;
+  /** Rows, or Map while the Map key is on and a taste source exists. */
   readonly viewMode: MusicViewMode;
-  readonly tuning: { readonly open: boolean; readonly setOpen: (open: boolean) => void };
   readonly setViewMode: (mode: MusicViewMode) => void;
   /** Patches a requested music discovery item in place without triggering a full Discover reload. */
   readonly patchItemRequested: (item: MusicDiscoveryItem) => void;
@@ -313,6 +394,8 @@ export function useMusicDiscover(
 
   // Music filter expanded row + refresh picks
   const [expandedMusicRowKey, setExpandedMusicRowKey] = useState<string | null>(null);
+  const filters = useFeedFilters();
+  const hasLibrary = useFeatureAvailable(FEATURE_IDS.musicLibrary);
   const [refreshingPicks, setRefreshingPicks] = useState<boolean>(false);
   const [onboardingRefreshKey, setOnboardingRefreshKey] = useState<number>(0);
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
@@ -329,12 +412,40 @@ export function useMusicDiscover(
   const tasteSources = useTasteSources();
   const tasteAvailable = tasteSources.sourceId !== null;
   const { artists: hiddenArtists, genres: hiddenGenres } = useTasteHidden(userId, tasteAvailable);
-  const [tuningOpen, setTuningOpen] = useState<boolean>(false);
-  const [preferredView, setPreferredView] = useState<MusicViewMode>(readMusicViewPreference);
+  const [preferredView, setViewMode] = useState<MusicViewMode>('rows');
   const viewMode = resolveMusicViewMode(tasteSources.sources.length, preferredView, tasteSources.ready);
-  const setViewMode = useCallback((mode: MusicViewMode): void => {
-    setPreferredView(mode);
-    writeMusicViewPreference(mode);
+  // Music always opens on the rows: leaving the filter closes the map.
+  useEffect(() => {
+    if (!musicFilterActive) setViewMode('rows');
+  }, [musicFilterActive]);
+  // So does the header Music key tapped again, and opening one of Music's own pages.
+  useEffect(() => {
+    const currentRoute = (): string => formatRoute(parseRoute(window.location.hash));
+    let last = currentRoute();
+    const follow = (reselect: boolean): void => {
+      const next = currentRoute();
+      const route = parseRoute(next);
+      if (route.filter === 'music' && (route.section !== undefined || (reselect && next === last))) {
+        setViewMode('rows');
+      }
+      last = next;
+    };
+    // A tap on the key already lit is announced without the address changing; Back never is.
+    const unsubscribe = subscribe(() => follow(true));
+    const onPop = (): void => follow(false);
+    window.addEventListener('popstate', onPop);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('popstate', onPop);
+    };
+  }, []);
+  // Earlier builds remembered the chosen view; drop what they left behind.
+  useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_VIEW_KEY);
+    } catch (err: unknown) {
+      console.warn('Could not clear the old Music view setting', err instanceof Error ? err.message : err);
+    }
   }, []);
   const tasteSourceCount = tasteSources.sources.length;
   // Warm the map while the Music tab is open so the first Map tap is instant.
@@ -611,9 +722,7 @@ export function useMusicDiscover(
   const lookupItems = useMemo(
     () =>
       allMusicRows.flatMap((row) =>
-        row.items
-          .filter((item) => item.itemType === 'album' && item.artist.trim().length > 0)
-          .map((item) => ({ title: item.title, authors: [item.artist] })),
+        row.items.map(musicLibraryQuery).filter((query) => query !== null),
       ),
     [allMusicRows],
   );
@@ -667,6 +776,8 @@ export function useMusicDiscover(
     load,
     configured: musicConfigured,
     allMusicRows,
+    filters,
+    hasLibrary,
     topMusicRows,
     loadMoreMusicRow,
     expandedMusicRow,
@@ -689,9 +800,9 @@ export function useMusicDiscover(
     taste,
     feedBanner,
     tasteSourceCount: tasteSources.sources.length,
+    tasteReady: tasteSources.ready,
     viewMode,
     setViewMode,
-    tuning: { open: tuningOpen, setOpen: setTuningOpen },
     patchItemRequested,
     patchCustomItemRequested,
     patchDetailRequested,
@@ -714,6 +825,7 @@ export function renderMusicFilterView({
   focusedKey,
   registerRowRef,
   renderFilteredRecent,
+  extraRows,
   onboardingBanner,
 }: MusicFilterViewArgs): JSX.Element {
   const {
@@ -733,10 +845,16 @@ export function renderMusicFilterView({
   if (musicConfigured && viewMode === 'map') {
     return <MusicTasteMapView csrfToken={csrfToken} userId={userId} openMusicDetail={openMusicDetail} />;
   }
+  const feed = filterMusicFeed(music);
+  const expandedItems = expandedMusicRow?.items.filter(feed.matches) ?? [];
+  const nothingMatches = <NothingMatches onClear={music.filters.clear} />;
   return (
     !musicConfigured ? (
-      <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
-        TrackSeerr music discovery is not configured.
+      <div className="space-y-6 pb-6">
+        {extraRows}
+        <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
+          TrackSeerr music discovery is not configured.
+        </div>
       </div>
     ) : expandedMusicRow ? (
       <div className="space-y-4 pb-6">
@@ -753,8 +871,9 @@ export function renderMusicFilterView({
             {expandedMusicRow.title}
           </h2>
         </div>
+        {expandedItems.length === 0 && nothingMatches}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-          {expandedMusicRow.items.map((item) => {
+          {expandedItems.map((item) => {
             const target = resolveMusicDetailTarget(item);
             return (
               <MusicCoverCard
@@ -779,6 +898,7 @@ export function renderMusicFilterView({
         {feedBanner}
         {onboardingBanner}
         {renderFilteredRecent()}
+        {extraRows}
         <div className="flex items-center justify-between gap-2">
           <p className="font-mono text-micro uppercase tracking-wider text-ink-secondary">
             Personalized TrackSeerr picks
@@ -796,7 +916,8 @@ export function renderMusicFilterView({
             Refresh picks
           </button>
         </div>
-        {allMusicRows.map((row) => {
+        {allMusicRows.length > 0 && feed.rows.length === 0 && nothingMatches}
+        {feed.rows.map((row) => {
           const rowKey = `music-tab-${row.key}`;
           return (
             <FeedRowFrame

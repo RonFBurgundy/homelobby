@@ -30,6 +30,7 @@ export function toComicSeries(sourceId: string, series: KomgaSeries): ComicSerie
 
 export function toComicBook(sourceId: string, seriesId: string, book: KomgaBook): ComicBook {
   const base = `${seriesBase(sourceId, seriesId)}/books/${encodeURIComponent(book.id)}`;
+  const downloadParams = new URLSearchParams({ title: book.title });
   return {
     id: book.id,
     title: book.title,
@@ -38,7 +39,7 @@ export function toComicBook(sourceId: string, seriesId: string, book: KomgaBook)
     sizeBytes: book.sizeBytes,
     fileType: book.fileType,
     coverUrl: `${base}/cover`,
-    downloadUrl: `${base}/download`,
+    downloadUrl: `${base}/download?${downloadParams.toString()}`,
   };
 }
 

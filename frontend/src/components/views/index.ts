@@ -4,6 +4,7 @@ export { AdminServicesPanel, type AdminServicesPanelProps } from './AdminService
 export { AdminUpgradesPanel, type AdminUpgradesPanelProps } from './AdminUpgradesPanel';
 export { AudiobooksView, type AudiobooksViewProps } from './AudiobooksView';
 export { PodcastsView } from './PodcastsView';
+export { WatchlistView, type WatchlistViewProps } from './WatchlistView';
 export { ComicsView } from './ComicsView';
 export { MusicLibraryView } from './MusicLibraryView';
 export { BooksView, type BooksViewProps } from './BooksView';

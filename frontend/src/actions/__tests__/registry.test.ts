@@ -343,6 +343,8 @@ describe('reportIssueAdapter', () => {
     imageUrl: null,
     status: 'available',
     requestedBy: 'alice',
+    canCancel: false,
+    cancelRemovesRecordOnly: false,
     createdAt: '2026-01-01T00:00:00Z',
     group: null,
     book: null,
@@ -375,7 +377,7 @@ describe('reportIssueAdapter', () => {
 
     expect(resolveReportIssueTarget(seerrMediaActionTarget(sampleSeerrMovie)).descriptor).toEqual({
       provider: 'seerr',
-      target: { kind: 'movie', id: '42', title: 'The Matrix' },
+      target: { kind: 'movie', id: '603', title: 'The Matrix' },
     });
 
     expect(

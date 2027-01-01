@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { TasteMap, TasteMapArtist } from '@homelobby/shared';
 import type { UseTasteMapReturn } from '../../hooks/useTasteMap';
 import { ReportIssueModal } from '../media/ReportIssueModal';
-import { TasteTuningModal } from '../music/TasteTuningModal';
 import { TasteMapPanel } from '../music/tasteMap/TasteMapPanel';
 
 describe('calm-modals static invariants', () => {
@@ -33,14 +32,6 @@ describe('calm-modals static invariants', () => {
     expect(html).toContain('min-h-[1.25rem]');
     expect(html).not.toContain('role="alert"');
     expect(html).not.toContain('role="status"');
-  });
-
-  it('TasteTuningModal renders without a top alert banner on initial open', () => {
-    const html = renderToStaticMarkup(
-      <TasteTuningModal open csrfToken="csrf" userId={1} onClose={vi.fn()} />,
-    );
-    expect(html).toContain('Tune your picks');
-    expect(html).not.toContain('role="alert"');
   });
 
   it('TasteMapPanel floats the keyboard artist list as an absolute overlay and omits inline notice text', () => {

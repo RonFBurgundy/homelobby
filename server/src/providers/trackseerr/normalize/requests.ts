@@ -7,6 +7,7 @@ export interface RawTrackseerrRequest {
   readonly title?: string;
   readonly artist?: string | null;
   readonly album?: string | null;
+  readonly foreign_id?: string | null;
   readonly cover_url?: string | null;
   readonly status?: string | null;
   readonly current_quality?: string | null;

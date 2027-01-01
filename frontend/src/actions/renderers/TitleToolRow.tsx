@@ -94,9 +94,14 @@ export function TitleToolRow({
           {hasPrimaryRow ? (
             <div data-tool-row="primary" className="flex flex-wrap items-center gap-2">
               {rows.request !== null ? (
-                <SplitActionButton model={rows.request} ctx={context} quotas={context.quotas} />
+                <SplitActionButton
+                  key="request"
+                  model={rows.request}
+                  ctx={context}
+                  quotas={context.quotas}
+                />
               ) : rows.consume !== null ? (
-                <SplitActionButton model={rows.consume} ctx={context} />
+                <SplitActionButton key="consume" model={rows.consume} ctx={context} />
               ) : null}
             </div>
           ) : null}

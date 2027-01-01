@@ -1,7 +1,8 @@
-import { createElement, useId, useState } from 'react';
+import { createElement, useEffect, useId, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { safeHref } from '../../lib';
 import {
+  ConfirmButton,
   OverflowMenu,
   STATUS_TONE_CLASSES,
   StatusChip,
@@ -113,17 +114,19 @@ export interface WindowToolRowsModel {
   readonly tools: readonly TitleActionItem[];
 }
 
-function actionToMenuItem(
+export function actionToMenuItem(
   item: TitleActionItem,
   ctx: Pick<TitleActionContext, 'toast'>,
 ): OverflowMenuItem {
   const Icon = item.icon;
   return {
-    key: item.id,
+    key: item.menuKey ?? item.id,
     label: item.label,
-    title: item.ariaLabel ?? item.label,
+    title: item.description ?? item.ariaLabel ?? item.label,
     icon: createElement(Icon, { className: 'h-3.5 w-3.5' }),
     variant: item.variant ?? 'default',
+    ...(item.confirm ? { confirm: true } : {}),
+    ...(item.confirmLabel !== undefined ? { confirmLabel: item.confirmLabel } : {}),
     disabled: item.availability.state === 'disabled' || Boolean(item.busy),
     onSelect: () => {
       if (item.href !== undefined) {
@@ -136,9 +139,25 @@ function actionToMenuItem(
           }
         }
       }
+      if (item.confirm) {
+        return executeTitleAction(item, ctx);
+      }
       runTitleAction(item, ctx);
+      return undefined;
     },
   };
+}
+
+/** A confirming action keeps the two-tap step on every sub entry, matching `ActionControl`. */
+function subMenuItems(item: TitleActionItem): readonly OverflowMenuItem[] {
+  const subs = item.menuItems ?? [];
+  if (!item.confirm) {
+    return subs;
+  }
+  return subs.map((sub) => {
+    const confirmLabel = sub.confirmLabel ?? item.confirmLabel;
+    return { ...sub, confirm: true, ...(confirmLabel !== undefined ? { confirmLabel } : {}) };
+  });
 }
 
 function collapseSplitGroup(
@@ -151,37 +170,40 @@ function collapseSplitGroup(
     return null;
   }
   const ordered = orderByPriorityThenRank(items);
-  const enabled = ordered.filter((item) => item.availability.state === 'enabled');
-  if (enabled.length === 0) {
+  // A pending item keeps its place, so the buttons do not move when its answer arrives.
+  const slotted = ordered.filter((item) => item.availability.state === 'enabled' || item.pending);
+  if (slotted.length === 0) {
     const firstDisabled = ordered.find((item) => item.availability.state === 'disabled');
     if (!firstDisabled) {
       return null;
     }
-    return { group, primary: firstDisabled, menuItems: [], menuLabel };
+    return { group, primary: firstDisabled, menuItems: subMenuItems(firstDisabled), menuLabel };
   }
 
-  let primary = enabled[0]!;
+  let primary = slotted[0]!;
   const menuItems: OverflowMenuItem[] = [];
 
   if (primary.menuItems && primary.menuItems.length > 0) {
     if (primary.onRun === undefined && primary.href === undefined && primary.menuItems.length > 1) {
-      const [firstSub, ...restSubs] = primary.menuItems;
+      const [firstSub, ...restSubs] = subMenuItems(primary);
       const { menuItems: _droppedMenu, ...primaryRest } = primary;
       primary = {
         ...primaryRest,
         label: firstSub!.label,
         ariaLabel: firstSub!.label,
         onRun: firstSub!.onSelect,
+        confirm: Boolean(firstSub!.confirm),
+        confirmLabel: firstSub!.confirmLabel,
       };
       menuItems.push(...restSubs);
     } else {
-      menuItems.push(...primary.menuItems);
+      menuItems.push(...subMenuItems(primary));
     }
   }
 
-  for (const extra of enabled.slice(1)) {
+  for (const extra of slotted.slice(1)) {
     if (extra.menuItems && extra.menuItems.length > 0) {
-      menuItems.push(...extra.menuItems);
+      menuItems.push(...subMenuItems(extra));
     } else {
       menuItems.push(actionToMenuItem(extra, ctx));
     }
@@ -264,24 +286,42 @@ export function errorMessageFrom(err: unknown, fallback: string): string {
   return fallback;
 }
 
-/** Runs a command action's `onRun` and routes sync throws or rejected Promises to `ctx.toast.error`. */
-export function runTitleAction(
+/** Runs a command action's `onRun`, routing errors to `ctx.toast.error` and rethrowing for confirm buttons. */
+export function executeTitleAction(
   item: TitleActionItem,
   ctx: Pick<TitleActionContext, 'toast'>,
-): void {
+): Promise<void> | void {
   if (!item.onRun || item.availability.state !== 'enabled' || item.busy) {
-    return;
+    return undefined;
   }
   const fallback = `Unable to complete ${item.label.toLowerCase()}.`;
   try {
     const result = item.onRun();
     if (result instanceof Promise) {
-      void result.catch((err: unknown) => {
+      return result.catch((err: unknown) => {
         ctx.toast.error(errorMessageFrom(err, fallback));
+        throw err;
       });
     }
+    return undefined;
   } catch (err: unknown) {
     ctx.toast.error(errorMessageFrom(err, fallback));
+    throw err;
+  }
+}
+
+/** Runs a command action's `onRun` and routes sync throws or rejected Promises to `ctx.toast.error`. */
+export function runTitleAction(
+  item: TitleActionItem,
+  ctx: Pick<TitleActionContext, 'toast'>,
+): void {
+  try {
+    const result = executeTitleAction(item, ctx);
+    if (result instanceof Promise) {
+      void result.catch(() => undefined);
+    }
+  } catch {
+    // Error already reported to ctx.toast.error by executeTitleAction.
   }
 }
 
@@ -329,6 +369,10 @@ export function SplitActionButton({ model, ctx, quotas }: SplitActionButtonProps
   const activeClass = primary.active ? ' border-amber/60 text-amber' : '';
   const splitLeftClass = hasMenu ? ' rounded-r-none' : '';
   const mainTogglesMenu = hasMenu && primary.onRun === undefined && primary.href === undefined;
+  // The menu only closes itself when nothing is left to own it.
+  useEffect(() => {
+    if (!hasMenu) setMenuOpen(false);
+  }, [hasMenu]);
   const quotaBadge =
     primary.quota && quotas ? formatLimitedQuota(primary.quota, quotas) : null;
   const quotaSuffix =
@@ -342,7 +386,7 @@ export function SplitActionButton({ model, ctx, quotas }: SplitActionButtonProps
     ) : null;
 
   let mainControl: JSX.Element;
-  let effectiveReason = disabledReason;
+  let effectiveReason = disabledReason ?? primary.description;
 
   if (primary.href !== undefined) {
     const resolvedHref = safeHref(primary.href);
@@ -391,6 +435,33 @@ export function SplitActionButton({ model, ctx, quotas }: SplitActionButtonProps
         </a>
       );
     }
+  } else if (primary.confirm && !mainTogglesMenu) {
+    const PrimaryIcon = primary.icon;
+    mainControl = (
+      <ConfirmButton
+        ref={primary.buttonRef}
+        disabled={isDisabled}
+        busy={isBusy}
+        busyLabel={primary.label}
+        variant={variant}
+        size="md"
+        title={effectiveReason}
+        ariaLabel={ariaLabel}
+        ariaDescribedBy={effectiveReason ? reasonId : undefined}
+        confirmLabel={primary.confirmLabel ?? 'Are you sure?'}
+        onConfirm={() => executeTitleAction(primary, ctx)}
+        className={`tape-deck-btn inline-flex h-9 items-center gap-1.5 px-3 text-xs disabled:opacity-50 ${VARIANT_CLASSES[variant]}${activeClass}${splitLeftClass}`}
+      >
+        <span
+          className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5"
+          aria-hidden="true"
+        >
+          <PrimaryIcon className="h-3.5 w-3.5" />
+        </span>
+        <span>{primary.label}</span>
+        {quotaSuffix}
+      </ConfirmButton>
+    );
   } else {
     mainControl = (
       <button
@@ -434,7 +505,7 @@ export function SplitActionButton({ model, ctx, quotas }: SplitActionButtonProps
           items={menuItems}
           triggerVariant="caret"
           allowSingleItemMenu
-          disabled={isBusy}
+          disabled={isBusy && !primary.pending}
           open={menuOpen}
           onOpenChange={setMenuOpen}
           triggerClassName={`rounded-l-none -ml-px ${VARIANT_CLASSES[variant]}${activeClass}`}
@@ -460,6 +531,125 @@ export interface ActionControlProps {
   readonly iconSize?: 'sm' | 'md';
   /** Show text label at all viewport widths (used in `TitleFormatActions`). */
   readonly showLabelAlways?: boolean;
+}
+
+interface ConfirmActionButtonProps {
+  readonly icon: JSX.Element;
+  readonly label: string;
+  readonly ariaLabel: string;
+  readonly confirmLabel: string;
+  readonly variant: ToolButtonVariant;
+  readonly disabled: boolean;
+  readonly busy: boolean;
+  readonly title?: string;
+  readonly ariaDescribedBy?: string;
+  readonly compact: boolean;
+  readonly iconOnly: boolean;
+  readonly iconSize: 'sm' | 'md';
+  readonly showLabelAlways: boolean;
+  readonly activeClass: string;
+  readonly onConfirm: () => void | Promise<void>;
+}
+
+function ConfirmActionButton({
+  icon,
+  label,
+  ariaLabel,
+  confirmLabel,
+  variant,
+  disabled,
+  busy,
+  title,
+  ariaDescribedBy,
+  compact,
+  iconOnly,
+  iconSize,
+  showLabelAlways,
+  activeClass,
+  onConfirm,
+}: ConfirmActionButtonProps): JSX.Element {
+  const iconDimClass = iconSize === 'md' ? 'h-9 w-9' : 'h-8 w-8';
+  if (iconOnly) {
+    return (
+      <ConfirmButton
+        iconOnly
+        size={iconSize}
+        disabled={disabled}
+        busy={busy}
+        variant={variant}
+        title={title ?? ariaLabel}
+        ariaLabel={ariaLabel}
+        ariaDescribedBy={ariaDescribedBy}
+        confirmLabel={confirmLabel}
+        onConfirm={onConfirm}
+        className={`tape-deck-btn inline-flex ${iconDimClass} shrink-0 items-center justify-center px-0 disabled:opacity-50 ${VARIANT_CLASSES[variant]}${activeClass}`}
+      >
+        <span
+          className={`inline-flex shrink-0 items-center justify-center ${
+            iconSize === 'md'
+              ? 'h-4 w-4 [&>svg]:h-4 [&>svg]:w-4'
+              : 'h-3.5 w-3.5 [&>svg]:h-3.5 [&>svg]:w-3.5'
+          }`}
+          aria-hidden="true"
+        >
+          {icon}
+        </span>
+      </ConfirmButton>
+    );
+  }
+
+  if (showLabelAlways) {
+    return (
+      <ConfirmButton
+        size="md"
+        disabled={disabled}
+        busy={busy}
+        busyLabel={label}
+        variant={variant}
+        title={title}
+        ariaLabel={ariaLabel}
+        ariaDescribedBy={ariaDescribedBy}
+        confirmLabel={confirmLabel}
+        onConfirm={onConfirm}
+        className={`tape-deck-btn inline-flex h-9 items-center gap-1.5 px-3 text-xs disabled:opacity-50 ${VARIANT_CLASSES[variant]}${activeClass}`}
+      >
+        <span
+          className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5"
+          aria-hidden="true"
+        >
+          {icon}
+        </span>
+        <span>{label}</span>
+      </ConfirmButton>
+    );
+  }
+
+  const compactSizeClass = compact
+    ? 'h-8 min-h-0 shrink-0 px-2 sm:px-2.5'
+    : 'min-h-[40px] sm:min-h-0 px-2.5 py-1';
+  return (
+    <ConfirmButton
+      size={compact ? 'sm' : 'md'}
+      disabled={disabled}
+      busy={busy}
+      busyLabel={label}
+      variant={variant}
+      title={title}
+      ariaLabel={ariaLabel}
+      ariaDescribedBy={ariaDescribedBy}
+      confirmLabel={confirmLabel}
+      onConfirm={onConfirm}
+      className={`tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 ${compactSizeClass} ${VARIANT_CLASSES[variant]}${activeClass}`}
+    >
+      <span
+        className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5"
+        aria-hidden="true"
+      >
+        {icon}
+      </span>
+      <span className="hidden sm:inline">{label}</span>
+    </ConfirmButton>
+  );
 }
 
 /**
@@ -491,6 +681,30 @@ export function ActionControl({
         {item.menuItems.map((sub) => {
           const subDisabled = isDisabled || isBusy || Boolean(sub.disabled);
           const subTitle = disabledReason ?? sub.title ?? sub.label;
+          const needsConfirm = Boolean(sub.confirm || item.confirm);
+          const subVariant = sub.variant ?? variant;
+          if (needsConfirm) {
+            return (
+              <ConfirmActionButton
+                key={sub.key}
+                icon={<>{sub.icon ?? <ActionIcon item={item} />}</>}
+                label={sub.label}
+                ariaLabel={sub.label}
+                confirmLabel={sub.confirmLabel ?? item.confirmLabel ?? 'Are you sure?'}
+                variant={subVariant}
+                disabled={subDisabled}
+                busy={isBusy}
+                title={subTitle}
+                ariaDescribedBy={disabledReason ? reasonId : undefined}
+                compact={compact}
+                iconOnly={iconOnly}
+                iconSize={iconSize}
+                showLabelAlways={showLabelAlways}
+                activeClass={activeClass}
+                onConfirm={sub.onSelect}
+              />
+            );
+          }
           if (iconOnly) {
             return (
               <button
@@ -682,6 +896,37 @@ export function ActionControl({
           <span className={showLabelAlways ? undefined : 'hidden sm:inline'}>{item.label}</span>
         )}
       </a>
+    );
+  }
+
+  if (item.confirm) {
+    const Icon = item.icon;
+    const note = disabledReason ?? item.description;
+    return (
+      <>
+        <ConfirmActionButton
+          icon={<Icon className="h-3.5 w-3.5" />}
+          label={item.label}
+          ariaLabel={ariaLabel}
+          confirmLabel={item.confirmLabel ?? 'Are you sure?'}
+          variant={variant}
+          disabled={isDisabled}
+          busy={isBusy}
+          title={note}
+          ariaDescribedBy={note ? reasonId : undefined}
+          compact={compact}
+          iconOnly={iconOnly}
+          iconSize={iconSize}
+          showLabelAlways={showLabelAlways}
+          activeClass={activeClass}
+          onConfirm={() => executeTitleAction(item, ctx)}
+        />
+        {note ? (
+          <span id={reasonId} className="sr-only">
+            {note}
+          </span>
+        ) : null}
+      </>
     );
   }
 

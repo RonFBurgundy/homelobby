@@ -8,11 +8,11 @@ import {
   AudiobooksResponseSchema,
 } from '@homelobby/shared';
 import type { AudiobookLibrarySourceRegistry } from '../services/bookLibrary/types.js';
-import type { LibraryIndexService } from '../services/libraryIndex/service.js';
+import type { ViewerLibraryLookup } from '../services/libraryIndex/visibility.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { contentDisposition } from '../providers/media.js';
 import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
-import { errorMessage, sendCoverResponse } from './shared.js';
+import { errorMessage, requireSession, safeRecordDownloadActivity, sendCoverResponse } from './shared.js';
 
 const ITEM_ID_REGEX = /^[A-Za-z0-9_-]{1,128}$/;
 const DEFAULT_LIMIT = 24;
@@ -21,7 +21,7 @@ const MAX_LIMIT = 100;
 export interface AudiobooksRoutesOptions {
   readonly db: Database.Database;
   readonly sources: AudiobookLibrarySourceRegistry;
-  readonly libraryIndex: LibraryIndexService;
+  readonly lookupLibrary: ViewerLibraryLookup;
   readonly sessionSecret?: string;
 }
 
@@ -65,8 +65,9 @@ export async function registerAudiobooksRoutes(
         const result = source
           ? await source.listAudiobooks({ q, sort, limit })
           : { configured: false, items: [], total: 0 };
-        const formats = opts.libraryIndex.lookup(
+        const formats = opts.lookupLibrary(
           result.items.map((item) => ({ title: item.title, authors: item.authors })),
+          request.authSession?.user,
         );
         const items = result.items.map((item, i) => ({
           ...item,
@@ -137,7 +138,10 @@ export async function registerAudiobooksRoutes(
     },
   );
 
-  app.get<{ Params: { id: string } }>(
+  app.get<{
+    Params: { id: string };
+    Querystring: { title?: string; authors?: string };
+  }>(
     '/api/audiobooks/:id/download',
     {
       preHandler: [requireAuth],
@@ -147,6 +151,9 @@ export async function registerAudiobooksRoutes(
       },
     },
     async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+
       const itemId = parseItemId(request.params.id);
       if (itemId === null) {
         return reply.code(400).send({ error: 'Invalid audiobook ID' });
@@ -168,6 +175,27 @@ export async function registerAudiobooksRoutes(
         if (!payload) {
           request.raw.off('close', onClientClose);
           return reply.code(404).send({ error: 'Audiobook not found' });
+        }
+
+        const rawAuthors =
+          typeof request.query.authors === 'string'
+            ? request.query.authors
+                .split(',')
+                .map((a) => a.trim().slice(0, 120))
+                .filter((a) => a.length > 0)
+                .slice(0, 10)
+                .join(', ')
+            : '';
+        if (source) {
+          safeRecordDownloadActivity(opts.db, request, {
+            userId: authSession.user.id,
+            serviceSlug: source.sourceId,
+            mediaType: 'audiobook',
+            itemId: String(itemId),
+            rawTitle: request.query.title,
+            fallbackFilename: payload.filename,
+            subtitle: rawAuthors.length > 0 ? rawAuthors : null,
+          });
         }
 
         const contentType =

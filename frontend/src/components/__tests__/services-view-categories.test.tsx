@@ -57,20 +57,19 @@ describe('availableCategoryFilters', () => {
 });
 
 describe('ServicesView category toolbar', () => {
-  it('renders no category group for a single-category launchpad', () => {
+  it('keeps the eye, with no category choice, for a single-category launchpad', () => {
     state.services = [card('plex', ['media'])];
     const html = renderToStaticMarkup(<ServicesView isAdmin={false} csrfToken={null} userId={1} />);
-    expect(html).toContain('Filter services');
-    expect(html).not.toContain('aria-label="Service categories"');
+    expect(html).toContain('Search services');
+    expect(html).toContain('aria-label="View options"');
     expect(html).not.toContain('>Books<');
   });
 
-  it('renders only used categories when several are in use', () => {
+  it('keeps categories behind the eye when several are in use', () => {
     state.services = [card('plex', ['media']), card('lidarr', ['music'])];
     const html = renderToStaticMarkup(<ServicesView isAdmin={false} csrfToken={null} userId={1} />);
-    expect(html).toContain('aria-label="Service categories"');
-    expect(html).toContain('<span>Music</span>');
-    expect(html).not.toContain('<span>Books</span>');
+    expect(html).toContain('aria-label="View options"');
+    expect(html).not.toContain('Filter services by category');
   });
 });
 

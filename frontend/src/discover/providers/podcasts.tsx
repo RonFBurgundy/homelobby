@@ -8,6 +8,14 @@ import {
   formatEpisodeDuration,
 } from '../../components/views/podcasts/podcastFormat';
 import { fetchRecentPodcastEpisodes } from '../../services/podcastsApi';
+import {
+  activeGenre,
+  collectGenres,
+  matchesGenre,
+  useFeedFilters,
+  type FeedFilterOption,
+  type FeedFilters,
+} from '../feedFilters';
 import type { DiscoverLoadStep, UnifiedRowEntry, UnifiedRowsActions } from './types';
 
 type RecentPodcastEpisodesResult = Awaited<ReturnType<typeof fetchRecentPodcastEpisodes>>;
@@ -88,11 +96,32 @@ export interface PodcastsDiscoverState {
   readonly load: DiscoverLoadStep<RecentPodcastEpisodesResult>;
   readonly configured: boolean;
   readonly recentEpisodes: RecentPodcastEpisode[];
+  readonly filters: FeedFilters;
+}
+
+/** The Podcasts tab's episodes under its genre filter. */
+export function filterPodcastsFeed(
+  podcasts: Pick<PodcastsDiscoverState, 'recentEpisodes' | 'filters'>,
+): {
+  readonly options: FeedFilterOption[];
+  readonly genre: string | null;
+  readonly episodes: readonly RecentPodcastEpisode[];
+} {
+  const { recentEpisodes, filters } = podcasts;
+  const options = collectGenres(recentEpisodes, (episode) => episode.genres);
+  const genre = activeGenre(filters.genre, options);
+  const episodes =
+    genre === null
+      ? recentEpisodes
+      : recentEpisodes.filter((episode) => matchesGenre(episode.genres, genre));
+  return { options, genre, episodes };
 }
 
 export function usePodcastsDiscover(): PodcastsDiscoverState {
   const [configured, setConfigured] = useState<boolean>(false);
   const [recentEpisodes, setRecentEpisodes] = useState<RecentPodcastEpisode[]>([]);
+
+  const filters = useFeedFilters();
 
   const load = useMemo<DiscoverLoadStep<RecentPodcastEpisodesResult>>(
     () => ({
@@ -110,5 +139,5 @@ export function usePodcastsDiscover(): PodcastsDiscoverState {
     [],
   );
 
-  return { load, configured, recentEpisodes };
+  return { load, configured, recentEpisodes, filters };
 }

@@ -1,34 +1,43 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
   BookOpen,
   Clock,
   Download,
-  Eye,
   FolderOpen,
   Layers,
   Search,
   X,
 } from 'lucide-react';
 import type {
-  BookBookmark,
   BookCollectionSummary,
   BookDownloadRecord,
   BookItem,
+  SavedItem,
 } from '@homelobby/shared';
-import { AUDIOBOOK_FORMAT, useLibraryFormats, useLibraryGenres } from '../../hooks';
+import { useLibraryGenres, useSavedItems } from '../../hooks';
 import type { BooksTabMode, UseBooksResult } from '../../hooks';
-import { fetchBooks, getBookCoverUrl, getBookDownloadUrl } from '../../services';
+import { fetchBooks, getBookDownloadUrl } from '../../services';
+import { openSavedLibraryItem } from './savedLibraryOpener';
 import { fetchBookCollectionItems, fetchBookCollections } from '../../services/collectionsApi';
 import { BookCoverCard, BookDetailModal } from '../media';
 import { sortBooksBySeriesPosition } from '../media/BookDetailModal';
-import { ArtCard, OnboardingBanner, StatusChip, ViewToolbar, cardGridClass, useDensity, useToast } from '../ui';
+import {
+  ArtCard,
+  OnboardingBanner,
+  ToolRowContext,
+  ViewOptionsGroup,
+  ViewOptionsPills,
+  ViewToolbar,
+  cardGridClass,
+  useDensity,
+  useToast,
+} from '../ui';
 import { LibraryGenresPanel } from './LibraryGenresPanel';
 import { SeriesGapsPanel } from './SeriesGapsPanel';
 import { formatDateLabel } from '../../lib';
 
-const NO_LOCAL_TITLES: readonly string[] = [];
 
 export interface BooksViewProps {
   readonly state: UseBooksResult;
@@ -38,6 +47,8 @@ export interface BooksViewProps {
   readonly csrfToken?: string | null;
   readonly userId?: number | null;
   readonly onOpenAccount?: () => void;
+  /** Leaves out the page's own search box; the host's search bar does the searching. */
+  readonly hideSearch?: boolean;
 }
 
 const MODE_OPTIONS: ReadonlyArray<{ readonly id: BooksTabMode; readonly label: string }> = [
@@ -53,10 +64,13 @@ export function BooksView({
   isAdmin = false,
   csrfToken,
   userId = null,
+  hideSearch = false,
 }: BooksViewProps): JSX.Element {
   const density = useDensity();
   const toast = useToast();
+  const embedded = useContext(ToolRowContext) !== null;
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const openSavedBookReqIdRef = useRef<number>(0);
   const [selectedBook, setSelectedBook] = useState<BookItem | null>(null);
   const [bookShelves, setBookShelves] = useState<BookCollectionSummary[]>([]);
   const [bookSeries, setBookSeries] = useState<BookCollectionSummary[]>([]);
@@ -73,16 +87,21 @@ export function BooksView({
   const [collectionBooksError, setCollectionBooksError] = useState<string | null>(null);
   const [bookCollectionsRefreshTick, setBookCollectionsRefreshTick] = useState<number>(0);
   const freshBookCollectionsRef = useRef<boolean>(false);
-  const [showCollectionFilter, setShowCollectionFilter] = useState<boolean>(false);
-  const [collectionFilterQuery, setCollectionFilterQuery] = useState<string>('');
   const [showGenres, setShowGenres] = useState<boolean>(false);
   const [showGaps, setShowGaps] = useState<boolean>(false);
   const searchId = useId();
 
+  const savedState = useSavedItems('book', {
+    userId,
+    csrfToken,
+    refreshKey: bookCollectionsRefreshTick,
+    noun: 'book',
+    logTag: '[BooksView]',
+  });
+  const { saved: savedItems, error: savedError } = savedState;
+
   useEffect(() => {
     setSelectedBookCollection(null);
-    setShowCollectionFilter(false);
-    setCollectionFilterQuery('');
     setCollectionBooks([]);
     setCollectionBooksError(null);
   }, [userId]);
@@ -274,7 +293,7 @@ export function BooksView({
     return filtered.length > 0 ? filtered.slice(0, 10) : undefined;
   }, [selectedBook, authorBooks, modalSeries]);
 
-  const showingSearch = state.query.trim().length > 0;
+  const showingSearch = !hideSearch && state.query.trim().length > 0;
   const isSavedView = !showingSearch && !showGenres && !showGaps && state.mode === 'saved';
   const isDownloadsView = !showingSearch && !showGenres && !showGaps && state.mode === 'downloads';
   const isGenresActive =
@@ -284,30 +303,28 @@ export function BooksView({
     refreshTick: bookCollectionsRefreshTick,
   });
 
-  const localFormatTitles = useMemo(
-    () => ({
-      ebook: [...state.books, ...collectionBooks].map((book) => book.title),
-      audiobook: NO_LOCAL_TITLES,
-    }),
-    [state.books, collectionBooks],
-  );
-  const openTitles = useMemo(
-    () =>
-      selectedBook !== null && selectedBook.hasAudiobook === undefined
-        ? [{ title: selectedBook.title, authors: selectedBook.authors }]
-        : [],
-    [selectedBook],
-  );
-  const libraryFormats = useLibraryFormats({ titles: openTitles, local: localFormatTitles });
-
   const handleDownloadClick = (): void => {
     window.setTimeout(() => {
       state.refreshActivity();
     }, 900);
   };
 
+  const handleOpenSavedBook = useCallback(
+    (itemId: string) => {
+      void openSavedLibraryItem({
+        target: { sourceId: 'calibre-web', format: 'ebook', onOpen: setSelectedBook },
+        externalId: itemId,
+        latestReqIdRef: openSavedBookReqIdRef,
+        errorMessage: 'Could not open this book.',
+        logTag: '[BooksView]',
+        onErrorToast: toast.error,
+      });
+    },
+    [toast],
+  );
+
   const hasLoadedContent =
-    state.books.length > 0 || state.bookmarks.length > 0 || state.downloads.length > 0;
+    state.books.length > 0 || savedItems.length > 0 || state.downloads.length > 0;
 
   useEffect(() => {
     if (state.sendFeedback) {
@@ -323,6 +340,12 @@ export function BooksView({
   }, [state.error, hasLoadedContent, toast]);
 
   useEffect(() => {
+    if (savedError) {
+      toast.error(savedError);
+    }
+  }, [savedError, toast]);
+
+  useEffect(() => {
     if (scrollerRef.current) {
       scrollerRef.current.scrollTop = 0;
     }
@@ -331,8 +354,66 @@ export function BooksView({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ViewToolbar
-        right={
+        filtersActiveCount={selectedBookCollection !== null ? 1 : 0}
+        filters={
           <>
+            <ViewOptionsGroup title="Show">
+              <BooksModeTabs
+                activeMode={state.mode}
+                showingSearch={showingSearch}
+                hasSelectedCollection={selectedBookCollection !== null}
+                showGenres={showGenres}
+                showGaps={showGaps}
+                savedCount={savedItems.length}
+                downloadsCount={state.downloads.length}
+                onSelectMode={(mode) => {
+                  setSelectedBookCollection(null);
+                  setShowGenres(false);
+                  setShowGaps(false);
+                  if (showingSearch) {
+                    state.setQuery('');
+                  }
+                  state.setMode(mode);
+                }}
+                onSelectGenres={() => {
+                  setSelectedBookCollection(null);
+                  if (showingSearch) {
+                    state.setQuery('');
+                  }
+                  setShowGaps(false);
+                  setShowGenres(true);
+                }}
+                onSelectGaps={() => {
+                  setSelectedBookCollection(null);
+                  if (showingSearch) {
+                    state.setQuery('');
+                  }
+                  setShowGenres(false);
+                  setShowGaps(true);
+                }}
+              />
+            </ViewOptionsGroup>
+            {(bookShelves.length > 0 || bookSeries.length > 0) && (
+              <ViewOptionsGroup title="Shelf or series">
+                <CollectionFilterPicker
+                  shelves={bookShelves}
+                  series={bookSeries}
+                  selected={selectedBookCollection}
+                  onSelect={(item) => {
+                    if (showingSearch) {
+                      state.setQuery('');
+                    }
+                    setShowGenres(false);
+                    setSelectedBookCollection(item);
+                  }}
+                  onClear={() => setSelectedBookCollection(null)}
+                />
+              </ViewOptionsGroup>
+            )}
+          </>
+        }
+        right={
+          hideSearch ? undefined : (
             <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-initial">
               <label htmlFor={searchId} className="sr-only">
                 Search eBooks
@@ -356,49 +437,7 @@ export function BooksView({
                 className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
               />
             </div>
-            {(bookShelves.length > 0 || bookSeries.length > 0) && (
-              <CollectionFilterControl
-                shelves={bookShelves}
-                series={bookSeries}
-                selected={selectedBookCollection}
-                open={showCollectionFilter}
-                query={collectionFilterQuery}
-                onQueryChange={setCollectionFilterQuery}
-                onToggle={() => {
-                  if (selectedBookCollection !== null) {
-                    setSelectedBookCollection(null);
-                    setShowCollectionFilter(false);
-                    setCollectionFilterQuery('');
-                    return;
-                  }
-                  setShowCollectionFilter((prev) => {
-                    if (prev) {
-                      setCollectionFilterQuery('');
-                    }
-                    return !prev;
-                  });
-                }}
-                onClose={() => {
-                  setShowCollectionFilter(false);
-                  setCollectionFilterQuery('');
-                }}
-                onSelect={(item) => {
-                  if (showingSearch) {
-                    state.setQuery('');
-                  }
-                  setShowGenres(false);
-                  setSelectedBookCollection(item);
-                  setShowCollectionFilter(false);
-                  setCollectionFilterQuery('');
-                }}
-                onClear={() => {
-                  setSelectedBookCollection(null);
-                  setShowCollectionFilter(false);
-                  setCollectionFilterQuery('');
-                }}
-              />
-            )}
-          </>
+          )
         }
         onRefresh={() => {
           state.refresh();
@@ -413,44 +452,7 @@ export function BooksView({
         refreshLabel="Refresh eBooks"
       />
 
-      <div className="flex shrink-0 flex-col border-b border-line-subtle py-2">
-        <BooksModeTabs
-          activeMode={state.mode}
-          showingSearch={showingSearch}
-          hasSelectedCollection={selectedBookCollection !== null}
-          showGenres={showGenres}
-          showGaps={showGaps}
-          savedCount={state.bookmarks.length}
-          downloadsCount={state.downloads.length}
-          onSelectMode={(mode) => {
-            setSelectedBookCollection(null);
-            setShowGenres(false);
-            setShowGaps(false);
-            if (showingSearch) {
-              state.setQuery('');
-            }
-            state.setMode(mode);
-          }}
-          onSelectGenres={() => {
-            setSelectedBookCollection(null);
-            if (showingSearch) {
-              state.setQuery('');
-            }
-            setShowGaps(false);
-            setShowGenres(true);
-          }}
-          onSelectGaps={() => {
-            setSelectedBookCollection(null);
-            if (showingSearch) {
-              state.setQuery('');
-            }
-            setShowGenres(false);
-            setShowGaps(true);
-          }}
-        />
-      </div>
-
-      <div ref={scrollerRef} className="flex-1 min-h-0 overflow-y-auto pt-4">
+      <div ref={scrollerRef} className={`flex-1 min-h-0 overflow-y-auto ${embedded ? '' : 'pt-4'}`}>
         <div className="mb-4 empty:hidden">
           <OnboardingBanner placement="books" csrfToken={csrfToken ?? null} />
         </div>
@@ -475,8 +477,8 @@ export function BooksView({
           />
         ) : isSavedView ? (
           <SavedBooksGrid
-            bookmarks={state.bookmarks}
-            onDownloadClick={handleDownloadClick}
+            items={savedItems}
+            onOpen={handleOpenSavedBook}
           />
         ) : isDownloadsView ? (
           <DownloadHistoryList
@@ -558,16 +560,6 @@ export function BooksView({
         onClose={() => setSelectedBook(null)}
         onDownloadClick={handleDownloadClick}
         csrfToken={csrfToken ?? null}
-        hasAudiobook={
-          selectedBook?.hasAudiobook ??
-          (selectedBook !== null &&
-            libraryFormats.has(selectedBook.title, AUDIOBOOK_FORMAT, selectedBook.authors))
-        }
-        audiobookLookupPending={
-          selectedBook !== null &&
-          selectedBook.hasAudiobook === undefined &&
-          libraryFormats.isPending(selectedBook.title, AUDIOBOOK_FORMAT, selectedBook.authors)
-        }
         seriesTitle={modalSeries?.name}
         seriesBooks={orderedSeriesBooks}
         onOpenSeriesBook={setSelectedBook}
@@ -603,147 +595,52 @@ export function BooksModeTabs({
   onSelectGenres,
   onSelectGaps,
 }: BooksModeTabsProps): JSX.Element {
-  const gapsEngaged = showGaps && !showingSearch && !hasSelectedCollection;
-  const genresEngaged = !showGaps && showGenres && !showingSearch && !hasSelectedCollection;
+  const overlaid = showingSearch || hasSelectedCollection;
+  const activeId = overlaid ? null : showGaps ? 'gaps' : showGenres ? 'genres' : activeMode;
+  const counts: Partial<Record<BooksTabMode, number>> = {
+    saved: savedCount,
+    downloads: downloadsCount,
+  };
   return (
-    <div
-      role="group"
-      aria-label="Book views"
-      className="tape-transport-bay flex max-w-full items-center gap-1 overflow-x-auto"
-    >
-      {MODE_OPTIONS.map((option) => {
-        const engaged =
-          !showGenres && !showGaps && activeMode === option.id && !showingSearch && !hasSelectedCollection;
-        const badgeCount =
-          option.id === 'saved'
-            ? savedCount
-            : option.id === 'downloads'
-              ? downloadsCount
-              : null;
-        return (
-          <button
-            key={option.id}
-            type="button"
-            data-active={engaged}
-            onClick={() => onSelectMode(option.id)}
-            className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-          >
-            {engaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-            <span>
-              {option.label}
-              {badgeCount !== null && badgeCount > 0 ? ` (${badgeCount})` : ''}
-            </span>
-          </button>
-        );
-      })}
-      <button
-        type="button"
-        data-active={genresEngaged}
-        aria-pressed={genresEngaged}
-        onClick={() => onSelectGenres?.()}
-        className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-      >
-        {genresEngaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-        <span>Genres</span>
-      </button>
-      <button
-        type="button"
-        data-active={gapsEngaged}
-        aria-pressed={gapsEngaged}
-        onClick={() => onSelectGaps?.()}
-        className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-      >
-        {gapsEngaged && <span className="tape-deck-indicator" aria-hidden="true" />}
-        <span>Missing</span>
-      </button>
-    </div>
-  );
-}
-
-export interface CollectionFilterControlProps {
-  readonly shelves: readonly BookCollectionSummary[];
-  readonly series: readonly BookCollectionSummary[];
-  readonly selected: BookCollectionSummary | null;
-  readonly open: boolean;
-  readonly query: string;
-  readonly onQueryChange: (query: string) => void;
-  readonly onToggle: () => void;
-  readonly onClose: () => void;
-  readonly onSelect: (item: BookCollectionSummary) => void;
-  readonly onClear: () => void;
-}
-
-export function CollectionFilterControl({
-  shelves,
-  series,
-  selected,
-  open,
-  query,
-  onQueryChange,
-  onToggle,
-  onClose,
-  onSelect,
-  onClear,
-}: CollectionFilterControlProps): JSX.Element {
-  const isFiltered = selected !== null;
-  return (
-    <div
-      className="relative shrink-0"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && open) {
-          onClose();
-        }
+    <ViewOptionsPills
+      ariaLabel="Book views"
+      activeId={activeId}
+      items={[
+        ...MODE_OPTIONS.map((option) => {
+          const count = counts[option.id] ?? 0;
+          return { id: option.id, label: count > 0 ? `${option.label} (${count})` : option.label };
+        }),
+        { id: 'genres', label: 'Genres' },
+        { id: 'gaps', label: 'Missing' },
+      ]}
+      onSelect={(id) => {
+        const mode = MODE_OPTIONS.find((option) => option.id === id);
+        if (mode) onSelectMode(mode.id);
+        else if (id === 'genres') onSelectGenres?.();
+        else onSelectGaps?.();
       }}
-    >
-      <button
-        type="button"
-        data-active={isFiltered}
-        aria-expanded={open}
-        aria-label="Filter by shelf or series"
-        onClick={onToggle}
-        className={`tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 px-2.5 text-micro sm:text-xs ${
-          isFiltered ? 'border-amber text-amber' : ''
-        }`}
-      >
-        {isFiltered && <span className="tape-deck-indicator" aria-hidden="true" />}
-        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-        {isFiltered && <span className="tabular-nums">(1)</span>}
-      </button>
-      {open && (
-        <CollectionFilterDropdown
-          shelves={shelves}
-          series={series}
-          selected={selected}
-          query={query}
-          onQueryChange={onQueryChange}
-          onSelect={onSelect}
-          onClear={onClear}
-        />
-      )}
-    </div>
+    />
   );
 }
 
-export interface CollectionFilterDropdownProps {
+export interface CollectionFilterPickerProps {
   readonly shelves: readonly BookCollectionSummary[];
   readonly series: readonly BookCollectionSummary[];
   readonly selected: BookCollectionSummary | null;
-  readonly query: string;
-  readonly onQueryChange: (query: string) => void;
   readonly onSelect: (item: BookCollectionSummary) => void;
   readonly onClear: () => void;
 }
 
-export function CollectionFilterDropdown({
+/** Searchable shelf and series list, shown inside the eye popover. */
+export function CollectionFilterPicker({
   shelves,
   series,
   selected,
-  query,
-  onQueryChange,
   onSelect,
   onClear,
-}: CollectionFilterDropdownProps): JSX.Element {
+}: CollectionFilterPickerProps): JSX.Element {
   const filterSearchId = useId();
+  const [query, setQuery] = useState<string>('');
   const normalizedQuery = query.trim().toLowerCase();
   const filteredShelves = normalizedQuery
     ? shelves.filter((shelf) => shelf.name.toLowerCase().includes(normalizedQuery))
@@ -754,11 +651,7 @@ export function CollectionFilterDropdown({
   const hasMatches = filteredShelves.length > 0 || filteredSeries.length > 0;
 
   return (
-    <div
-      role="region"
-      aria-label="Shelves and series filter"
-      className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-card border border-line bg-elevated p-2 shadow-lg sm:w-80"
-    >
+    <div>
       <div className="relative">
         <label htmlFor={filterSearchId} className="sr-only">
           Filter shelves and series
@@ -773,7 +666,7 @@ export function CollectionFilterDropdown({
           type="search"
           aria-label="Filter shelves and series"
           value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
+          onChange={(event) => setQuery(event.target.value)}
           placeholder="Filter shelves & series…"
           className="h-8 w-full rounded-ctl border border-line bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
         />
@@ -945,20 +838,21 @@ function BookCollectionView({
   );
 }
 
-function SavedBooksGrid({
-  bookmarks,
+export function SavedBooksGrid({
+  items,
+  onOpen,
 }: {
-  readonly bookmarks: BookBookmark[];
-  readonly onDownloadClick: () => void;
+  readonly items: readonly SavedItem[];
+  readonly onOpen: (itemId: string) => void;
 }): JSX.Element {
   const density = useDensity();
-  if (bookmarks.length === 0) {
+  if (items.length === 0) {
     return (
       <div className="rounded-card border border-line bg-card p-6 text-center">
         <Bookmark className="mx-auto h-7 w-7 text-amber/60" aria-hidden="true" />
         <p className="mt-2 text-sm font-medium text-ink">No saved books yet</p>
         <p className="mt-1 text-xs text-ink-secondary">
-          Open any book and click Save Book to keep your own personal reading list.
+          Open any book and click Save to keep your own personal reading list.
         </p>
       </div>
     );
@@ -966,25 +860,17 @@ function SavedBooksGrid({
 
   return (
     <div className={cardGridClass(density, 'poster')}>
-      {bookmarks.map((item, index) => (
+      {items.map((item, index) => (
         <ArtCard
-          key={item.bookId}
+          key={item.itemId}
           aspect="book"
-          imageUrl={item.hasCover ? getBookCoverUrl(item.bookId, 'thumb') : null}
+          imageUrl={item.coverUrl}
           imageAlt={`Cover for ${item.title}`}
           placeholderIcon={<BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />}
           title={item.title}
           subtitle={item.authors.join(', ') || 'Unknown author'}
           priority={index < 6}
-          tag={
-            item.formats.length > 0 ? (
-              <>
-                {item.formats.map((fmt) => (
-                  <StatusChip key={fmt.format} tone="neutral" label={fmt.format} />
-                ))}
-              </>
-            ) : undefined
-          }
+          onOpen={() => onOpen(item.itemId)}
         />
       ))}
     </div>

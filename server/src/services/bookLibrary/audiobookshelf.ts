@@ -7,12 +7,13 @@ export const AUDIOBOOKSHELF_AUDIOBOOK_SOURCE_ID = 'audiobookshelf';
 export function createAudiobookshelfAudiobookSource(
   client: AudiobookshelfClient,
 ): AudiobookLibrarySource {
-  const { listCollections } = client;
+  const { listCollections, listItemsPage } = client;
   return {
     sourceId: AUDIOBOOKSHELF_AUDIOBOOK_SOURCE_ID,
     label: 'Audiobookshelf',
     isAvailable: () => client.isConfigured(),
     listAudiobooks: (params) => client.listAudiobooks(params),
+    ...(listItemsPage ? { listItemsPage: (params) => listItemsPage.call(client, params) } : {}),
     ...(listCollections ? { listCollections: () => listCollections.call(client) } : {}),
     fetchCover: (itemId) => client.fetchCover(itemId),
     fetchDownloadStream: (itemId, options) => client.fetchDownloadStream(itemId, options),

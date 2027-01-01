@@ -3,6 +3,9 @@ import { z } from 'zod';
 export const SavedItemKindSchema = z.string().min(1).max(40).regex(/^[a-z0-9][a-z0-9_-]*$/);
 export type SavedItemKind = z.infer<typeof SavedItemKindSchema>;
 
+export const SAVED_ITEM_KINDS = ['audiobook', 'book', 'comic', 'podcast'] as const;
+export type KnownSavedItemKind = (typeof SAVED_ITEM_KINDS)[number];
+
 export const SavedItemSchema = z.object({
   kind: SavedItemKindSchema,
   itemId: z.string().min(1).max(200),

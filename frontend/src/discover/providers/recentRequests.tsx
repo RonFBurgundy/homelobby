@@ -119,6 +119,8 @@ export interface RecentRequestsRowState {
   readonly recentRequests: RecentRequestItem[];
   readonly filteredRecentRequests: RecentRequestItem[];
   readonly showFilteredRecentRow: boolean;
+  /** Refetches the loaded rows in place; what is shown stays until the answer arrives. */
+  readonly refresh: () => void;
   readonly renderRecentRow: (
     items: readonly RecentRequestItem[],
     isFocused: boolean,
@@ -201,6 +203,31 @@ export function useRecentRequestsRow({
     };
   }, [filteredRecentActive, scopeDomain, scopeMediaType, reloadTick, userId]);
 
+  const scopeKey = filteredRecentActive ? `${scopeDomain ?? ''}:${scopeMediaType ?? ''}` : null;
+  const scopeKeyRef = useRef<string | null>(scopeKey);
+  scopeKeyRef.current = scopeKey;
+  const refreshSeqRef = useRef<number>(0);
+  const refresh = useCallback((): void => {
+    const seq = ++refreshSeqRef.current;
+    const warn = (err: unknown): void => {
+      console.warn('[discover] recent requests reload failed', err);
+    };
+    fetchRecentRequests({ fresh: true }).then((res) => {
+      if (refreshSeqRef.current === seq) setRecentRequests(res.items);
+    }, warn);
+    if (scopeKey === null || scopeDomain === undefined) return;
+    fetchRecentRequests({
+      domain: scopeDomain,
+      ...(scopeMediaType !== undefined ? { mediaType: scopeMediaType } : {}),
+      fresh: true,
+    }).then((res) => {
+      if (refreshSeqRef.current !== seq || scopeKeyRef.current !== scopeKey) return;
+      setFilteredRecentRequests(res.items);
+      setFilteredRecentSettled(true);
+      writeCachedHasFilteredRecent(userId, scopeDomain, scopeMediaType, res.items.length > 0);
+    }, warn);
+  }, [scopeKey, scopeDomain, scopeMediaType, userId]);
+
   const renderRecentRow = useCallback(
     (
       items: readonly RecentRequestItem[],
@@ -257,5 +284,12 @@ export function useRecentRequestsRow({
     [compact, onNavigate, openRecentRequest],
   );
 
-  return { load, recentRequests, filteredRecentRequests, showFilteredRecentRow, renderRecentRow };
+  return {
+    load,
+    recentRequests,
+    filteredRecentRequests,
+    showFilteredRecentRow,
+    refresh,
+    renderRecentRow,
+  };
 }

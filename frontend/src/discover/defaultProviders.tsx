@@ -1,20 +1,17 @@
 import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
-import { useToast } from '../components/ui';
-import { postLogout } from '../services/api';
+import { BookOpen, BookOpenText, Film, Music, Podcast, Tv } from 'lucide-react';
+import { AudiobookIcon } from '../components/media/AudiobookIcon';
 import { MusicViewToggle } from '../components/music/tasteMap/MusicTasteMapSection';
 import { TasteMapLegend } from '../components/music/tasteMap/TasteMapLegend';
-import { shouldShowMusicViewToggle } from '../components/music/tasteMap/musicViewMode';
-import { TasteTuningButton, TasteTuningModal } from '../components/music/TasteTuningModal';
 import { browseRowKey, listBrowseSources, loadBrowseEntities } from '../components/browse';
 import { SeerrRequestsPanel } from '../components/views/requests/SeerrRequestsPanel';
 import { isRecordOwnedByViewer } from '../actions/ownership';
-import { refFromRecentRequest, type DetailRef } from '../detail';
+import { refFromRecentRequest } from '../detail';
 import { requestsFocusForRecentRequest, setRequestsFocus } from '../navigation/requestsFocus';
 import {
   FEATURE_IDS,
   type RecentRequestItem,
   type SeerrDiscoverRow,
-  type SeerrMediaItem,
 } from '@homelobby/shared';
 import {
   audiobooksTabRowKeys,
@@ -25,8 +22,10 @@ import { createDetailOpeners, useDetailOpeners } from './detailOpeners';
 import {
   DISCOVER_FILTER_AUDIOBOOKS,
   DISCOVER_FILTER_BOOKS,
+  DISCOVER_FILTER_COMICS,
   DISCOVER_FILTER_MOVIES,
   DISCOVER_FILTER_MUSIC,
+  DISCOVER_FILTER_PODCASTS,
   DISCOVER_FILTER_TV,
 } from './filters';
 import {
@@ -34,12 +33,24 @@ import {
   buildBooksRows,
   buildBrowseRows,
   buildComicsRows,
+  buildConcertRows,
   buildMusicRows,
   buildPodcastRows,
+  filterPodcastsFeed,
   buildRecentRows,
   buildRecommendationsRows,
   buildSeerrRows,
   buildWatchlistRows,
+  filterAudiobooksFeed,
+  audiobooksFeedEye,
+  filterBooksFeed,
+  booksFeedEye,
+  filterComicsFeed,
+  filterMusicFeed,
+  musicFeedEye,
+  useWatchlistSignIn,
+  CONCERTS_ROW_KEY,
+  CONCERTS_ROW_TITLE,
   RECENT_COMICS_ROW_KEY,
   RECENT_PODCAST_EPISODES_ROW_KEY,
   RECOMMENDATIONS_ROW_KEY,
@@ -49,11 +60,13 @@ import {
   useAudiobooksDiscover,
   useBooksDiscover,
   useComicsDiscover,
+  useConcertsDiscover,
   useMusicDiscover,
   usePodcastsDiscover,
   useRecentRequestsRow,
   useRecommendationsRow,
   useSeerrDiscover,
+  usePatchedWatchlist,
   useWatchlistRow,
   type AudiobooksDiscoverState,
   type BooksDiscoverState,
@@ -65,16 +78,27 @@ import {
   type RecentRequestsRowState,
   type RecommendationsRowState,
   type SeerrDiscoverState,
+  type UnifiedRowEntry,
   type WatchlistRowState,
 } from './providers';
+import {
+  NothingMatches,
+  genreGroup,
+  type FeedEye,
+  type FeedFilterOption,
+  type FeedFilters,
+} from './feedFilters';
 import type { BrowseEntitiesBySource } from './providers/browse';
 import type { SeerrSplit } from './utils';
 import {
   defineLoad,
   discoverViewKey,
   type DiscoverFilterContext,
+  type DiscoverLoadHandle,
+  type DiscoverPeerContext,
   type DiscoverRowProvider,
 } from './registryTypes';
+import { isMediaRef, patchSeerrItemList, useSeerrPatchSet } from './seerrPatch';
 
 export const SEERR_VIEW = discoverViewKey<SeerrDiscoverState>('seerr');
 export const MUSIC_VIEW = discoverViewKey<MusicDiscoverState>('music');
@@ -86,29 +110,6 @@ export const WATCHLIST_VIEW = discoverViewKey<WatchlistRowState>('watchlist');
 export const RECOMMENDATIONS_VIEW = discoverViewKey<RecommendationsRowState>('recommendations');
 export const RECENT_VIEW = discoverViewKey<RecentRequestsRowState>('recent');
 export const BROWSE_VIEW = discoverViewKey<BrowseRowsState>('browse');
-
-function seerrPatchKey(mediaType: string, id: number | string): string {
-  return `${mediaType}:${String(id)}`;
-}
-
-function patchSeerrItemList<T extends SeerrMediaItem>(
-  items: readonly T[],
-  patched: ReadonlySet<string>,
-): readonly T[] {
-  if (patched.size === 0) return items;
-  let changed = false;
-  const next = items.map((item) => {
-    if (
-      patched.has(seerrPatchKey(item.mediaType, item.id)) &&
-      (item.status === 'unknown' || item.status === 'partially_available')
-    ) {
-      changed = true;
-      return { ...item, status: 'pending' as const };
-    }
-    return item;
-  });
-  return changed ? next : items;
-}
 
 function patchSeerrRow(
   row: SeerrDiscoverRow | null,
@@ -132,26 +133,14 @@ function patchSeerrSplit(split: SeerrSplit, patched: ReadonlySet<string>): Seerr
   };
 }
 
-function useSeerrPatchSet(): {
-  readonly patched: ReadonlySet<string>;
-  readonly markChanged: (ref: DetailRef) => void;
-  readonly clear: () => void;
-} {
-  const [patched, setPatched] = useState<ReadonlySet<string>>(() => new Set());
-  const markChanged = useCallback((ref: DetailRef): void => {
-    if (ref.provider !== 'seerr') return;
-    const key = seerrPatchKey(ref.kind, ref.id);
-    setPatched((prev) => {
-      if (prev.has(key)) return prev;
-      const next = new Set(prev);
-      next.add(key);
-      return next;
-    });
-  }, []);
-  const clear = useCallback((): void => {
-    setPatched((prev) => (prev.size === 0 ? prev : new Set()));
-  }, []);
-  return { patched, markChanged, clear };
+/** Refetches one provider's rows. A failed refetch keeps what is already shown. */
+function reloadRows(load: DiscoverLoadHandle): void {
+  load.start({ fresh: true }).then(
+    (value) => load.apply({ status: 'fulfilled', value }),
+    (reason: unknown) => {
+      console.warn('[discover] row reload after cancel failed', reason);
+    },
+  );
 }
 
 function filterViewParts(ctx: DiscoverFilterContext): FilterViewContext {
@@ -159,8 +148,111 @@ function filterViewParts(ctx: DiscoverFilterContext): FilterViewContext {
     focusedKey: ctx.focusedKey,
     registerRowRef: ctx.registerRowRef,
     renderFilteredRecent: ctx.renderFilteredRecent,
+    extraRows: ctx.extraRows,
     onboardingBanner: ctx.onboardingBanner,
   };
+}
+
+/** The body of a filter that shows its provider's feed rows, with a note when there are none. */
+function renderRowsFilter(
+  rows: readonly UnifiedRowEntry[],
+  emptyText: string,
+  ctx: DiscoverFilterContext,
+): JSX.Element {
+  return (
+    <div className="space-y-8 pb-6">
+      {rows.map((row) => row.render(ctx.focusedKey === row.key, ctx.registerRowRef))}
+      {ctx.extraRows}
+      {rows.length === 0 && (
+        <div className="rounded-card border border-line-subtle bg-surface p-6 text-center text-xs text-ink-secondary">
+          {emptyText}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function comicsFilterRows(ctx: DiscoverPeerContext): UnifiedRowEntry[] {
+  const comics = ctx.view(COMICS_VIEW);
+  return buildComicsRows(comics.configured, filterComicsFeed(comics).comics, {
+    openComic: createDetailOpeners(ctx.openDetail).openComic,
+    onNavigate: ctx.onNavigate,
+  });
+}
+
+/** The genre eye of a filter tab of plain rows. */
+function rowFilterEye(
+  loading: boolean,
+  configured: boolean,
+  options: readonly FeedFilterOption[],
+  genre: string | null,
+  filters: FeedFilters,
+): FeedEye {
+  return { loading, groups: configured ? [genreGroup(options, genre, filters.setGenre)] : [] };
+}
+
+/** A filter tab of plain rows, narrowed by its genre eye. */
+function renderRowFilterView(
+  view: {
+    readonly filters: FeedFilters;
+    readonly rows: readonly UnifiedRowEntry[];
+    /** True when the filters, not the feed, are why nothing is shown. */
+    readonly filteredOut: boolean;
+    readonly emptyText: string;
+  },
+  ctx: DiscoverFilterContext,
+): JSX.Element {
+  const { filters, rows, filteredOut, emptyText } = view;
+  return filteredOut ? (
+    <div className="space-y-8 pb-6">
+      {ctx.extraRows}
+      <NothingMatches onClear={filters.clear} />
+    </div>
+  ) : (
+    renderRowsFilter(rows, emptyText, ctx)
+  );
+}
+
+function renderComicsFilterView(
+  comics: ComicsDiscoverState,
+  rows: readonly UnifiedRowEntry[],
+  ctx: DiscoverFilterContext,
+): JSX.Element {
+  const { comics: matching } = filterComicsFeed(comics);
+  return renderRowFilterView(
+    {
+      filters: comics.filters,
+      rows,
+      filteredOut: comics.recentComics.length > 0 && matching.length === 0,
+      emptyText: 'No comics to show yet.',
+    },
+    ctx,
+  );
+}
+
+function podcastsFilterRows(ctx: DiscoverPeerContext): UnifiedRowEntry[] {
+  const podcasts = ctx.view(PODCASTS_VIEW);
+  return buildPodcastRows(podcasts.configured, filterPodcastsFeed(podcasts).episodes, {
+    openPodcastEpisode: createDetailOpeners(ctx.openDetail).openPodcastEpisode,
+    onNavigate: ctx.onNavigate,
+  });
+}
+
+function renderPodcastsFilterView(
+  podcasts: PodcastsDiscoverState,
+  rows: readonly UnifiedRowEntry[],
+  ctx: DiscoverFilterContext,
+): JSX.Element {
+  const { episodes } = filterPodcastsFeed(podcasts);
+  return renderRowFilterView(
+    {
+      filters: podcasts.filters,
+      rows,
+      filteredOut: podcasts.recentEpisodes.length > 0 && episodes.length === 0,
+      emptyText: 'No podcast episodes to show yet.',
+    },
+    ctx,
+  );
 }
 
 const LazyArtistPickerModal = lazy(() =>
@@ -189,6 +281,13 @@ function renderSeerrFilter(mediaType: 'movie' | 'tv', ctx: DiscoverFilterContext
     </div>
   );
 }
+
+const MEDIA_FEED = { id: 'media', label: 'Movies & TV' };
+const MUSIC_FEED = { id: 'music', label: 'Music' };
+const BOOKS_FEED = { id: 'books', label: 'Books' };
+const AUDIOBOOKS_FEED = { id: 'audiobooks', label: 'Audiobooks' };
+const COMICS_FEED = { id: 'comics', label: 'Comics' };
+const PODCASTS_FEED = { id: 'podcasts', label: 'Podcasts' };
 
 const recentProvider: DiscoverRowProvider = {
   id: 'recent',
@@ -240,51 +339,27 @@ const recentProvider: DiscoverRowProvider = {
         render: (isFocused, registerRow) =>
           recent.renderRecentRow(recent.filteredRecentRequests, isFocused, registerRow),
       },
+      // A request made or cancelled in a title window changes what this row lists.
+      onItemChanged: recent.refresh,
+      onItemCancelled: recent.refresh,
     };
   },
 };
 
 const watchlistProvider: DiscoverRowProvider = {
   id: 'watchlist',
+  feedType: MEDIA_FEED,
   requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 20,
   // Key kept for saved Discover layouts.
   declaredSlots: [{ key: 'seerr_watchlist', title: 'Your watchlist', density: 'poster', likelyPresent: false }],
   useProvider(ctx) {
-    const toast = useToast();
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
     const watchlistRow = useWatchlistRow();
-    const { patched, markChanged, clear } = useSeerrPatchSet();
-    const load = useMemo(
-      () =>
-        defineLoad({
-          start: () => watchlistRow.load.start(),
-          apply: (res) => {
-            clear();
-            watchlistRow.load.apply(res);
-          },
-        }),
-      [watchlistRow.load, clear],
-    );
-    const items = useMemo(
-      () => patchSeerrItemList(watchlistRow.watchlist, patched),
-      [watchlistRow.watchlist, patched],
-    );
-    const signInAgain = useCallback(() => {
-      void (async () => {
-        if (!ctx.csrfToken) {
-          toast.error("Couldn't sign you out — try again");
-          return;
-        }
-        try {
-          await postLogout(ctx.csrfToken);
-          window.location.assign('/');
-        } catch (err) {
-          console.warn('[watchlist] sign-out failed', err);
-          toast.error("Couldn't sign you out — try again");
-        }
-      })();
-    }, [ctx.csrfToken, toast]);
+    const { items, load: watchlistLoad, onItemChanged, onItemCancelled } =
+      usePatchedWatchlist(watchlistRow);
+    const load = useMemo(() => defineLoad(watchlistLoad), [watchlistLoad]);
+    const signInAgain = useWatchlistSignIn(ctx.csrfToken);
     return {
       load,
       configured: items.length > 0 || watchlistRow.relink !== null,
@@ -294,13 +369,15 @@ const watchlistProvider: DiscoverRowProvider = {
           openSeerrDetail,
           signInAgain,
         }),
-      onItemChanged: markChanged,
+      onItemChanged,
+      onItemCancelled,
     };
   },
 };
 
 const recommendationsProvider: DiscoverRowProvider = {
   id: 'recommendations',
+  feedType: MEDIA_FEED,
   requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 25,
   declaredSlots: [
@@ -309,7 +386,7 @@ const recommendationsProvider: DiscoverRowProvider = {
   useProvider(ctx) {
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
     const row = useRecommendationsRow();
-    const { patched, markChanged, clear } = useSeerrPatchSet();
+    const { patched, markChanged, unmark, clear } = useSeerrPatchSet();
     const load = useMemo(
       () =>
         defineLoad({
@@ -334,12 +411,18 @@ const recommendationsProvider: DiscoverRowProvider = {
       view: row,
       buildRows: () => buildRecommendationsRows(patchedData, { openSeerrDetail }),
       onItemChanged: markChanged,
+      onItemCancelled: (ref) => {
+        if (!isMediaRef(ref)) return;
+        unmark(ref);
+        reloadRows(load);
+      },
     };
   },
 };
 
 const seerrProvider: DiscoverRowProvider = {
   id: 'seerr',
+  feedType: MEDIA_FEED,
   requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 30,
   declaredSlots: [
@@ -351,7 +434,7 @@ const seerrProvider: DiscoverRowProvider = {
   useProvider(ctx) {
     const { openSeerrDetail } = useDetailOpeners(ctx.openDetail);
     const seerr = useSeerrDiscover();
-    const { patched, markChanged, clear } = useSeerrPatchSet();
+    const { patched, markChanged, unmark, clear } = useSeerrPatchSet();
     const load = useMemo(
       () =>
         defineLoad({
@@ -374,6 +457,11 @@ const seerrProvider: DiscoverRowProvider = {
           setFilter: ctx.setFilter,
         }),
       onItemChanged: markChanged,
+      onItemCancelled: (ref) => {
+        if (!isMediaRef(ref)) return;
+        unmark(ref);
+        reloadRows(load);
+      },
     };
   },
   filters: [
@@ -381,10 +469,12 @@ const seerrProvider: DiscoverRowProvider = {
       id: DISCOVER_FILTER_MOVIES,
       requiresAnyFeature: [FEATURE_IDS.moviesTv],
       label: 'Movies',
+      icon: Film,
       searchTopic: 'movies',
       order: 10,
       recentScope: { domain: 'media', mediaType: 'movie' },
       searchPlaceholder: 'Search movies…',
+      searchDomain: 'media',
       ownsSearch: true,
       hasOnboarding: true,
       render: (ctx) => renderSeerrFilter('movie', ctx),
@@ -393,10 +483,12 @@ const seerrProvider: DiscoverRowProvider = {
       id: DISCOVER_FILTER_TV,
       requiresAnyFeature: [FEATURE_IDS.moviesTv],
       label: 'TV',
+      icon: Tv,
       searchTopic: 'TV',
       order: 20,
       recentScope: { domain: 'media', mediaType: 'tv' },
       searchPlaceholder: 'Search TV shows…',
+      searchDomain: 'media',
       ownsSearch: true,
       hasOnboarding: true,
       render: (ctx) => renderSeerrFilter('tv', ctx),
@@ -406,6 +498,7 @@ const seerrProvider: DiscoverRowProvider = {
 
 const browseProvider: DiscoverRowProvider = {
   id: 'browse',
+  feedType: MEDIA_FEED,
   requiresAnyFeature: [FEATURE_IDS.moviesTv],
   order: 40,
   declaredSlots: () =>
@@ -444,7 +537,9 @@ const browseProvider: DiscoverRowProvider = {
 
 const musicProvider: DiscoverRowProvider = {
   id: 'music',
-  requiresAnyFeature: [FEATURE_IDS.music],
+  feedType: MUSIC_FEED,
+  // A library without TrackSeerr still needs the Music chip for its section; the feed then reads as unconfigured.
+  requiresAnyFeature: [FEATURE_IDS.music, FEATURE_IDS.musicLibrary],
   order: 50,
   useProvider(ctx) {
     const { openMusicDetail } = useDetailOpeners(ctx.openDetail);
@@ -475,15 +570,21 @@ const musicProvider: DiscoverRowProvider = {
           music.patchDetailRequested(ref.kind, ref.id);
         }
       },
+      onItemCancelled: (ref) => {
+        if (ref.provider !== 'trackseerr') return;
+        // The rows carry `requested` patches with no memory of what they replaced: refetch them.
+        void music.load.start().then((batch) => {
+          const [rows] = batch;
+          if (rows.status === 'fulfilled') {
+            music.load.apply({ status: 'fulfilled', value: batch });
+          } else {
+            console.warn('[discover] music reload after cancel failed', rows.reason);
+          }
+        });
+      },
       banner: music.feedBanner,
       overlay: (
         <>
-          <TasteTuningModal
-            open={music.tuning.open}
-            csrfToken={ctx.csrfToken}
-            userId={ctx.userId}
-            onClose={() => music.tuning.setOpen(false)}
-          />
           {music.picker.open && (
             <Suspense fallback={null}>
               <LazyArtistPickerModal
@@ -507,8 +608,9 @@ const musicProvider: DiscoverRowProvider = {
   filters: [
     {
       id: DISCOVER_FILTER_MUSIC,
-      requiresAnyFeature: [FEATURE_IDS.music],
+      requiresAnyFeature: [FEATURE_IDS.music, FEATURE_IDS.musicLibrary],
       label: 'Music',
+      icon: Music,
       searchTopic: 'music',
       order: 30,
       recentScope: { domain: 'music' },
@@ -523,18 +625,18 @@ const musicProvider: DiscoverRowProvider = {
           openMusicDetail: createDetailOpeners(ctx.openDetail).openMusicDetail,
           ...filterViewParts(ctx),
         }),
+      eye: (ctx) => musicFeedEye(ctx.view(MUSIC_VIEW), !ctx.isSettled('music')),
       toolbar: (ctx) => {
         const music = ctx.view(MUSIC_VIEW);
-        return shouldShowMusicViewToggle({
-          filterActive: true,
-          sourceCount: music.tasteSourceCount,
-          searchActive: false,
-        }) ? (
-          <>
-            <MusicViewToggle mode={music.viewMode} onChange={music.setViewMode} />
-            <TasteTuningButton onOpen={() => music.tuning.setOpen(true)} />
-          </>
-        ) : null;
+        // Drawn from first paint so the tool row never shifts when the taste sources arrive.
+        return (
+          <MusicViewToggle
+            mode={music.viewMode}
+            onChange={music.setViewMode}
+            ready={music.tasteReady}
+            mapAvailable={music.tasteSourceCount > 0}
+          />
+        );
       },
       fillsView: (ctx) => {
         const music = ctx.view(MUSIC_VIEW);
@@ -545,13 +647,46 @@ const musicProvider: DiscoverRowProvider = {
         return music.configured && music.viewMode === 'map' ? <TasteMapLegend /> : null;
       },
       activeRowKeys: (ctx) =>
-        ctx.view(MUSIC_VIEW).viewMode === 'map' ? [] : musicTabRowKeys(ctx.view(MUSIC_VIEW).allMusicRows),
+        ctx.view(MUSIC_VIEW).viewMode === 'map'
+          ? []
+          : musicTabRowKeys(filterMusicFeed(ctx.view(MUSIC_VIEW)).rows),
     },
   ],
 };
 
+const concertsProvider: DiscoverRowProvider = {
+  id: 'concerts',
+  feedType: MUSIC_FEED,
+  requiresAnyFeature: [FEATURE_IDS.music],
+  order: 55,
+  declaredSlots: [
+    {
+      key: CONCERTS_ROW_KEY,
+      title: CONCERTS_ROW_TITLE,
+      density: 'square',
+      likelyPresent: false,
+      alsoOnFilters: [DISCOVER_FILTER_MUSIC],
+    },
+  ],
+  useProvider(ctx) {
+    const concerts = useConcertsDiscover();
+    const load = useMemo(() => defineLoad(concerts.load), [concerts.load]);
+    const rows = buildConcertRows(concerts.feed, ctx.openDetail);
+    return {
+      load,
+      configured: rows.length > 0,
+      buildRows: () => rows,
+      // Saving in the concert window changes the chips and the saved-first order.
+      onItemChanged: (ref) => {
+        if (ref.provider === 'concerts') reloadRows(load);
+      },
+    };
+  },
+};
+
 const booksProvider: DiscoverRowProvider = {
   id: 'books',
+  feedType: BOOKS_FEED,
   requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks],
   order: 60,
   declaredSlots: [
@@ -596,6 +731,7 @@ const booksProvider: DiscoverRowProvider = {
       id: DISCOVER_FILTER_BOOKS,
       requiresAnyFeature: [FEATURE_IDS.books],
       label: 'Books',
+      icon: BookOpen,
       searchTopic: 'books',
       order: 40,
       recentScope: { domain: 'books' },
@@ -614,16 +750,19 @@ const booksProvider: DiscoverRowProvider = {
           ...filterViewParts(ctx),
         });
       },
+      eye: (ctx) =>
+        booksFeedEye(ctx.view(BOOKS_VIEW), ctx.view(AUDIOBOOKS_VIEW), !ctx.isSettled('books')),
       activeRowKeys: (ctx) => {
         const books = ctx.view(BOOKS_VIEW);
         const audiobooks = ctx.view(AUDIOBOOKS_VIEW);
+        const feed = filterBooksFeed(books, audiobooks);
         return booksTabRowKeys({
-          nonEmptyBookDiscoverRows: books.nonEmptyBookDiscoverRows,
+          nonEmptyBookDiscoverRows: feed.discoverRows,
           booksConfigured: books.configured,
-          newBooksCount: books.newBooks.length,
-          popularBooksCount: books.popularBooks.length,
+          newBooksCount: feed.newBooks.length,
+          popularBooksCount: feed.popularBooks.length,
           audiobooksConfigured: audiobooks.configured,
-          newAudiobooksCount: audiobooks.newAudiobooks.length,
+          newAudiobooksCount: feed.newAudiobooks.length,
         });
       },
     },
@@ -632,6 +771,7 @@ const booksProvider: DiscoverRowProvider = {
 
 const audiobooksProvider: DiscoverRowProvider = {
   id: 'audiobooks',
+  feedType: AUDIOBOOKS_FEED,
   requiresAnyFeature: [FEATURE_IDS.audiobooks, FEATURE_IDS.books],
   order: 70,
   declaredSlots: [{ key: 'audiobooks_new', title: 'New audiobooks', density: 'square', likelyPresent: true }],
@@ -654,6 +794,7 @@ const audiobooksProvider: DiscoverRowProvider = {
       id: DISCOVER_FILTER_AUDIOBOOKS,
       requiresAnyFeature: [FEATURE_IDS.audiobooks],
       label: 'Audiobooks',
+      icon: AudiobookIcon,
       order: 50,
       recentScope: { domain: 'books', mediaType: 'audiobook' },
       searchPlaceholder: 'Search audiobooks…',
@@ -669,12 +810,19 @@ const audiobooksProvider: DiscoverRowProvider = {
           ...filterViewParts(ctx),
         });
       },
+      eye: (ctx) =>
+        audiobooksFeedEye(
+          ctx.view(AUDIOBOOKS_VIEW),
+          ctx.view(BOOKS_VIEW).audiobookTabDiscoverRows,
+          !ctx.isSettled('audiobooks') || !ctx.isSettled('books'),
+        ),
       activeRowKeys: (ctx) => {
         const audiobooks = ctx.view(AUDIOBOOKS_VIEW);
+        const feed = filterAudiobooksFeed(audiobooks, ctx.view(BOOKS_VIEW).audiobookTabDiscoverRows);
         return audiobooksTabRowKeys({
           audiobooksConfigured: audiobooks.configured,
-          newAudiobooksCount: audiobooks.newAudiobooks.length,
-          audiobookTabDiscoverRows: ctx.view(BOOKS_VIEW).audiobookTabDiscoverRows,
+          newAudiobooksCount: feed.newAudiobooks.length,
+          audiobookTabDiscoverRows: feed.discoverRows,
         });
       },
     },
@@ -683,6 +831,7 @@ const audiobooksProvider: DiscoverRowProvider = {
 
 const comicsProvider: DiscoverRowProvider = {
   id: 'comics',
+  feedType: COMICS_FEED,
   requiresAnyFeature: [FEATURE_IDS.comics],
   order: 80,
   declaredSlots: [
@@ -702,10 +851,30 @@ const comicsProvider: DiscoverRowProvider = {
         }),
     };
   },
+  filters: [
+    {
+      id: DISCOVER_FILTER_COMICS,
+      requiresAnyFeature: [FEATURE_IDS.comics],
+      label: 'Comics',
+      icon: BookOpenText,
+      searchTopic: 'comics',
+      order: 60,
+      searchPlaceholder: 'Search comics…',
+      searchDomain: 'comics',
+      render: (ctx) => renderComicsFilterView(ctx.view(COMICS_VIEW), comicsFilterRows(ctx), ctx),
+      eye: (ctx) => {
+        const comics = ctx.view(COMICS_VIEW);
+        const { options, genre } = filterComicsFeed(comics);
+        return rowFilterEye(!ctx.isSettled('comics'), comics.configured, options, genre, comics.filters);
+      },
+      activeRowKeys: (ctx) => comicsFilterRows(ctx).map((row) => row.key),
+    },
+  ],
 };
 
 const podcastsProvider: DiscoverRowProvider = {
   id: 'podcasts',
+  feedType: PODCASTS_FEED,
   requiresAnyFeature: [FEATURE_IDS.podcasts],
   order: 90,
   declaredSlots: [
@@ -725,6 +894,25 @@ const podcastsProvider: DiscoverRowProvider = {
         }),
     };
   },
+  filters: [
+    {
+      id: DISCOVER_FILTER_PODCASTS,
+      requiresAnyFeature: [FEATURE_IDS.podcasts],
+      label: 'Podcasts',
+      icon: Podcast,
+      searchTopic: 'podcasts',
+      order: 70,
+      searchPlaceholder: 'Search podcasts…',
+      searchDomain: 'podcasts',
+      render: (ctx) => renderPodcastsFilterView(ctx.view(PODCASTS_VIEW), podcastsFilterRows(ctx), ctx),
+      eye: (ctx) => {
+        const podcasts = ctx.view(PODCASTS_VIEW);
+        const { options, genre } = filterPodcastsFeed(podcasts);
+        return rowFilterEye(!ctx.isSettled('podcasts'), podcasts.configured, options, genre, podcasts.filters);
+      },
+      activeRowKeys: (ctx) => podcastsFilterRows(ctx).map((row) => row.key),
+    },
+  ],
 };
 
 /** The built-in providers, in registration order. */
@@ -735,6 +923,7 @@ export const DEFAULT_DISCOVER_PROVIDERS: ReadonlyArray<DiscoverRowProvider> = [
   seerrProvider,
   browseProvider,
   musicProvider,
+  concertsProvider,
   booksProvider,
   audiobooksProvider,
   comicsProvider,

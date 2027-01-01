@@ -29,7 +29,7 @@ export function parseTitleLink(hash: string): DetailRef | null {
   } catch {
     return null;
   }
-  if (!SEGMENT_PATTERN.test(provider) || !SEGMENT_PATTERN.test(kind) || id === '' || id.length > 200) {
+  if (!SEGMENT_PATTERN.test(provider) || !SEGMENT_PATTERN.test(kind) || id === '' || id.length > 300) {
     return null;
   }
   return { provider, kind, id };

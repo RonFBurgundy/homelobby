@@ -9,7 +9,7 @@ import {
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { openDatabase, upsertUser } from '../db/index.js';
-import { createSession, CSRF_HEADER_NAME, SESSION_COOKIE_NAME } from '../security/sessions.js';
+import { createSession, SESSION_COOKIE_NAME } from '../security/sessions.js';
 import { createCalibreWebClient, parseOpdsFeed } from '../providers/index.js';
 
 const SAMPLE_OPDS_XML = `<?xml version="1.0" encoding="UTF-8"?>
@@ -52,6 +52,33 @@ describe('Calibre-Web OPDS parser and client', () => {
         { format: 'pdf', mimeType: 'application/pdf' },
       ],
     });
+  });
+
+  it('splits semicolon-separated Calibre author strings, trims, drops empties, and deduplicates in order', () => {
+    const multiAuthorXml = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Calibre-Web Multi-Author</title>
+  <entry>
+    <title>Destination: Void</title>
+    <author><name>Frank Herbert; John R. Edwardson</name></author>
+    <link rel="http://opds-spec.org/acquisition" href="/opds/download/99/epub/" type="application/epub+zip"/>
+  </entry>
+  <entry>
+    <title>Co-Authored Edge Cases</title>
+    <author><name>  Frank Herbert ; ; John R. Edwardson ; </name></author>
+    <author><name>Frank Herbert; Brian Herbert</name></author>
+    <link rel="http://opds-spec.org/acquisition" href="/opds/download/100/epub/" type="application/epub+zip"/>
+  </entry>
+</feed>`;
+
+    const parsed = parseOpdsFeed(multiAuthorXml);
+    expect(parsed.books).toHaveLength(2);
+    expect(parsed.books[0]?.authors).toEqual(['Frank Herbert', 'John R. Edwardson']);
+    expect(parsed.books[1]?.authors).toEqual([
+      'Frank Herbert',
+      'John R. Edwardson',
+      'Brian Herbert',
+    ]);
   });
 
   it('lists every book from the letter/00 acquisition feed and follows rel=next offsets', async () => {
@@ -282,7 +309,7 @@ describe('/api/books routes', () => {
     expect(badIdRes.statusCode).toBe(400);
   });
 
-  it('tracks per-user bookmarks and download history cleanly with CSRF and user isolation', async () => {
+  it('tracks per-user download history', async () => {
     const fakeEpub = Buffer.from('PK\x03\x04fake-epub-content');
     const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(fakeEpub, {
@@ -294,31 +321,7 @@ describe('/api/books routes', () => {
       }),
     );
 
-    const { app: server, sessionCookie, csrfToken } = await setupBooksApp(mockFetch);
-
-    // Bookmark requires CSRF
-    const noCsrf = await server.inject({
-      method: 'POST',
-      url: '/api/books/bookmarks',
-      headers: { cookie: sessionCookie },
-      payload: { bookId: 42, title: 'Dune', authors: ['Frank Herbert'], hasCover: true },
-    });
-    expect(noCsrf.statusCode).toBe(403);
-
-    // Save bookmark
-    const saveRes = await server.inject({
-      method: 'POST',
-      url: '/api/books/bookmarks',
-      headers: { cookie: sessionCookie, [CSRF_HEADER_NAME]: csrfToken },
-      payload: {
-        bookId: 42,
-        title: 'Dune',
-        authors: ['Frank Herbert'],
-        hasCover: true,
-        formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
-      },
-    });
-    expect(saveRes.statusCode).toBe(201);
+    const { app: server, sessionCookie } = await setupBooksApp(mockFetch);
 
     // Download records history automatically
     const dlRes = await server.inject({
@@ -328,7 +331,7 @@ describe('/api/books routes', () => {
     });
     expect(dlRes.statusCode).toBe(200);
 
-    // Activity reflects both bookmark and download for alice
+    // Activity reflects the download for alice
     const actRes = await server.inject({
       method: 'GET',
       url: '/api/books/activity',
@@ -336,31 +339,9 @@ describe('/api/books routes', () => {
     });
     expect(actRes.statusCode).toBe(200);
     const activity = BookActivityResponseSchema.parse(actRes.json());
-    expect(activity.bookmarks).toHaveLength(1);
-    expect(activity.bookmarks[0]?.bookId).toBe(42);
     expect(activity.downloads).toHaveLength(1);
     expect(activity.downloads[0]?.title).toBe('Dune');
     expect(activity.downloads[0]?.format).toBe('epub');
-
-    // Remove bookmark
-    const delRes = await server.inject({
-      method: 'DELETE',
-      url: '/api/books/bookmarks/42',
-      headers: { cookie: sessionCookie, [CSRF_HEADER_NAME]: csrfToken },
-    });
-    expect(delRes.statusCode).toBe(200);
-
-    const actAfterDel = BookActivityResponseSchema.parse(
-      (
-        await server.inject({
-          method: 'GET',
-          url: '/api/books/activity',
-          headers: { cookie: sessionCookie },
-        })
-      ).json(),
-    );
-    expect(actAfterDel.bookmarks).toHaveLength(0);
-    expect(actAfterDel.downloads).toHaveLength(1);
   });
 
   it('returns parsed Calibre-Web shelves and series, fetches collection books, and validates params', async () => {

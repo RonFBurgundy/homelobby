@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   BookRequestKindSchema,
   BookRequestStatusSchema,
+  isSameRequestedWork,
   type AuthUser,
   type BookRequestKind,
   type BookRequestRecord,
@@ -66,6 +67,8 @@ function mapBookRequestRow(row: BookRequestRow, viewerUserId?: number): BookRequ
     status: statusParsed.success ? statusParsed.data : 'pending',
     note: row.note,
     download: null,
+    canCancel: false,
+    cancelRemovesRecordOnly: false,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -104,6 +107,14 @@ export function countBookRequestsSince(
        WHERE user_id = ? AND kind = ? AND created_at >= ? AND status != 'rejected'`,
     )
     .get(userId, kind, sinceIso);
+  return row?.n ?? 0;
+}
+
+/** All of a user's book requests of every kind and status (what `listBookRequestsForUser` pages over). */
+export function countBookRequestsForUser(db: Database.Database, userId: number): number {
+  const row = db
+    .prepare<[number], { n: number }>('SELECT COUNT(*) AS n FROM book_requests WHERE user_id = ?')
+    .get(userId);
   return row?.n ?? 0;
 }
 
@@ -182,6 +193,24 @@ export function listAllBookRequests(
 }
 
 /** An open request plus when the library was last checked for it (internal; not a shared contract). */
+/** The user's own pending and approved requests of one kind, newest first. */
+export function listOpenBookRequestsForUser(
+  db: Database.Database,
+  user: AuthUser,
+  kind: BookRequestKind,
+): BookRequestRecord[] {
+  const rows = db
+    .prepare<[number, BookRequestKind], BookRequestRow>(
+      `
+      ${BOOK_REQUEST_SELECT}
+      WHERE r.user_id = ? AND r.kind = ? AND r.status IN ('pending', 'approved')
+      ORDER BY r.created_at DESC, r.id DESC
+      `,
+    )
+    .all(user.id, kind);
+  return rows.map((row) => mapBookRequestRow(row, user.id));
+}
+
 export type OpenBookRequest = BookRequestRecord & { readonly libraryCheckedAt: string | null };
 
 /** Every request still waiting on the library (pending or approved), oldest first. */
@@ -227,22 +256,11 @@ export function createBookRequest(
     readonly fulfilment?: { readonly backend: string; readonly ref: string | null };
   },
 ): BookRequestRecord {
-  const existing = db
-    .prepare<[number, BookRequestKind, string], { id: number }>(
-      `
-      SELECT id
-      FROM book_requests
-      WHERE user_id = ? AND kind = ? AND lower(title) = lower(?) AND status IN ('pending', 'approved')
-      LIMIT 1
-      `,
-    )
-    .get(user.id, input.kind, input.title);
-
+  const existing = listOpenBookRequestsForUser(db, user, input.kind).find((r) =>
+    isSameRequestedWork(input, r),
+  );
   if (existing) {
-    const found = getBookRequestById(db, existing.id, user.id);
-    if (found) {
-      return found;
-    }
+    return existing;
   }
 
   const now = new Date().toISOString();
@@ -327,6 +345,14 @@ export function markBookRequestAvailable(db: Database.Database, id: number): boo
  * Updates a still-pending book request after background Shelfmark fulfillment finishes.
  * Guarded by `status = 'pending'` so it never overwrites terminal states or deleted rows.
  */
+/** Marks a still-pending request as never forwarded, after its hand-off to the backend failed. */
+export function clearBookRequestHandoff(db: Database.Database, id: number): void {
+  db.prepare<[number]>(
+    `UPDATE book_requests SET fulfilment_backend = NULL, fulfilment_ref = NULL
+     WHERE id = ? AND status = 'pending'`,
+  ).run(id);
+}
+
 export function updateBookRequestFulfillment(
   db: Database.Database,
   id: number,
@@ -420,8 +446,71 @@ export function getBookRequestLibraryCheckedAt(
   return result;
 }
 
-export function deleteBookRequest(db: Database.Database, id: number): boolean {
-  const result = db.prepare<[number]>('DELETE FROM book_requests WHERE id = ?').run(id);
+/** Where a request was forwarded (internal; never part of an API response). */
+export interface BookFulfilmentHandoff {
+  readonly fulfilmentBackend: string | null;
+  readonly fulfilmentRef: string | null;
+}
+
+export function getBookRequestFulfilments(
+  db: Database.Database,
+  ids: readonly number[],
+): Map<number, BookFulfilmentHandoff> {
+  const result = new Map<number, BookFulfilmentHandoff>();
+  const CHUNK = 500;
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const chunk = ids.slice(i, i + CHUNK);
+    const placeholders = chunk.map(() => '?').join(',');
+    const rows = db
+      .prepare<number[], { id: number; fulfilment_backend: string | null; fulfilment_ref: string | null }>(
+        `SELECT id, fulfilment_backend, fulfilment_ref FROM book_requests WHERE id IN (${placeholders})`,
+      )
+      .all(...chunk);
+    for (const row of rows) {
+      result.set(row.id, { fulfilmentBackend: row.fulfilment_backend, fulfilmentRef: row.fulfilment_ref });
+    }
+  }
+  return result;
+}
+
+/** True when another open request is tracked upstream under the same backend id. */
+export function hasOtherOpenFulfilmentRef(
+  db: Database.Database,
+  backendId: string,
+  ref: string,
+  excludeId: number,
+): boolean {
+  const row = db
+    .prepare<[string, string, number], { id: number }>(
+      `
+      SELECT id FROM book_requests
+      WHERE fulfilment_backend = ? AND fulfilment_ref = ? AND id != ? AND status IN ('pending', 'approved')
+      LIMIT 1
+      `,
+    )
+    .get(backendId, ref, excludeId);
+  return row !== undefined;
+}
+
+/** True when any row, in any state, is tracked upstream under this backend id. */
+export function hasFulfilmentRef(db: Database.Database, backendId: string, ref: string): boolean {
+  const row = db
+    .prepare<[string, string], { id: number }>(
+      'SELECT id FROM book_requests WHERE fulfilment_backend = ? AND fulfilment_ref = ? LIMIT 1',
+    )
+    .get(backendId, ref);
+  return row !== undefined;
+}
+
+/** Deletes the row only while it is still in `expectedStatus`; false when it moved on or is gone. */
+export function deleteBookRequest(
+  db: Database.Database,
+  id: number,
+  expectedStatus: BookRequestStatus,
+): boolean {
+  const result = db
+    .prepare<[number, BookRequestStatus]>('DELETE FROM book_requests WHERE id = ? AND status = ?')
+    .run(id, expectedStatus);
   return result.changes > 0;
 }
 

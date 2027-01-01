@@ -287,7 +287,7 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
     const sample = [
       { id: 'g-1', user_id: '55501', item_type: 'track', title: 'A', artist: 'X', status: 'pending', batch_id: 'b9', batch_kind: 'playlist_import', trigger_label: 'Road Trip' },
       { id: 'g-2', user_id: '55501', item_type: 'track', title: 'B', artist: 'X', status: 'pending', trigger: 'playlist', trigger_ref: 'pl1' },
-      { id: 'g-3', user_id: '55501', item_type: 'track', title: 'C', artist: 'X', status: 'pending' },
+      { id: 'g-3', user_id: '55501', item_type: 'track', title: 'C', artist: 'X', status: 'pending', foreign_id: 'deezer:track:3' },
     ];
     const trackseerrFetch = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input.toString();
@@ -311,9 +311,13 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
     expect(byId.get('g-1')).toEqual({ id: 'batch:b9', kind: 'playlist_import', label: 'Road Trip' });
     expect(byId.get('g-2')).toEqual({ id: 'playlist:pl1', kind: 'playlist', label: null });
     expect(byId.get('g-3')).toBeNull();
+    // The catalogue id is passed through so the request row can open its title window.
+    const catalogueIds = new Map(list.requests.map((r) => [r.id, r.foreignId]));
+    expect(catalogueIds.get('g-3')).toBe('deezer:track:3');
+    expect(catalogueIds.get('g-1')).toBeUndefined();
   });
 
-  it('enforces user-scoped mine requests even for admins, exposes admin-only trackseerrUrl, checks ownership on delete, and returns 404 for removed admin action route', async () => {
+  it('enforces user-scoped mine requests even for admins, exposes admin-only trackseerrUrl, lets admins cancel any request, and returns 404 for removed admin action route', async () => {
     const deletedIds: string[] = [];
     const sampleRequests = [
       { id: 'req-1', user_id: '55501', item_type: 'album', title: 'Discovery', artist: 'Daft Punk', status: 'pending' },
@@ -334,6 +338,13 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
         const id = url.split('/').pop() ?? '';
         deletedIds.push(id);
         return new Response(null, { status: 204 });
+      }
+      if (new URL(url).pathname === '/api/users/me') {
+        // Only asked for the Home Lobby admin, who is also an admin on TrackSeerr.
+        return new Response(JSON.stringify({ is_admin: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
       }
       return new Response('{}', { status: 404 });
     });
@@ -358,7 +369,7 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
       url: '/api/requests/music/requests/req-2',
       headers: { cookie: userSession.cookieHeader, [CSRF_HEADER_NAME]: userSession.csrfToken },
     });
-    expect(forbiddenDel.statusCode).toBe(403);
+    expect(forbiddenDel.statusCode).toBe(404);
 
     // Non-admin can delete own request
     const ownDel = await userSession.app.inject({
@@ -374,7 +385,7 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
     db?.close();
     db = undefined;
 
-    // Admin default scope is 'mine', receives trackseerrUrl, and cannot delete another user's request
+    // Admin default scope is 'mine', receives trackseerrUrl, and can delete another user's request
     const adminSession = await setupApp({ trackseerrFetch, role: 'admin', plexUserId: '10001' });
     const adminDefaultRes = await adminSession.app.inject({
       method: 'GET',
@@ -403,12 +414,12 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
     expect(adminList.requests.find((r) => r.id === 'req-3')?.requestedByViewer).toBe(true);
     expect(adminList.requests.find((r) => r.id === 'req-1')?.requestedByViewer).toBe(false);
 
-    const adminForbiddenDel = await adminSession.app.inject({
+    const adminOtherDel = await adminSession.app.inject({
       method: 'DELETE',
       url: '/api/requests/music/requests/req-2',
       headers: { cookie: adminSession.cookieHeader, [CSRF_HEADER_NAME]: adminSession.csrfToken },
     });
-    expect(adminForbiddenDel.statusCode).toBe(403);
+    expect(adminOtherDel.statusCode).toBe(200);
 
     const adminOwnDel = await adminSession.app.inject({
       method: 'DELETE',
@@ -416,7 +427,7 @@ describe('TrackSeerr near-native /api/requests/music/* routes', () => {
       headers: { cookie: adminSession.cookieHeader, [CSRF_HEADER_NAME]: adminSession.csrfToken },
     });
     expect(adminOwnDel.statusCode).toBe(200);
-    expect(deletedIds).toEqual(['req-1', 'req-3']);
+    expect(deletedIds).toEqual(['req-1', 'req-2', 'req-3']);
 
     // Removed admin action route returns 404
     const removedApprove = await adminSession.app.inject({

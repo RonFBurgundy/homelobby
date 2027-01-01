@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  BookDetailQuerySchema,
+  BookDetailResponseSchema,
   BookDiscoverResponseSchema,
   BookRequestRecordSchema,
   BookRequestsListResponseSchema,
@@ -11,16 +13,16 @@ import {
   LocalMediaIssuesResponseSchema,
   ShelfmarkStatusResponseSchema,
   UpdateLocalMediaIssueRequestSchema,
+  type AuthUser,
   type BookRequestRecord,
 } from '@homelobby/shared';
 import {
   createBookRequest,
-  deleteBookRequest,
-  getBookRequestById,
   listAllBookRequests,
   listAllBookRequestsPage,
   listBookRequestsForUser,
   listBookRequestsForUserPage,
+  clearBookRequestHandoff,
   updateBookRequestFulfillment,
 } from '../../db/bookRequests.js';
 import {
@@ -28,6 +30,8 @@ import {
   listMediaIssuesForUser,
   updateMediaIssueStatus,
 } from '../../db/mediaIssues.js';
+import { RequestCancelRefusal } from '../../services/requests/types.js';
+import { findViewerRequest } from '../../services/requests/viewerRequest.js';
 import {
   attachDownloads,
 } from '../../services/bookDownloadProgress.js';
@@ -73,18 +77,17 @@ export async function registerHomelobbyRoutes(
   deps: RouteDeps & { readonly books: HomelobbyBookTools },
 ): Promise<void> {
   const { guards, quotas, core } = deps;
-  const { db, bookReconciler } = core;
+  const { db, bookReconciler, bookCancellation } = core;
   const { bookMetadata, bookDiscover } = deps.books;
   const { requireAuth, requireAdmin, requireCsrf } = guards;
 
   const pendingBackgroundFulfills = new Set<Promise<void>>();
-  const backgroundFulfillControllers = new Map<number, AbortController>();
+
+  const stampOne = (viewer: AuthUser, record: BookRequestRecord): BookRequestRecord =>
+    bookCancellation.stamp(viewer, [record])[0] ?? record;
 
   app.addHook('onClose', async () => {
-    for (const controller of backgroundFulfillControllers.values()) {
-      controller.abort();
-    }
-    backgroundFulfillControllers.clear();
+    bookCancellation.abortAll();
     if (pendingBackgroundFulfills.size > 0) {
       await Promise.allSettled([...pendingBackgroundFulfills]);
     }
@@ -152,6 +155,35 @@ export async function registerHomelobbyRoutes(
         );
         return reply.code(502).send({ error: 'Unable to search books right now' });
       }
+    },
+  );
+
+  // The book window has no upstream detail; this is what it asks about the title it shows.
+  app.get(
+    '/api/requests/books/detail',
+    {
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+      const query = BookDetailQuerySchema.safeParse(request.query);
+      if (!query.success) {
+        return reply.code(400).send({ error: 'Invalid book detail parameters' });
+      }
+      const viewerRequest = await findViewerRequest(core.requestSources, {
+        domain: 'books',
+        viewer: authSession.user,
+        target: {
+          mediaType: query.data.kind === 'audiobook' ? 'audiobook' : 'book',
+          externalIds: query.data.externalId ? [query.data.externalId] : [],
+          ...(query.data.title !== undefined ? { title: query.data.title } : {}),
+          ...(query.data.author !== undefined ? { authors: [query.data.author] } : {}),
+        },
+        features: core.features,
+        log: request.log,
+      });
+      return BookDetailResponseSchema.parse({ viewerRequest });
     },
   );
 
@@ -245,7 +277,7 @@ export async function registerHomelobbyRoutes(
       }
       return BookRequestsListResponseSchema.parse({
         scope,
-        requests,
+        requests: bookCancellation.stamp(authSession.user, requests),
         hasMore,
         shelfmarkUrl: authSession.user.role === 'admin' ? bookMetadata.shelfmarkUrl : null,
       });
@@ -299,7 +331,7 @@ export async function registerHomelobbyRoutes(
           })();
           core.upstreamCaches?.invalidateRecentRequests();
           return reply.code(201).send({
-            request: BookRequestRecordSchema.parse(created),
+            request: BookRequestRecordSchema.parse(stampOne(authSession.user, created)),
           });
         }
 
@@ -310,7 +342,9 @@ export async function registerHomelobbyRoutes(
           const backend = candidates[i];
           if (!backend) continue;
           try {
-            submitted = await backend.submit(authSession.user, parsed.data, { log: request.log });
+            submitted = await bookCancellation.submit(backend, () =>
+              backend.submit(authSession.user, parsed.data, { log: request.log }),
+            );
             acceptedBackend = backend;
             break;
           } catch (err) {
@@ -386,10 +420,12 @@ export async function registerHomelobbyRoutes(
         if (isNew && submitResult.finish) {
           const finish = submitResult.finish;
           const controller = new AbortController();
-          backgroundFulfillControllers.set(created.id, controller);
+          bookCancellation.trackFulfilment(created.id, controller);
           const recordFailureNote = (failureSuffix: string): void => {
             try {
               if (db.open) {
+                // The hand-off did not go through, so the user can still withdraw the request.
+                clearBookRequestHandoff(db, created.id);
                 updateBookRequestFulfillment(db, created.id, {
                   note: hasCustomNote
                     ? `${parsed.data.note.trim()} [${failureSuffix}]`
@@ -439,7 +475,7 @@ export async function registerHomelobbyRoutes(
               );
               recordFailureNote(`${chosenBackend.label} request failed — review manually`);
             } finally {
-              backgroundFulfillControllers.delete(created.id);
+              bookCancellation.releaseFulfilment(created.id);
             }
           })();
           pendingBackgroundFulfills.add(task);
@@ -452,7 +488,7 @@ export async function registerHomelobbyRoutes(
 
         core.upstreamCaches?.invalidateRecentRequests();
         return reply.code(201).send({
-          request: BookRequestRecordSchema.parse(created),
+          request: BookRequestRecordSchema.parse(stampOne(authSession.user, created)),
         });
       } finally {
         bookPostsInFlight.delete(authSession.user.id);
@@ -472,16 +508,14 @@ export async function registerHomelobbyRoutes(
       if (id === null) {
         return reply.code(400).send({ error: 'Invalid book request ID' });
       }
-      const existing = getBookRequestById(db, id);
-      if (!existing) {
-        return reply.code(404).send({ error: 'Book request not found' });
+      try {
+        await bookCancellation.cancel(authSession.user, id);
+      } catch (err) {
+        if (err instanceof RequestCancelRefusal) {
+          return reply.code(err.status).send({ error: err.message });
+        }
+        throw err;
       }
-      const isOwnPending = existing.userId === authSession.user.id && existing.status === 'pending';
-      if (!isOwnPending) {
-        return reply.code(403).send({ error: 'Not allowed to remove this request' });
-      }
-      backgroundFulfillControllers.get(id)?.abort();
-      deleteBookRequest(db, id);
       core.upstreamCaches?.invalidateRecentRequests();
       return reply.code(200).send({ ok: true });
     },

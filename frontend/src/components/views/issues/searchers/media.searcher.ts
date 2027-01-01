@@ -32,11 +32,10 @@ export const searcher: IssueTargetSearcher = {
         selectable: inLibrary,
         ...(inLibrary ? {} : { unavailableReason: NOT_IN_LIBRARY }),
         async toDescriptor() {
-          // Providers that key issues by their own media id need the title's detail for it.
+          // The detail carries the seasons, and shows whether Seerr has a media record to report on.
           const detail = await fetchSeerrMediaDetail(item.mediaType, item.id);
-          const mediaId = detail.mediaDbId ?? (provider === 'seerr' ? null : item.id);
-          if (mediaId === null || mediaId === undefined) return null;
-          return buildMediaReport(provider, mediaId, item.title, item.mediaType, detail.seasons);
+          if (provider === 'seerr' && !detail.mediaDbId) return null;
+          return buildMediaReport(provider, item.id, item.title, item.mediaType, detail.seasons);
         },
       };
     });

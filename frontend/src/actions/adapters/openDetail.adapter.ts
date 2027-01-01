@@ -1,5 +1,12 @@
 import { Eye } from 'lucide-react';
+import type { RequestRowActionPayload } from '../targets';
 import type { TitleActionAdapter, TitleActionContext, TitleActionItem, TitleActionTarget } from '../types';
+
+function rowOpener(payload: unknown): RequestRowActionPayload['onOpenDetail'] {
+  if (typeof payload !== 'object' || payload === null) return undefined;
+  const row = payload as Partial<RequestRowActionPayload>;
+  return row.kind === 'request-row' ? row.onOpenDetail : undefined;
+}
 
 /**
  * Reverse navigation: any row whose target knows its title window can open it. Adapters that carry a
@@ -28,7 +35,14 @@ export const openDetailAdapter: TitleActionAdapter = {
         availability: { state: 'enabled' },
         surfaces: ['row-tools'],
         priority: 10,
-        onRun: () => ctx.openDetail(ref),
+        onRun: () => {
+          const openInHost = rowOpener(target.payload);
+          if (openInHost) {
+            openInHost(ref);
+          } else {
+            ctx.openDetail(ref);
+          }
+        },
       },
     ];
   },

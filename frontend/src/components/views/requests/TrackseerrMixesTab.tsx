@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, Loader2, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import {
   MUSIC_MIX_MAX_COUNT,
@@ -23,7 +24,7 @@ import { fetchFavoriteArtists, fetchTrackseerrScrobbles } from '../../../service
 import { keepInView } from '../../../lib';
 import { ArtistPickerModal, TasteSetupLine, type PickStep } from '../../music';
 import { needsListeningHistory } from './mixSetup';
-import { ConfirmDialog, ListRow, Modal, StatusChip, ToolButton, ToolTray, useToast } from '../../ui';
+import { ConfirmButton, ListRow, Modal, StatusChip, ToolButton, ToolTray, useToast } from '../../ui';
 import { MixEditorModal } from './MixEditorModal';
 import {
   MixPreviewPanel,
@@ -46,6 +47,11 @@ export interface TrackseerrMixesTabProps {
   readonly active: boolean;
   readonly csrfToken: string | null;
   readonly onOpenAccount?: () => void;
+  /**
+   * Where the Add mix key is drawn: the host page's own row, null until it is mounted.
+   * Left out, the key sits above the list.
+   */
+  readonly addSlot?: HTMLElement | null;
 }
 
 type MixPanel =
@@ -61,6 +67,7 @@ export function TrackseerrMixesTab({
   active,
   csrfToken,
   onOpenAccount,
+  addSlot,
 }: TrackseerrMixesTabProps): JSX.Element {
   const toast = useToast();
   const [mixes, setMixes] = useState<MusicMix[]>([]);
@@ -68,10 +75,8 @@ export function TrackseerrMixesTab({
   const [loading, setLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [historyPromptOpen, setHistoryPromptOpen] = useState<boolean>(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [panels, setPanels] = useState<Record<string, MixPanel>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editor, setEditor] = useState<EditorState>({ open: false });
   const [saving, setSaving] = useState<boolean>(false);
   const [lbConnected, setLbConnected] = useState<boolean | null>(null);
@@ -230,15 +235,13 @@ export function TrackseerrMixesTab({
   const handleDelete = async (mix: MusicMix): Promise<void> => {
     if (!csrfToken || busyId) return;
     setBusyId(mix.id);
-    setDeleteError(null);
     try {
       await deleteMusicMix(mix.id, csrfToken);
-      setConfirmDeleteId(null);
       setPanel(mix.id, null);
       setMixes((prev) => removeMix(prev, mix.id));
       toast.success('Mix deleted.');
     } catch (err: unknown) {
-      setDeleteError(mixErrorMessage(mixErrorCode(err)));
+      toast.error(mixErrorMessage(mixErrorCode(err)));
     } finally {
       setBusyId(null);
     }
@@ -277,7 +280,15 @@ export function TrackseerrMixesTab({
   };
 
   const atLimit = mixes.length >= maxMixes;
-  const confirmMix = mixes.find((m) => m.id === confirmDeleteId);
+  const addKey = (
+    <ToolButton
+      variant="accent"
+      icon={<Plus />}
+      label="Add mix"
+      disabled={atLimit || !csrfToken}
+      onClick={() => setEditor({ open: true })}
+    />
+  );
 
   const renderRow = (mix: MusicMix): JSX.Element => {
     const busy = busyId === mix.id;
@@ -318,15 +329,21 @@ export function TrackseerrMixesTab({
                 label="Edit"
                 onClick={() => setEditor({ open: true, mix })}
               />
-              <ToolButton
+              <ConfirmButton
+                size="md"
                 variant="danger"
-                icon={<Trash2 />}
-                label="Delete"
-                onClick={() => {
-                  setDeleteError(null);
-                  setConfirmDeleteId(mix.id);
-                }}
-              />
+                busy={busy}
+                busyLabel="Delete"
+                disabled={!csrfToken || busyId !== null}
+                ariaLabel="Delete"
+                onConfirm={() => handleDelete(mix)}
+                className="tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 min-h-[40px] sm:min-h-0 px-2.5 py-1 text-ink-secondary hover:text-status-error"
+              >
+                <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </span>
+                <span className="hidden sm:inline">Delete</span>
+              </ConfirmButton>
             </ToolTray>
           }
         />
@@ -345,31 +362,24 @@ export function TrackseerrMixesTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
-            Mixes
-          </h2>
-          <p className="text-micro text-ink-secondary">
-            Mixes are playlists TrackSeerr builds from your listening, synced to Plex.
+      {addSlot === undefined ? (
+        <div className="flex justify-end">{addKey}</div>
+      ) : addSlot ? (
+        createPortal(addKey, addSlot)
+      ) : null}
+
+      <div>
+        <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-ink/90">
+          Mixes
+        </h2>
+        <p className="text-micro text-ink-secondary">
+          Mixes are playlists TrackSeerr builds from your listening, synced to Plex.
+        </p>
+        {atLimit && (
+          <p className="text-micro text-ink-muted">
+            Limit of {maxMixes} mixes reached. Delete one to add another.
           </p>
-        </div>
-        <div className="flex flex-col items-end gap-1">
-          <button
-            type="button"
-            onClick={() => setEditor({ open: true })}
-            disabled={atLimit || !csrfToken}
-            className="tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-micro text-amber disabled:opacity-50"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>New mix</span>
-          </button>
-          {atLimit && (
-            <p className="text-micro text-ink-muted">
-              Limit of {maxMixes} mixes reached. Delete one to add another.
-            </p>
-          )}
-        </div>
+        )}
       </div>
 
       {loadError && mixes.length === 0 && (
@@ -440,21 +450,6 @@ export function TrackseerrMixesTab({
       ) : (
         <ul className="space-y-2">{mixes.map(renderRow)}</ul>
       )}
-
-      <ConfirmDialog
-        open={confirmMix !== undefined}
-        title="Delete mix"
-        message={`Delete ${confirmMix?.name ?? 'this mix'}? This cannot be undone.`}
-        busy={busyId !== null}
-        error={deleteError}
-        onConfirm={() => {
-          if (confirmMix) void handleDelete(confirmMix);
-        }}
-        onCancel={() => {
-          setConfirmDeleteId(null);
-          setDeleteError(null);
-        }}
-      />
 
       <MixEditorModal
         open={editor.open}

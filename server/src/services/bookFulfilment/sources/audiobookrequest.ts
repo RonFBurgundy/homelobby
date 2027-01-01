@@ -15,6 +15,8 @@ const LABEL = 'AudioBookRequest';
 /** Ahead of the built-in Shelfmark path, which is the fallback when no backend is configured. */
 const PRIORITY = 10;
 const MANUAL_REF_PREFIX = 'manual:';
+/** Marks an ASIN someone requested in ABR itself. */
+const UNOWNED_REF_PREFIX = 'external:';
 
 /** Audible ASINs are 10 characters (`B0...` for audiobooks); an optional `abr:` prefix is dropped. */
 const ASIN_PATTERN = /^(?:abr:)?([0-9A-Z]{10})$/;
@@ -127,9 +129,11 @@ export function createAudiobookRequestBackend(
       if (asin !== null) {
         const outcome = await client.createRequest(asin);
         if (outcome !== 'not_found') {
-          await annotate(asin, user, ctx.log);
+          // An existing ABR request carries someone else's note; only label the ones we create.
+          if (outcome === 'created') await annotate(asin, user, ctx.log);
           return {
             ref: asin,
+            preexisting: outcome === 'already_requested',
             note: outcome === 'already_requested' ? `Already requested in ${LABEL}` : `Sent to ${LABEL}`,
           };
         }
@@ -137,9 +141,28 @@ export function createAudiobookRequestBackend(
       return requestManually(input);
     },
 
+    // ABR deletes by ASIN only; manual requests have no delete endpoint.
+    canCancelRef: (ref) => ASIN_PATTERN.test(ref),
+
+    unownedRefs: {
+      mark: (ref) => `${UNOWNED_REF_PREFIX}${ref}`,
+      is: (ref) => ref.startsWith(UNOWNED_REF_PREFIX),
+    },
+
+    async cancel(ref): Promise<void> {
+      const asin = ASIN_PATTERN.exec(ref)?.[1];
+      if (!asin) {
+        throw new AudiobookRequestError('AudioBookRequest cannot cancel this request');
+      }
+      await client.deleteRequest(asin);
+    },
+
     async listFulfilled(ctx): Promise<ReadonlySet<string>> {
       const fulfilled = new Set<string>();
-      for (const entry of await client.listRequests('fulfilled')) fulfilled.add(entry.asin);
+      for (const entry of await client.listRequests('fulfilled')) {
+        fulfilled.add(entry.asin);
+        fulfilled.add(`${UNOWNED_REF_PREFIX}${entry.asin}`);
+      }
       try {
         for (const entry of await client.listManualRequests()) {
           if (entry.fulfilled) fulfilled.add(`${MANUAL_REF_PREFIX}${entry.id}`);

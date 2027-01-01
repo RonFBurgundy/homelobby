@@ -24,6 +24,8 @@ import {
 import type { DetailOpenExtras, DetailRef } from '../detail';
 import { useFeatureChecker } from '../features';
 import { useIssueProviders } from '../hooks/useIssueProviders';
+import { messageOf } from '../hooks/usePagedCatalog';
+import { SavedItemsContext } from './savedContext';
 import {
   deleteSavedItem,
   fetchAccountSummary,
@@ -217,6 +219,9 @@ export function TitleActionsProvider({
 
   const [savedItems, setSavedItems] = useState<readonly SavedItem[]>(initialSavedItems ?? []);
   const [busySavedKeys, setBusySavedKeys] = useState<ReadonlySet<string>>(new Set());
+  const [savedLoadError, setSavedLoadError] = useState<string | null>(null);
+  // Bumped by every newer load or mutation so a slow, older load cannot overwrite it.
+  const savedSeqRef = useRef<number>(0);
   const [ereaderState, setEreaderState] = useState<{
     readonly smtpConfigured: boolean;
     readonly devices: readonly EreaderDevice[];
@@ -241,27 +246,36 @@ export function TitleActionsProvider({
   const issueProviders: readonly IssueProviderInfo[] =
     initialIssueProviders ?? fetchedIssueProviders.providers ?? [];
 
+  const reloadSaved = useCallback(async (): Promise<void> => {
+    if (skipFetch || initialSavedItems !== undefined || userId === null) {
+      return;
+    }
+    const seq = ++savedSeqRef.current;
+    try {
+      const items = await fetchSavedItems();
+      if (savedSeqRef.current !== seq) return;
+      setSavedItems(items);
+      setSavedLoadError(null);
+    } catch (err: unknown) {
+      if (savedSeqRef.current !== seq) return;
+      console.warn('[TitleActionsProvider] Failed to load saved items:', err);
+      setSavedLoadError(messageOf(err, 'Unable to load saved items.'));
+    }
+  }, [userId, skipFetch, initialSavedItems]);
+
   // Load saved items once per signed-in user.
   useEffect(() => {
     if (skipFetch || initialSavedItems !== undefined) {
       return;
     }
     if (userId === null) {
+      savedSeqRef.current += 1;
       setSavedItems([]);
+      setSavedLoadError(null);
       return;
     }
-    let cancelled = false;
-    void fetchSavedItems()
-      .then((items) => {
-        if (!cancelled) setSavedItems(items);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) console.warn('[TitleActionsProvider] Failed to load saved items:', err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, skipFetch, initialSavedItems]);
+    void reloadSaved();
+  }, [userId, skipFetch, initialSavedItems, reloadSaved]);
 
   // Load e-reader settings when books or e-reader delivery is available, and expose reload().
   const canUseEreaders =
@@ -538,7 +552,9 @@ export function TitleActionsProvider({
       });
       try {
         const updated = await fn();
+        savedSeqRef.current += 1;
         setSavedItems(updated);
+        setSavedLoadError(null);
       } finally {
         setBusySavedKeys((prev) => {
           const next = new Set(prev);
@@ -550,6 +566,8 @@ export function TitleActionsProvider({
 
     return {
       items: savedItems,
+      loadError: savedLoadError,
+      reload: reloadSaved,
       isSaved,
       isBusy,
       toggle: async (request: SaveItemRequest): Promise<void> => {
@@ -567,7 +585,7 @@ export function TitleActionsProvider({
         await runWithBusy(key, () => deleteSavedItem(kind, itemId, csrfToken));
       },
     };
-  }, [savedItems, savedKeySet, busySavedKeys, csrfToken]);
+  }, [savedItems, savedKeySet, busySavedKeys, csrfToken, savedLoadError, reloadSaved]);
 
   const ereadersApi = useMemo<EreadersApi>(
     () => ({
@@ -682,7 +700,7 @@ export function TitleActionsProvider({
 
   return (
     <TitleActionsReactContext.Provider value={store}>
-      {children}
+      <SavedItemsContext.Provider value={savedApi}>{children}</SavedItemsContext.Provider>
       <ReportIssueModal
         open={reportModal !== null}
         descriptor={reportModal?.descriptor ?? null}

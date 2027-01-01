@@ -104,6 +104,10 @@ describe('db and sessions', () => {
       { version: 64, name: '064_plex_reports' },
       { version: 65, name: '065_plex_reports_notify' },
       { version: 66, name: '066_issue_target_hints' },
+      { version: 67, name: '067_user_activity_events' },
+      { version: 68, name: '068_book_bookmarks_to_saved_items' },
+      { version: 69, name: '069_library_title_index_author_key' },
+      { version: 70, name: '070_activity_events_backfill' },
     ]);
 
     const seriesCols = db

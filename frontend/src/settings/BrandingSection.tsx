@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw, Trash2, Upload } from 'lucide-react';
-import { Field, useToast } from '../components/ui';
+import { ConfirmButton, Field, useToast } from '../components/ui';
 import {
   fetchBranding,
   resetBrandingAsset,
@@ -57,7 +57,7 @@ export interface BrandingFormProps {
   readonly inputKeys: Readonly<Record<BrandingKind, number>>;
   readonly onFileChange: (kind: BrandingKind, file: File | null) => void;
   readonly onUpload: (kind: BrandingKind) => void;
-  readonly onRemove: (kind: BrandingKind) => void;
+  readonly onRemove: (kind: BrandingKind) => void | Promise<void>;
   readonly onLogoScaleChange: (scale: number) => void;
 }
 
@@ -179,15 +179,16 @@ export function BrandingForm({
                   <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{isUploading ? 'Uploading…' : 'Upload'}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onRemove(card.kind)}
+                <ConfirmButton
+                  size="md"
+                  variant="danger"
+                  onConfirm={() => onRemove(card.kind)}
                   disabled={isBusy || url === null || !canEdit}
                   className="tape-deck-btn inline-flex h-11 items-center justify-center gap-1.5 px-4 text-micro text-ink-secondary disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Remove</span>
-                </button>
+                </ConfirmButton>
               </div>
             </section>
           );
@@ -298,12 +299,12 @@ export function BrandingSection({
   );
 
   const handleRemove = useCallback(
-    (kind: BrandingKind): void => {
-      if (!csrfToken || inFlightRef.current) return;
+    (kind: BrandingKind): Promise<void> => {
+      if (!csrfToken || inFlightRef.current) return Promise.resolve();
       inFlightRef.current = true;
       setBusy(kind);
 
-      void resetBrandingAsset(kind, csrfToken)
+      return resetBrandingAsset(kind, csrfToken)
         .then((next) => {
           if (!mountedRef.current) return;
           if (kind === 'logo') {

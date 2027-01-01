@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { SaveItemRequest, SavedItem } from '@homelobby/shared';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { KnownSavedItemKind, SaveItemRequest, SavedItem } from '@homelobby/shared';
+import { SavedItemsContext } from '../actions/savedContext';
 import { deleteSavedItem, fetchSavedItems, saveItem } from '../services';
 import { messageOf } from './usePagedCatalog';
 
@@ -28,21 +29,27 @@ export function keepKind(items: readonly SavedItem[], kind: string): SavedItem[]
   return items.filter((entry) => entry.kind === kind);
 }
 
-/** The signed-in user's saved items of one kind, as the server last reported them. */
-export function useSavedItems(kind: SaveItemRequest['kind'], options: UseSavedItemsOptions): UseSavedItemsResult {
+/**
+ * The signed-in user's saved items of one kind. Reads and writes the `TitleActionsProvider` list so
+ * pages and title windows never disagree; fetches its own copy only when no provider is mounted.
+ */
+export function useSavedItems(kind: KnownSavedItemKind, options: UseSavedItemsOptions): UseSavedItemsResult {
   const { userId, csrfToken, refreshKey = 0, noun, logTag } = options;
-  const [saved, setSaved] = useState<SavedItem[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const shared = useContext(SavedItemsContext);
+  const hasShared = shared !== null;
+  const [localSaved, setLocalSaved] = useState<SavedItem[]>([]);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (hasShared) return;
     if (userId === null) {
-      setSaved([]);
+      setLocalSaved([]);
       return;
     }
     let cancelled = false;
     void fetchSavedItems()
       .then((items) => {
-        if (!cancelled) setSaved(keepKind(items, kind));
+        if (!cancelled) setLocalSaved(keepKind(items, kind));
       })
       .catch((err: unknown) => {
         if (!cancelled) console.warn(`[${logTag}] Failed to load saved ${noun}s:`, err);
@@ -50,39 +57,64 @@ export function useSavedItems(kind: SaveItemRequest['kind'], options: UseSavedIt
     return () => {
       cancelled = true;
     };
-  }, [userId, refreshKey, kind, noun, logTag]);
+  }, [hasShared, userId, refreshKey, kind, noun, logTag]);
 
+  // A page refresh (a new `refreshKey`) reloads the shared list; mounting does not.
+  const seenRefreshKeyRef = useRef<number>(refreshKey);
+  const reloadRef = useRef(shared?.reload);
+  reloadRef.current = shared?.reload;
+  useEffect(() => {
+    if (seenRefreshKeyRef.current === refreshKey) return;
+    seenRefreshKeyRef.current = refreshKey;
+    void reloadRef.current?.();
+  }, [refreshKey]);
+
+  const sharedItems = shared?.items;
+  const saved = useMemo(
+    () => (sharedItems === undefined ? localSaved : keepKind(sharedItems, kind)),
+    [sharedItems, localSaved, kind],
+  );
   const savedIds = useMemo(() => new Set(saved.map((entry) => entry.itemId)), [saved]);
   const isSaved = useCallback((itemId: string): boolean => savedIds.has(itemId), [savedIds]);
 
   const toggle = useCallback(
     async (request: SaveItemRequest): Promise<void> => {
       if (!csrfToken) return;
-      setError(null);
+      setActionError(null);
       try {
+        if (shared !== null) {
+          await shared.toggle({ ...request, kind });
+          return;
+        }
         const items = savedIds.has(request.itemId)
           ? await deleteSavedItem(kind, request.itemId, csrfToken)
           : await saveItem(request, csrfToken);
-        setSaved(keepKind(items, kind));
+        setLocalSaved(keepKind(items, kind));
       } catch (err: unknown) {
-        setError(messageOf(err, `Unable to update saved ${noun}s.`));
+        setActionError(messageOf(err, `Unable to update saved ${noun}s.`));
       }
     },
-    [csrfToken, savedIds, kind, noun],
+    [csrfToken, shared, savedIds, kind, noun],
   );
 
   const remove = useCallback(
     async (itemId: string): Promise<void> => {
       if (!csrfToken) return;
-      setError(null);
+      setActionError(null);
       try {
-        setSaved(keepKind(await deleteSavedItem(kind, itemId, csrfToken), kind));
+        if (shared !== null) {
+          await shared.remove(kind, itemId);
+          return;
+        }
+        setLocalSaved(keepKind(await deleteSavedItem(kind, itemId, csrfToken), kind));
       } catch (err: unknown) {
-        setError(messageOf(err, `Unable to remove saved ${noun}.`));
+        setActionError(messageOf(err, `Unable to remove saved ${noun}.`));
       }
     },
-    [csrfToken, kind, noun],
+    [csrfToken, shared, kind, noun],
   );
+
+  const error = actionError ?? shared?.loadError ?? null;
 
   return { saved, savedIds, error, isSaved, toggle, remove };
 }

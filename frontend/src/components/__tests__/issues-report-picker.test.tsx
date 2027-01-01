@@ -67,7 +67,7 @@ describe('Issues page entry point', () => {
 });
 
 describe('ReportTargetPicker', () => {
-  it('has tabs only for domains whose issue providers and features are available', () => {
+  it('searches only domains whose issue providers and features are available', () => {
     const features = new Set(['movies_tv', 'books', 'comics']);
     expect(
       availableIssueSearchers(issueTargetSearchers, [MEDIA_PROVIDER, BOOKS_PROVIDER], (id) => features.has(id)).map(
@@ -75,19 +75,9 @@ describe('ReportTargetPicker', () => {
       ),
     ).toEqual(['media', 'books', 'comics']);
 
-    const html = wrap(
-      <ReportTargetPicker open providers={[MEDIA_PROVIDER, BOOKS_PROVIDER]} onClose={vi.fn()} onPick={vi.fn()} />,
-      features,
-    );
-    expect(html).toContain('Movies &amp; TV');
-    expect(html).toContain('Books');
-    expect(html).toContain('Comics');
-    expect(html).not.toContain('Audiobooks');
-    expect(html).not.toContain('Podcasts');
-    expect(html).not.toContain('>Music<');
   });
 
-  it('a fake extra domain registered in the registry shows up as a tab with no core edits', () => {
+  it('a fake extra domain registered in the registry is searchable with no core edits', () => {
     const registry = createIssueTargetSearchRegistry();
     const fake: IssueTargetSearcher = {
       id: 'fakeflix',
@@ -104,12 +94,12 @@ describe('ReportTargetPicker', () => {
       <ReportTargetPicker open providers={[fakeProvider]} onClose={vi.fn()} onPick={vi.fn()} registry={registry} />,
       new Set(['fakeflix']),
     );
-    expect(withProvider).toContain('Fakeflix');
+    expect(withProvider).toContain('type="search"');
     const withoutProvider = wrap(
       <ReportTargetPicker open providers={[MEDIA_PROVIDER]} onClose={vi.fn()} onPick={vi.fn()} registry={registry} />,
       new Set(['fakeflix']),
     );
-    expect(withoutProvider).not.toContain('Fakeflix');
+    expect(withoutProvider).not.toContain('type="search"');
     expect(withoutProvider).toContain('Nothing you have access to can take an issue report right now.');
     expect(() => registry.register(fake)).toThrow(/Duplicate/);
   });

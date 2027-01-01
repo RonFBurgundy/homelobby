@@ -4,7 +4,7 @@ import type { AuthUser, OnboardingCard } from '@homelobby/shared';
 import { openDatabase, upsertUser } from '../db/index.js';
 import { writeSetting } from '../db/appSettings.js';
 import { createDefaultOnboardingRegistry } from '../integrations/index.js';
-import type { FeatureGate } from '../services/features/visibility.js';
+import type { AvailabilityGate } from '../services/features/visibility.js';
 import { GENERAL_SETTINGS_KEY } from '../services/generalSettingsKey.js';
 import {
   createOnboardingRegistry,
@@ -40,7 +40,7 @@ function makeUser(database: Database.Database, name: string, role: 'user' | 'adm
   });
 }
 
-function setup(options: { features?: FeatureGate; extra?: OnboardingTemplate } = {}) {
+function setup(options: { features?: AvailabilityGate; extra?: OnboardingTemplate } = {}) {
   const database = openDatabase(':memory:');
   db = database;
   const registry = createDefaultOnboardingRegistry(createTestShared());
@@ -133,7 +133,8 @@ describe('guide cards on library pages', () => {
   });
 
   it.each(cases)('%s card is hidden while its feature is switched off', async (placement, _id, _guide, feature) => {
-    const h = setup({ features: { canUse: (featureIds) => !featureIds.includes(feature) } });
+    const off = (featureIds: readonly string[]): boolean => !featureIds.includes(feature);
+    const h = setup({ features: { canUse: off, anyAvailable: off } });
     expect(await h.service.cardsFor(h.user, placement)).toEqual([]);
   });
 

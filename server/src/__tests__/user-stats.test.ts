@@ -357,6 +357,8 @@ describe('request stats provider', () => {
     imageUrl: null,
     status,
     requestedBy: null,
+    canCancel: false,
+    cancelRemovesRecordOnly: false,
     createdAt,
     group: null,
     book: null,

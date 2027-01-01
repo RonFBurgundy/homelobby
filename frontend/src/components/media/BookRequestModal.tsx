@@ -1,318 +1,77 @@
-import { useEffect, useId, useState } from 'react';
-import { BookOpen, Star } from 'lucide-react';
-import {
-  REQUEST_STATUS_LABELS,
-  normalizeCrossFormatTitle,
-  type BookDiscoverItem,
-  type BookRequestKind,
-  type LibraryItemResponse,
-  type RequestStatus,
-} from '@homelobby/shared';
-import { fetchAudiobooks, fetchBooks, postBookRequest } from '../../services';
-import { TitleToolRow, bookDiscoverActionTarget } from '../../actions';
-import { Modal, StatusChip, toneForRequestStatus, useToast } from '../ui';
-import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
+import type { BookDiscoverItem, BookRequestKind, RequestStatus } from '@homelobby/shared';
+import type { DetailRef } from '../../detail';
+import { BookTitleWindow } from './BookTitleWindow';
 
 export interface BookExistingRequest {
   readonly kind: BookRequestKind;
   readonly status: RequestStatus;
-  readonly requestedBy?: string | null;
-  readonly onViewRequest?: () => void;
-  readonly onOpenLibrary?: () => void;
+  /** Generic request item id (e.g. `book:5`) and its source, needed to cancel it. */
+  readonly requestId?: string;
+  readonly sourceId?: string;
+  readonly canCancel?: boolean;
+  readonly cancelRemovesRecordOnly?: boolean;
 }
 
 export interface BookRequestModalProps {
   readonly book: BookDiscoverItem | null;
   readonly csrfToken: string | null;
+  readonly onOpenDetail?: (ref: DetailRef) => void;
   readonly canRequest?: boolean;
-  readonly hasEbook?: boolean;
-  readonly hasAudiobook?: boolean;
-  /** True while the cross-format lookup is unresolved; hides that format's request button. */
-  readonly ebookLookupPending?: boolean;
-  readonly audiobookLookupPending?: boolean;
   readonly onClose: () => void;
   readonly onRequested?: (kind: BookRequestKind, book: BookDiscoverItem) => void;
-  /** When set, the modal shows an already-submitted request instead of request actions. */
+  /** A request the opener already knows about; its status and cancel show straight away. */
   readonly existingRequest?: BookExistingRequest;
+  /** Runs after a request was cancelled from this window. */
+  readonly onRequestCancelled?: () => void;
 }
 
-function providerLabel(provider: BookDiscoverItem['provider']): string {
-  return provider === 'hardcover' ? 'Hardcover' : 'Open Library';
-}
-
-function formatSeriesBadge(name: string, position: number | null): string {
-  return position !== null ? `${name} #${position}` : name;
-}
-
-/**
- * Shared Obsidian modal for requesting a discovered book as an eBook or Audiobook,
- * backed by `TitleToolRow` and `LibraryFormatsPanel` when the title is already
- * present in a library format.
- */
+/** A catalogue book's window (discover rows, search, recent requests): `BookTitleWindow`. */
 export function BookRequestModal({
   book,
   csrfToken,
+  onOpenDetail,
   canRequest = true,
-  hasEbook = false,
-  hasAudiobook = false,
-  ebookLookupPending = false,
-  audiobookLookupPending = false,
   onClose,
   onRequested,
   existingRequest,
+  onRequestCancelled,
 }: BookRequestModalProps): JSX.Element | null {
-  const noteInputId = useId();
-  const toast = useToast();
-
-  const [note, setNote] = useState<string>('');
-  const [coverFailed, setCoverFailed] = useState<boolean>(false);
-  const [submittingKind, setSubmittingKind] = useState<BookRequestKind | null>(null);
-  const [requestedKinds, setRequestedKinds] = useState<Set<BookRequestKind>>(() => new Set());
-  const [libraryPrimary, setLibraryPrimary] = useState<LibraryItemResponse | null>(null);
-
-  useEffect(() => {
-    setNote('');
-    setCoverFailed(false);
-    setSubmittingKind(null);
-    setRequestedKinds(new Set());
-    setLibraryPrimary(null);
-  }, [book?.id]);
-
-  useEffect(() => {
-    if (!book || (!hasEbook && !hasAudiobook)) {
-      setLibraryPrimary(null);
-      return;
-    }
-    let cancelled = false;
-    const normalizedTarget = normalizeCrossFormatTitle(book.title);
-
-    const resolveLibraryEntry = async (): Promise<void> => {
-      if (hasEbook) {
-        try {
-          const res = await fetchBooks({ feed: 'all', query: book.title });
-          if (cancelled) return;
-          if (res.configured) {
-            const matched =
-              res.books.find(
-                (candidate) => normalizeCrossFormatTitle(candidate.title) === normalizedTarget,
-              ) ?? res.books[0];
-            if (matched) {
-              setLibraryPrimary({ format: 'ebook', sourceId: 'calibre-web', item: matched });
-              return;
-            }
-          }
-        } catch (err: unknown) {
-          console.warn('[BookRequestModal] Failed to resolve matching ebook:', err);
-        }
-      }
-      if (hasAudiobook) {
-        try {
-          const res = await fetchAudiobooks({ q: book.title, limit: 8 });
-          if (cancelled) return;
-          if (res.configured) {
-            const matched =
-              res.items.find(
-                (candidate) => normalizeCrossFormatTitle(candidate.title) === normalizedTarget,
-              ) ?? res.items[0];
-            if (matched) {
-              setLibraryPrimary({ format: 'audiobook', sourceId: 'audiobookshelf', item: matched });
-            }
-          }
-        } catch (err: unknown) {
-          console.warn('[BookRequestModal] Failed to resolve matching audiobook:', err);
-        }
-      }
-    };
-
-    void resolveLibraryEntry();
-    return () => {
-      cancelled = true;
-    };
-  }, [book, hasEbook, hasAudiobook]);
-
   if (!book) {
     return null;
   }
 
-  const handleRequest = async (kind: BookRequestKind): Promise<void> => {
-    if (!csrfToken) {
-      toast.error('Session CSRF token missing. Please refresh.');
-      return;
-    }
-    if (!canRequest) {
-      toast.error('Book requests are currently unavailable.');
-      return;
-    }
-    setSubmittingKind(kind);
-    try {
-      await postBookRequest(
-        {
-          kind,
-          externalId: book.id,
-          title: book.title,
-          authors: book.authors,
-          publishYear: book.year,
-          isbn: book.isbn,
-          coverUrl: book.coverUrl,
-          provider: book.provider,
-          seriesName: book.seriesName,
-          seriesPosition: book.seriesPosition,
-          sourceUrl: null,
-          note: note.trim(),
-        },
-        csrfToken,
-      );
-      setRequestedKinds((prev) => {
-        const next = new Set(prev);
-        next.add(kind);
-        return next;
-      });
-      toast.success(
-        kind === 'ebook'
-          ? 'eBook request submitted.'
-          : 'Audiobook request submitted.',
-      );
-      onRequested?.(kind, book);
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Unable to submit book request.');
-    } finally {
-      setSubmittingKind(null);
-    }
-  };
-
-  const ebookRequested = requestedKinds.has('ebook');
-  const audiobookRequested = requestedKinds.has('audiobook');
-
-  const actionTarget = bookDiscoverActionTarget(book, {
-    canRequest,
-    hasEbook,
-    hasAudiobook,
-    ebookLookupPending,
-    audiobookLookupPending,
-    submittingKind,
-    ebookRequested,
-    audiobookRequested,
-    note,
-    onRequest: handleRequest,
-    onRequested,
-    existingRequest,
-    onBeforeNavigate: onClose,
-  });
-
-  const formatsCtx: LibraryFormatContext = {
-    csrfToken,
-    onOpenAccount: onClose,
-  };
-
   return (
-    <Modal
-      open
+    <BookTitleWindow
+      key={book.id}
+      seed={{
+        type: 'catalogue',
+        book,
+        ...(existingRequest
+          ? {
+              request: {
+                kind: existingRequest.kind,
+                status: existingRequest.status,
+                cancelable:
+                  existingRequest.requestId !== undefined &&
+                  existingRequest.sourceId !== undefined
+                    ? {
+                        id: existingRequest.requestId,
+                        sourceId: existingRequest.sourceId,
+                        canCancel: existingRequest.canCancel === true,
+                        cancelRemovesRecordOnly:
+                          existingRequest.cancelRemovesRecordOnly === true,
+                      }
+                    : null,
+              },
+            }
+          : {}),
+      }}
+      csrfToken={csrfToken}
       onClose={onClose}
-      title={book.title}
-      size="lg"
-      closeLabel="Close book request modal"
-    >
-      <div className="flex flex-col gap-5 sm:flex-row">
-        <div className="mx-auto aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-card border border-line bg-card sm:mx-0">
-          {book.coverUrl && !coverFailed ? (
-            <img
-              src={book.coverUrl}
-              alt={`Cover for ${book.title}`}
-              loading="lazy"
-              decoding="async"
-              onError={() => setCoverFailed(true)}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center bg-elevated text-ink-muted">
-              <BookOpen className="h-10 w-10 text-amber/60" aria-hidden="true" />
-            </div>
-          )}
-        </div>
-
-        <div className="min-w-0 flex-1 space-y-3">
-          <div>
-            <h4 className="text-base font-semibold text-ink">
-              {book.title}
-            </h4>
-            <p className="mt-0.5 text-xs text-amber">
-              {book.authors.length > 0 ? book.authors.join(', ') : 'Unknown author'}
-            </p>
-            {book.year !== null && (
-              <p className="mt-0.5 text-micro text-ink-muted">
-                Published {book.year}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {book.rating !== null && (
-              <span className="inline-flex items-center gap-1 rounded-ctl border border-amber/50 bg-obsidian px-2 py-0.5 font-mono text-micro text-amber">
-                <Star className="h-3 w-3 fill-amber text-amber" aria-hidden="true" />
-                <span>{book.rating.toFixed(1)}</span>
-              </span>
-            )}
-            {book.seriesName && (
-              <span className="rounded-ctl border border-line bg-card px-2 py-0.5 text-micro uppercase tracking-wider text-ink-secondary">
-                {formatSeriesBadge(book.seriesName, book.seriesPosition)}
-              </span>
-            )}
-            {existingRequest ? (
-              <StatusChip
-                tone={toneForRequestStatus(existingRequest.status)}
-                label={REQUEST_STATUS_LABELS[existingRequest.status]}
-              />
-            ) : (
-              <>
-                <span className="rounded-ctl border border-line bg-elevated px-2 py-0.5 font-mono text-micro uppercase tracking-wider text-ink-secondary">
-                  {providerLabel(book.provider)}
-                </span>
-                {hasEbook && !ebookLookupPending && (
-                  <StatusChip tone="success" label="In ebook library" />
-                )}
-                {hasAudiobook && !audiobookLookupPending && (
-                  <StatusChip tone="success" label="In audiobook library" />
-                )}
-              </>
-            )}
-          </div>
-
-          <TitleToolRow target={actionTarget} csrfToken={csrfToken} />
-
-          {book.description ? (
-            <p className="whitespace-pre-line text-xs leading-relaxed text-ink-secondary">
-              {book.description}
-            </p>
-          ) : (
-            <p className="text-xs text-ink-muted">No description available.</p>
-          )}
-
-          {!existingRequest && (
-            <div className="pt-1">
-              <label
-                htmlFor={noteInputId}
-                className="mb-1 block text-micro font-semibold uppercase tracking-wider text-ink-secondary"
-              >
-                Request Note (Optional)
-              </label>
-              <input
-                id={noteInputId}
-                name="book-request-note"
-                type="text"
-                maxLength={300}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Edition, narrator, or format preference…"
-                className="h-9 w-full rounded-ctl border border-line bg-obsidian px-3 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
-              />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {libraryPrimary !== null && (
-        <LibraryFormatsPanel primary={libraryPrimary} ctx={formatsCtx} />
-      )}
-    </Modal>
+      canRequest={canRequest}
+      {...(onOpenDetail ? { onOpenDetail } : {})}
+      {...(onRequested ? { onRequested: (kind) => onRequested(kind, book) } : {})}
+      {...(onRequestCancelled ? { onRequestCancelled } : {})}
+    />
   );
 }

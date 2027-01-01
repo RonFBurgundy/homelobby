@@ -2,15 +2,19 @@ import type Database from 'better-sqlite3';
 import type {
   AuthUser,
   OnboardingAdminResponse,
+  OnboardingAction,
   OnboardingAdminTemplate,
   OnboardingCard,
+  SetupState,
 } from '@homelobby/shared';
-import { isVisible, type FeatureGate } from '../features/visibility.js';
+import type { AvailabilityGate } from '../features/visibility.js';
 import {
   listCustomTemplates,
+  listDismissals,
   listDismissedTemplateIds,
   listOverrides,
   recordDismissal,
+  type OnboardingOverride,
 } from './store.js';
 import type {
   OnboardingContext,
@@ -28,16 +32,30 @@ export interface CreateOnboardingServiceOptions {
   readonly db: Database.Database;
   readonly providers: OnboardingProviders;
   readonly log: OnboardingLogger;
-  /** Cards of switched-off features are left out of the user-facing list (the admin list stays whole). */
-  readonly features?: FeatureGate;
+  /**
+   * Templates whose features are switched off or not configured are left out of the user-facing
+   * lists (the admin list stays whole).
+   */
+  readonly features?: AvailabilityGate;
   readonly checkBudgetMs?: number;
   readonly cacheTtlMs?: number;
   /** Clock override for tests. */
   readonly now?: () => number;
 }
 
+export interface OnboardingStatusItem {
+  readonly id: string;
+  readonly serviceSlug: string;
+  readonly title: string;
+  readonly state: SetupState;
+  readonly at: string | null;
+  /** The effective action: the admin override when set, else the template's. */
+  readonly action: OnboardingAction;
+}
+
 export interface OnboardingService {
   cardsFor(user: AuthUser, placement: string): Promise<OnboardingCard[]>;
+  statusFor(user: AuthUser): Promise<OnboardingStatusItem[]>;
   /** Returns false when the template id is unknown. Idempotent. */
   dismiss(user: AuthUser, templateId: string): Promise<boolean>;
   adminList(user: AuthUser): Promise<OnboardingAdminResponse>;
@@ -121,6 +139,19 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
     return enabled ?? template.enabledByDefault;
   }
 
+  function isActiveForUser(
+    template: OnboardingTemplate,
+    override: OnboardingOverride | undefined,
+    user: AuthUser,
+  ): boolean {
+    if (!isEnabled(template, override?.enabled)) {
+      return false;
+    }
+    const { features } = options;
+    const ids = template.featureIds;
+    return !features || !ids || ids.length === 0 || features.anyAvailable(ids, user);
+  }
+
   function allTemplates(): readonly OnboardingTemplate[] {
     const custom = listCustomTemplates(db, log).map(
       (c): OnboardingTemplate => ({
@@ -150,9 +181,8 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
         const effectivePlacements = isCustom ? t.placements : (override?.placements ?? t.placements);
         return (
           effectivePlacements.includes(placement) &&
-          isEnabled(t, override?.enabled) &&
           !dismissed.has(t.id) &&
-          isVisible(options.features, t.featureIds, user)
+          isActiveForUser(t, override, user)
         );
       });
       const results = await Promise.all(
@@ -181,6 +211,50 @@ export function createOnboardingService(options: CreateOnboardingServiceOptions)
         }),
       );
       return results.filter((c): c is OnboardingCard => c !== null);
+    },
+
+    async statusFor(user): Promise<OnboardingStatusItem[]> {
+      const overrides = listOverrides(db, log);
+      const dismissals = listDismissals(db, user.id);
+      const ctx = contextFor(user);
+      const candidates = allTemplates().filter((t) =>
+        isActiveForUser(t, overrides.get(t.id), user),
+      );
+      const results = await Promise.all(
+        candidates.map(async (t): Promise<OnboardingStatusItem | null> => {
+          const applicable = await guarded(t, 'isApplicable', ctx, false, true);
+          if (!applicable) {
+            return null;
+          }
+          const complete =
+            t.isComplete !== undefined
+              ? await guarded(t, 'isComplete', ctx, false, true)
+              : false;
+          const dismissedAt = dismissals.get(t.id);
+          let state: SetupState;
+          let at: string | null;
+          if (complete) {
+            state = 'done';
+            at = null;
+          } else if (dismissedAt !== undefined) {
+            state = 'dismissed';
+            at = dismissedAt;
+          } else {
+            state = 'todo';
+            at = null;
+          }
+          const override = overrides.get(t.id);
+          return {
+            id: t.id,
+            serviceSlug: t.serviceSlug,
+            title: override?.title ?? t.defaultTitle,
+            state,
+            at,
+            action: override?.action ?? t.action,
+          };
+        }),
+      );
+      return results.filter((item): item is OnboardingStatusItem => item !== null);
     },
 
     async dismiss(user, templateId): Promise<boolean> {

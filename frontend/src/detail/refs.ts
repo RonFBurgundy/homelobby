@@ -9,11 +9,34 @@ import {
   type PodcastSummary,
   type RecentPodcastEpisode,
   type RecentRequestItem,
+  type TrackseerrConcertShow,
 } from '@homelobby/shared';
 import type { DetailRef } from './types';
 
 export function seerrRef(mediaType: 'movie' | 'tv', id: number): DetailRef {
   return { provider: 'seerr', kind: mediaType, id: String(id) };
+}
+
+/** Detail ref for a person window backed by `/api/people/:sourceId/:id`. */
+export function personRef(sourceId: string, id: string): DetailRef {
+  return { provider: 'people', kind: sourceId, id };
+}
+
+/** Detail ref for the window listing every title of one book series. */
+export function bookSeriesRef(seriesName: string): DetailRef {
+  return { provider: 'book-series', kind: 'series', id: seriesName.trim() };
+}
+
+/** Splits library author/narrator lists (which may pack multiple names with `;`) into trimmed display names. */
+export function splitPersonNames(values: readonly string[]): string[] {
+  return values
+    .flatMap((value) => value.split(';'))
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0);
+}
+
+export function concertRef(show: TrackseerrConcertShow): DetailRef {
+  return { provider: 'concerts', kind: 'show', id: show.id, seed: show };
 }
 
 export function musicRef(kind: 'album' | 'artist', id: string): DetailRef {
@@ -76,20 +99,24 @@ export function musicLibraryArtistRefFromAlbum(album: MusicLibraryAlbum): Detail
   return artist ? musicLibraryArtistRef(artist) : null;
 }
 
+/** The library a book ref belongs to when the link names none; a ref's `provider` is its source. */
+export const DEFAULT_EBOOK_SOURCE_ID = 'calibre-web';
+export const DEFAULT_AUDIOBOOK_SOURCE_ID = 'audiobookshelf';
+
 export function bookRef(book: BookItem): DetailRef {
-  return { provider: 'calibre-web', kind: 'book', id: String(book.id), seed: book };
+  return { provider: DEFAULT_EBOOK_SOURCE_ID, kind: 'book', id: String(book.id), seed: book };
 }
 
 export function bookIdRef(id: string): DetailRef {
-  return { provider: 'calibre-web', kind: 'book', id };
+  return { provider: DEFAULT_EBOOK_SOURCE_ID, kind: 'book', id };
 }
 
 export function audiobookRef(item: AudiobookItem): DetailRef {
-  return { provider: 'audiobookshelf', kind: 'audiobook', id: item.id, seed: item };
+  return { provider: DEFAULT_AUDIOBOOK_SOURCE_ID, kind: 'audiobook', id: item.id, seed: item };
 }
 
 export function audiobookIdRef(id: string): DetailRef {
-  return { provider: 'audiobookshelf', kind: 'audiobook', id };
+  return { provider: DEFAULT_AUDIOBOOK_SOURCE_ID, kind: 'audiobook', id };
 }
 
 export function discoverBookRef(book: BookDiscoverItem, kind: string = 'book'): DetailRef {

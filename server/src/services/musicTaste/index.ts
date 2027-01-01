@@ -1,3 +1,4 @@
+export { searchGenres } from './genreSearch.js';
 export { createMusicTasteSourceRegistry } from './registry.js';
 export {
   createMusicTasteService,

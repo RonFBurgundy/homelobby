@@ -185,6 +185,23 @@ describe('Discover Layout & Unified Recently Requested routes', () => {
       expect(DiscoverLayoutResponseSchema.parse(getBob.json())).toEqual({ rows: bobRows });
     });
 
+    it('accepts up to 200 layout rows and rejects more', async () => {
+      const { app: server, alice } = await setupApp();
+      const put = (count: number) =>
+        server.inject({
+          method: 'PUT',
+          url: '/api/account/discover-layout',
+          headers: { cookie: alice.cookie, [CSRF_HEADER_NAME]: alice.csrf },
+          payload: { rows: Array.from({ length: count }, (_, i) => ({ key: `row_${i}`, hidden: false })) },
+        });
+
+      const many = await put(31);
+      expect(many.statusCode).toBe(200);
+      expect(DiscoverLayoutResponseSchema.parse(many.json()).rows).toHaveLength(31);
+      expect((await put(200)).statusCode).toBe(200);
+      expect((await put(201)).statusCode).toBe(400);
+    });
+
     it('validates discover layout payloads with Zod', async () => {
       const { app: server, alice } = await setupApp();
 
@@ -210,7 +227,7 @@ describe('Discover Layout & Unified Recently Requested routes', () => {
       });
       expect(tooLongKeyRes.statusCode).toBe(400);
 
-      const tooManyRows = Array.from({ length: 31 }, (_, i) => ({
+      const tooManyRows = Array.from({ length: 201 }, (_, i) => ({
         key: `row_${i}`,
         hidden: false,
       }));

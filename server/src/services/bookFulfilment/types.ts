@@ -25,6 +25,8 @@ export interface BookFulfilmentSubmitResult {
   readonly ref: string | null;
   /** Short note stored on the Home Lobby request, e.g. "Sent to AudioBookRequest". */
   readonly note: string;
+  /** True when the upstream request for `ref` already existed before this submit. */
+  readonly preexisting?: boolean;
   /** Initial status stored on the Home Lobby request (defaults to `'pending'`). */
   readonly status?: 'pending' | 'approved';
   /**
@@ -96,6 +98,21 @@ export interface BookFulfilmentBackend {
   ): Promise<BookFulfilmentSubmitResult>;
   /** Every tracking id the backend has fulfilled, in ONE upstream call. Omit to opt out of follow-up. */
   listFulfilled?(ctx: BookFulfilmentSubmitContext): Promise<ReadonlySet<string>>;
+  /**
+   * Withdraws a request upstream by the id `submit` returned. Throws when the backend could not.
+   * Omit when the backend has no cancel API: its requests then cannot be cancelled past pending.
+   */
+  cancel?(ref: string): Promise<void>;
+  /** Narrows `cancel` to the refs it can act on; absent means every ref. */
+  canCancelRef?(ref: string): boolean;
+  /**
+   * Refs for upstream requests Home Lobby did not create. Cancelling one removes only the Home Lobby
+   * row. `listFulfilled` must report the marked form too.
+   */
+  readonly unownedRefs?: {
+    mark(ref: string): string;
+    is(ref: string): boolean;
+  };
 }
 
 export interface BookFulfilmentRegistry {

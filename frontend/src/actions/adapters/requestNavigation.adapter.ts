@@ -1,5 +1,7 @@
-import { ExternalLink, ListMusic } from 'lucide-react';
+import { ExternalLink, ListMusic, XCircle } from 'lucide-react';
 import type { RecentRequestItem } from '@homelobby/shared';
+import { PartialCancelError, cancelRequestItem } from '../../services';
+import { CANCEL_RECORD_ONLY_NOTE, cancelSuccessMessage } from '../cancelMessages';
 import { isRecordOwnedByViewer } from '../ownership';
 import type { RequestItemActionPayload } from '../targets';
 import type {
@@ -31,23 +33,31 @@ function isRequestWrapper(value: unknown): value is RequestItemActionPayload {
 }
 
 /**
- * Provides the shared `view-request` primary action for non-media `RequestDetailModal` items
- * (music playlists, single tracks, book requests, or custom integrations) when the request belongs
- * to the viewer, plus the group focus action (e.g. `Open playlist`) when supplied.
- * Media request items' `view-request` / cancel actions are handled by `media.adapter.ts`.
+ * Actions for a request item of any source:
+ * - `cancel-request` whenever the server says `canCancel`, through the generic registry route.
+ * - `view-request` for non-media items that belong to the viewer (media items get theirs from
+ *   `media.adapter.ts`), plus the group focus action (e.g. `Open playlist`) when supplied.
  */
 export const requestNavigationAdapter: TitleActionAdapter = {
   id: 'request-navigation',
 
   matches(target: TitleActionTarget): boolean {
-    return target.kind === 'request' && isRequestWrapper(target.payload);
+    return (
+      target.kind === 'request' &&
+      (isRequestWrapper(target.payload) || isRecentRequestItem(target.payload))
+    );
   },
 
   resolve(target: TitleActionTarget, ctx: TitleActionContext): readonly TitleActionItem[] {
-    if (!isRequestWrapper(target.payload)) {
+    const payload: RequestItemActionPayload | null = isRequestWrapper(target.payload)
+      ? target.payload
+      : isRecentRequestItem(target.payload)
+        ? { item: target.payload }
+        : null;
+    if (payload === null) {
       return [];
     }
-    const { item, onViewRequest, onOpenFocus, focusLabel } = target.payload;
+    const { item, onViewRequest, onOpenFocus, focusLabel } = payload;
     const items: TitleActionItem[] = [];
 
     if (
@@ -81,6 +91,39 @@ export const requestNavigationAdapter: TitleActionAdapter = {
         group: 'consume',
         priority: 25,
         onRun: onOpenFocus,
+      });
+    }
+
+    const { csrfToken } = ctx;
+    if (item.canCancel && (payload.onCancelRequest !== undefined || csrfToken)) {
+      items.push({
+        id: 'cancel-request',
+        label: 'Cancel request',
+        ariaLabel: 'Cancel request',
+        icon: XCircle,
+        variant: 'danger',
+        confirm: true,
+        ...(item.cancelRemovesRecordOnly ? { description: CANCEL_RECORD_ONLY_NOTE } : {}),
+        busy: Boolean(payload.cancelling),
+        availability: { state: 'enabled' },
+        surfaces: ['window'],
+        group: 'request',
+        priority: 50,
+        onRun: async () => {
+          if (payload.onCancelRequest) {
+            await payload.onCancelRequest();
+            return;
+          }
+          if (!csrfToken) return;
+          try {
+            await cancelRequestItem(item.sourceId, item.id, csrfToken);
+          } catch (err: unknown) {
+            if (err instanceof PartialCancelError) payload.onPartialCancel?.();
+            throw err;
+          }
+          ctx.toast.success(cancelSuccessMessage(item.cancelRemovesRecordOnly));
+          payload.onCancelled?.();
+        },
       });
     }
 

@@ -33,8 +33,8 @@ vi.mock('react', () => ({
   },
 }));
 
-const fetchMyStats = vi.hoisted(() => vi.fn());
-vi.mock('../../services', () => ({ fetchMyStats }));
+const fetchStatsFor = vi.hoisted(() => vi.fn());
+vi.mock('../../services', () => ({ fetchStatsFor }));
 
 import { useStats } from '../useStats';
 
@@ -53,26 +53,26 @@ function mount(
 }
 
 beforeEach(() => {
-  fetchMyStats.mockReset();
-  fetchMyStats.mockResolvedValue(STATS);
+  fetchStatsFor.mockReset();
+  fetchStatsFor.mockResolvedValue(STATS);
 });
 
 describe('useStats on return to the page', () => {
   it('makes no request when kept stats are given', () => {
     const state = mount(1, { initial: STATS });
     expect(state.stats).toBe(STATS);
-    expect(fetchMyStats).not.toHaveBeenCalled();
+    expect(fetchStatsFor).not.toHaveBeenCalled();
   });
 
   it('requests once without kept stats', () => {
     mount(1, undefined);
-    expect(fetchMyStats).toHaveBeenCalledTimes(1);
-    expect(fetchMyStats).toHaveBeenCalledWith(false);
+    expect(fetchStatsFor).toHaveBeenCalledTimes(1);
+    expect(fetchStatsFor).toHaveBeenCalledWith(null, false);
   });
 
   it('still refetches on Refresh', async () => {
     const state = mount(1, { initial: STATS });
     await state.refresh();
-    expect(fetchMyStats).toHaveBeenCalledWith(true);
+    expect(fetchStatsFor).toHaveBeenCalledWith(null, true);
   });
 });

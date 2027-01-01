@@ -36,9 +36,6 @@ export {
   type MusicViewToggleProps,
 } from './MusicTasteMapSection';
 export {
-  readMusicViewPreference,
   resolveMusicViewMode,
-  shouldShowMusicViewToggle,
-  writeMusicViewPreference,
   type MusicViewMode,
 } from './musicViewMode';

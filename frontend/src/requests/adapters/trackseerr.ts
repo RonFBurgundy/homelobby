@@ -7,6 +7,8 @@ import {
 } from '@homelobby/shared';
 import { Disc3 } from 'lucide-react';
 import { deleteMusicRequest, fetchMusicRequests } from '../../services';
+import { musicRef, requestTrackRef } from '../../detail/refs';
+import { toExistingRequest } from '../existingRequest';
 import { REQUEST_PAGE_SIZE } from '../../components/views/requests/requestPaging';
 import { buildMusicReport } from '../../components/views/issues/issuesRegistry';
 import { usePagedSource, type SliceFetcher } from '../usePagedSource';
@@ -36,6 +38,29 @@ function useTrackseerrRequestItems(ctx: RequestUiContext): RequestUiSource {
     return records.map((r): UnifiedRequestItem => {
       const key = `music-${r.id}`;
       const status = mapMusicStatus(r);
+      const existingRequest = toExistingRequest({
+        id: `music:${r.id}`,
+        sourceId: 'trackseerr',
+        domain: 'music',
+        mediaType: r.itemType,
+        externalId: r.id,
+        title: r.title,
+        imageUrl: r.coverUrl,
+        status,
+        requestedBy: r.requestedBy ?? null,
+        ...(r.requestedByViewer !== undefined ? { requestedByViewer: r.requestedByViewer } : {}),
+        canCancel: r.canCancel,
+        cancelRemovesRecordOnly: r.cancelRemovesRecordOnly,
+        createdAt: r.createdAt,
+      });
+      // Albums and artists open by catalogue id, never by request id; a single track has only its
+      // request window.
+      const detailRef =
+        r.itemType === 'track'
+          ? requestTrackRef(existingRequest)
+          : r.foreignId
+            ? musicRef(r.itemType, r.foreignId)
+            : null;
       return {
         key,
         adapterId: 'trackseerr',
@@ -50,8 +75,16 @@ function useTrackseerrRequestItems(ctx: RequestUiContext): RequestUiSource {
         sortTime: Date.parse(r.createdAt) || 0,
         requestedBy: r.requestedBy ?? null,
         ...(r.requestedByViewer !== undefined ? { requestedByViewer: r.requestedByViewer } : {}),
-        canCancel: status === 'pending',
-        onCancel: () => runCancel(key, () => deleteMusicRequest(r.id, csrfToken ?? '')),
+        canCancel: r.canCancel,
+        cancelRemovesRecordOnly: r.cancelRemovesRecordOnly,
+        existingRequest,
+        detailRef,
+        onCancel: () =>
+          runCancel(
+            key,
+            () => deleteMusicRequest(r.id, csrfToken ?? ''),
+            r.cancelRemovesRecordOnly,
+          ),
         cancelRequest: () => deleteMusicRequest(r.id, csrfToken ?? '').then(() => undefined),
         groupId: r.group?.id ?? null,
         groupKind: r.group?.kind ?? null,

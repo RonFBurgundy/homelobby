@@ -1,4 +1,4 @@
-import type { OnboardingCard } from '@homelobby/shared';
+import type { OnboardingAction, OnboardingCard } from '@homelobby/shared';
 import { navigate, parseRoute } from '../navigation';
 
 export type OnboardingFlowHandler = () => void;
@@ -61,12 +61,11 @@ export function guideFromLink(url: string): string | null {
   return GUIDE_LINK.exec(url)?.[1] ?? null;
 }
 
-/** A runnable action for a card, or null when it cannot run here (unknown flow). */
-export function resolveCardAction(
-  card: OnboardingCard,
+/** A runnable form of an onboarding action, or null when it cannot run here (unknown flow). */
+export function resolveOnboardingAction(
+  action: OnboardingAction,
   lookup: (id: string) => OnboardingFlowHandler | undefined = getOnboardingFlow,
 ): OnboardingFlowHandler | null {
-  const action = card.action;
   switch (action.type) {
     case 'flow':
       return lookup(action.flow) ?? null;
@@ -79,6 +78,14 @@ export function resolveCardAction(
         window.open(action.url, '_blank', 'noopener,noreferrer');
       };
   }
+}
+
+/** A runnable action for a card, or null when it cannot run here (unknown flow). */
+export function resolveCardAction(
+  card: OnboardingCard,
+  lookup: (id: string) => OnboardingFlowHandler | undefined = getOnboardingFlow,
+): OnboardingFlowHandler | null {
+  return resolveOnboardingAction(card.action, lookup);
 }
 
 /** Banner placement for a Discover filter; null when no onboarding surface exists for it. */

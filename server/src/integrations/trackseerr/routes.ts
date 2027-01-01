@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { toTrackseerrCancelRefusal } from '../../providers/trackseerr/cancelRefusal.js';
 import {
   CreateMusicMixRequestSchema,
   CreateMusicPlaylistRequestSchema,
@@ -42,7 +43,6 @@ import {
 } from '@homelobby/shared';
 import {
   TRACKSEERR_UNLINKED_MESSAGE,
-  TrackseerrForbiddenError,
   TrackseerrHttpError,
 } from '../../providers/trackseerr.js';
 import {
@@ -57,6 +57,7 @@ import {
   threadedIssueProvider,
 } from '../../routes/shared.js';
 import type { MusicRequestProvider } from '../../providers/index.js';
+import { findViewerRequest } from '../../services/requests/viewerRequest.js';
 import type { RouteDeps } from '../types.js';
 import { registerTrackseerrAccountRoutes } from './accountRoutes.js';
 import { contentDisposition } from '../../providers/media.js';
@@ -347,7 +348,14 @@ async function registerTrackseerrRoutesGated(
         if (!detail) {
           return reply.code(404).send({ error: 'Detail not found' });
         }
-        return MusicDetailResponseSchema.parse(detail);
+        const viewerRequest = await findViewerRequest(core.requestSources, {
+          domain: 'music',
+          viewer: authSession.user,
+          target: { mediaType: kind, externalIds: [detail.id, id.trim()] },
+          features: core.features,
+          log: request.log,
+        });
+        return MusicDetailResponseSchema.parse({ ...detail, viewerRequest });
       } catch (err) {
         request.log.warn(
           { err: errorMessage(err) },
@@ -447,14 +455,12 @@ async function registerTrackseerrRoutesGated(
         core.upstreamCaches?.invalidateRecentRequests();
         return deleted;
       } catch (err) {
-        if (
-          err instanceof TrackseerrForbiddenError ||
-          (err instanceof Error && err.message === 'Not allowed to remove this request')
-        ) {
-          return reply.code(403).send({ error: 'Not allowed to remove this request' });
-        }
         if (err instanceof Error && err.message === 'Invalid request ID') {
           return reply.code(400).send({ error: 'Invalid request ID' });
+        }
+        const refusal = toTrackseerrCancelRefusal(err);
+        if (refusal) {
+          return reply.code(refusal.status).send({ error: refusal.message });
         }
         request.log.warn(
           { err: errorMessage(err) },

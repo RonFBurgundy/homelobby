@@ -3,26 +3,47 @@ export {
   useMusicDiscover,
   buildMusicRows,
   renderMusicFilterView,
+  filterMusicFeed,
+  musicFeedEye,
   MUSIC_FORMAT,
   isInMusicLibrary,
+  musicLibraryQuery,
   type MusicDiscoverState,
 } from './music';
-export { useBooksDiscover, buildBooksRows, renderBooksFilterView, type BooksDiscoverState } from './books';
+export {
+  useBooksDiscover,
+  buildBooksRows,
+  renderBooksFilterView,
+  filterBooksFeed,
+  booksFeedEye,
+  type BooksDiscoverState,
+} from './books';
 export {
   useAudiobooksDiscover,
   buildAudiobookRows,
   renderAudiobooksFilterView,
+  filterAudiobooksFeed,
+  audiobooksFeedEye,
   type AudiobooksDiscoverState,
 } from './audiobooks';
 export {
   useComicsDiscover,
   buildComicsRows,
+  filterComicsFeed,
   RECENT_COMICS_ROW_KEY,
   type ComicsDiscoverState,
 } from './comics';
 export {
+  useConcertsDiscover,
+  buildConcertRows,
+  CONCERTS_ROW_KEY,
+  CONCERTS_ROW_TITLE,
+  type ConcertsDiscoverState,
+} from './concerts';
+export {
   usePodcastsDiscover,
   buildPodcastRows,
+  filterPodcastsFeed,
   RECENT_PODCAST_EPISODES_ROW_KEY,
   type PodcastsDiscoverState,
 } from './podcasts';
@@ -34,7 +55,14 @@ export {
   type RecommendationsRowData,
   type RecommendationsRowState,
 } from './recommendations';
-export { useWatchlistRow, buildWatchlistRows, type WatchlistRowState } from './watchlist';
+export {
+  useWatchlistRow,
+  usePatchedWatchlist,
+  useWatchlistSignIn,
+  buildWatchlistRows,
+  renderWatchlistRelinkNotice,
+  type WatchlistRowState,
+} from './watchlist';
 export {
   useRecentRequestsRow,
   buildRecentRows,

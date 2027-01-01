@@ -27,6 +27,7 @@ function toComicSeries(sourceId: string, series: KavitaSeries): ComicSeries {
 
 function toComicBook(sourceId: string, seriesId: string, book: KavitaBook): ComicBook {
   const base = `${seriesBase(sourceId, seriesId)}/books/${encodeURIComponent(book.id)}`;
+  const downloadParams = new URLSearchParams({ title: book.title });
   return {
     id: book.id,
     title: book.title,
@@ -35,7 +36,7 @@ function toComicBook(sourceId: string, seriesId: string, book: KavitaBook): Comi
     sizeBytes: book.sizeBytes,
     fileType: book.fileType,
     coverUrl: `${base}/cover`,
-    downloadUrl: `${base}/download`,
+    downloadUrl: `${base}/download?${downloadParams.toString()}`,
   };
 }
 

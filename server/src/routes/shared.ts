@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
+import type Database from 'better-sqlite3';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
   RequestListScopeSchema,
   type AuthUser,
   type RequestListScope,
 } from '@homelobby/shared';
+import { recordActivityEvent } from '../db/activityEvents.js';
 import type { ImageResponse } from '../providers/media.js';
 import type { AuthSession } from '../security/sessions.js';
 import {
@@ -164,5 +166,53 @@ export function handleTrackseerrError(
   }
   logWarn({ err: errorMessage(err) }, context);
   return reply.code(502).send({ error: 'Unable to reach TrackSeerr' });
+}
+
+const MAX_DOWNLOAD_TITLE_LENGTH = 240;
+
+function stripFileExtension(filename: string): string {
+  const trimmed = filename.trim();
+  const dotIndex = trimmed.lastIndexOf('.');
+  return dotIndex > 0 ? trimmed.slice(0, dotIndex) : trimmed;
+}
+
+/** Resolves a display-only download title from the query param or falls back to the filename stem. */
+export function resolveDownloadTitle(rawTitle: unknown, fallbackFilename: string): string {
+  const fromQuery =
+    typeof rawTitle === 'string' ? rawTitle.trim().slice(0, MAX_DOWNLOAD_TITLE_LENGTH) : '';
+  if (fromQuery.length > 0) {
+    return fromQuery;
+  }
+  const fromFile = stripFileExtension(fallbackFilename).slice(0, MAX_DOWNLOAD_TITLE_LENGTH);
+  return fromFile.length > 0 ? fromFile : 'Untitled';
+}
+
+/** Records a download activity event without ever failing the download response. */
+export function safeRecordDownloadActivity(
+  db: Database.Database,
+  request: FastifyRequest,
+  params: {
+    readonly userId: number;
+    readonly serviceSlug: string;
+    readonly mediaType: 'audiobook' | 'comic' | 'podcast';
+    readonly itemId: string;
+    readonly rawTitle: unknown;
+    readonly fallbackFilename: string;
+    readonly subtitle?: string | null;
+  },
+): void {
+  try {
+    recordActivityEvent(db, {
+      userId: params.userId,
+      kind: 'downloaded',
+      serviceSlug: params.serviceSlug,
+      mediaType: params.mediaType,
+      itemId: params.itemId,
+      title: resolveDownloadTitle(params.rawTitle, params.fallbackFilename),
+      subtitle: params.subtitle ?? null,
+    });
+  } catch (err) {
+    request.log.warn({ err: errorMessage(err) }, 'Failed to record download activity');
+  }
 }
 

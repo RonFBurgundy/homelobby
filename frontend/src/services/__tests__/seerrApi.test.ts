@@ -127,6 +127,8 @@ describe('seerrApi client', () => {
           is4k: false,
           seasons: [1, 2],
           requestedBy: 'alice',
+          canCancel: false,
+          cancelRemovesRecordOnly: false,
           createdAt: '2026-01-15T12:00:00.000Z',
         },
       ],
@@ -170,6 +172,8 @@ describe('seerrApi client', () => {
       ok: true,
       requestId: 99,
       status: 'pending',
+      canCancel: true,
+      cancelRemovesRecordOnly: false,
     };
 
     const fetchMock = vi

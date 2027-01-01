@@ -15,7 +15,7 @@ import {
   hasAdvancedOptions,
 } from './SeerrAdvancedOptionsSection';
 import { SeerrMovieRequestPanel } from './SeerrMovieRequestPanel';
-import { SeerrCollectionSection, SeerrPersonView } from './SeerrPersonCollection';
+import { SeerrCollectionSection } from './SeerrPersonCollection';
 import { SeerrSeasonEditor } from './SeerrSeasonEditor';
 import {
   SeerrSeasonPicker,
@@ -25,17 +25,24 @@ import {
   toggleSeasonInSelection,
 } from './SeerrSeasonPicker';
 import { MediaPosterCard } from '../../media';
-import { Modal, StatusChip, useToast, type StatusTone } from '../../ui';
+import { Modal, StatusChip, Synopsis, useToast, type StatusTone } from '../../ui';
 import {
   TitleToolRow,
   parseMediaRequestId,
   seerrMediaActionTarget,
   useMediaBackend,
+  useOpenTitleDetail,
   useQuotaLookup,
+  useRequestCancel,
 } from '../../../actions';
+import { personRef } from '../../../detail';
 import { useMediaRequestOptions } from '../../../hooks';
 import { keepInView, revealElementInView } from '../../../lib';
-import { cancelSeerrRequest } from '../../../services';
+import {
+  existingRequestFromViewer,
+  toExistingRequest,
+} from '../../../requests/existingRequest';
+import { ApiError } from '../../../services';
 
 export interface SeerrMediaDetailModalProps {
   readonly open: boolean;
@@ -51,6 +58,7 @@ export interface SeerrMediaDetailModalProps {
   ) => Promise<CreateMediaRequestResponse | null>;
   readonly onRequestCancelled?: () => void;
   readonly onSelectRecommendation?: (item: SeerrMediaItem) => void;
+  readonly onOpenPerson?: (personId: number) => void;
   /** Called after an issue was submitted through the shared report modal. */
   readonly onIssueReported?: () => void;
   /** When set, a secondary "View in Requests" action is shown (opened from a Recently Requested card). */
@@ -197,11 +205,12 @@ export function SeerrMediaDetailModal({
   error,
   submitting,
   csrfToken = null,
-  existingRequest,
+  existingRequest: openedRequest,
   onClose,
   onSubmitRequest,
   onRequestCancelled,
   onSelectRecommendation,
+  onOpenPerson,
   onIssueReported,
   onViewRequest,
   initialRequestOptions,
@@ -211,9 +220,9 @@ export function SeerrMediaDetailModal({
   const toast = useToast();
   const quotas = useQuotaLookup();
   const mediaBackend = useMediaBackend();
+  const openTitleDetail = useOpenTitleDetail();
   const requestPanelId = useId();
   const requestPanelHeadingId = useId();
-  const [personId, setPersonId] = useState<number | null>(null);
   const [selectedSeasons, setSelectedSeasons] = useState<number[]>([]);
   const [request4k, setRequest4k] = useState<boolean>(false);
   const [seasonPickerOpen, setSeasonPickerOpen] = useState<boolean>(initialSeasonPickerOpen);
@@ -221,8 +230,36 @@ export function SeerrMediaDetailModal({
   const [requestedSeasonOverrides, setRequestedSeasonOverrides] = useState<ReadonlySet<number>>(
     () => new Set(),
   );
-  const [cancelling, setCancelling] = useState<boolean>(false);
+  const [requestedMovieOverrides, setRequestedMovieOverrides] = useState<{
+    readonly standard: boolean;
+    readonly fourK: boolean;
+  }>({ standard: false, fourK: false });
+  // Requests made from this window, newest first; only ones the viewer can still cancel.
+  const [submittedRequests, setSubmittedRequests] = useState<readonly RecentRequestItem[]>([]);
+  const { isCancelled, controlFor, reset: resetCancelled } = useRequestCancel(csrfToken);
+  // Without a request from the opener (Discover, Search), the title detail says what the viewer has open.
+  const viewerRequest = useMemo(
+    () =>
+      detail?.viewerRequest
+        ? existingRequestFromViewer(detail.viewerRequest, {
+            domain: 'media',
+            mediaType: detail.mediaType,
+            externalId: String(detail.id),
+            title: detail.title,
+          })
+        : undefined,
+    [detail],
+  );
+  const knownRequest = openedRequest ?? viewerRequest;
+  const existingRequest = [
+    ...submittedRequests,
+    ...(knownRequest ? [knownRequest] : []),
+    // An opened request cancelled here can leave another open one (HD and 4K).
+    ...(openedRequest && viewerRequest ? [viewerRequest] : []),
+  ].find((request) => !isCancelled(request));
   const [editingSeasons, setEditingSeasons] = useState<boolean>(false);
+  const [localSubmitting, setLocalSubmitting] = useState<boolean>(false);
+  const effectiveSubmitting = submitting || localSubmitting;
   const requestButtonRef = useRef<HTMLButtonElement | null>(null);
   const panelHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -231,19 +268,42 @@ export function SeerrMediaDetailModal({
     if (!detail) {
       return null;
     }
-    if (detail.mediaType !== 'tv' || requestedSeasonOverrides.size === 0) {
+    if (detail.mediaType === 'tv') {
+      if (requestedSeasonOverrides.size === 0) {
+        return detail;
+      }
+      return {
+        ...detail,
+        seasons: detail.seasons.map((season) =>
+          requestedSeasonOverrides.has(season.seasonNumber) &&
+          isSeasonStandardRequestable(season.status)
+            ? { ...season, status: 'pending' as const }
+            : season,
+        ),
+      };
+    }
+    if (!requestedMovieOverrides.standard && !requestedMovieOverrides.fourK) {
+      return detail;
+    }
+    const nextStatus =
+      requestedMovieOverrides.standard &&
+      (detail.status === 'unknown' || detail.status === 'partially_available')
+        ? ('pending' as const)
+        : detail.status;
+    const nextStatus4k =
+      requestedMovieOverrides.fourK &&
+      (detail.status4k === 'unknown' || detail.status4k === 'partially_available')
+        ? ('pending' as const)
+        : detail.status4k;
+    if (nextStatus === detail.status && nextStatus4k === detail.status4k) {
       return detail;
     }
     return {
       ...detail,
-      seasons: detail.seasons.map((season) =>
-        requestedSeasonOverrides.has(season.seasonNumber) &&
-        isSeasonStandardRequestable(season.status)
-          ? { ...season, status: 'pending' as const }
-          : season,
-      ),
+      status: nextStatus,
+      status4k: nextStatus4k,
     };
-  }, [detail, requestedSeasonOverrides]);
+  }, [detail, requestedSeasonOverrides, requestedMovieOverrides]);
 
   const supports4kTv =
     mediaBackend?.capabilities.request4k === true &&
@@ -314,10 +374,12 @@ export function SeerrMediaDetailModal({
     setSeasonPickerOpen(initialSeasonPickerOpen);
     setMovieOptionsOpen(initialMovieOptionsOpen);
     setRequestedSeasonOverrides(new Set());
-    setPersonId(null);
-    setCancelling(false);
+    setRequestedMovieOverrides({ standard: false, fourK: false });
+    setSubmittedRequests([]);
+    resetCancelled();
     setEditingSeasons(false);
-  }, [open, detail?.id, detail?.mediaType, initialSeasonPickerOpen, initialMovieOptionsOpen]);
+    setLocalSubmitting(false);
+  }, [open, detail?.id, detail?.mediaType, initialSeasonPickerOpen, initialMovieOptionsOpen, resetCancelled]);
 
   const resetInlinePanelState = useCallback((): void => {
     setSeasonPickerOpen(false);
@@ -368,26 +430,16 @@ export function SeerrMediaDetailModal({
     };
   }, [inlinePanelMode, resetInlinePanelState]);
 
-  const handleCancelRequest = useCallback(async (): Promise<void> => {
-    if (existingRequestId === null) {
-      return;
-    }
-    if (!csrfToken) {
-      toast.error('Session token missing. Please reload the page.');
-      return;
-    }
-    setCancelling(true);
-    try {
-      await cancelSeerrRequest(existingRequestId, csrfToken);
-      toast.success('Request cancelled.');
+  const cancelControl = controlFor(existingRequest, {
+    onCancelled: () => {
+      setRequestedSeasonOverrides(new Set());
+      setRequestedMovieOverrides({ standard: false, fourK: false });
+      setEditingSeasons(false);
       onRequestCancelled?.();
-      onClose();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to cancel request.');
-    } finally {
-      setCancelling(false);
-    }
-  }, [existingRequestId, csrfToken, toast, onRequestCancelled, onClose]);
+    },
+  });
+  const cancelling = cancelControl?.busy === true;
+  const cancelRun = cancelControl?.onRun;
 
   const handleToggleEditSeasons = useCallback((): void => {
     setEditingSeasons((prev) => !prev);
@@ -425,6 +477,52 @@ export function SeerrMediaDetailModal({
     });
   }, [effectiveDetail, supports4kMovie, requestOpts]);
 
+  const handleMovieRequested = useCallback((is4k: boolean): void => {
+    setRequestedMovieOverrides((prev) =>
+      is4k
+        ? prev.fourK
+          ? prev
+          : { ...prev, fourK: true }
+        : prev.standard
+          ? prev
+          : { ...prev, standard: true },
+    );
+  }, []);
+
+  const submitWithLocalLock = useCallback(
+    async (input: CreateMediaRequest): Promise<CreateMediaRequestResponse | null> => {
+      if (submitting || localSubmitting) {
+        return null;
+      }
+      setLocalSubmitting(true);
+      try {
+        const res = await onSubmitRequest(input);
+        // Whether this can be cancelled is the server's call, never inferred from the status.
+        if (res && res.requestId !== null && (res.canCancel || res.status === 'pending') && detail) {
+          const sourceId = mediaBackend?.id ?? 'seerr';
+          const submitted = toExistingRequest({
+            id: `${sourceId}:${res.requestId}`,
+            sourceId,
+            domain: 'media',
+            mediaType: detail.mediaType,
+            externalId: String(detail.id),
+            title: detail.title,
+            status: res.status === 'pending' ? 'pending' : 'processing',
+            requestedByViewer: input.onBehalfOfSeerrUserId === undefined,
+            canCancel: res.canCancel,
+            cancelRemovesRecordOnly: res.cancelRemovesRecordOnly,
+            createdAt: new Date().toISOString(),
+          });
+          setSubmittedRequests((prev) => [submitted, ...prev]);
+        }
+        return res;
+      } finally {
+        setLocalSubmitting(false);
+      }
+    },
+    [onSubmitRequest, submitting, localSubmitting, detail, mediaBackend?.id],
+  );
+
   const actionTarget = useMemo(() => {
     if (!effectiveDetail) {
       return null;
@@ -432,42 +530,46 @@ export function SeerrMediaDetailModal({
     return seerrMediaActionTarget(effectiveDetail, {
       seasonPickerOpen,
       requestOptionsOpen: movieOptionsOpen,
-      submitting,
+      submitting: effectiveSubmitting,
       cancelling,
       editingSeasons,
       requestPanelId,
       requestButtonRef,
       ...(existingRequest ? { existingRequest } : {}),
-      onSubmitRequest,
+      justRequested:
+        existingRequest !== undefined && submittedRequests.includes(existingRequest),
+      onSubmitRequest: submitWithLocalLock,
+      onRequested: handleMovieRequested,
       onChooseSeasons: handleOpenSeasonPicker,
       ...(effectiveDetail.mediaType === 'movie' && canUseAdvancedOptions
         ? { onChooseOptions: handleOpenMovieOptions }
         : {}),
       ...(onViewRequest ? { onViewRequest } : {}),
-      ...(existingRequest?.status === 'pending' && existingRequestId !== null
-        ? {
-            onCancelRequest: handleCancelRequest,
-            ...(effectiveDetail.mediaType === 'tv'
-              ? { onEditSeasons: handleToggleEditSeasons }
-              : {}),
-          }
+      ...(cancelRun ? { onCancelRequest: async () => cancelRun() } : {}),
+      ...(existingRequest?.requestedByViewer === true &&
+      existingRequest.status === 'pending' &&
+      existingRequestId !== null &&
+      effectiveDetail.mediaType === 'tv'
+        ? { onEditSeasons: handleToggleEditSeasons }
         : {}),
     });
   }, [
     effectiveDetail,
     seasonPickerOpen,
     movieOptionsOpen,
-    submitting,
+    effectiveSubmitting,
     cancelling,
     editingSeasons,
     existingRequest,
     existingRequestId,
-    onSubmitRequest,
+    submittedRequests,
+    submitWithLocalLock,
+    handleMovieRequested,
     handleOpenSeasonPicker,
     canUseAdvancedOptions,
     handleOpenMovieOptions,
     onViewRequest,
-    handleCancelRequest,
+    cancelRun,
     handleToggleEditSeasons,
   ]);
 
@@ -514,7 +616,7 @@ export function SeerrMediaDetailModal({
   };
 
   const handleSubmitSeasons = async () => {
-    if (!effectiveDetail || selectedSeasons.length === 0) {
+    if (!effectiveDetail || selectedSeasons.length === 0 || effectiveSubmitting) {
       return;
     }
     const effectiveIs4k = requestOpts.serverControls4k
@@ -530,7 +632,7 @@ export function SeerrMediaDetailModal({
       },
     );
     try {
-      const res = await onSubmitRequest({
+      const res = await submitWithLocalLock({
         mediaType: effectiveDetail.mediaType,
         mediaId: effectiveDetail.id,
         seasons: [...selectedSeasons],
@@ -555,6 +657,19 @@ export function SeerrMediaDetailModal({
         toast.error('Unable to submit request. Please try again.');
       }
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'already_requested') {
+        if (!effectiveIs4k) {
+          setRequestedSeasonOverrides((prev) => {
+            const next = new Set(prev);
+            for (const n of selectedSeasons) {
+              next.add(n);
+            }
+            return next;
+          });
+        }
+        setSeasonPickerOpen(false);
+        setSelectedSeasons([]);
+      }
       toast.error(
         err instanceof Error ? err.message : 'Unable to submit request. Please try again.',
       );
@@ -562,7 +677,7 @@ export function SeerrMediaDetailModal({
   };
 
   const handleSubmitMovieOptions = async () => {
-    if (!effectiveDetail || effectiveDetail.mediaType !== 'movie') {
+    if (!effectiveDetail || effectiveDetail.mediaType !== 'movie' || effectiveSubmitting) {
       return;
     }
     const effectiveIs4k = requestOpts.selectedServer?.is4k === true;
@@ -576,7 +691,7 @@ export function SeerrMediaDetailModal({
       },
     );
     try {
-      const res = await onSubmitRequest({
+      const res = await submitWithLocalLock({
         mediaType: 'movie',
         mediaId: effectiveDetail.id,
         is4k: effectiveIs4k,
@@ -585,11 +700,16 @@ export function SeerrMediaDetailModal({
       if (res) {
         toast.success(effectiveIs4k ? '4K request submitted.' : 'Request submitted.');
         void quotas.refresh();
+        handleMovieRequested(effectiveIs4k);
         setMovieOptionsOpen(false);
       } else {
         toast.error('Unable to submit request. Please try again.');
       }
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'already_requested') {
+        handleMovieRequested(effectiveIs4k);
+        setMovieOptionsOpen(false);
+      }
       toast.error(
         err instanceof Error ? err.message : 'Unable to submit request. Please try again.',
       );
@@ -603,10 +723,18 @@ export function SeerrMediaDetailModal({
     onSelectRecommendation?.(item);
   };
 
+  const handleOpenPerson = (memberId: number): void => {
+    if (onOpenPerson) {
+      onOpenPerson(memberId);
+      return;
+    }
+    openTitleDetail?.(personRef('seerr', String(memberId)));
+  };
+
   return (
     <Modal
       open
-      onClose={personId !== null ? () => setPersonId(null) : onClose}
+      onClose={onClose}
       size="lg"
       title={detail ? detail.title : 'Media details'}
       titleIcon={
@@ -619,22 +747,14 @@ export function SeerrMediaDetailModal({
       closeLabel="Close media details"
       bodyClassName="!p-0"
     >
-      {personId !== null && (
-        <SeerrPersonView
-          personId={personId}
-          onBack={() => setPersonId(null)}
-          onSelectTitle={handleSelectTitle}
-        />
-      )}
-
-      {personId === null && loading && !detail && (
+      {loading && !detail && (
         <div className="flex items-center justify-center gap-2 py-16 text-xs text-ink-secondary">
           <Loader2 className="h-4 w-4 animate-spin text-amber" aria-hidden="true" />
           <span>Loading details…</span>
         </div>
       )}
 
-      {personId === null && error && !loading && (
+      {error && !loading && (
         <div className="p-5">
           <div
             role="alert"
@@ -645,7 +765,7 @@ export function SeerrMediaDetailModal({
         </div>
       )}
 
-      {personId === null && detail && actionTarget !== null && (
+      {detail && actionTarget !== null && (
         <div>
           {/* Backdrop + Poster Header */}
           <div className="relative overflow-hidden border-b border-line-subtle bg-obsidian">
@@ -771,7 +891,7 @@ export function SeerrMediaDetailModal({
                         : request4k
                     }
                     supports4k={supports4kTv}
-                    submitting={submitting}
+                    submitting={effectiveSubmitting}
                     quotaLeft={quotaLeft}
                     headingRef={panelHeadingRef}
                     headingId={requestPanelHeadingId}
@@ -804,7 +924,7 @@ export function SeerrMediaDetailModal({
                     selectedServer={requestOpts.selectedServer}
                     loading={requestOpts.loading}
                     error={requestOpts.error}
-                    submitting={submitting}
+                    submitting={effectiveSubmitting}
                     quotaLeft={movieQuotaLeft}
                     headingRef={panelHeadingRef}
                     headingId={requestPanelHeadingId}
@@ -826,7 +946,7 @@ export function SeerrMediaDetailModal({
             )}
 
             {detail.overview.trim().length > 0 && (
-              <p className="text-xs leading-relaxed text-ink-secondary">{detail.overview}</p>
+              <Synopsis>{detail.overview}</Synopsis>
             )}
 
             {isTv && !seasonPickerOpen && summarySeasons.length > 0 && (
@@ -870,7 +990,7 @@ export function SeerrMediaDetailModal({
                       key={`${member.id}-${member.character ?? member.name}`}
                       type="button"
                       aria-label={`View ${member.name}`}
-                      onClick={() => setPersonId(member.id)}
+                      onClick={() => handleOpenPerson(member.id)}
                       className="w-24 shrink-0 overflow-hidden rounded-card border border-line-subtle bg-card text-left transition-colors hover:border-amber/45 focus:outline-none focus-visible:ring-1 focus-visible:ring-amber"
                     >
                       <div className="aspect-[2/3] w-full overflow-hidden bg-obsidian">

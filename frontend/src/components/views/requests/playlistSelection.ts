@@ -1,4 +1,5 @@
 import type { CreateMusicRequest, MusicPlaylist, MusicPlaylistTrack } from '@homelobby/shared';
+import { toMusicRequestPayload } from '../../../services/requestPayloads';
 import type { StatusTone } from '../../ui/statusTones';
 
 /** Maximum number of tracks TrackSeerr accepts in one batch. */
@@ -98,7 +99,8 @@ export function selectAllRequestable(
 
 /** Same field mapping as the single per-track request. */
 export function toTrackRequest(track: MusicPlaylistTrack): CreateMusicRequest {
-  return {
+  // Batch requests skip `postMusicRequest`, so clamp here.
+  return toMusicRequestPayload({
     itemType: 'track',
     title: track.title,
     artist: track.artist || 'Unknown artist',
@@ -106,7 +108,7 @@ export function toTrackRequest(track: MusicPlaylistTrack): CreateMusicRequest {
     coverUrl: null,
     releaseDate: null,
     foreignId: null,
-  };
+  });
 }
 
 export function buildBatchItems(tracks: readonly MusicPlaylistTrack[]): CreateMusicRequest[] {

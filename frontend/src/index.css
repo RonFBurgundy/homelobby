@@ -159,6 +159,11 @@ select option {
   color: var(--text-primary);
 }
 
+.tape-deck-btn[data-armed='true'] {
+  border-color: rgb(var(--c-error) / 0.6);
+  color: var(--status-error);
+}
+
 .tape-deck-indicator {
   position: absolute;
   top: 2px;

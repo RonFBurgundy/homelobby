@@ -83,13 +83,19 @@ export function shouldCloseOnBackdrop(
   target: unknown,
   currentTarget: unknown,
   dismissible: boolean,
+  covered = false,
 ): boolean {
-  return dismissible && target === currentTarget;
+  return !covered && dismissible && target === currentTarget;
 }
 
 /** Whether an Escape keypress should close the modal `id`. */
-export function shouldCloseOnEscape(key: string, id: symbol, dismissible: boolean): boolean {
-  return dismissible && key === 'Escape' && isTopModal(id);
+export function shouldCloseOnEscape(
+  key: string,
+  id: symbol,
+  dismissible: boolean,
+  covered = false,
+): boolean {
+  return !covered && dismissible && key === 'Escape' && isTopModal(id);
 }
 
 export const FOCUSABLE_SELECTOR =

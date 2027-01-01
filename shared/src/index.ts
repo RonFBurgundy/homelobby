@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OnboardingActionSchema } from './onboardingAction.js';
 
 import { ServiceIconSchema } from './serviceIcon.js';
 import { ServiceAppLinkSchema, MAX_APP_LINKS, isNonPublicUrl } from './serviceAppLinks.js';
@@ -27,6 +28,9 @@ export * from './authProviders.js';
 export * from './connections.js';
 export * from './collectionGaps.js';
 export * from './savedItems.js';
+export * from './activity.js';
+export * from './onboardingAction.js';
+export * from './people.js';
 export * from './banners.js';
 export * from './titleLinks.js';
 
@@ -437,6 +441,21 @@ export const SeerrCastMemberSchema = z.object({
 });
 export type SeerrCastMember = z.infer<typeof SeerrCastMemberSchema>;
 
+/**
+ * The viewer's own open request for the title a detail window shows. Same fields as the matching
+ * `RecentRequestItem`; `sourceId` + `id` address `DELETE /api/requests/item/:sourceId/:itemId`.
+ * Declared here, ahead of its users, so it spells the fields out instead of picking them.
+ */
+export const ViewerRequestSchema = z.object({
+  id: z.string().min(1),
+  sourceId: z.string().min(1),
+  status: RequestStatusSchema,
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
+  requestedByViewer: z.boolean().optional(),
+});
+export type ViewerRequest = z.infer<typeof ViewerRequestSchema>;
+
 export const SeerrMediaDetailSchema = z.object({
   id: z.number().int().positive(),
   mediaType: MediaRequestTypeSchema,
@@ -461,6 +480,7 @@ export const SeerrMediaDetailSchema = z.object({
     .object({ id: z.number().int().positive(), name: z.string().min(1) })
     .nullable()
     .optional(),
+  viewerRequest: ViewerRequestSchema.nullable().optional(),
 });
 export type SeerrMediaDetail = z.infer<typeof SeerrMediaDetailSchema>;
 
@@ -696,8 +716,19 @@ export const CreateMediaRequestResponseSchema = z.object({
   ok: z.literal(true),
   requestId: z.number().int().nonnegative().nullable(),
   status: MediaAvailabilityStatusSchema,
+  /** The viewer's cancel rights on the request just created, from the same predicate DELETE uses. */
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
 });
 export type CreateMediaRequestResponse = z.infer<typeof CreateMediaRequestResponseSchema>;
+
+/** What a cancel of a grouped request did: members cancelled, not cancellable, and failed upstream. */
+export const RequestCancelSummarySchema = z.object({
+  cancelled: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+});
+export type RequestCancelSummary = z.infer<typeof RequestCancelSummarySchema>;
 
 export const SeerrRequestStatusSchema = z.enum([
   'pending',
@@ -724,6 +755,8 @@ export const SeerrRequestRecordSchema = z.object({
   seasons: z.array(z.number().int().positive()),
   requestedBy: z.string().nullable(),
   requestedByViewer: z.boolean().optional(),
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
   createdAt: z.string(),
 });
 export type SeerrRequestRecord = z.infer<typeof SeerrRequestRecordSchema>;
@@ -825,6 +858,9 @@ export const CreateMusicRequestResponseSchema = z.object({
   ok: z.literal(true),
   requestId: z.string().nullable(),
   status: z.string(),
+  /** The viewer's cancel rights on the request just created, from the same predicate DELETE uses. */
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
 });
 export type CreateMusicRequestResponse = z.infer<typeof CreateMusicRequestResponseSchema>;
 
@@ -876,6 +912,7 @@ export const MusicDetailResponseSchema = z.object({
   artistDiscoveryId: z.string().nullable().optional(),
   tracks: z.array(MusicDetailTrackSchema),
   albums: z.array(MusicDiscoveryItemSchema),
+  viewerRequest: ViewerRequestSchema.nullable().optional(),
 });
 export type MusicDetailResponse = z.infer<typeof MusicDetailResponseSchema>;
 
@@ -895,10 +932,14 @@ export const MusicRequestRecordSchema = z.object({
   title: z.string().min(1),
   artist: z.string(),
   album: z.string().nullable(),
+  /** Catalogue id the request was made from, when the source keeps one. */
+  foreignId: z.string().nullable().optional(),
   coverUrl: z.string().nullable(),
   status: z.string(),
   currentQuality: z.string().nullable(),
   statusMessage: z.string().nullable(),
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
   createdAt: z.string(),
   group: RequestGroupSchema.nullable(),
 });
@@ -1232,6 +1273,7 @@ export const BookDiscoverItemSchema = z.object({
   seriesName: z.string().nullable(),
   seriesPosition: z.number().nullable(),
   provider: BookDiscoverProviderSchema,
+  genres: z.array(z.string().min(1).max(60)).max(12).default([]),
 });
 export type BookDiscoverItem = z.infer<typeof BookDiscoverItemSchema>;
 
@@ -1295,10 +1337,34 @@ export const BookRequestRecordSchema = z.object({
     })
     .nullable()
     .default(null),
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type BookRequestRecord = z.infer<typeof BookRequestRecordSchema>;
+
+/**
+ * `GET /api/requests/books/detail`: one call per format, `kind` being ebook or audiobook. The book is
+ * named by `externalId`, by `title` (with its first `author`) for library items that have no
+ * catalogue id, or both.
+ */
+export const BookDetailQuerySchema = z
+  .object({
+    externalId: z.string().trim().min(1).max(200).optional(),
+    title: z.string().trim().min(1).max(300).optional(),
+    author: z.string().trim().min(1).max(300).optional(),
+    kind: BookRequestKindSchema,
+  })
+  .refine((query) => query.externalId !== undefined || query.title !== undefined, {
+    message: 'externalId or title is required',
+  });
+export type BookDetailQuery = z.infer<typeof BookDetailQuerySchema>;
+
+export const BookDetailResponseSchema = z.object({
+  viewerRequest: ViewerRequestSchema.nullable(),
+});
+export type BookDetailResponse = z.infer<typeof BookDetailResponseSchema>;
 
 export const BookRequestsListResponseSchema = z.object({
   scope: RequestListScopeSchema.default('mine'),
@@ -1675,6 +1741,8 @@ export const WatchHistoryResponseSchema = z.discriminatedUnion('configured', [
     configured: z.literal(true),
     items: z.array(WatchHistoryItemSchema),
     hasMore: z.boolean(),
+    /** All-time plays for this user, when the upstream reports it. */
+    total: z.number().int().nonnegative().optional(),
   }),
 ]);
 export type WatchHistoryResponse = z.infer<typeof WatchHistoryResponseSchema>;
@@ -2415,7 +2483,7 @@ export const DiscoverLayoutResponseSchema = z.object({
 export type DiscoverLayoutResponse = z.infer<typeof DiscoverLayoutResponseSchema>;
 
 export const UpdateDiscoverLayoutRequestSchema = z.object({
-  rows: z.array(DiscoverLayoutRowPrefSchema).max(30),
+  rows: z.array(DiscoverLayoutRowPrefSchema).max(200),
 });
 export type UpdateDiscoverLayoutRequest = z.infer<typeof UpdateDiscoverLayoutRequestSchema>;
 
@@ -2626,6 +2694,9 @@ export const RecentRequestItemSchema = z.object({
   imageUrl: z.string().nullable(),
   status: RecentRequestStatusSchema,
   requestedBy: z.string().nullable(),
+  requestedByViewer: z.boolean().optional(),
+  canCancel: z.boolean().default(false),
+  cancelRemovesRecordOnly: z.boolean().default(false),
   createdAt: z.string(),
   group: RecentRequestGroupSchema.nullable().default(null),
   book: RecentRequestBookSchema.nullable().default(null),
@@ -2782,14 +2853,6 @@ export const ONBOARDING_PLACEMENTS: readonly OnboardingPlacement[] = [
   'profile',
   'notifications',
 ] as const;
-
-export const OnboardingActionSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('flow'), flow: z.string().min(1).max(80) }),
-  z.object({ type: z.literal('route'), route: z.string().min(3).max(200).startsWith('#/') }),
-  z.object({ type: z.literal('guide'), guide: z.string().min(1).max(80) }),
-  z.object({ type: z.literal('link'), url: z.string().url().max(500).startsWith('https://') }),
-]);
-export type OnboardingAction = z.infer<typeof OnboardingActionSchema>;
 
 export const OnboardingExtraLinkSchema = z.object({
   label: z.string().trim().min(1).max(60),

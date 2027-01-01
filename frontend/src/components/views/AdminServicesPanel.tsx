@@ -23,7 +23,7 @@ import {
   type UpdateServiceRequest,
 } from '@homelobby/shared';
 import {
-  ConfirmDialog,
+  ConfirmButton,
   Field,
   Modal,
   Select,
@@ -213,7 +213,6 @@ export function AdminServicesPanel({
   const [slugTouched, setSlugTouched] = useState<boolean>(false);
   const [form, setForm] = useState<FormState>(DEFAULT_FORM_STATE);
   const [formError, setFormError] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<AdminServiceItem | null>(null);
   const rowRefs = useRef<Map<number, HTMLLIElement>>(new Map());
 
   const [directoryUsers, setDirectoryUsers] = useState<FeatureAccessUser[] | null>(null);
@@ -471,11 +470,7 @@ export function AdminServicesPanel({
     }
   };
 
-  const confirmDelete = async (): Promise<void> => {
-    if (!deleteTarget) {
-      return;
-    }
-    const target = deleteTarget;
+  const handleDeleteService = async (target: AdminServiceItem): Promise<void> => {
     try {
       await onDelete(target.id);
       toast.success(`Removed ${target.name}`);
@@ -484,10 +479,8 @@ export function AdminServicesPanel({
         setFrozenIds(null);
         resetFormState();
       }
-      setDeleteTarget(null);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to delete service.');
-      setDeleteTarget(null);
     }
   };
 
@@ -1152,14 +1145,19 @@ export function AdminServicesPanel({
                         disabled={mutating}
                         onClick={() => toggleEditForm(service)}
                       />
-                      <ToolButton
-                        icon={<Trash2 className="h-3.5 w-3.5" />}
-                        label="Delete"
-                        ariaLabel={`Delete ${service.name}`}
+                      <ConfirmButton
+                        size="md"
                         variant="danger"
                         disabled={mutating}
-                        onClick={() => setDeleteTarget(service)}
-                      />
+                        ariaLabel={`Delete ${service.name}`}
+                        onConfirm={() => handleDeleteService(service)}
+                        className="tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 min-h-[40px] sm:min-h-0 px-2.5 py-1 text-ink-secondary hover:text-status-error"
+                      >
+                        <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="hidden sm:inline">Delete</span>
+                      </ConfirmButton>
                     </ToolTray>
                   </div>
 
@@ -1227,22 +1225,6 @@ export function AdminServicesPanel({
       >
         {renderFormFields(true)}
       </Modal>
-
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title="Delete service"
-        message={
-          deleteTarget
-            ? `Are you sure you want to remove ${deleteTarget.name} (${deleteTarget.slug}) from the launchpad? This action cannot be undone.`
-            : ''
-        }
-        confirmLabel={mutating ? 'Deleting…' : 'Delete'}
-        busy={mutating}
-        onConfirm={() => {
-          void confirmDelete();
-        }}
-        onCancel={() => setDeleteTarget(null)}
-      />
     </div>
   );
 }

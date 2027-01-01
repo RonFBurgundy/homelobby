@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Loader2, Search } from 'lucide-react';
 import type { IssueProviderInfo } from '@homelobby/shared';
 import { useFeatureChecker } from '../../../features';
-import { ListRow, Modal, TabStrip, TextInput, ToolButton, useToast } from '../../ui';
+import { ListRow, Modal, ToolButton, useToast } from '../../ui';
 import type { ReportIssueDescriptor } from './issuesRegistry';
 import {
   availableIssueSearchers,
   issueTargetSearchers,
   type IssueTargetHit,
+  type IssueTargetSearcher,
   type IssueTargetSearchRegistry,
 } from './targetSearch';
 
@@ -24,12 +25,22 @@ export interface ReportTargetPickerProps {
   readonly registry?: IssueTargetSearchRegistry;
 }
 
-interface SearchState {
-  readonly status: 'idle' | 'loading' | 'ready' | 'error';
+const ALL_GROUPS = 'all';
+
+interface GroupState {
+  readonly status: 'loading' | 'ready' | 'error';
   readonly hits: readonly IssueTargetHit[];
 }
 
-const IDLE: SearchState = { status: 'idle', hits: [] };
+const LOADING: GroupState = { status: 'loading', hits: [] };
+
+/** Results belong to the query they were asked for, so stale groups never show under a newer one. */
+interface SearchState {
+  readonly query: string;
+  readonly groups: Readonly<Record<string, GroupState>>;
+}
+
+const IDLE: SearchState = { query: '', groups: {} };
 
 export interface ReportTargetResultsProps {
   readonly hits: readonly IssueTargetHit[];
@@ -81,9 +92,54 @@ export function ReportTargetResults({
   );
 }
 
+interface SearchGroup {
+  readonly searcher: IssueTargetSearcher;
+  readonly state: GroupState;
+}
+
+interface GroupPillsProps {
+  readonly groups: readonly SearchGroup[];
+  readonly selected: string;
+  readonly onSelect: (id: string) => void;
+}
+
+/** Same chips as the Discover search: "All" plus one per group that found something. */
+function GroupPills({ groups, selected, onSelect }: GroupPillsProps): JSX.Element {
+  const total = groups.reduce((sum, group) => sum + group.state.hits.length, 0);
+  const chips = [
+    { id: ALL_GROUPS, label: `All (${total})` },
+    ...groups.map(({ searcher, state }) => ({
+      id: searcher.id,
+      label: `${searcher.label} (${state.hits.length})`,
+    })),
+  ];
+  return (
+    <div className="tape-transport-bay flex flex-wrap items-center gap-1">
+      {chips.map((chip) => {
+        const isSelected = selected === chip.id;
+        return (
+          <button
+            key={chip.id}
+            type="button"
+            onClick={() => onSelect(chip.id)}
+            aria-pressed={isSelected}
+            className={`rounded-ctl px-2.5 py-1 font-mono text-micro font-semibold uppercase tracking-wider transition-colors ${
+              isSelected
+                ? 'bg-card-hover text-amber shadow-[inset_0_1px_0_rgb(var(--c-white)/0.06)]'
+                : 'text-ink-secondary hover:text-ink'
+            }`}
+          >
+            {chip.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
- * "Report an issue" from the Issues page: pick the domain, search for the title, choose it. Only domains
- * the viewer can file a report through get a tab; each tab searches through its registered searcher.
+ * "Report an issue" from the Issues page: one search across every domain the viewer can file a report
+ * through, narrowed with category chips. Each domain searches through its registered searcher.
  */
 export function ReportTargetPicker({
   open,
@@ -98,48 +154,61 @@ export function ReportTargetPicker({
     () => availableIssueSearchers(registry, providers, featureAvailable),
     [registry, providers, featureAvailable],
   );
-  const [activeId, setActiveId] = useState<string>('');
   const [query, setQuery] = useState<string>('');
+  const [filter, setFilter] = useState<string>(ALL_GROUPS);
   const [state, setState] = useState<SearchState>(IDLE);
   const [resolvingKey, setResolvingKey] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-
-  const active = searchers.find((s) => s.id === activeId) ?? searchers[0] ?? null;
-  const activeKey = active?.id ?? '';
+  const inputId = useId();
   const trimmed = query.trim();
+  const searchable = trimmed.length >= MIN_QUERY_LENGTH;
 
   useEffect(() => {
     if (!open) {
       setQuery('');
+      setFilter(ALL_GROUPS);
       setState(IDLE);
       setResolvingKey(null);
     }
   }, [open]);
 
   useEffect(() => {
-    if (!open || active === null || trimmed.length < MIN_QUERY_LENGTH) {
-      setState(IDLE);
-      return undefined;
-    }
+    setState(IDLE);
+    if (!open || trimmed.length < MIN_QUERY_LENGTH) return undefined;
     const controller = new AbortController();
-    setState({ status: 'loading', hits: [] });
+    const settle = (id: string, group: GroupState): void => {
+      setState((prev) => ({ query: trimmed, groups: { ...prev.groups, [id]: group } }));
+    };
     const timer = window.setTimeout(() => {
-      active
-        .search(trimmed, { providers, signal: controller.signal })
-        .then((hits) => {
-          if (!controller.signal.aborted) setState({ status: 'ready', hits });
-        })
-        .catch((err: unknown) => {
-          if (controller.signal.aborted) return;
-          console.warn(`[ReportTargetPicker] ${active.id} search failed:`, err);
-          setState({ status: 'error', hits: [] });
-        });
+      for (const searcher of searchers) {
+        searcher
+          .search(trimmed, { providers, signal: controller.signal })
+          .then((hits) => {
+            if (!controller.signal.aborted) settle(searcher.id, { status: 'ready', hits });
+          })
+          .catch((err: unknown) => {
+            if (controller.signal.aborted) return;
+            console.warn(`[ReportTargetPicker] ${searcher.id} search failed:`, err);
+            settle(searcher.id, { status: 'error', hits: [] });
+          });
+      }
     }, SEARCH_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [open, active, trimmed, providers]);
+  }, [open, searchers, trimmed, providers]);
+
+  const groups: readonly SearchGroup[] = searchers.map((searcher) => ({
+    searcher,
+    state: (state.query === trimmed ? state.groups[searcher.id] : undefined) ?? LOADING,
+  }));
+  const found = groups.filter((group) => group.state.hits.length > 0);
+  const total = found.reduce((sum, group) => sum + group.state.hits.length, 0);
+  const loading = groups.some((group) => group.state.status === 'loading');
+  const failed = groups.filter((group) => group.state.status === 'error');
+  const selected = found.some((group) => group.searcher.id === filter) ? filter : ALL_GROUPS;
+  const shown = selected === ALL_GROUPS ? found : found.filter((g) => g.searcher.id === selected);
 
   const choose = async (hit: IssueTargetHit): Promise<void> => {
     if (!hit.selectable || resolvingKey !== null) return;
@@ -172,53 +241,70 @@ export function ReportTargetPicker({
         </p>
       ) : (
         <div className="space-y-3">
-          <TabStrip
-            items={searchers.map((s) => ({ id: s.id, label: s.label }))}
-            activeId={activeKey}
-            onSelect={(id) => {
-              setActiveId(id);
-              setState(IDLE);
-            }}
-            ariaLabel="Where is the title?"
-          />
           <div className="relative">
+            <label htmlFor={inputId} className="sr-only">
+              Search titles
+            </label>
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
               aria-hidden="true"
             />
-            <TextInput
+            <input
               ref={inputRef}
+              id={inputId}
+              name="report-target-search"
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search ${active?.label ?? 'titles'}`}
-              aria-label={`Search ${active?.label ?? 'titles'}`}
-              className="pl-8"
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setFilter(ALL_GROUPS);
+              }}
+              placeholder="Search titles"
+              className="h-8 w-full rounded-ctl border border-line bg-obsidian pl-8 pr-8 text-xs text-ink placeholder:text-ink-muted focus:border-amber focus:outline-none"
             />
           </div>
 
-          <div aria-live="polite" className="space-y-2">
-            {trimmed.length < MIN_QUERY_LENGTH ? (
-              <p className="text-xs text-ink-secondary">Type a title to find it.</p>
-            ) : state.status === 'loading' ? (
-              <p className="flex items-center gap-2 text-xs text-ink-secondary">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                Searching
+          {!searchable ? (
+            <p className="text-xs text-ink-secondary">Type a title to find it.</p>
+          ) : (
+            <>
+              <p aria-live="polite" className="font-mono text-xs text-ink-secondary">
+                {loading ? (
+                  <span className="inline-flex items-center gap-1.5 text-amber">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    Searching for &ldquo;{trimmed}&rdquo;
+                  </span>
+                ) : (
+                  `${total} ${total === 1 ? 'match' : 'matches'} for \u201c${trimmed}\u201d`
+                )}
               </p>
-            ) : state.status === 'error' ? (
-              <p role="alert" className="text-xs text-status-error">
-                Search is unavailable right now.
-              </p>
-            ) : state.hits.length === 0 ? (
-              <p className="text-xs text-ink-secondary">No matches.</p>
-            ) : (
-              <ReportTargetResults
-                hits={state.hits}
-                resolvingKey={resolvingKey}
-                onChoose={(hit) => void choose(hit)}
-              />
-            )}
-          </div>
+              {found.length > 0 ? (
+                <GroupPills groups={found} selected={selected} onSelect={setFilter} />
+              ) : null}
+              {selected === ALL_GROUPS
+                ? failed.map(({ searcher }) => (
+                    <p key={searcher.id} role="alert" className="text-xs text-status-error">
+                      {searcher.label} search is unavailable right now.
+                    </p>
+                  ))
+                : null}
+              {shown.map(({ searcher, state: group }) => (
+                <section key={searcher.id} aria-label={searcher.label} className="space-y-2">
+                  <h3 className="text-micro font-semibold uppercase tracking-wider text-ink-secondary">
+                    {searcher.label}
+                  </h3>
+                  <ReportTargetResults
+                    hits={group.hits}
+                    resolvingKey={resolvingKey}
+                    onChoose={(hit) => void choose(hit)}
+                  />
+                </section>
+              ))}
+              {!loading && total === 0 && failed.length === 0 ? (
+                <p className="text-xs text-ink-secondary">No matches.</p>
+              ) : null}
+            </>
+          )}
         </div>
       )}
     </Modal>

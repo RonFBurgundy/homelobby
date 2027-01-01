@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+import { cleanup, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,10 +14,10 @@ import {
 import { AccountView } from '../components/views/AccountView';
 import { AccountPanels } from '../components/views/account/AccountPanels';
 import { DiscoverSearchResults } from '../components/views/DiscoverSearchResults';
-import { DiscoverView } from '../components/views/DiscoverView';
+import { DiscoverWithTypeKeys } from '../test/discoverKeys';
 import { MyRequestsView } from '../components/views/MyRequestsView';
 import { SettingsView } from '../components/views/SettingsView';
-import { Header, NavHub } from '../components/layout';
+import { Header, NavHub, type HeaderProps } from '../components/layout';
 import {
   createDefaultDiscoverRegistry,
   discoverFeatureIds,
@@ -49,6 +51,8 @@ import { createDefaultSettingsSections, getDefaultSettingsSections } from '../se
 import { accountPage } from '../pages/builtin/account';
 import { settingsPage } from '../pages/builtin/settings';
 import { registerPanelarr, type PanelarrApi, type PanelarrRegistries } from './fixtures/panelarr';
+import { renderWithProviders, stubFetch } from '../test/dom';
+import { openViewOptions } from '../test/viewOptions';
 
 /**
  * Panelarr, an invented panelarr service, registers one module per side and shows up everywhere the
@@ -120,11 +124,14 @@ function rig(): Rig {
 }
 
 beforeEach(() => {
+  // Under happy-dom a relative URL would otherwise reach for a real server.
+  stubFetch({});
   vi.spyOn(console, 'warn').mockImplementation(NOOP);
 });
 
 afterEach(() => {
   for (const release of live.splice(0)) release();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -155,7 +162,7 @@ function pageContext(): PageContext {
   };
 }
 
-function header(items: ReadonlyArray<PageDef>): string {
+function header(items: ReadonlyArray<PageDef>, filters: HeaderProps['discoverFilters'] = []): string {
   return renderToStaticMarkup(
     <Header
       appName="Home Lobby"
@@ -163,6 +170,9 @@ function header(items: ReadonlyArray<PageDef>): string {
       username="alice"
       role="user"
       navItems={items}
+      discoverFilters={filters}
+      activeDiscoverFilter={null}
+      onDiscoverFilterChange={vi.fn()}
       activeTab="services"
       onTabChange={vi.fn()}
       isMenuOpen={false}
@@ -199,7 +209,7 @@ function hub(items: ReadonlyArray<PageDef>): string {
 
 function discoverHtml(r: Rig, available: ReadonlySet<string>, initialFilter: string): string {
   return renderToStaticMarkup(
-    <DiscoverView
+    <DiscoverWithTypeKeys
       availableFeatures={available}
       active={false}
       isAdmin={false}
@@ -270,6 +280,8 @@ async function readBell(r: Rig, available: ReadonlySet<string>): Promise<Unified
 }
 
 describe('with the panelarr feature available', () => {
+  afterEach(cleanup);
+
   it('shows a page in Header, NavHub and the mobile bar and resolves #/panelarr', () => {
     const r = rig();
     const items = visibleNavItems(r.registries.pages.list(), WITH_PANELARR, discoverFeatureIds(r.registries.discover), 'user');
@@ -288,7 +300,9 @@ describe('with the panelarr feature available', () => {
     const r = rig();
     const all = discoverHtml(r, WITH_PANELARR, 'all');
     expect(all).toContain('ROW:Pull list');
-    expect(all).toContain('>Panelarr<');
+    expect(all).toContain('aria-label="Panelarr"');
+    const available = filterDiscoverRegistry(r.registries.discover, WITH_PANELARR);
+    expect(header([], available.filters())).toContain('aria-label="Panelarr"');
     expect(r.api.onHook).toHaveBeenCalledWith('discover');
 
     expect(discoverHtml(r, WITH_PANELARR, 'panelarr')).toContain('BODY:panelarr');
@@ -310,13 +324,25 @@ describe('with the panelarr feature available', () => {
     expect(searchHtml(r.registries.search, WITH_PANELARR, outcome.groups, 'music')).not.toContain('rendered-panelarr');
   });
 
-  it('lists its requests under My Requests with a chip and a cancel action', () => {
+  it('lists its requests under My Requests with a chip and a cancel action', async () => {
     const r = rig();
     const html = requestsHtml(r, WITH_PANELARR);
-    expect(html).toContain('<span>Panelarr</span></button>');
     expect(html).toContain('Saga');
     expect(html).toContain('Cancel');
     expect(r.api.onHook).toHaveBeenCalledWith('requests');
+
+    // The chip is a pill behind the eye.
+    const { user } = renderWithProviders(
+      <MyRequestsView
+        active={false}
+        csrfToken="t"
+        userId={1}
+        availableFeatures={WITH_PANELARR}
+        registry={r.registries.requests}
+      />,
+    );
+    const popover = await openViewOptions(user);
+    expect(within(popover).getByRole('button', { name: 'Panelarr' })).toBeTruthy();
   });
 
   it('adds an inbox adapter the bell registry lists, fetches and merges', async () => {

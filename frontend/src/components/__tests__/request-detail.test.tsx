@@ -45,6 +45,8 @@ const playlistGroup: RecentRequestItem = {
   imageUrl: null,
   status: 'processing',
   requestedBy: 'alice',
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2026-12-15T03:00:00.000Z',
   group: { id: 'playlist:p1', kind: 'playlist', label: 'Cottagecore Mix', count: 3, availableCount: 1 },
   book: null,
@@ -71,6 +73,8 @@ const fakeGroup: RecentRequestItem = {
   imageUrl: null,
   status: 'available',
   requestedBy: null,
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2026-12-15T03:00:00.000Z',
   group: { id: 'pack:9', kind: 'season-pack', label: 'Fake Season Pack', count: 4, availableCount: 4 },
   book: null,
@@ -101,7 +105,15 @@ const fakeSource: RequestDetailSource = {
 };
 
 function hostState(ref: ReturnType<typeof requestGroupRef>): DetailHostState {
-  return { current: { ref, extras: {} }, openDetail: vi.fn(), closeDetail: vi.fn() };
+  const entry = { ref, extras: {} };
+  return {
+    current: entry,
+    stack: [entry],
+    openDetail: vi.fn(),
+    closeDetail: vi.fn(),
+    closeAll: vi.fn(),
+    replaceDetail: vi.fn(),
+  };
 }
 
 function renderRef(
@@ -114,12 +126,6 @@ function renderRef(
     requestCustomMusic: async () => false,
     musicRequestingId: null,
     bookDiscoverCanRequest: true,
-    hasEbookTitle: () => false,
-    hasAudiobookTitle: () => false,
-    isEbookLookupPending: () => false,
-    isAudiobookLookupPending: () => false,
-    ensureFormatLookup: vi.fn(),
-    onOpenLibrary: vi.fn(),
     ...deps,
   });
   return renderToStaticMarkup(
@@ -478,6 +484,7 @@ describe('Discover Movies and TV recent row', () => {
       isAdmin: false,
       csrfToken: null,
       userId: 1,
+      isSettled: () => true,
       reloadTick: 0,
       filter: 'movies',
       savedLayout: [],
@@ -494,6 +501,7 @@ describe('Discover Movies and TV recent row', () => {
       registerRowRef: () => () => undefined,
       hasFilteredRecent: true,
       renderFilteredRecent: () => <div data-testid="recent-marker">RECENT-ROW-MARKER</div>,
+      extraRows: null,
       onboardingBanner: null,
       footer: null,
     };

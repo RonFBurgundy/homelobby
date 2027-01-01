@@ -222,7 +222,7 @@ describe('Audiobookshelf provider', () => {
       durationSeconds: 43200,
       numChapters: 22,
       coverUrl: '/api/audiobooks/ab_102/cover',
-      downloadUrl: '/api/audiobooks/ab_102/download',
+      downloadUrl: '/api/audiobooks/ab_102/download?title=Dune&authors=Frank+Herbert',
     });
 
     const searched = await client.listAudiobooks({ q: 'hail', limit: 5 });
@@ -580,7 +580,9 @@ describe('Audiobookshelf routes', () => {
     expect(parsed.configured).toBe(true);
     expect(parsed.items).toHaveLength(1);
     expect(parsed.items[0]?.coverUrl).toBe('/api/audiobooks/item_abc-123/cover');
-    expect(parsed.items[0]?.downloadUrl).toBe('/api/audiobooks/item_abc-123/download');
+    expect(parsed.items[0]?.downloadUrl).toBe(
+      '/api/audiobooks/item_abc-123/download?title=The+Hobbit&authors=J.R.R.+Tolkien',
+    );
 
     // 2. Search query
     const searchRes = await server.inject({
@@ -775,7 +777,7 @@ describe('Audiobookshelf routes', () => {
       authors: ['Andy Weir'],
       narrators: ['Ray Porter'],
       coverUrl: '/api/audiobooks/ab_201/cover',
-      downloadUrl: '/api/audiobooks/ab_201/download',
+      downloadUrl: '/api/audiobooks/ab_201/download?title=Project+Hail+Mary&authors=Andy+Weir',
     });
 
     expect(parsed.series).toHaveLength(1);

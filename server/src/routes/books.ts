@@ -3,7 +3,6 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   BookActivityResponseSchema,
-  BookBookmarkSchema,
   BookCollectionKindSchema,
   BookCollectionsResponseSchema,
   BookFeedSchema,
@@ -15,7 +14,6 @@ import {
   SendBookToEreaderRequestSchema,
   SendBookToEreaderResponseSchema,
   UpdateEreaderDeviceRequestSchema,
-  UpsertBookBookmarkRequestSchema,
 } from '@homelobby/shared';
 import {
   createEreaderDevice,
@@ -24,13 +22,12 @@ import {
   getEreaderDeviceForUser,
   listEreaderDevicesForUser,
   recordBookDownload,
-  removeBookBookmark,
   updateEreaderDevice,
-  upsertBookBookmark,
 } from '../db/books.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
 import type { EbookLibrarySource, EbookLibrarySourceRegistry } from '../services/bookLibrary/types.js';
 import type { LibraryIndexService } from '../services/libraryIndex/service.js';
+import type { ViewerLibraryLookup } from '../services/libraryIndex/visibility.js';
 import type { IndexedSeriesEntry } from '../services/libraryIndex/store.js';
 import type { SmtpMailer } from '../services/smtpClient.js';
 import { contentDisposition } from '../providers/media.js';
@@ -47,12 +44,13 @@ export interface BooksRoutesOptions {
   readonly db: Database.Database;
   readonly sources: EbookLibrarySourceRegistry;
   readonly libraryIndex: LibraryIndexService;
+  readonly lookupLibrary: ViewerLibraryLookup;
   readonly smtpMailer?: SmtpMailer;
   readonly sessionSecret?: string;
   readonly caches?: Pick<UpstreamCaches, 'booksList' | 'booksCollections'>;
 }
 
-function resolveBookSeries(
+export function resolveBookSeries(
   existingName: string | null | undefined,
   existingPosition: number | null | undefined,
   indexed: IndexedSeriesEntry | undefined,
@@ -91,42 +89,6 @@ export async function registerBooksRoutes(
       return BookActivityResponseSchema.parse(
         getBookActivityForUser(opts.db, authSession.user.id),
       );
-    },
-  );
-
-  app.post(
-    '/api/books/bookmarks',
-    {
-      preHandler: [requireAuth, requireCsrf],
-    },
-    async (request, reply) => {
-      const authSession = requireSession(request, reply);
-      if (!authSession) return;
-      const parsed = UpsertBookBookmarkRequestSchema.safeParse(request.body);
-      if (!parsed.success) {
-        return reply.code(400).send({ error: 'Invalid bookmark payload' });
-      }
-      const bookmark = upsertBookBookmark(opts.db, authSession.user.id, parsed.data);
-      return reply.code(201).send({
-        bookmark: BookBookmarkSchema.parse(bookmark),
-      });
-    },
-  );
-
-  app.delete<{ Params: { bookId: string } }>(
-    '/api/books/bookmarks/:bookId',
-    {
-      preHandler: [requireAuth, requireCsrf],
-    },
-    async (request, reply) => {
-      const authSession = requireSession(request, reply);
-      if (!authSession) return;
-      const bookId = parsePositiveIntParam(request.params.bookId);
-      if (bookId === null) {
-        return reply.code(400).send({ error: 'Invalid book ID' });
-      }
-      removeBookBookmark(opts.db, authSession.user.id, bookId);
-      return reply.code(200).send({ ok: true });
     },
   );
 
@@ -354,8 +316,9 @@ export async function registerBooksRoutes(
               hasMore: false,
               nextOffset: null,
             };
-        const formats = opts.libraryIndex.lookup(
+        const formats = opts.lookupLibrary(
           result.books.map((b) => ({ title: b.title, authors: b.authors })),
+          request.authSession?.user,
         );
         const seriesById =
           result.books.length > 0 && source

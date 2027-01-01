@@ -54,6 +54,8 @@ export const RecentPodcastEpisodeSchema = PodcastEpisodeSchema.extend({
   sourceId: PodcastSourceIdSchema,
   podcastId: PodcastExternalIdSchema,
   podcastTitle: z.string().nullable(),
+  /** The parent podcast's genres; empty when the source reports none. */
+  genres: z.array(z.string()).default([]),
   /** HomeLobby podcast cover route; never an upstream URL. */
   coverUrl: z.string().nullable(),
 });

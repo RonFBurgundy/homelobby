@@ -1,16 +1,20 @@
+// @vitest-environment happy-dom
+import { cleanup, screen } from '@testing-library/react';
 import {
   createDefaultRequestStatusRegistry,
   aggregateRequestStatus,
   type RequestStatus,
 } from '@homelobby/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { renderWithProviders } from '../../test/dom';
 import {
   ArtCard,
   ListRow,
   STATUS_TONE_CLASSES,
   StatusChip,
   StatusLed,
+  Synopsis,
   ledForMediaAvailability,
   ledForMusicItemStatus,
   ledForRequestStatus,
@@ -277,5 +281,75 @@ describe('LED mappers', () => {
     expect(ledForMusicItemStatus('requested')).toBe('pending');
     expect(ledForMusicItemStatus('nonsense')).toBeNull();
     expect(ledForMusicItemStatus('')).toBeNull();
+  });
+});
+
+describe('StatusLed on artwork', () => {
+  const led = <StatusLed state="available" label="In library" />;
+
+  function parts(html: string): { plate: string; light: string } {
+    const match = /<span class="([^"]*rounded-full[^"]*)"><span role="img"[^>]*class="([^"]*)"/.exec(html);
+    return { plate: match?.[1] ?? '', light: match?.[2] ?? '' };
+  }
+
+  it('gets an opaque ringed plate and a larger light inside an ArtCard', () => {
+    const { plate, light } = parts(
+      renderToStaticMarkup(
+        <ArtCard
+          aspect="square"
+          imageUrl={null}
+          imageAlt=""
+          placeholderIcon={null}
+          title="Album"
+          status={led}
+        />,
+      ),
+    );
+    expect(plate.split(' ')).toContain('bg-obsidian');
+    expect(plate.split(' ')).toContain('ring-1');
+    expect(plate).not.toContain('bg-obsidian/90');
+    expect(light.split(' ')).toContain('h-3');
+    expect(light).toContain('bg-status-success');
+  });
+
+  it('keeps the small translucent plate elsewhere', () => {
+    const { plate, light } = parts(renderToStaticMarkup(led));
+    expect(plate.split(' ')).toContain('bg-obsidian/90');
+    expect(plate).not.toContain('ring-1');
+    expect(light.split(' ')).toContain('h-2.5');
+  });
+});
+
+describe('Synopsis', () => {
+  afterEach(() => {
+    cleanup();
+    Reflect.deleteProperty(HTMLParagraphElement.prototype, 'scrollHeight');
+  });
+
+  it('offers More only when the clamped text overflows, and toggles it', async () => {
+    Object.defineProperty(HTMLParagraphElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get: () => 500,
+    });
+    const { user } = renderWithProviders(<Synopsis collapsedLines={3}>A long story.</Synopsis>);
+    const text = screen.getByText('A long story.');
+    expect(text.className).toContain('line-clamp-3');
+
+    const more = screen.getByRole('button', { name: 'More' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    await user.click(more);
+    const less = screen.getByRole('button', { name: 'Less' });
+    expect(less.getAttribute('aria-expanded')).toBe('true');
+    expect(text.className).not.toContain('line-clamp');
+
+    await user.click(less);
+    expect(screen.getByRole('button', { name: 'More' })).toBeTruthy();
+    expect(text.className).toContain('line-clamp');
+  });
+
+  it('shows no button when the text fits', () => {
+    renderWithProviders(<Synopsis collapsedLines={3}>Short.</Synopsis>);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('Short.').className).toContain('text-ink');
   });
 });

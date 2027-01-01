@@ -1,3 +1,4 @@
+import { withCancelActions } from '../cancelAction';
 import { createElement } from 'react';
 import {
   BookOpen,
@@ -5,7 +6,6 @@ import {
   BookmarkCheck,
   Check,
   Download,
-  ExternalLink,
   Layers,
   Plus,
   Send,
@@ -14,19 +14,20 @@ import {
 import {
   FEATURE_IDS,
   type AudiobookItem,
-  type BookBookmark,
   type BookDiscoverItem,
   type BookFormat,
   type BookItem,
   type BookRequestKind,
   type BookSearchResult,
   type SavedItem,
+  type KnownSavedItemKind,
 } from '@homelobby/shared';
-import { safeHref } from '../../lib';
+import { clampList, clampText, safeHref } from '../../lib';
 import { getBookCoverUrl, getBookDownloadUrl, postBookRequest } from '../../services';
+import { bookSeriesRef, personRef, splitPersonNames } from '../../detail/refs';
 import { AudiobookIcon } from '../../components/media/AudiobookIcon';
 import type { OverflowMenuItem } from '../../components/ui';
-import { isRecordOwnedByViewer } from '../ownership';
+import { actionToMenuItem } from '../renderers/actionHelpers';
 import type {
   AudiobookActionPayload,
   BookActionPayload,
@@ -112,16 +113,6 @@ function isBookSearchActionPayload(value: unknown): value is BookSearchActionPay
   );
 }
 
-function isBookBookmark(value: unknown): value is BookBookmark {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.bookId === 'number' &&
-    typeof value.title === 'string' &&
-    isStringArray(value.authors) &&
-    Array.isArray(value.formats)
-  );
-}
-
 function isSavedItem(value: unknown): value is SavedItem {
   if (!isRecord(value)) return false;
   return (
@@ -134,7 +125,7 @@ function isSavedItem(value: unknown): value is SavedItem {
 
 function isSavedBookActionPayload(value: unknown): value is SavedBookActionPayload {
   if (!isRecord(value)) return false;
-  return isSavedItem(value.savedItem) || isBookBookmark(value.bookmark);
+  return isSavedItem(value.savedItem);
 }
 
 function parsePublishYear(value: string | null | undefined): number | null {
@@ -178,7 +169,7 @@ function triggerDownloadUrl(url: string): void {
 }
 
 function buildSaveAction(
-  savedKind: 'book' | 'audiobook',
+  savedKind: Extract<KnownSavedItemKind, 'book' | 'audiobook'>,
   itemId: string,
   title: string,
   authors: readonly string[],
@@ -211,8 +202,8 @@ function buildSaveAction(
       await ctx.saved.toggle({
         kind: savedKind,
         itemId,
-        title,
-        authors: [...authors],
+        title: clampText(title, 500),
+        authors: clampList(authors, 20, 200),
         coverUrl,
       });
     },
@@ -403,28 +394,14 @@ export function extractEreaderBookInfo(target: TitleActionTarget): EreaderBookIn
       format,
     };
   }
-  if (isSavedBookActionPayload(target.payload) && target.payload.bookmark !== undefined) {
-    const bm = target.payload.bookmark;
-    const format = pickPreferredFormat(bm.formats);
-    if (format === null) return null;
-    return {
-      bookId: bm.bookId,
-      title: bm.title,
-      authors: bm.authors,
-      format,
-      ...(target.payload.onBeforeNavigate ? { onBeforeNavigate: target.payload.onBeforeNavigate } : {}),
-    };
-  }
   return null;
 }
 
 function buildNavigationActions(
-  routeTarget: 'books' | 'audiobooks',
   seriesName: string | null | undefined,
   authors: readonly string[],
   onOpenSeries: (() => void) | undefined,
   onOpenAuthor: ((author: string) => void) | undefined,
-  onBeforeNavigate: (() => void) | undefined,
   ctx: TitleActionContext,
 ): TitleActionItem[] {
   const items: TitleActionItem[] = [];
@@ -433,7 +410,7 @@ function buildNavigationActions(
     items.push({
       id: 'open-series',
       label: `Series: ${trimmedSeries}`,
-      ariaLabel: `Browse series ${trimmedSeries}`,
+      ariaLabel: `Open series ${trimmedSeries}`,
       icon: Layers,
       variant: 'default',
       availability: { state: 'enabled' },
@@ -444,13 +421,12 @@ function buildNavigationActions(
           onOpenSeries();
           return;
         }
-        onBeforeNavigate?.();
-        ctx.navigate(routeTarget);
+        ctx.openDetail(bookSeriesRef(trimmedSeries));
       },
     });
   }
 
-  const firstAuthor = authors[0]?.trim() ?? '';
+  const firstAuthor = splitPersonNames(authors)[0] ?? '';
   if (firstAuthor.length > 0) {
     items.push({
       id: 'open-author',
@@ -466,13 +442,28 @@ function buildNavigationActions(
           onOpenAuthor(firstAuthor);
           return;
         }
-        onBeforeNavigate?.();
-        ctx.navigate(routeTarget);
+        ctx.openDetail(personRef('book-authors', encodeURIComponent(firstAuthor)));
       },
     });
   }
 
   return items;
+}
+
+/** Fills a request button's slot while the library lookup is still running, so nothing reshuffles. */
+function checkingLibraryAction(
+  slot: Pick<TitleActionItem, 'id' | 'icon' | 'priority' | 'quota' | 'group'>,
+): TitleActionItem {
+  return {
+    ...slot,
+    label: 'Checking library…',
+    ariaLabel: 'Checking library…',
+    variant: 'default',
+    busy: true,
+    pending: true,
+    availability: { state: 'disabled', reason: 'Checking the library' },
+    surfaces: ['window'],
+  };
 }
 
 function resolveOwnedBookActions(
@@ -523,7 +514,17 @@ function resolveOwnedBookActions(
   const requesting = Boolean(payload.requestingAudiobook);
   const requested = Boolean(payload.audiobookRequested);
 
-  if (!hasAudiobook && !lookupPending && (ctx.csrfToken || payload.onRequestAudiobook)) {
+  const offerRequest = !hasAudiobook && Boolean(ctx.csrfToken || payload.onRequestAudiobook);
+  if (offerRequest && lookupPending && !requested) {
+    items.push(
+      checkingLibraryAction({
+        id: 'request-missing-format',
+        icon: AudiobookIcon,
+        priority: 35,
+        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'audiobook' },
+      }),
+    );
+  } else if (offerRequest) {
     const availability: ActionAvailability = requested
       ? { state: 'disabled', reason: 'Audiobook already requested' }
       : { state: 'enabled' };
@@ -544,8 +545,10 @@ function resolveOwnedBookActions(
       quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'audiobook' },
       onRun: async () => {
         if (payload.onRequestAudiobook) {
-          await payload.onRequestAudiobook();
-          void ctx.quotas.refresh();
+          const ok = await payload.onRequestAudiobook();
+          if (ok !== false) {
+            void ctx.quotas.refresh();
+          }
           return;
         }
         if (!ctx.csrfToken) {
@@ -578,17 +581,15 @@ function resolveOwnedBookActions(
 
   items.push(
     ...buildNavigationActions(
-      'books',
-      payload.seriesName,
+      payload.seriesName ?? book.seriesName,
       book.authors,
       payload.onOpenSeries,
       payload.onOpenAuthor,
-      payload.onBeforeNavigate,
       ctx,
     ),
   );
 
-  return items;
+  return withCancelActions(items, payload.cancelControls, ctx);
 }
 
 function resolveOwnedAudiobookActions(
@@ -643,7 +644,17 @@ function resolveOwnedAudiobookActions(
   const requesting = Boolean(payload.requestingEbook);
   const requested = Boolean(payload.ebookRequested);
 
-  if (!hasEbook && !lookupPending && (ctx.csrfToken || payload.onRequestEbook)) {
+  const offerRequest = !hasEbook && Boolean(ctx.csrfToken || payload.onRequestEbook);
+  if (offerRequest && lookupPending && !requested) {
+    items.push(
+      checkingLibraryAction({
+        id: 'request-missing-format',
+        icon: BookOpen,
+        priority: 35,
+        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'ebook' },
+      }),
+    );
+  } else if (offerRequest) {
     const availability: ActionAvailability = requested
       ? { state: 'disabled', reason: 'Ebook already requested' }
       : { state: 'enabled' };
@@ -660,8 +671,10 @@ function resolveOwnedAudiobookActions(
       quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'ebook' },
       onRun: async () => {
         if (payload.onRequestEbook) {
-          await payload.onRequestEbook();
-          void ctx.quotas.refresh();
+          const ok = await payload.onRequestEbook();
+          if (ok !== false) {
+            void ctx.quotas.refresh();
+          }
           return;
         }
         if (!ctx.csrfToken) {
@@ -692,194 +705,199 @@ function resolveOwnedAudiobookActions(
     });
   }
 
+  const cleanAudiobookSeries = item.seriesName?.replace(/\s+#[\d.]+$/, '').trim() || null;
+
   items.push(
     ...buildNavigationActions(
-      'audiobooks',
-      item.seriesName,
+      cleanAudiobookSeries,
       item.authors,
       payload.onOpenSeries,
       payload.onOpenAuthor,
-      payload.onBeforeNavigate,
       ctx,
     ),
   );
 
-  return items;
+  return withCancelActions(items, payload.cancelControls, ctx);
 }
 
 function resolveDiscoverBookActions(
   payload: BookDiscoverActionPayload,
   ctx: TitleActionContext,
 ): readonly TitleActionItem[] {
-  const { book, existingRequest } = payload;
+  const { book } = payload;
   const items: TitleActionItem[] = [];
 
-  if (existingRequest !== undefined) {
-    if (existingRequest.status === 'available' && existingRequest.onOpenLibrary) {
-      // Navigates inside Home Lobby to the library page; the launch link into the library's own app
-      // is the separate `open-in-app` action from the shared adapter.
-      items.push({
-        id: 'open-library',
-        label: 'Open in library',
-        ariaLabel: 'Open in library',
-        icon: BookOpen,
-        variant: 'accent',
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'consume',
-        priority: 12,
-        onRun: existingRequest.onOpenLibrary,
-      });
-    }
-    const canViewRequest =
-      existingRequest.onViewRequest !== undefined &&
-      (ctx.isAdmin ||
-        (existingRequest.requestedBy === undefined && !('requestedByViewer' in existingRequest)
-          ? ctx.username !== null
-          : isRecordOwnedByViewer(existingRequest, ctx.username)));
-    if (canViewRequest && existingRequest.onViewRequest !== undefined) {
-      items.push({
-        id: 'view-request',
-        label: 'View request',
-        ariaLabel: 'View request',
-        icon: ExternalLink,
-        variant: 'accent',
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'request',
-        priority: 20,
-        onRun: existingRequest.onViewRequest,
-      });
-    }
-  } else {
-    const canRequest = payload.canRequest ?? true;
-    const hasEbook = Boolean(payload.hasEbook);
-    const hasAudiobook = Boolean(payload.hasAudiobook);
-    const ebookLookupPending = Boolean(payload.ebookLookupPending);
-    const audiobookLookupPending = Boolean(payload.audiobookLookupPending);
-    const ebookRequested = Boolean(payload.ebookRequested);
-    const audiobookRequested = Boolean(payload.audiobookRequested);
-    const submittingKind = payload.submittingKind ?? null;
-    const note = payload.note?.trim() ?? '';
+  const canRequest = payload.canRequest ?? true;
+  const hasEbook = Boolean(payload.hasEbook);
+  const hasAudiobook = Boolean(payload.hasAudiobook);
+  const ebookLookupPending = Boolean(payload.ebookLookupPending);
+  const audiobookLookupPending = Boolean(payload.audiobookLookupPending);
+  const ebookRequested = Boolean(payload.ebookRequested);
+  const audiobookRequested = Boolean(payload.audiobookRequested);
+  const submittingKind = payload.submittingKind ?? null;
+  const note = payload.note?.trim() ?? '';
 
-    const submitDiscoverRequest = async (kind: BookRequestKind): Promise<void> => {
-      if (payload.onRequest) {
-        await payload.onRequest(kind);
+  const submitDiscoverRequest = async (kind: BookRequestKind): Promise<void> => {
+    if (payload.onRequest) {
+      const ok = await payload.onRequest(kind);
+      if (ok !== false) {
         void ctx.quotas.refresh();
-        return;
       }
-      if (!ctx.csrfToken) {
-        ctx.toast.error('Session CSRF token missing. Please refresh.');
-        return;
-      }
-      if (!canRequest) {
-        ctx.toast.error('Book requests are currently unavailable.');
-        return;
-      }
-      await postBookRequest(
-        {
-          kind,
-          externalId: book.id,
-          title: book.title,
-          authors: [...book.authors],
-          publishYear: book.year,
-          isbn: book.isbn,
-          coverUrl: book.coverUrl,
-          provider: book.provider,
-          seriesName: book.seriesName,
-          seriesPosition: book.seriesPosition,
-          sourceUrl: null,
-          note,
-        },
-        ctx.csrfToken,
-      );
-      ctx.toast.success(
-        kind === 'ebook' ? 'eBook request submitted.' : 'Audiobook request submitted.',
-      );
-      void ctx.quotas.refresh();
-      payload.onRequested?.(kind, book);
+      return;
+    }
+    if (!ctx.csrfToken) {
+      ctx.toast.error('Session CSRF token missing. Please refresh.');
+      return;
+    }
+    if (!canRequest) {
+      ctx.toast.error('Book requests are currently unavailable.');
+      return;
+    }
+    await postBookRequest(
+      {
+        kind,
+        externalId: book.id,
+        title: book.title,
+        authors: [...book.authors],
+        publishYear: book.year,
+        isbn: book.isbn,
+        coverUrl: book.coverUrl,
+        provider: book.provider,
+        seriesName: book.seriesName,
+        seriesPosition: book.seriesPosition,
+        sourceUrl: null,
+        note,
+      },
+      ctx.csrfToken,
+    );
+    ctx.toast.success(
+      kind === 'ebook' ? 'eBook request submitted.' : 'Audiobook request submitted.',
+    );
+    void ctx.quotas.refresh();
+    payload.onRequested?.(kind, book);
+  };
+
+  const showEbook = !hasEbook;
+  const showAudiobook = !hasAudiobook;
+
+  let ebookAction: TitleActionItem | null = null;
+  if (showEbook && ebookLookupPending && !ebookRequested) {
+    ebookAction = checkingLibraryAction({
+      id: 'request',
+      icon: BookOpen,
+      group: 'request',
+      priority: 10,
+      quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'ebook' },
+    });
+  } else if (showEbook) {
+    let ebookAvailability: ActionAvailability;
+    let ebookLabel: string;
+    if (ebookRequested) {
+      ebookAvailability = { state: 'disabled', reason: 'eBook already requested' };
+      ebookLabel = 'eBook Requested';
+    } else if (!canRequest) {
+      ebookAvailability = {
+        state: 'disabled',
+        reason: 'Book requests are currently unavailable',
+      };
+      ebookLabel = 'Request eBook';
+    } else {
+      ebookAvailability = { state: 'enabled' };
+      ebookLabel = submittingKind === 'ebook' ? 'Requesting…' : 'Request eBook';
+    }
+
+    ebookAction = {
+      id: 'request',
+      label: ebookLabel,
+      ariaLabel: ebookRequested ? 'eBook Requested' : 'Request eBook',
+      icon: ebookRequested ? Check : BookOpen,
+      variant: ebookAvailability.state === 'enabled' || ebookRequested ? 'accent' : 'default',
+      active: ebookRequested,
+      busy: submittingKind === 'ebook',
+      availability: ebookAvailability,
+      surfaces: ['window'],
+      group: 'request',
+      priority: 10,
+      quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'ebook' },
+      onRun: () => submitDiscoverRequest('ebook'),
     };
+  }
 
-    if (!ebookLookupPending && !hasEbook) {
-      let ebookAvailability: ActionAvailability;
-      let ebookLabel: string;
-      if (ebookRequested) {
-        ebookAvailability = { state: 'disabled', reason: 'eBook already requested' };
-        ebookLabel = 'eBook Requested';
-      } else if (!canRequest) {
-        ebookAvailability = {
-          state: 'disabled',
-          reason: 'Book requests are currently unavailable',
-        };
-        ebookLabel = 'Request eBook';
-      } else {
-        ebookAvailability = { state: 'enabled' };
-        ebookLabel = submittingKind === 'ebook' ? 'Requesting…' : 'Request eBook';
-      }
-
-      items.push({
-        id: 'request',
-        label: ebookLabel,
-        ariaLabel: ebookLabel,
-        icon: ebookRequested ? Check : BookOpen,
-        variant: ebookAvailability.state === 'enabled' ? 'accent' : 'default',
-        busy: submittingKind === 'ebook',
-        availability: ebookAvailability,
-        surfaces: ['window'],
-        group: 'request',
-        priority: 10,
-        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'ebook' },
-        onRun: () => submitDiscoverRequest('ebook'),
-      });
+  let audiobookAction: TitleActionItem | null = null;
+  if (showAudiobook && audiobookLookupPending && !audiobookRequested) {
+    audiobookAction = checkingLibraryAction({
+      id: 'request-missing-format',
+      icon: AudiobookIcon,
+      group: 'request',
+      priority: 20,
+      quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'audiobook' },
+    });
+  } else if (showAudiobook) {
+    let audioAvailability: ActionAvailability;
+    let audioLabel: string;
+    if (audiobookRequested) {
+      audioAvailability = { state: 'disabled', reason: 'Audiobook already requested' };
+      audioLabel = 'Audiobook requested';
+    } else if (!canRequest) {
+      audioAvailability = {
+        state: 'disabled',
+        reason: 'Book requests are currently unavailable',
+      };
+      audioLabel = 'Request audiobook';
+    } else {
+      audioAvailability = { state: 'enabled' };
+      audioLabel = submittingKind === 'audiobook' ? 'Requesting…' : 'Request audiobook';
     }
 
-    if (!audiobookLookupPending && !hasAudiobook) {
-      let audioAvailability: ActionAvailability;
-      let audioLabel: string;
-      if (audiobookRequested) {
-        audioAvailability = { state: 'disabled', reason: 'Audiobook already requested' };
-        audioLabel = 'Audiobook requested';
-      } else if (!canRequest) {
-        audioAvailability = {
-          state: 'disabled',
-          reason: 'Book requests are currently unavailable',
-        };
-        audioLabel = 'Request audiobook';
-      } else {
-        audioAvailability = { state: 'enabled' };
-        audioLabel = submittingKind === 'audiobook' ? 'Requesting…' : 'Request audiobook';
-      }
+    audiobookAction = {
+      id: 'request-missing-format',
+      label: audioLabel,
+      ariaLabel: audiobookRequested ? 'Audiobook requested' : 'Request audiobook',
+      icon: audiobookRequested ? Check : AudiobookIcon,
+      variant: audioAvailability.state === 'enabled' || audiobookRequested ? 'accent' : 'default',
+      active: audiobookRequested,
+      busy: submittingKind === 'audiobook',
+      availability: audioAvailability,
+      surfaces: ['window'],
+      group: 'request',
+      priority: 20,
+      quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'audiobook' },
+      onRun: () => submitDiscoverRequest('audiobook'),
+    };
+  }
 
+  if (ebookAction !== null) {
+    if (ebookRequested && audiobookAction !== null) {
       items.push({
-        id: 'request-missing-format',
-        label: audioLabel,
-        ariaLabel: audioLabel,
-        icon: audiobookRequested ? Check : AudiobookIcon,
-        variant: audioAvailability.state === 'enabled' ? 'accent' : 'default',
-        busy: submittingKind === 'audiobook',
-        availability: audioAvailability,
-        surfaces: ['window'],
-        group: 'request',
-        priority: 20,
-        quota: { integration: BOOKS_QUOTA_INTEGRATION, kind: 'audiobook' },
-        onRun: () => submitDiscoverRequest('audiobook'),
+        ...ebookAction,
+        menuItems: [actionToMenuItem(audiobookAction, ctx)],
       });
+    } else if (audiobookRequested && audiobookAction !== null) {
+      items.push({
+        ...ebookAction,
+        menuItems: [actionToMenuItem(audiobookAction, ctx)],
+      });
+    } else {
+      items.push(ebookAction);
+      if (audiobookAction !== null) {
+        items.push(audiobookAction);
+      }
     }
+  } else if (audiobookAction !== null) {
+    items.push(audiobookAction);
   }
 
   items.push(
     ...buildNavigationActions(
-      'books',
       book.seriesName,
       book.authors,
       payload.onOpenSeries,
       payload.onOpenAuthor,
-      payload.onBeforeNavigate,
       ctx,
     ),
   );
 
-  return items;
+  return withCancelActions(items, payload.cancelControls, ctx);
 }
 
 function resolveBookSearchActions(
@@ -962,10 +980,8 @@ function resolveBookSearchActions(
 
   items.push(
     ...buildNavigationActions(
-      preferredKind === 'audiobook' ? 'audiobooks' : 'books',
       book.seriesName,
       book.authors,
-      undefined,
       undefined,
       undefined,
       ctx,
@@ -981,43 +997,6 @@ function resolveSavedBookActions(
   ctx: TitleActionContext,
 ): readonly TitleActionItem[] {
   const items: TitleActionItem[] = [];
-  if (payload.bookmark !== undefined) {
-    const bm = payload.bookmark;
-    items.push(
-      buildSaveAction(
-        'book',
-        String(bm.bookId),
-        bm.title,
-        bm.authors,
-        bm.hasCover ? getBookCoverUrl(bm.bookId, 'thumb') : null,
-        ctx,
-      ),
-    );
-    items.push(
-      buildBookDownloadAction(
-        bm.bookId,
-        bm.title,
-        bm.authors,
-        bm.formats,
-        payload.onDownloadClick,
-      ),
-    );
-    const sendAction = buildSendToEreaderAction(
-      bm.bookId,
-      bm.title,
-      bm.authors,
-      bm.formats,
-      false,
-      payload.onBeforeNavigate,
-      undefined,
-      ctx,
-    );
-    if (sendAction !== null) {
-      items.push(sendAction);
-    }
-    return items;
-  }
-
   if (payload.savedItem !== undefined) {
     const saved = payload.savedItem;
     const savedKind = target.kind === 'audiobook' ? 'audiobook' : 'book';

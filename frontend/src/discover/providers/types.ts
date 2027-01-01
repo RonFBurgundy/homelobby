@@ -57,5 +57,7 @@ export interface FilterViewContext {
   readonly focusedKey: string | null;
   readonly registerRowRef: RegisterRowRef;
   readonly renderFilteredRecent: (isFocused?: boolean) => ReactNode;
+  /** Rows other providers share with this filter. */
+  readonly extraRows: ReactNode;
   readonly onboardingBanner: ReactNode;
 }

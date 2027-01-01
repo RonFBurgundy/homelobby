@@ -15,6 +15,8 @@ import { settingsPage } from './settings';
 import { statsPage } from './stats';
 import { statusPage } from './status';
 import { upgradesPage } from './upgrades';
+import './saved';
+import './watchlist';
 
 export { parseGuideFromSearch } from './guides';
 

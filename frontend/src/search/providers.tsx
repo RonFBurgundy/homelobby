@@ -1,6 +1,8 @@
-import { BookOpen } from 'lucide-react';
+import { useState } from 'react';
+import { User } from 'lucide-react';
 import type {
   AudiobookItem,
+  BookDiscoverItem,
   BookItem,
   BookRequestKind,
   BookSearchResult,
@@ -8,32 +10,35 @@ import type {
   MusicDiscoveryItem,
   MusicLibraryAlbum,
   MusicLibraryArtist,
+  PersonHit,
+  PersonRole,
   PodcastSummary,
   SeerrMediaItem,
 } from '@homelobby/shared';
+import { personRef, type DetailRef } from '../detail';
 import { AUDIOBOOK_FORMAT, EBOOK_FORMAT } from '../hooks/useLibraryFormats';
 import {
   fetchAudiobooks,
   fetchBooks,
   fetchMediaDiscover,
   searchRequestableBooks,
-  withBookCoverSize,
 } from '../services/api';
 import { fetchComics } from '../services/comicsApi';
 import {
   fetchMusicLibraryAlbums,
   fetchMusicLibraryArtists,
 } from '../services/musicLibraryApi';
+import { searchPeople } from '../services/peopleApi';
 import { fetchPodcasts } from '../services/podcastsApi';
 import { searchMusicUnified } from '../services/trackseerrApi';
-import { ArtCard, StatusChip, StatusLed } from '../components/ui';
+import { ArtCard, StatusLed } from '../components/ui';
 import { FeedRowFrame } from '../components/ui/FeedRowFrame';
 import {
   AudiobookCoverCard,
-  AudiobookIcon,
   BookCoverCard,
   MediaPosterCard,
   MusicCoverCard,
+  buildRequestableBookCardProps,
   resolveMusicDetailTarget,
 } from '../components/media';
 import { ComicSeriesCard } from '../components/views/comics/ComicParts';
@@ -49,6 +54,7 @@ import type { SearchGroup, SearchProvider, SearchRegistry, SearchRenderContext }
 
 /** Fetch functions the built-in providers call; tests inject fakes. */
 export interface SearchProviderDeps {
+  readonly searchPeopleFn?: typeof searchPeople;
   readonly fetchMediaDiscoverFn?: typeof fetchMediaDiscover;
   readonly searchMusicUnifiedFn?: typeof searchMusicUnified;
   readonly fetchMusicLibraryAlbumsFn?: typeof fetchMusicLibraryAlbums;
@@ -73,12 +79,132 @@ function rowKeyOf(id: string): string {
   return `search-${id}`;
 }
 
+const PERSON_ROLE_LABELS: Readonly<Record<PersonRole, string>> = {
+  actor: 'Actor',
+  director: 'Director',
+  writer: 'Writer',
+  crew: 'Crew',
+  artist: 'Artist',
+  author: 'Author',
+  narrator: 'Narrator',
+};
+
+function personHitSubtitle(hit: PersonHit): string | null {
+  const roleText = hit.roles.map((role) => PERSON_ROLE_LABELS[role]).join(' · ');
+  if (roleText && hit.knownFor) {
+    return `${roleText} · ${hit.knownFor}`;
+  }
+  return hit.knownFor ?? (roleText || null);
+}
+
+function PersonSearchCard({
+  hit,
+  onOpen,
+}: {
+  readonly hit: PersonHit;
+  readonly onOpen: () => void;
+}): JSX.Element {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showImage = hit.imageUrl !== null && hit.imageUrl !== '' && failedUrl !== hit.imageUrl;
+  const subtitle = personHitSubtitle(hit);
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Open ${hit.name}`}
+      className="group snap-start flex flex-col items-center gap-2 rounded-card border border-line-subtle bg-card p-3 text-center transition-colors hover:border-amber/45 hover:bg-card-hover focus:outline-none focus-visible:ring-1 focus-visible:ring-amber"
+    >
+      <div className="h-24 w-24 shrink-0 overflow-hidden rounded-full border border-line bg-elevated sm:h-28 sm:w-28">
+        {showImage && hit.imageUrl !== null ? (
+          <img
+            src={hit.imageUrl}
+            alt={hit.name}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFailedUrl(hit.imageUrl)}
+            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center text-ink-muted">
+            <User className="h-8 w-8" aria-hidden="true" />
+          </div>
+        )}
+      </div>
+      <div className="min-w-0 w-full space-y-0.5">
+        <p className="line-clamp-2 text-xs font-semibold leading-snug text-ink">{hit.name}</p>
+        {subtitle !== null && (
+          <p className="truncate text-micro text-ink-secondary">{subtitle}</p>
+        )}
+      </div>
+    </button>
+  );
+}
+
+function peopleProvider(deps: SearchProviderDeps): SearchProvider {
+  const providerId = 'people';
+  return {
+    id: providerId,
+    label: 'People',
+    domain: 'people',
+    order: 5,
+    requiresAnyFeature: [
+      FEATURE_IDS.moviesTv,
+      FEATURE_IDS.music,
+      FEATURE_IDS.musicLibrary,
+      FEATURE_IDS.books,
+      FEATURE_IDS.audiobooks,
+    ],
+    async search(query, signal) {
+      const run = deps.searchPeopleFn ?? searchPeople;
+      const res = await run(query, signalFetch(signal));
+      const items: readonly PersonHit[] = res.people;
+      const group: SearchGroup = {
+        id: 'people',
+        title: 'People',
+        providerId,
+        domains: ['all'],
+        items,
+        render: (ctx: SearchRenderContext) => (
+          <FeedRowFrame
+            rowKey={rowKeyOf('people')}
+            title="People"
+            isFocused={ctx.focusedKey === rowKeyOf('people')}
+            registerRowRef={ctx.registerRowRef}
+            cardDensity="square"
+            fullWidth
+          >
+            {items.map((hit) => (
+              <PersonSearchCard
+                key={`search-person-${hit.sourceId}:${hit.id}`}
+                hit={hit}
+                onOpen={() => {
+                  const target: DetailRef = hit.openRef
+                    ? {
+                        provider: hit.openRef.provider,
+                        kind: hit.openRef.kind,
+                        id: hit.openRef.id,
+                      }
+                    : personRef(hit.sourceId, hit.id);
+                  ctx.onOpenPerson?.(target);
+                }}
+              />
+            ))}
+          </FeedRowFrame>
+        ),
+      };
+      return [group];
+    },
+  };
+}
+
 function seerrMediaProvider(deps: SearchProviderDeps): SearchProvider {
   const providerId = 'seerr-media';
   return {
     id: providerId,
     label: 'Movies & TV',
     domain: 'media',
+    kind: 'catalogue',
     order: 10,
     requiresAnyFeature: [FEATURE_IDS.moviesTv],
     async search(query, signal) {
@@ -120,6 +246,7 @@ function trackseerrMusicProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Music',
     domain: 'music',
+    kind: 'catalogue',
     order: 20,
     requiresAnyFeature: [FEATURE_IDS.music],
     async search(query, signal) {
@@ -183,6 +310,7 @@ function musicLibraryProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Music library',
     domain: 'music',
+    kind: 'library',
     order: 25,
     requiresAnyFeature: [FEATURE_IDS.musicLibrary],
     async search(query, signal) {
@@ -249,6 +377,7 @@ function calibreBooksProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Books',
     domain: 'books',
+    kind: 'library',
     order: 30,
     requiresAnyFeature: [FEATURE_IDS.books],
     async search(query, signal) {
@@ -291,6 +420,7 @@ function audiobookshelfProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Audiobooks',
     domain: 'audiobooks',
+    kind: 'library',
     order: 40,
     requiresAnyFeature: [FEATURE_IDS.audiobooks],
     async search(query, signal) {
@@ -327,15 +457,34 @@ function audiobookshelfProvider(deps: SearchProviderDeps): SearchProvider {
   };
 }
 
+export function bookSearchResultToDiscoverItem(book: BookSearchResult): BookDiscoverItem {
+  const rawRating = book.rating?.trim();
+  const parsedRating =
+    rawRating !== undefined && rawRating.length > 0 ? Number(rawRating) : Number.NaN;
+  return {
+    id: book.externalId,
+    title: book.title,
+    authors: book.authors,
+    year: book.publishYear,
+    coverUrl: book.coverUrl,
+    description: book.description ?? null,
+    rating: Number.isFinite(parsedRating) ? parsedRating : null,
+    isbn: book.isbn,
+    seriesName: book.seriesName ?? null,
+    seriesPosition: book.seriesPosition ?? null,
+    provider: (book.provider ?? '').toLowerCase().includes('hardcover')
+      ? 'hardcover'
+      : 'openlibrary',
+    genres: [],
+  };
+}
+
 function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext): JSX.Element {
   const kind: BookRequestKind =
     ctx.domainFilter === 'audiobooks' ? 'audiobook' : inferBookKind(book);
-  const isAudiobook = kind === 'audiobook';
   const isRequested = ctx.requestedBookIds.has(book.externalId);
   const hasEbook = ctx.libraryFormats?.has(book.title, EBOOK_FORMAT, book.authors) ?? false;
   const hasAudiobook = ctx.libraryFormats?.has(book.title, AUDIOBOOK_FORMAT, book.authors) ?? false;
-  const authorText = book.authors.length > 0 ? book.authors.join(', ') : 'Unknown author';
-  const coverUrl = withBookCoverSize(book.coverUrl, 'thumb');
 
   const statusLed =
     hasEbook || hasAudiobook ? (
@@ -353,30 +502,16 @@ function renderRequestableBook(book: BookSearchResult, ctx: SearchRenderContext)
       <StatusLed state="pending" label="Requested" />
     ) : undefined;
 
-  return (
-    <ArtCard
-      key={`search-req-book-${book.externalId}`}
-      aspect="book"
-      imageUrl={coverUrl}
-      imageAlt={`Cover for ${book.title}`}
-      placeholderIcon={
-        isAudiobook ? (
-          <AudiobookIcon className="h-8 w-8 text-amber/60" aria-hidden="true" />
-        ) : (
-          <BookOpen className="h-8 w-8 text-amber/60" aria-hidden="true" />
-        )
-      }
-      title={book.title}
-      subtitle={authorText}
-      meta={
-        book.publishYear !== null ? (
-          <p className="font-mono text-micro">{book.publishYear}</p>
-        ) : undefined
-      }
-      tag={<StatusChip tone="neutral" label={isAudiobook ? 'Audio' : 'Ebook'} />}
-      status={statusLed}
-    />
-  );
+  const cardProps = buildRequestableBookCardProps({
+    book,
+    kind,
+    status: statusLed,
+    onOpen: ctx.onOpenDiscoverBook
+      ? () => ctx.onOpenDiscoverBook?.(bookSearchResultToDiscoverItem(book), kind)
+      : undefined,
+  });
+
+  return <ArtCard key={`search-req-book-${book.externalId}`} {...cardProps} />;
 }
 
 function bookRequestsProvider(deps: SearchProviderDeps): SearchProvider {
@@ -385,6 +520,7 @@ function bookRequestsProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Book requests',
     domain: 'books',
+    kind: 'catalogue',
     order: 50,
     requiresAnyFeature: [FEATURE_IDS.books, FEATURE_IDS.audiobooks],
     async search(query, signal) {
@@ -425,6 +561,7 @@ function libraryComicsProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Comics',
     domain: 'comics',
+    kind: 'library',
     order: 60,
     requiresAnyFeature: [FEATURE_IDS.comics],
     async search(query, signal) {
@@ -466,6 +603,7 @@ function libraryPodcastsProvider(deps: SearchProviderDeps): SearchProvider {
     id: providerId,
     label: 'Podcasts',
     domain: 'podcasts',
+    kind: 'library',
     order: 70,
     requiresAnyFeature: [FEATURE_IDS.podcasts],
     async search(query, signal) {
@@ -512,6 +650,7 @@ export function getDefaultSearchRegistry(): SearchRegistry {
 /** The built-in providers, in today's render order. */
 export function createDefaultSearchRegistry(deps: SearchProviderDeps = {}): SearchRegistry {
   const registry = createSearchRegistry();
+  registry.register(peopleProvider(deps));
   registry.register(seerrMediaProvider(deps));
   registry.register(trackseerrMusicProvider(deps));
   registry.register(musicLibraryProvider(deps));

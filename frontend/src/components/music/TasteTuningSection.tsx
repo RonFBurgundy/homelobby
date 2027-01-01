@@ -1,45 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
 import type { TasteSettings } from '@homelobby/shared';
 import { fetchTasteSettings, undoTasteFeedback } from '../../services/musicTasteApi';
-import { ListRow, Modal, useToast } from '../ui';
+import { ListRow, useToast } from '../ui';
 import { tasteMapCache } from './tasteMap/tasteMapCache';
 import { tasteHiddenStore } from './tasteHiddenStore';
 import { buildTuningLists, type TuningEntry } from './tasteTuning';
 
-export interface TasteTuningButtonProps {
-  readonly onOpen: () => void;
-}
-
-/** Toolbar button that opens the tuning dialog. */
-export function TasteTuningButton({ onOpen }: TasteTuningButtonProps): JSX.Element {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label="Tune your picks"
-      title="Tune your picks"
-      className="tape-deck-btn inline-flex h-8 shrink-0 items-center justify-center px-2.5 text-micro text-ink/90"
-    >
-      <SlidersHorizontal className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-    </button>
-  );
-}
-
-export interface TasteTuningModalProps {
-  readonly open: boolean;
+export interface TasteTuningSectionProps {
   readonly csrfToken: string | null;
   readonly userId: number | null;
-  readonly onClose: () => void;
+  /** Change it to reload the lists after another control stored new choices. */
+  readonly refreshKey?: number;
+  /** Called after an undo was stored, so other cards can reload. */
+  readonly onChanged?: () => void;
 }
 
-/** Lists what the user hid or asked for more of, with Undo for each. */
-export function TasteTuningModal({
-  open,
+/** Lists what the user hid or asked for more of, with Unhide or Undo for each. */
+export function TasteTuningSection({
   csrfToken,
   userId,
-  onClose,
-}: TasteTuningModalProps): JSX.Element | null {
+  refreshKey = 0,
+  onChanged,
+}: TasteTuningSectionProps): JSX.Element {
   const toast = useToast();
   const [settings, setSettings] = useState<TasteSettings | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -47,7 +29,6 @@ export function TasteTuningModal({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) return undefined;
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
@@ -66,7 +47,7 @@ export function TasteTuningModal({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [refreshKey]);
 
   const handleUndo = useCallback(
     async (entry: TuningEntry): Promise<void> => {
@@ -81,6 +62,7 @@ export function TasteTuningModal({
         if (entry.kind === 'hide_artist') tasteHiddenStore.unhide(userId, 'artist', entry.title);
         if (entry.kind === 'hide_genre') tasteHiddenStore.unhide(userId, 'genre', entry.title);
         tasteMapCache.invalidate(userId);
+        onChanged?.();
       } catch (err: unknown) {
         console.warn('Could not undo taste feedback', {
           kind: entry.kind,
@@ -91,10 +73,9 @@ export function TasteTuningModal({
         setBusyId(null);
       }
     },
-    [csrfToken, toast, userId],
+    [csrfToken, onChanged, toast, userId],
   );
 
-  if (!open) return null;
   const { hidden, leaning } = buildTuningLists(settings);
 
   const renderList = (
@@ -130,15 +111,7 @@ export function TasteTuningModal({
     );
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      size="md"
-      title="Tune your picks"
-      titleIcon={<SlidersHorizontal className="h-4 w-4 shrink-0 text-amber" aria-hidden="true" />}
-      closeLabel="Close tune your picks"
-      bodyClassName="space-y-5"
-    >
+    <div className="space-y-5">
       <p className="text-micro text-ink-secondary">
         Artists and genres you hid, and artists you asked for more of.
       </p>
@@ -161,7 +134,7 @@ export function TasteTuningModal({
             {renderList(
               hidden,
               'Nothing hidden. Hide an artist or genre from a card or the map and it shows up here.',
-              'Undo',
+              'Unhide',
             )}
           </section>
           <section className="space-y-2">
@@ -176,6 +149,6 @@ export function TasteTuningModal({
           </section>
         </>
       )}
-    </Modal>
+    </div>
   );
 }

@@ -117,6 +117,42 @@ describe('onboarding registry', () => {
   });
 });
 
+describe('onboarding feature availability', () => {
+  it.each([
+    ['switched on but not configured', false],
+    ['configured', true],
+  ])('a feature that is %s decides what users see, not what admins see', async (_name, configured) => {
+    const db = openDatabase(':memory:');
+    try {
+      const user = upsertUser(db, {
+        plexUserId: 'plex-alice',
+        username: 'alice',
+        email: 'alice@example.com',
+        thumb: null,
+        role: 'user',
+      });
+      const registry = createOnboardingRegistry({ linkHosts: HOSTS });
+      registry.register(tpl({ id: 'fakeflix.comics', featureIds: ['comics'] }));
+      const service = createOnboardingService({
+        registry,
+        db,
+        providers: {},
+        log: { warn: () => undefined },
+        features: { canUse: () => true, anyAvailable: () => configured },
+      });
+      const expected = configured ? ['fakeflix.comics'] : [];
+      expect((await service.statusFor(user)).map((i) => i.id)).toEqual(expected);
+      expect((await service.cardsFor(user, 'music')).map((c) => c.id)).toEqual(expected);
+      const admin = await service.adminList(user);
+      expect(admin.services.flatMap((s) => s.templates.map((t) => t.id))).toEqual([
+        'fakeflix.comics',
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe('onboarding API', () => {
   let app: FastifyInstance | undefined;
   let db: Database.Database | undefined;
@@ -432,6 +468,18 @@ describe('onboarding API', () => {
       headers: h.alice.headers,
     });
     expect(missing.statusCode).toBe(404);
+  });
+
+  it('tells new users where to change their picks later', async () => {
+    const h = await setup();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/onboarding/cards?placement=discover',
+      headers: h.alice.headers,
+    });
+    const card = OnboardingCardsResponseSchema.parse(res.json()).cards[0];
+    expect(card).toMatchObject({ title: 'Make Discover yours', actionLabel: 'Pick artists' });
+    expect(card?.body.endsWith('You can change these any time in Account › Music & Concerts.')).toBe(true);
   });
 
   it('hides cards once the integration reports completion', async () => {

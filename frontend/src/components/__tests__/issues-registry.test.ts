@@ -10,6 +10,7 @@ import {
   buildRequestIssueReport,
   buildSeerrReport,
   buildMusicDetailReport,
+  descriptor,
   canOpenThread,
   detailFieldsFor,
   messageLimitFor,
@@ -177,6 +178,8 @@ describe('report descriptors', () => {
       imageUrl: null,
       status: 'pending',
       requestedBy: 'alice',
+      canCancel: false,
+      cancelRemovesRecordOnly: false,
       createdAt: '2026-01-01T00:00:00Z',
       group: null,
       book: { requestId: 1, kind: 'ebook', authors: ['Frank Herbert'], publishYear: 1965, isbn: null },
@@ -207,7 +210,7 @@ describe('report descriptors', () => {
         sourceId: 'trackseerr',
         domain: 'music',
         mediaType: 'album',
-        externalId: 'req-5',
+        externalId: 'mbid-discovery',
         title: 'Discovery',
         subtitle: 'Daft Punk',
         book: null,
@@ -312,5 +315,13 @@ describe('messageLimitFor', () => {
     expect(messageLimitFor(seerr)).toBe(500);
     expect(messageLimitFor(fakeflix)).toBe(120);
     expect(messageLimitFor(undefined)).toBe(DEFAULT_MESSAGE_LIMIT);
+  });
+});
+
+describe('descriptor length clamps', () => {
+  it('trims then clamps title to 300 and subtitle to 200 characters', () => {
+    const { target } = descriptor('books', 'music_library_item', 'x', `  ${'t'.repeat(400)}`, 's'.repeat(400));
+    expect(target.title).toBe('t'.repeat(300));
+    expect(target.subtitle).toBe('s'.repeat(200));
   });
 });

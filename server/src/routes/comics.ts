@@ -15,7 +15,7 @@ import type { ComicSource, ComicSourceRegistry } from '../services/comics/index.
 import { createAuthPreHandlers } from '../security/sessions.js';
 import { contentDisposition } from '../providers/media.js';
 import { MEDIA_ART_RATE_LIMIT } from '../security/rateLimit.js';
-import { errorMessage, sendCoverResponse } from './shared.js';
+import { errorMessage, requireSession, safeRecordDownloadActivity, sendCoverResponse } from './shared.js';
 
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 100;
@@ -235,7 +235,10 @@ export async function registerComicsRoutes(
     },
   );
 
-  app.get<{ Params: { sourceId: string; seriesId: string; bookId: string } }>(
+  app.get<{
+    Params: { sourceId: string; seriesId: string; bookId: string };
+    Querystring: { title?: string };
+  }>(
     '/api/comics/:sourceId/:seriesId/books/:bookId/download',
     {
       preHandler: [requireAuth],
@@ -243,6 +246,9 @@ export async function registerComicsRoutes(
       config: { rateLimit: { max: 15, timeWindow: '1 minute' } },
     },
     async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+
       const resolved = resolveSource(request.params.sourceId, request.params.seriesId);
       const bookId = ComicExternalIdSchema.safeParse(request.params.bookId);
       if (!resolved || !bookId.success) {
@@ -263,6 +269,15 @@ export async function registerComicsRoutes(
           request.raw.off('close', onClientClose);
           return reply.code(404).send({ error: 'Book not found' });
         }
+
+        safeRecordDownloadActivity(opts.db, request, {
+          userId: authSession.user.id,
+          serviceSlug: resolved.source.sourceId,
+          mediaType: 'comic',
+          itemId: bookId.data,
+          rawTitle: request.query.title,
+          fallbackFilename: payload.filename,
+        });
 
         const contentType =
           payload.response.headers.get('content-type')?.split(';')[0]?.trim() ||

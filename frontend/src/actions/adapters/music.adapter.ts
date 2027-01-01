@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Bookmark,
   BookmarkCheck,
+  Check,
   ExternalLink,
   EyeOff,
   Plus,
@@ -30,6 +31,7 @@ import type { OverflowMenuItem } from '../../components/ui';
 import { musicLibraryArtistFromAlbum, musicLibraryArtistRef, musicRef } from '../../detail';
 import { runMusicTasteFeedback } from '../../discover/providers/musicTaste';
 import { postMusicRequest } from '../../services/api';
+import { cancelRequestAction, withCancelActions } from '../cancelAction';
 import { isRecordOwnedByViewer } from '../ownership';
 import type {
   MusicActionTargetInput,
@@ -384,8 +386,10 @@ function resolveDetailActions(
         quota: { integration: 'trackseerr', kind: 'albums' },
         onRun: async () => {
           if (payload.onRequestAlbum) {
-            await payload.onRequestAlbum();
-            void ctx.quotas.refresh();
+            const ok = await payload.onRequestAlbum();
+            if (ok !== false) {
+              void ctx.quotas.refresh();
+            }
             return;
           }
           if (!ctx.csrfToken) return;
@@ -404,6 +408,19 @@ function resolveDetailActions(
           ctx.toast.success(`Requested "${detail.title}".`);
           void ctx.quotas.refresh();
         },
+      });
+    } else if (payload.requestedLocally || statusInfo.label === 'Requested') {
+      items.push({
+        id: 'request',
+        label: 'Requested',
+        ariaLabel: 'Requested',
+        icon: Check,
+        variant: 'accent',
+        active: true,
+        availability: { state: 'disabled', reason: 'Already requested' },
+        surfaces: ['window'],
+        group: 'request',
+        priority: 10,
       });
     }
 
@@ -469,7 +486,7 @@ function resolveDetailActions(
     items.push(feedbackItem);
   }
 
-  return items;
+  return withCancelActions(items, payload.cancelControls, ctx);
 }
 
 function resolveDetailTrackActions(
@@ -498,8 +515,10 @@ function resolveDetailTrackActions(
       quota: { integration: 'trackseerr', kind: 'tracks' },
       onRun: async () => {
         if (payload.onRequest) {
-          await payload.onRequest();
-          void ctx.quotas.refresh();
+          const ok = await payload.onRequest();
+          if (ok !== false) {
+            void ctx.quotas.refresh();
+          }
           return;
         }
         if (!ctx.csrfToken) return;
@@ -519,6 +538,18 @@ function resolveDetailTrackActions(
         void ctx.quotas.refresh();
       },
     });
+  } else if (payload.requested || statusInfo.label === 'Requested') {
+    items.push({
+      id: 'request',
+      label: 'Requested',
+      ariaLabel: `Track ${track.title} requested`,
+      icon: Check,
+      variant: 'accent',
+      active: true,
+      availability: { state: 'disabled', reason: 'Already requested' },
+      surfaces: ['row-tools'],
+      priority: 20,
+    });
   }
 
   if (ctx.csrfToken && ctx.featureAvailable(FEATURE_IDS.issues) && track.id.trim().length > 0) {
@@ -533,6 +564,10 @@ function resolveDetailTrackActions(
     if (descriptor) {
       items.push(buildReportAction(['row-tools'], () => ctx.openReportIssue(descriptor)));
     }
+  }
+
+  if (payload.cancelControl !== undefined) {
+    items.push({ ...cancelRequestAction(payload.cancelControl, ['row-tools']), priority: 30 });
   }
 
   return items;

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type Database from 'better-sqlite3';
 import {
+  SAVED_ITEM_KINDS,
   SavedItemsResponseSchema,
   type AuthUser,
   type SaveItemRequest,
@@ -10,6 +11,7 @@ import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { openDatabase, runMigrations, upsertUser } from '../db/index.js';
 import { resetCorruptValueWarnings } from '../db/corruptData.js';
+import { migration as bookBookmarksMigration } from '../db/migrations/068_book_bookmarks_to_saved_items.js';
 import {
   createSession,
   CSRF_HEADER_NAME,
@@ -291,6 +293,99 @@ describe('saved items routes: auth, CSRF, and validation', () => {
     const unknownKind = await call(h, 'alice', 'PUT', '/api/saved', makeItem({ kind: 'movie' }));
     expect(unknownKind.status).toBe(400);
     expect(unknownKind.body).toEqual({ error: 'Unknown collect kind' });
+  });
+
+  it('accepts every built-in saved item kind, including books, with the default configuration', async () => {
+    const h = await setup();
+    expect(SAVED_ITEM_KINDS).toContain('book');
+
+    for (const kind of SAVED_ITEM_KINDS) {
+      const itemId = kind === 'comic' || kind === 'podcast' ? 'abs:1' : '7';
+      const res = await call(h, 'alice', 'PUT', '/api/saved', makeItem({ kind, itemId }));
+      expect(res.status, kind).toBe(200);
+    }
+
+    const listed = await call(h, 'alice', 'GET', '/api/saved');
+    expect(
+      SavedItemsResponseSchema.parse(listed.body)
+        .items.map((i) => i.kind)
+        .sort(),
+    ).toEqual([...SAVED_ITEM_KINDS].sort());
+  });
+});
+
+describe('migration 068_book_bookmarks_to_saved_items', () => {
+  it('moves bookmarks into saved items with thumb cover URLs and is safe to run twice', () => {
+    const db = openDatabase(':memory:');
+    const user = upsertUser(db, {
+      plexUserId: 'plex-mig',
+      username: 'mig',
+      email: null,
+      thumb: null,
+      role: 'user',
+    });
+    const insert = db.prepare(
+      `INSERT INTO book_bookmarks (user_id, book_id, title, authors, has_cover, formats, created_at)
+       VALUES (?, ?, ?, ?, ?, '[]', ?)`,
+    );
+    insert.run(user.id, 7, 'Dune', '["Frank Herbert"]', 1, '2026-01-02T00:00:00.000Z');
+    insert.run(user.id, 8, 'Emma', '["Jane Austen"]', 0, '2026-01-01T00:00:00.000Z');
+
+    const read = () =>
+      db
+        .prepare(
+          'SELECT kind, item_id, title, authors, cover_url, created_at FROM saved_items WHERE user_id = ? ORDER BY item_id',
+        )
+        .all(user.id);
+    const expected = [
+      {
+        kind: 'book',
+        item_id: '7',
+        title: 'Dune',
+        authors: '["Frank Herbert"]',
+        cover_url: '/api/books/7/cover?size=thumb',
+        created_at: '2026-01-02T00:00:00.000Z',
+      },
+      {
+        kind: 'book',
+        item_id: '8',
+        title: 'Emma',
+        authors: '["Jane Austen"]',
+        cover_url: null,
+        created_at: '2026-01-01T00:00:00.000Z',
+      },
+    ];
+
+    bookBookmarksMigration.up(db);
+    expect(read()).toEqual(expected);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM book_bookmarks').get()).toEqual({ n: 0 });
+
+    bookBookmarksMigration.up(db);
+    expect(read()).toEqual(expected);
+    db.close();
+  });
+
+  it('clamps over-limit and unreadable bookmarks so they stay listed by GET /api/saved', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const h = await setup();
+    const authors = ['a'.repeat(300), ...Array.from({ length: 24 }, (_, i) => `Author ${i}`)];
+    const insert = h.db.prepare(
+      `INSERT INTO book_bookmarks (user_id, book_id, title, authors, has_cover, formats, created_at)
+       VALUES (?, ?, ?, ?, 0, '[]', ?)`,
+    );
+    insert.run(h.alice.user.id, 9, 't'.repeat(600), JSON.stringify(authors), '2026-01-02T00:00:00.000Z');
+    insert.run(h.alice.user.id, 10, 'Broken', '{not-json', '2026-01-01T00:00:00.000Z');
+
+    bookBookmarksMigration.up(h.db);
+
+    const res = await call(h, 'alice', 'GET', '/api/saved');
+    const items = SavedItemsResponseSchema.parse(res.body).items;
+    expect(items.map((i) => i.itemId)).toEqual(['9', '10']);
+    expect(items[0]?.title).toBe('t'.repeat(500));
+    expect(items[0]?.authors).toEqual(['a'.repeat(200), ...authors.slice(1, 20)]);
+    expect(items[1]?.authors).toEqual([]);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
   });
 });
 

@@ -91,6 +91,7 @@ export const booksRecentRequestRefs: RecentRequestRefResolver = {
       seriesName: null,
       seriesPosition: null,
       provider: 'openlibrary',
+      genres: [],
     };
     return discoverBookRef(seed, req.book.kind);
   },

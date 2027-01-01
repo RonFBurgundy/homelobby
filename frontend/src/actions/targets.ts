@@ -1,7 +1,7 @@
+import type { CancelControl } from './cancelAction';
 import type { RefObject } from 'react';
 import type {
   AudiobookItem,
-  BookBookmark,
   BookDiscoverItem,
   BookItem,
   BookRequestKind,
@@ -20,7 +20,6 @@ import type {
   PodcastEpisode,
   PodcastSummary,
   RecentRequestItem,
-  RequestStatus,
   SavedItem,
   SeerrMediaDetail,
   SeerrMediaItem,
@@ -60,7 +59,8 @@ export interface MusicDetailActionOptions {
   readonly requesting?: boolean;
   readonly requestedLocally?: boolean;
   readonly existingRequest?: RecentRequestItem;
-  readonly onRequestAlbum?: () => Promise<void>;
+  readonly cancelControls?: readonly CancelControl[];
+  readonly onRequestAlbum?: () => Promise<void | boolean>;
   readonly onOpenArtist?: (artistId: string) => void;
   readonly onViewRequest?: () => void;
   readonly onFeedback?: (kind: MusicFeedbackKind, genre?: string) => void;
@@ -90,9 +90,10 @@ export interface MusicDiscoveryActionPayload extends MusicDiscoveryActionOptions
 }
 
 export interface MusicDetailTrackActionOptions {
+  readonly cancelControl?: CancelControl;
   readonly requesting?: boolean;
   readonly requested?: boolean;
-  readonly onRequest?: () => Promise<void>;
+  readonly onRequest?: () => Promise<void | boolean>;
 }
 
 export interface MusicDetailTrackActionPayload extends MusicDetailTrackActionOptions {
@@ -145,9 +146,12 @@ export interface MediaDetailActionOptions {
   readonly cancelling?: boolean;
   readonly editingSeasons?: boolean;
   readonly existingRequest?: RecentRequestItem;
+  /** True when `existingRequest` was submitted from this very window. */
+  readonly justRequested?: boolean;
   readonly onSubmitRequest?: (
     input: CreateMediaRequest,
   ) => Promise<CreateMediaRequestResponse | null>;
+  readonly onRequested?: (is4k: boolean) => void;
   readonly onChooseSeasons?: () => void;
   readonly onChooseOptions?: () => void;
   readonly onViewRequest?: () => void;
@@ -191,6 +195,8 @@ export interface RequestItemActionOptions {
   readonly onCancelRequest?: () => void | Promise<void>;
   readonly onEditSeasons?: () => void;
   readonly onCancelled?: () => void;
+  /** Runs when a grouped cancel only partly succeeded. */
+  readonly onPartialCancel?: () => void;
 }
 
 export interface RequestItemActionPayload extends RequestItemActionOptions {
@@ -248,12 +254,13 @@ export function mediaRequestRowActionTarget(
 }
 
 export interface BookActionOptions {
+  readonly cancelControls?: readonly CancelControl[];
   readonly integration?: string;
   readonly hasAudiobook?: boolean;
   readonly audiobookLookupPending?: boolean;
   readonly requestingAudiobook?: boolean;
   readonly audiobookRequested?: boolean;
-  readonly onRequestAudiobook?: () => void | Promise<void>;
+  readonly onRequestAudiobook?: () => void | boolean | Promise<void | boolean>;
   readonly onAudiobookRequested?: () => void;
   readonly onDownloadClick?: () => void;
   readonly sendingToEreader?: boolean;
@@ -269,12 +276,13 @@ export interface BookActionPayload extends BookActionOptions {
 }
 
 export interface AudiobookActionOptions {
+  readonly cancelControls?: readonly CancelControl[];
   readonly integration?: string;
   readonly hasEbook?: boolean;
   readonly ebookLookupPending?: boolean;
   readonly requestingEbook?: boolean;
   readonly ebookRequested?: boolean;
-  readonly onRequestEbook?: () => void | Promise<void>;
+  readonly onRequestEbook?: () => void | boolean | Promise<void | boolean>;
   readonly onEbookRequested?: () => void;
   readonly onDownloadClick?: () => void;
   readonly onOpenSeries?: () => void;
@@ -286,15 +294,8 @@ export interface AudiobookActionPayload extends AudiobookActionOptions {
   readonly item: AudiobookItem;
 }
 
-export interface BookExistingRequestActionInfo {
-  readonly kind: BookRequestKind;
-  readonly status: RequestStatus;
-  readonly requestedBy?: string | null;
-  readonly onViewRequest?: () => void;
-  readonly onOpenLibrary?: () => void;
-}
-
 export interface BookDiscoverActionOptions {
+  readonly cancelControls?: readonly CancelControl[];
   readonly canRequest?: boolean;
   readonly hasEbook?: boolean;
   readonly hasAudiobook?: boolean;
@@ -304,9 +305,8 @@ export interface BookDiscoverActionOptions {
   readonly ebookRequested?: boolean;
   readonly audiobookRequested?: boolean;
   readonly note?: string;
-  readonly onRequest?: (kind: BookRequestKind) => void | Promise<void>;
+  readonly onRequest?: (kind: BookRequestKind) => void | boolean | Promise<void | boolean>;
   readonly onRequested?: (kind: BookRequestKind, book: BookDiscoverItem) => void;
-  readonly existingRequest?: BookExistingRequestActionInfo;
   readonly onOpenSeries?: () => void;
   readonly onOpenAuthor?: (author: string) => void;
   readonly onBeforeNavigate?: () => void;
@@ -337,7 +337,6 @@ export interface SavedBookActionOptions {
 
 export interface SavedBookActionPayload extends SavedBookActionOptions {
   readonly savedItem?: SavedItem;
-  readonly bookmark?: BookBookmark;
 }
 
 export function bookActionTarget(book: BookItem, options?: BookActionOptions): TitleActionTarget {
@@ -404,19 +403,15 @@ export function bookSearchActionTarget(
 }
 
 export function savedBookActionTarget(
-  entry: SavedItem | BookBookmark,
+  entry: SavedItem,
   kind: 'book' | 'audiobook',
   options?: SavedBookActionOptions,
 ): TitleActionTarget {
-  const isBookmark = 'bookId' in entry;
-  const id = isBookmark ? String(entry.bookId) : entry.itemId;
-  const payload: SavedBookActionPayload = isBookmark
-    ? { bookmark: entry, ...options }
-    : { savedItem: entry, ...options };
+  const payload: SavedBookActionPayload = { savedItem: entry, ...options };
   return {
     integration: kind === 'audiobook' ? 'audiobookshelf' : 'calibre-web',
     kind,
-    id,
+    id: entry.itemId,
     title: entry.title,
     subtitle: entry.authors[0] ?? null,
     payload,
@@ -783,10 +778,13 @@ export interface RequestRowActionPayload {
   readonly canReport: boolean;
   readonly issueTarget: ReportIssueDescriptor | null;
   readonly canCancel: boolean;
+  readonly cancelRemovesRecordOnly?: boolean;
   readonly cancelling: boolean;
   readonly onCancel: () => void | Promise<void>;
   readonly editing: boolean;
   readonly onToggleEdit?: () => void;
+  /** Opens the row's title window in the view that lists it, carrying the row's request. */
+  readonly onOpenDetail?: (ref: DetailRef) => void;
 }
 
 /** A My Requests row for any request source that has no richer target of its own. */

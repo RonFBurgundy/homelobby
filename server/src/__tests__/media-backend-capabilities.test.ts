@@ -274,13 +274,15 @@ describe('media backend capabilities', () => {
         seasons: [...seasons],
         requestedBy: 'alice',
         requestedByViewer: true,
+        canCancel: true,
+        cancelRemovesRecordOnly: false,
         createdAt: '2026-01-01T00:00:00.000Z',
       }),
     );
     const createRequest = vi.fn<MediaRequestBackend['createRequest']>(async () => ({
       ok: true,
       requestId: 77,
-      status: 'pending',
+      status: 'pending',canCancel: true,cancelRemovesRecordOnly: false,
     }));
 
     const customBackend: MediaRequestBackend = {

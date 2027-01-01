@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import {
   DetailHost,
   createDefaultDetailRegistry,
@@ -25,26 +25,20 @@ export function TitleActionsRoot({
 }: TitleActionsRootProps): JSX.Element {
   const host = useDetailHost();
   const { navigate, csrfToken, isAdmin } = providerProps;
-  const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
 
-  const registry = useMemo(
-    () =>
-      createDefaultDetailRegistry({
-        onOpenLibrary: (kind) => navigateRef.current(kind === 'audiobook' ? 'audiobooks' : 'books'),
-      }),
-    [],
-  );
+  const registry = useMemo(() => createDefaultDetailRegistry(), []);
 
-  const { openDetail } = host;
+  const { openDetail, closeAll } = host;
   useEffect(() => {
     const initial = takeInitialTitleLink();
     if (initial !== null) {
+      closeAll();
       openDetail(initial);
     }
     const onHashChange = (): void => {
       const ref = parseTitleLink(window.location.hash);
       if (ref === null) return;
+      closeAll();
       openDetail(ref);
       // The link has done its job; leave the URL on the page the app is showing.
       window.history.replaceState(
@@ -55,7 +49,7 @@ export function TitleActionsRoot({
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [openDetail]);
+  }, [openDetail, closeAll]);
 
   return (
     <TitleActionsProvider {...providerProps} openDetail={openDetail}>

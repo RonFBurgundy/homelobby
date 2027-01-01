@@ -7,7 +7,7 @@ import {
   type TrackseerrScrobbleConfigUpdate,
   type UpdateTrackseerrConcertLocation,
 } from '@homelobby/shared';
-import { CheckCircle2, MapPin, Radio, Search, Trash2 } from 'lucide-react';
+import { CheckCircle2, MapPin, Radio, Search, SlidersHorizontal, Tags, Trash2 } from 'lucide-react';
 import { runPanelSave, useMounted } from '../../../account/panelActions';
 import { parsePanelData, type PanelNotice } from '../../../account/panels';
 import {
@@ -16,13 +16,21 @@ import {
   updateTrackseerrLocation,
   updateTrackseerrScrobbles,
 } from '../../../services/accountApi';
-import { FavoriteArtistsSection, ListeningHistorySection, SpotifyHistoryImport } from '../../music';
-import { Field, Select, SettingsCard, TextInput, ToggleRow } from '../../ui';
+import {
+  FavoriteArtistsSection,
+  ListeningHistorySection,
+  SpotifyHistoryImport,
+  TasteGenresSection,
+  TasteTuningSection,
+} from '../../music';
+import { ConfirmButton, Field, Select, SettingsCard, TextInput, ToggleRow } from '../../ui';
 
 export interface MusicConcertsTabProps {
   /** `summary.integrations.trackseerr`; undefined when the integration is not configured. */
   readonly data: unknown;
   readonly csrfToken: string | null;
+  /** Owner of the shared hidden set that Unhide updates. */
+  readonly userId: number | null;
   readonly notify: (notice: PanelNotice) => void;
   /** Stores the confirmed payload after a save, so leaving and returning shows it. */
   readonly updateData: (next: unknown) => void;
@@ -31,7 +39,7 @@ export interface MusicConcertsTabProps {
 const RADIUS_OPTIONS = [25, 50, 100, 250] as const;
 export const MUSIC_TAB_DATA_ID = 'trackseerr.music';
 
-export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicConcertsTabProps): JSX.Element {
+export function MusicConcertsTab({ data, csrfToken, userId, notify, updateData }: MusicConcertsTabProps): JSX.Element {
   const formId = useId();
   const parsed = useMemo(
     () => (data === undefined ? null : parsePanelData(MUSIC_TAB_DATA_ID, TrackseerrAccountDataSchema, data)),
@@ -41,6 +49,9 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
   const location: TrackseerrConcertLocation | null = parsed?.location ?? null;
   const [saving, setSaving] = useState(false);
   const isMounted = useMounted();
+  // Two keys so a card never reloads itself after its own save.
+  const [tasteRefreshKey, setTasteRefreshKey] = useState(0);
+  const [genresRefreshKey, setGenresRefreshKey] = useState(0);
   const [scrobblingOn, setScrobblingOn] = useState(parsed?.scrobbles?.scrobblingEnabled ?? false);
   const [lbToken, setLbToken] = useState('');
 
@@ -79,10 +90,44 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
     );
   }
 
+  const tasteCard = (
+    <SettingsCard
+      className="xl:col-span-2"
+      icon={<SlidersHorizontal className="h-4 w-4 text-amber" aria-hidden="true" />}
+      title="Hidden and boosted"
+    >
+      <TasteTuningSection
+        csrfToken={csrfToken}
+        userId={userId}
+        refreshKey={tasteRefreshKey}
+        onChanged={() => setGenresRefreshKey((key) => key + 1)}
+      />
+    </SettingsCard>
+  );
+
+  const genresCard = (
+    <SettingsCard
+      className="xl:col-span-2"
+      icon={<Tags className="h-4 w-4 text-amber" aria-hidden="true" />}
+      title="Genres"
+    >
+      <TasteGenresSection
+        csrfToken={csrfToken}
+        userId={userId}
+        refreshKey={genresRefreshKey}
+        onSaved={() => setTasteRefreshKey((key) => key + 1)}
+      />
+    </SettingsCard>
+  );
+
   if (parsed.requiresUserAuth) {
     return (
-      <div className="rounded-card border border-amber/40 bg-amber/10 p-4 text-xs text-amber">
-        Per-user TrackSeerr scrobbling and concert location settings require a non-admin Plex gateway user.
+      <div className="space-y-4">
+        <div className="rounded-card border border-amber/40 bg-amber/10 p-4 text-xs text-amber">
+          Per-user TrackSeerr scrobbling and concert location settings require a non-admin Plex gateway user.
+        </div>
+        {genresCard}
+        {tasteCard}
       </div>
     );
   }
@@ -187,7 +232,15 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-      <FavoriteArtistsSection csrfToken={csrfToken} />
+      <FavoriteArtistsSection
+        csrfToken={csrfToken}
+        onGenresSaved={() => {
+          setTasteRefreshKey((key) => key + 1);
+          setGenresRefreshKey((key) => key + 1);
+        }}
+      />
+      {genresCard}
+      {tasteCard}
       <ListeningHistorySection />
       <SettingsCard icon={<Radio className="h-4 w-4 text-amber" aria-hidden="true" />} title="Music scrobbling">
 
@@ -235,14 +288,15 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
                 <span className="rounded-ctl border border-status-success/40 bg-status-success/10 px-2 py-0.5 text-micro font-semibold uppercase text-status-success">
                   {scrobbles.lastfmUsername ? `Connected as ${scrobbles.lastfmUsername}` : 'Connected'}
                 </span>
-                <button
-                  type="button"
+                <ConfirmButton
+                  variant="danger"
                   disabled={saving}
-                  onClick={() => void handleUnlinkLastfm()}
+                  ariaLabel="Unlink"
+                  onConfirm={handleUnlinkLastfm}
                   className="text-tiny text-ink-secondary underline hover:text-ink disabled:opacity-50"
                 >
                   Unlink
-                </button>
+                </ConfirmButton>
               </span>
             ) : (
               <span className="text-tiny text-ink-muted">Connect Last.fm in TrackSeerr</span>
@@ -272,15 +326,18 @@ export function MusicConcertsTab({ data, csrfToken, notify, updateData }: MusicC
                 <span className="ml-2 text-ink-secondary">({location.radiusKm} km radius)</span>
               )}
             </div>
-            <button
-              type="button"
+            <ConfirmButton
+              variant="danger"
               disabled={saving}
-              onClick={() => void clearLocation()}
+              ariaLabel="Clear"
+              onConfirm={async () => {
+                await clearLocation();
+              }}
               className="inline-flex items-center gap-1 rounded-ctl px-2 py-1 text-tiny text-status-error hover:bg-elevated disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               Clear
-            </button>
+            </ConfirmButton>
           </div>
         ) : (
           <p className="mb-3 text-xs text-ink-muted">No concert location configured yet.</p>

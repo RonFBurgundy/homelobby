@@ -21,6 +21,8 @@ const groupItem: RecentRequestItem = {
   imageUrl: null,
   status: 'processing',
   requestedBy: 'alice',
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2025-12-15T03:00:00.000Z',
   group: { id: 'playlist:p1', kind: 'playlist', label: 'Cottagecore Mix', count: 3, availableCount: 1 },
   book: null,
@@ -69,6 +71,8 @@ const bookItem: RecentRequestItem = {
   imageUrl: 'https://covers.example.com/dune.jpg',
   status: 'available',
   requestedBy: 'alice',
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2025-12-15T03:00:00.000Z',
   group: null,
   book: { requestId: 7, kind: 'audiobook', authors: ['Frank Herbert'], publishYear: 1965, isbn: null },
@@ -143,42 +147,22 @@ describe('BookRequestModal existing-request mode', () => {
     seriesName: null,
     seriesPosition: null,
     provider: 'openlibrary' as const,
+    genres: [],
   };
 
-  it('shows status chip and View request, hides request actions and provider', () => {
+  it('shows the status chip with no View request or library hop, and only offers the other format', () => {
     const html = renderToStaticMarkup(
       <BookRequestModal
         book={book}
         csrfToken="csrf"
         onClose={vi.fn()}
-        existingRequest={{ kind: 'audiobook', status: 'processing', onViewRequest: vi.fn() }}
+        existingRequest={{ kind: 'audiobook', status: 'processing' }}
       />,
     );
-    expect(html).toContain('View request');
     expect(html).toContain('Processing');
-    expect(html).not.toContain('Request eBook');
-    expect(html).not.toContain('Request audiobook');
-    expect(html).not.toContain('Open Library');
+    expect(html).not.toContain('View request');
     expect(html).not.toContain('Open in library');
-    expect(html).not.toContain('book-request-note');
-  });
-
-  it('offers Open in library only when available', () => {
-    const html = renderToStaticMarkup(
-      <BookRequestModal
-        book={book}
-        csrfToken="csrf"
-        onClose={vi.fn()}
-        existingRequest={{
-          kind: 'ebook',
-          status: 'available',
-          onViewRequest: vi.fn(),
-          onOpenLibrary: vi.fn(),
-        }}
-      />,
-    );
-    expect(html).toContain('Open in library');
-    expect(html).toContain('View request');
+    expect(html).not.toContain('aria-label="Request audiobook"');
   });
 });
 

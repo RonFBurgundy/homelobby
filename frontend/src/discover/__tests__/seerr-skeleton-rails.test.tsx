@@ -165,9 +165,8 @@ describe('SeerrRequestsPanel skeleton markup parity', () => {
       />,
     );
 
-    // Genre strip skeleton uses the exact h-8 height of the loaded strip.
-    expect(html).toContain('aria-label="Loading genres"');
-    expect(html).toContain('h-8');
+    // Genres live behind the eye, so the feed reserves no strip for them.
+    expect(html).not.toContain('aria-label="Loading genres"');
 
     // Single rails container (never a duplicate sibling space-y-6 pb-2 container).
     expect(html.match(/class="space-y-6 pb-2"/g)).toHaveLength(1);

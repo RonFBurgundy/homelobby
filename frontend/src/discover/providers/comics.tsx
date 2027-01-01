@@ -4,6 +4,14 @@ import { FeedRowFrame } from '../../components/ui';
 import { SeeMoreCard } from '../../components/media';
 import { ComicSeriesCard } from '../../components/views/comics/ComicParts';
 import { fetchRecentComics } from '../../services/comicsApi';
+import {
+  activeGenre,
+  collectGenres,
+  matchesGenre,
+  useFeedFilters,
+  type FeedFilterOption,
+  type FeedFilters,
+} from '../feedFilters';
 import type { DiscoverLoadStep, UnifiedRowEntry, UnifiedRowsActions } from './types';
 
 type RecentComicsResult = Awaited<ReturnType<typeof fetchRecentComics>>;
@@ -58,6 +66,22 @@ export interface ComicsDiscoverState {
   readonly load: DiscoverLoadStep<RecentComicsResult>;
   readonly configured: boolean;
   readonly recentComics: ComicSeries[];
+  readonly filters: FeedFilters;
+}
+
+/** The Comics tab's series under its genre filter. */
+export function filterComicsFeed(state: ComicsDiscoverState): {
+  readonly options: FeedFilterOption[];
+  readonly genre: string | null;
+  readonly comics: ComicSeries[];
+} {
+  const options = collectGenres(state.recentComics, (series) => series.genres);
+  const genre = activeGenre(state.filters.genre, options);
+  return {
+    options,
+    genre,
+    comics: state.recentComics.filter((series) => matchesGenre(series.genres, genre)),
+  };
 }
 
 export function useComicsDiscover(): ComicsDiscoverState {
@@ -80,5 +104,7 @@ export function useComicsDiscover(): ComicsDiscoverState {
     [],
   );
 
-  return { load, configured, recentComics };
+  const filters = useFeedFilters();
+
+  return { load, configured, recentComics, filters };
 }

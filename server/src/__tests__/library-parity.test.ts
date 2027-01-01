@@ -248,6 +248,7 @@ function makeFakePodcastSource(overrides: Partial<PodcastSource> = {}): PodcastS
           sourceId: 'fakecast',
           podcastId: 'fc-1',
           podcastTitle: 'Fake Science Show',
+          genres: ['Science'],
           title: 'Fake Latest Episode',
           description: 'Just aired',
           publishedAt: '2026-02-12T00:00:00.000Z',
@@ -714,6 +715,7 @@ describe('comics and podcasts library parity', () => {
         'audiobookshelf:ep_2',
       ]);
       expect(body.items[1]).toEqual({
+        genres: [],
         id: 'ep_2',
         sourceId: 'audiobookshelf',
         podcastId: 'li_pod1',
@@ -726,7 +728,7 @@ describe('comics and podcasts library parity', () => {
         season: '1',
         episode: '2',
         coverUrl: '/api/podcasts/audiobookshelf/li_pod1/cover',
-        downloadUrl: '/api/podcasts/audiobookshelf/li_pod1/episodes/ep_2/download',
+        downloadUrl: '/api/podcasts/audiobookshelf/li_pod1/episodes/ep_2/download?title=Episode+Two',
       });
 
       expect(

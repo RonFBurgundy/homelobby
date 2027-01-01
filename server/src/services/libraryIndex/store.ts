@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   normalizeCrossFormatAuthor,
   normalizeCrossFormatTitle,
+  requestMatchAuthorKey,
   type LibraryFormatMatch,
   type LibraryGenre,
   type LibraryGenreItem,
@@ -79,8 +80,12 @@ export interface SeriesLookupRecord {
 }
 
 export interface LibraryLookupEntry {
+  /** `artist` matches `normAuthor` against indexed music albums; `normTitle` and `refs` are ignored. */
+  readonly kind?: 'artist' | undefined;
   readonly normTitle: string;
   readonly normAuthor: string;
+  /** `requestMatchAuthorKey` of the artist; required for `artist` entries to match. */
+  readonly authorKey?: string | undefined;
   /** External ids (scheme -> value) to match on regardless of title; optional. */
   readonly refs?: Readonly<Record<string, string>> | undefined;
 }
@@ -154,8 +159,8 @@ export function createLibraryIndexStore(
   );
   const insertRow = db.prepare(
     `INSERT OR REPLACE INTO library_title_index
-       (source_id, format, external_id, norm_title, norm_author, title, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       (source_id, format, external_id, norm_title, norm_author, author_key, title, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const insertGenreRow = db.prepare(
     `INSERT OR REPLACE INTO library_genre_index
@@ -180,6 +185,23 @@ export function createLibraryIndexStore(
     `SELECT format, source_id, external_id, title FROM library_title_index
      WHERE norm_title = ? AND (norm_author = ? OR norm_author = '' OR ? = '')
      ORDER BY (norm_author = ?) DESC, format, source_id, external_id`,
+  );
+  // One pass for every artist of a request. The normalized key only narrows the candidates.
+  const selectArtistMatches = db.prepare<
+    [string],
+    {
+      norm_author: string;
+      author_key: string | null;
+      format: string;
+      source_id: string;
+      external_id: string;
+      title: string | null;
+    }
+  >(
+    `SELECT norm_author, author_key, format, source_id, external_id, title
+     FROM library_title_index
+     WHERE format = 'music' AND norm_author IN (SELECT value FROM json_each(?))
+     ORDER BY source_id, external_id`,
   );
   const selectGenres = db.prepare<[], GenreCountRow>(
     `SELECT MIN(genre) AS genre, COUNT(*) AS n, format
@@ -244,6 +266,7 @@ export function createLibraryIndexStore(
           t.externalId,
           normTitle,
           normalizeCrossFormatAuthor(t.authors),
+          requestMatchAuthorKey(t.authors),
           t.title.trim().slice(0, 500),
           now,
         );
@@ -348,13 +371,54 @@ export function createLibraryIndexStore(
     return [...byRef, ...byTitle];
   }
 
+  /** One match per artist entry and source is enough to say "owned". */
+  function artistMatches(
+    entries: ReadonlyArray<LibraryLookupEntry>,
+  ): (entry: LibraryLookupEntry) => LibraryFormatMatch[] {
+    const artists = entries
+      .filter((e) => e.kind === 'artist' && e.normAuthor.length > 0)
+      .map((e) => e.normAuthor);
+    type Row = ReturnType<typeof selectArtistMatches.all>[number];
+    const byArtist = new Map<string, Row[]>();
+    if (artists.length > 0) {
+      for (const r of selectArtistMatches.all(JSON.stringify([...new Set(artists)]))) {
+        const found = byArtist.get(r.norm_author);
+        if (found) found.push(r);
+        else byArtist.set(r.norm_author, [r]);
+      }
+    }
+    return (entry) => {
+      const wanted = entry.authorKey ?? '';
+      const perSource = new Map<string, LibraryFormatMatch>();
+      for (const r of byArtist.get(entry.normAuthor) ?? []) {
+        // Rows indexed before the exact key was stored only answer to a name that lost nothing.
+        if (wanted === '' || wanted !== (r.author_key ?? r.norm_author)) continue;
+        if (perSource.has(r.source_id)) continue;
+        perSource.set(r.source_id, {
+          format: r.format,
+          sourceId: r.source_id,
+          externalId: r.external_id,
+          title: r.title,
+        });
+      }
+      return [...perSource.values()];
+    };
+  }
+
+  function matchesForAll(entries: ReadonlyArray<LibraryLookupEntry>): LibraryFormatMatch[][] {
+    const artists = artistMatches(entries);
+    return entries.map((entry) =>
+      entry.kind === 'artist' ? artists(entry) : matchesForEntry(entry),
+    );
+  }
+
   return {
     replaceSource: (sourceId, format, titles, now) => replace(sourceId, format, titles, now),
     clearSource: (sourceId) => clear(sourceId),
     sourceRowCount: (sourceId) => countRows.get(sourceId)?.n ?? 0,
     formatsForEntries: (entries) =>
-      entries.map((entry) => [...new Set(matchesForEntry(entry).map((m) => m.format))]),
-    matchesForEntries: (entries) => entries.map((entry) => matchesForEntry(entry)),
+      matchesForAll(entries).map((matches) => [...new Set(matches.map((m) => m.format))]),
+    matchesForEntries: (entries) => matchesForAll(entries),
     listGenres: () =>
       selectGenres.all().map((r) => ({
         name: r.genre,

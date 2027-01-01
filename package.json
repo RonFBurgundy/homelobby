@@ -1,6 +1,6 @@
 {
   "name": "homelobby",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
@@ -12,9 +12,15 @@
     "dev": "pnpm --parallel -r dev",
     "build": "pnpm --filter @homelobby/shared build && pnpm --filter @homelobby/server build && pnpm --filter @homelobby/frontend build",
     "typecheck": "pnpm --filter @homelobby/shared build && pnpm -r typecheck",
-    "test": "vitest run"
+    "test": "vitest run",
+    "coverage": "vitest run --coverage"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@vitest/coverage-v8": "5.1.2",
+    "happy-dom": "^21.0.4",
     "typescript": "^5.7.2",
     "vitest": "^5.1.2"
   }

@@ -11,7 +11,7 @@ import {
   type ThemeColorKey,
   type ThemeColors,
 } from "@homelobby/shared";
-import { useToast } from "../ui";
+import { ConfirmButton, useToast } from "../ui";
 import { fetchTheme } from "../../services/themeApi";
 import { isHexColor } from "../../theme/applyTheme";
 import {
@@ -112,14 +112,15 @@ export function ThemeEditorPanel({
       ))}
 
       <div className="flex flex-wrap justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => void editor.reset()}
+        <ConfirmButton
+          size="md"
+          variant="danger"
+          onConfirm={() => editor.reset()}
           disabled={state.saving || (!hasOverrides && !state.dirty)}
           className={`tape-deck-btn h-9 px-4 text-xs text-ink disabled:opacity-50 ${FOCUS}`}
         >
           Reset to Obsidian &amp; Amber
-        </button>
+        </ConfirmButton>
         <button
           type="button"
           onClick={() => editor.cancel()}

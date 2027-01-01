@@ -282,6 +282,64 @@ describe('GET /api/library/items/:sourceId/:externalId', () => {
     expect(LibraryItemResponseSchema.parse(res.json()).item.title).toBe('Comic Issue');
   });
 
+  it('gives a fetched ebook the indexed series, as the books list does', async () => {
+    const h = await setup({
+      sources: [
+        titleSource('calibre-web', 'ebook', [
+          { ...entry('1', 'Same Book', ['A']), seriesName: 'Children of Time', seriesPosition: 1 },
+        ]),
+      ],
+      calibre: { 'Same Book': [{ id: 1, title: 'Same Book', authors: ['A'] }] },
+    });
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/library/items/calibre-web/1',
+      headers: { cookie: h.cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = LibraryItemResponseSchema.parse(res.json());
+    if (body.format !== 'ebook') throw new Error('unreachable');
+    expect(body.item.seriesName).toBe('Children of Time');
+    expect(body.item.seriesPosition).toBe(1);
+  });
+
+  it('adds the indexed series for a fake second ebook integration too', async () => {
+    const book = {
+      id: 7,
+      title: 'Fake Book',
+      authors: ['A'],
+      summary: '',
+      published: null,
+      categories: [],
+      hasCover: false,
+      formats: [],
+    };
+    const fake: LibraryItemResolver = {
+      sourceId: 'fake-ebooks',
+      format: 'ebook',
+      isConfigured: () => true,
+      fetchById: async () => ({ format: 'ebook', sourceId: 'fake-ebooks', item: book }),
+    };
+    const h = await setup({
+      sources: [
+        titleSource('fake-ebooks', 'ebook', [
+          { ...entry('7', 'Fake Book', ['A']), seriesName: 'Fake Saga', seriesPosition: 2 },
+        ]),
+      ],
+      resolvers: [fake],
+    });
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/library/items/fake-ebooks/7',
+      headers: { cookie: h.cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = LibraryItemResponseSchema.parse(res.json());
+    if (body.format !== 'ebook') throw new Error('unreachable');
+    expect(body.item.seriesName).toBe('Fake Saga');
+    expect(body.item.seriesPosition).toBe(2);
+  });
+
   it('retries with the subtitle-trimmed title when the full title misses', async () => {
     const h = await setup({
       sources: [

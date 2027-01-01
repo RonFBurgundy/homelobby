@@ -31,6 +31,8 @@ function stripBracketedSuffix(value: string): string {
  * forms across providers while standalone single letters and digits stay intact.
  */
 const INITIALS_RUN = /\b[a-z](?: [a-z])+\b/g;
+/** The same, for keys holding any script: `\b` would split inside a non-ASCII word. */
+const UNICODE_INITIALS_RUN = /(?<![^ ])[a-z](?: [a-z])+(?![^ ])/g;
 
 function squash(value: string): string {
   return value
@@ -72,6 +74,66 @@ export function normalizeCrossFormatAuthor(authors: readonly string[]): string {
   return squash(ordered);
 }
 
+/**
+ * Exact identity key for matching a request or an artist by name. Unlike the cross-format keys it
+ * keeps every script and the subtitle, so different works never collapse together. Accents are
+ * folded only on Latin and Greek letters; in other scripts the marks distinguish letters.
+ * Empty when the value holds no letters or digits: an empty key must never match anything.
+ */
+export function requestMatchKey(value: string): string {
+  const folded = value
+    .slice(0, MAX_TITLE_CHARS)
+    .normalize('NFKD')
+    .replace(/([\p{Script=Latin}\p{Script=Greek}])[\u0300-\u036f]+/gu, '$1')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/['’]/g, '');
+  const tokens = folded.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+  return tokens.join(' ').replace(UNICODE_INITIALS_RUN, (run) => run.replace(/ /g, ''));
+}
+
+/** `requestMatchKey` of the first listed author, "Last, First" collapsed like the index keys. */
+export function requestMatchAuthorKey(authors: readonly string[]): string {
+  const first = authors.find((a) => a.trim().length > 0)?.trim() ?? '';
+  const comma = first.indexOf(',');
+  return requestMatchKey(
+    comma > 0 ? `${first.slice(comma + 1)} ${first.slice(0, comma)}` : first,
+  );
+}
+
+/** A work as a request names it. */
+export interface RequestedWork {
+  readonly title: string;
+  readonly authors: readonly string[];
+}
+
+function requestTitleKeys(rawTitle: string): { full: string; main: string; subtitled: boolean } {
+  const title = rawTitle.slice(0, MAX_TITLE_CHARS).normalize('NFKC');
+  const at = title.search(SUBTITLE_SEPARATOR);
+  return {
+    full: requestMatchKey(title),
+    main: requestMatchKey(at < 0 ? title : title.slice(0, at)),
+    subtitled: at >= 0 && requestMatchKey(title.slice(at + 1)) !== '',
+  };
+}
+
+/**
+ * Whether two names mean the same requested work. Equal full titles match when the authors agree,
+ * or either side names none (`wanted` with only blank names names none). Titles that differ only
+ * because one side carries a subtitle match too, but then both must name the same author.
+ */
+export function isSameRequestedWork(wanted: RequestedWork, held: RequestedWork): boolean {
+  const a = requestTitleKeys(wanted.title);
+  const b = requestTitleKeys(held.title);
+  const named = (names: readonly string[]): boolean => names.some((n) => n.trim() !== '');
+  const author = requestMatchAuthorKey(wanted.authors);
+  const sameAuthor = author !== '' && author === requestMatchAuthorKey(held.authors);
+  if (a.full !== '' && a.full === b.full) {
+    return !named(wanted.authors) || !named(held.authors) || sameAuthor;
+  }
+  return a.main !== '' && a.main === b.main && !(a.subtitled && b.subtitled) && sameAuthor;
+}
+
 /** Scheme names for external identifiers, e.g. `musicbrainz`. */
 export const LIBRARY_REF_SCHEME = /^[a-z][a-z0-9-]{0,19}$/;
 
@@ -90,6 +152,11 @@ export const LibraryFormatItemSchema = z.object({
     .record(z.string().regex(LIBRARY_REF_SCHEME), z.string().min(1).max(100))
     .refine((refs) => Object.keys(refs).length <= 3, { message: 'at most 3 refs' })
     .optional(),
+  /**
+   * Optional. `artist` asks whether any album by the creator named in `title` is in a music
+   * library; `authors` and `refs` are ignored. Without it the entry is a title lookup.
+   */
+  kind: z.literal('artist').optional(),
 });
 export type LibraryFormatItem = z.infer<typeof LibraryFormatItemSchema>;
 
@@ -125,7 +192,7 @@ export const LibraryFormatMatchSchema = z.object({
 export type LibraryFormatMatch = z.infer<typeof LibraryFormatMatchSchema>;
 
 export const LibraryFormatsResponseSchema = z.object({
-  /** Input title -> formats (e.g. `ebook`, `audiobook`) that hold a matching title; the first entry with that title wins. */
+  /** Input title -> formats (e.g. `ebook`, `audiobook`) that hold a matching title; the first entry with that title wins. Artist entries are not listed here. */
   results: z.record(z.string(), z.array(z.string())),
   /** Formats per looked-up entry, aligned with `titles` followed by `items` (author-aware). */
   itemResults: z.array(z.array(z.string())),

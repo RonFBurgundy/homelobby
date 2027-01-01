@@ -25,6 +25,7 @@ const SAMPLE_DISCOVER_BOOK = {
   rating: null,
   seriesName: null,
   seriesPosition: null,
+  genres: [],
 };
 
 function stubBrowser(writeText: (text: string) => Promise<void>): void {

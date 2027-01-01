@@ -12,7 +12,6 @@ import type {
 } from '@homelobby/shared';
 import { fetchMediaDiscover } from '../services/api';
 import {
-  cancelSeerrRequest,
   fetchSeerrGenreDiscover,
   fetchSeerrGenres,
   fetchSeerrHome,
@@ -56,7 +55,6 @@ export interface UseSeerrRequestsResult {
   readonly seerrUrl: string | null;
   readonly requestFilter: SeerrRequestFilter;
   readonly setRequestFilter: (filter: SeerrRequestFilter) => void;
-  readonly busyRequestId: number | null;
   readonly genreMediaType: MediaRequestType;
   readonly setGenreMediaType: (mediaType: MediaRequestType) => void;
   readonly genres: SeerrGenre[];
@@ -75,8 +73,9 @@ export interface UseSeerrRequestsResult {
   readonly openDetail: (item: SelectedSeerrItem) => void;
   readonly closeDetail: () => void;
   readonly requestMedia: (input: CreateMediaRequest) => Promise<CreateMediaRequestResponse | null>;
-  readonly cancelRequest: (id: number) => Promise<void>;
   readonly refresh: () => void;
+  /** Refetches the open title window without blanking it. */
+  readonly reloadDetail: () => void;
 }
 
 function getErrorMessage(err: unknown, fallback: string): string {
@@ -111,7 +110,6 @@ export function useSeerrRequests(
   const [requestsError, setRequestsError] = useState<string | null>(null);
   const [seerrUrl, setSeerrUrl] = useState<string | null>(null);
   const [requestFilter, setRequestFilter] = useState<SeerrRequestFilter>('all');
-  const [busyRequestId, setBusyRequestId] = useState<number | null>(null);
 
   const [genreMediaType, setGenreMediaTypeState] = useState<MediaRequestType>('movie');
   const [genres, setGenres] = useState<SeerrGenre[]>([]);
@@ -167,7 +165,6 @@ export function useSeerrRequests(
     setRequestsError(null);
     setSeerrUrl(null);
     setRequestFilter('all');
-    setBusyRequestId(null);
     setGenreMediaTypeState('movie');
     setGenres([]);
     setGenresLoading(false);
@@ -554,6 +551,10 @@ export function useSeerrRequests(
     setReloadTick((tick) => tick + 1);
   }, []);
 
+  const reloadDetail = useCallback((): void => {
+    if (selectedItem) loadDetail(selectedItem);
+  }, [selectedItem, loadDetail]);
+
   const requestMedia = useCallback(
     async (input: CreateMediaRequest): Promise<CreateMediaRequestResponse | null> => {
       if (!csrfToken) {
@@ -583,26 +584,6 @@ export function useSeerrRequests(
     [csrfToken, selectedItem, loadDetail],
   );
 
-  const cancelRequest = useCallback(
-    async (id: number): Promise<void> => {
-      if (!csrfToken) {
-        setRequestsError('Missing CSRF token. Please refresh the page.');
-        return;
-      }
-      setBusyRequestId(id);
-      setRequestsError(null);
-      try {
-        await cancelSeerrRequest(id, csrfToken);
-        setReloadTick((tick) => tick + 1);
-      } catch (err: unknown) {
-        setRequestsError(getErrorMessage(err, 'Failed to cancel request'));
-      } finally {
-        setBusyRequestId(null);
-      }
-    },
-    [csrfToken],
-  );
-
   return {
     subView,
     setSubView,
@@ -629,7 +610,6 @@ export function useSeerrRequests(
     seerrUrl,
     requestFilter,
     setRequestFilter,
-    busyRequestId,
     genreMediaType,
     setGenreMediaType,
     genres,
@@ -648,7 +628,7 @@ export function useSeerrRequests(
     openDetail,
     closeDetail,
     requestMedia,
-    cancelRequest,
     refresh,
+    reloadDetail,
   };
 }

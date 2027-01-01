@@ -140,6 +140,12 @@ const TV_DETAIL: SeerrMediaDetail = {
   ],
 };
 
+/** Every season already requested, so nothing is left to "Request…". */
+const ALL_PENDING_TV_DETAIL: SeerrMediaDetail = {
+  ...TV_DETAIL,
+  seasons: TV_DETAIL.seasons.map((s) => ({ ...s, status: 'pending' })),
+};
+
 const PENDING_TV_REQUEST_ITEM: RecentRequestItem = {
   id: 'seerr:77',
   sourceId: 'seerr',
@@ -151,6 +157,8 @@ const PENDING_TV_REQUEST_ITEM: RecentRequestItem = {
   imageUrl: null,
   status: 'pending',
   requestedBy: 'alice',
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2026-01-01T00:00:00.000Z',
   group: null,
   book: null,
@@ -168,6 +176,8 @@ const PENDING_TV_RECORD: SeerrRequestRecord = {
   is4k: false,
   seasons: [1],
   requestedBy: 'alice',
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 
@@ -274,13 +284,13 @@ describe('mediaAdapter capabilities (Seerr vs Ombi)', () => {
   it('collapses pending own TV request into Requested split button with View request, Edit seasons, Request in 4K, Cancel request on Seerr', () => {
     const ctx = makeContext({ mediaBackend: SEERR_BACKEND, username: 'alice' });
     const target = seerrMediaActionTarget(
-      { ...TV_DETAIL, trailerUrl: 'https://www.youtube.com/watch?v=abc' },
+      { ...ALL_PENDING_TV_DETAIL, trailerUrl: 'https://www.youtube.com/watch?v=abc' },
       {
-        existingRequest: PENDING_TV_REQUEST_ITEM,
+        existingRequest: { ...PENDING_TV_REQUEST_ITEM, canCancel: true, requestedByViewer: true },
         onViewRequest: vi.fn(),
         onCancelRequest: vi.fn(),
         onEditSeasons: vi.fn(),
-        onSubmitRequest: vi.fn(async () => ({ ok: true as const, requestId: 1, status: 'pending' as const })),
+        onSubmitRequest: vi.fn(async () => ({ ok: true as const, requestId: 1, status: 'pending' as const, canCancel: true, cancelRemovesRecordOnly: false })),
       },
     );
 
@@ -309,13 +319,13 @@ describe('mediaAdapter capabilities (Seerr vs Ombi)', () => {
   it('omits request-4k and edit-seasons on Ombi while keeping Requested split menu (View request, Cancel request) and watchlist', () => {
     const ctx = makeContext({ mediaBackend: OMBI_BACKEND, username: 'alice' });
     const target = seerrMediaActionTarget(
-      { ...TV_DETAIL, mediaDbId: undefined },
+      { ...ALL_PENDING_TV_DETAIL, mediaDbId: undefined },
       {
-        existingRequest: { ...PENDING_TV_REQUEST_ITEM, id: 'ombi:15', sourceId: 'ombi' },
+        existingRequest: { ...PENDING_TV_REQUEST_ITEM, id: 'ombi:15', sourceId: 'ombi', canCancel: true, requestedByViewer: true },
         onViewRequest: vi.fn(),
         onCancelRequest: vi.fn(),
         onEditSeasons: vi.fn(),
-        onSubmitRequest: vi.fn(async () => ({ ok: true as const, requestId: 15, status: 'pending' as const })),
+        onSubmitRequest: vi.fn(async () => ({ ok: true as const, requestId: 15, status: 'pending' as const, canCancel: true, cancelRemovesRecordOnly: false })),
       },
     );
 
@@ -337,6 +347,19 @@ describe('mediaAdapter capabilities (Seerr vs Ombi)', () => {
       integration: 'ombi',
       kind: 'movie',
     });
+  });
+
+  it('keeps Request… for unrequested seasons alongside edit and cancel on an own pending request', () => {
+    const ctx = makeContext({ mediaBackend: SEERR_BACKEND, username: 'alice' });
+    const target = seerrMediaActionTarget(TV_DETAIL, {
+      existingRequest: { ...PENDING_TV_REQUEST_ITEM, canCancel: true, requestedByViewer: true },
+      onChooseSeasons: vi.fn(),
+      onCancelRequest: vi.fn(),
+      onEditSeasons: vi.fn(),
+    });
+    const model = buildWindowToolRows(mediaAdapter.resolve(target, ctx), ctx);
+    expect(model.request?.primary.label).toBe('Request\u2026');
+    expect(model.request?.menuItems.map((m) => m.label)).toEqual(['Edit seasons', 'Cancel request']);
   });
 
   it('renders TV request as a single Request… button with no split menu or Request all seasons', () => {
@@ -445,7 +468,7 @@ describe('mediaAdapter capabilities (Seerr vs Ombi)', () => {
     expect(ownItems.map((i) => i.id)).toContain('view-request');
   });
 
-  it('hides cancel-request when backend sets capabilities.cancelOwn=false', () => {
+  it('offers cancel-request from the server canCancel alone, not from backend capabilities', () => {
     const noCancelBackend: MediaBackendInfo = {
       id: 'custom-media',
       label: 'Custom',
@@ -453,18 +476,19 @@ describe('mediaAdapter capabilities (Seerr vs Ombi)', () => {
       viewer: { request4kMovie: false, request4kTv: false },
     };
     const ctx = makeContext({ mediaBackend: noCancelBackend });
-    const target = seerrMediaActionTarget(TV_DETAIL, {
-      existingRequest: PENDING_TV_REQUEST_ITEM,
-      onCancelRequest: vi.fn(),
-    });
-    expect(mediaAdapter.resolve(target, ctx).find((i) => i.id === 'cancel-request')).toBeUndefined();
+    for (const canCancel of [true, false]) {
+      const target = seerrMediaActionTarget(TV_DETAIL, {
+        existingRequest: { ...PENDING_TV_REQUEST_ITEM, canCancel },
+        onCancelRequest: vi.fn(),
+      });
+      expect(mediaAdapter.resolve(target, ctx).some((i) => i.id === 'cancel-request')).toBe(canCancel);
 
-    const rowTarget = mediaRequestRowActionTarget({
-      record: PENDING_TV_RECORD,
-      canCancel: true,
-      onCancel: vi.fn(),
-    });
-    expect(mediaAdapter.resolve(rowTarget, ctx).find((i) => i.id === 'cancel-request')).toBeUndefined();
+      const rowTarget = mediaRequestRowActionTarget({
+        record: { ...PENDING_TV_RECORD, canCancel },
+        onCancel: vi.fn(),
+      });
+      expect(mediaAdapter.resolve(rowTarget, ctx).some((i) => i.id === 'cancel-request')).toBe(canCancel);
+    }
   });
 
   it('renders quota badge alongside Request split button in TitleToolRow (caret menu only when 4K supported)', () => {
@@ -529,7 +553,7 @@ describe('reportIssueAdapter with Ombi vs Seerr active', () => {
     });
     expect(withDbId.descriptor).toEqual({
       provider: 'seerr',
-      target: { kind: 'tv', id: '88', title: 'Severance' },
+      target: { kind: 'tv', id: '95396', title: 'Severance' },
       structure: {
         seasons: [
           { number: 1, episodeCount: 9 },
@@ -656,7 +680,7 @@ describe('Media request rows via RowActions', () => {
     const onToggleEdit = vi.fn();
     const onOpenDetail = vi.fn();
     const rowTarget = mediaRequestRowActionTarget({
-      record: PENDING_TV_RECORD,
+      record: { ...PENDING_TV_RECORD, requestedByViewer: true },
       canCancel: true,
       onCancel: vi.fn(),
       onToggleEdit,

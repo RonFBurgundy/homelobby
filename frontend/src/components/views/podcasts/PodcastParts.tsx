@@ -6,7 +6,7 @@ import {
   podcastActionTarget,
   podcastEpisodeActionTarget,
 } from '../../../actions';
-import { ArtCard, ListRow, Modal, StatusChip } from '../../ui';
+import { ArtCard, ListRow, Modal, StatusChip, Synopsis } from '../../ui';
 import { formatEpisodeDate, formatEpisodeDuration, formatEpisodeSize } from './podcastFormat';
 
 /** Saved-item key for a podcast (`<sourceId>:<podcastId>`). */
@@ -88,9 +88,9 @@ export function EpisodeList({ episodes, podcast }: EpisodeListProps): JSX.Elemen
             tools={<RowActions target={podcastEpisodeActionTarget(episode, podcast)} />}
           >
             {episode.description ? (
-              <p className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-ink-secondary">
+              <Synopsis preserveLines collapsedLines={3} className="mt-1">
                 {episode.description}
-              </p>
+              </Synopsis>
             ) : null}
           </ListRow>
         );
@@ -151,7 +151,7 @@ export function PodcastDetailModal({
         <div className="min-w-0 flex-1 space-y-2">
           {podcast.author ? <p className="text-xs text-amber">{podcast.author}</p> : null}
           {podcast.description ? (
-            <p className="whitespace-pre-line text-xs text-ink-secondary">{podcast.description}</p>
+            <Synopsis preserveLines>{podcast.description}</Synopsis>
           ) : null}
           <p className="font-mono text-micro uppercase tracking-wider text-ink-muted">
             {totalEpisodes} {totalEpisodes === 1 ? 'episode' : 'episodes'}, newest first

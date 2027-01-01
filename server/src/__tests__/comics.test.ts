@@ -252,7 +252,7 @@ describe('Komga comic source and library index', () => {
     const second = await source.get('S1', { offset: 1, limit: 2 });
     expect(second?.books.map((b) => b.id)).toEqual(['B2', 'B3']);
     expect(second?.hasMore).toBe(false);
-    expect(first?.books[0]?.downloadUrl).toBe('/api/comics/komga/S1/books/B1/download');
+    expect(first?.books[0]?.downloadUrl).toBe('/api/comics/komga/S1/books/B1/download?title=Vol+1');
     expect(first?.series.coverUrl).toBe('/api/comics/komga/S1/cover');
   });
 
@@ -525,9 +525,9 @@ describe('comics routes', () => {
     if (parsed.format !== 'comic') throw new Error('expected a comic item');
     expect(parsed.sourceId).toBe('komga');
     expect(parsed.item.books.map((b) => b.downloadUrl)).toEqual([
-      '/api/comics/komga/S1/books/B1/download',
-      '/api/comics/komga/S1/books/B2/download',
-      '/api/comics/komga/S1/books/B3/download',
+      '/api/comics/komga/S1/books/B1/download?title=Vol+1',
+      '/api/comics/komga/S1/books/B2/download?title=Vol+2',
+      '/api/comics/komga/S1/books/B3/download?title=Vol+3',
     ]);
     expect(res.body).not.toContain('/srv/secret');
     const missing = await h.app.inject({ method: 'GET', url: '/api/library/items/komga/ZZZ', headers: { cookie: h.cookie } });

@@ -8,7 +8,7 @@ import {
 import { BookOpen, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { keepInView } from '../../../lib';
 import {
-  ConfirmDialog,
+  ConfirmButton,
   Field,
   SettingsCard,
   TextInput,
@@ -29,6 +29,29 @@ export interface EreadersTabProps {
   readonly initialEditingId?: number | null;
 }
 
+function validateEreaderForm(
+  label: string,
+  email: string,
+  isDefault: boolean,
+): { readonly ok: true; readonly data: CreateEreaderDeviceRequest } | { readonly ok: false; readonly error: string } {
+  const parsed = CreateEreaderDeviceRequestSchema.safeParse({
+    label,
+    email,
+    isDefault,
+  });
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return {
+      ok: false,
+      error:
+        issue?.path[0] === 'email'
+          ? 'Enter a valid Send-to-Kindle or Kobo email address.'
+          : 'Enter a device label (1–60 characters).',
+    };
+  }
+  return { ok: true, data: parsed.data };
+}
+
 export function EreadersTab({
   devices,
   smtpConfigured,
@@ -46,7 +69,7 @@ export function EreadersTab({
   const [label, setLabel] = useState('');
   const [email, setEmail] = useState('');
   const [isDefault, setIsDefault] = useState(false);
-  const [pendingRemove, setPendingRemove] = useState<EreaderDevice | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
 
   const initialDevice =
     initialEditingId !== null
@@ -60,12 +83,14 @@ export function EreadersTab({
 
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
-    if (!label.trim() || !email.trim()) return;
-    const ok = await onAddDevice({
-      label: label.trim(),
-      email: email.trim(),
-      isDefault,
-    });
+    if (saving) return;
+    const validated = validateEreaderForm(label, email, isDefault);
+    if (!validated.ok) {
+      setAddError(validated.error);
+      return;
+    }
+    setAddError(null);
+    const ok = await onAddDevice(validated.data);
     if (ok) {
       setLabel('');
       setEmail('');
@@ -101,23 +126,14 @@ export function EreadersTab({
     e.preventDefault();
     if (saving || !onUpdateDevice) return;
 
-    const parsed = CreateEreaderDeviceRequestSchema.safeParse({
-      label: editLabel,
-      email: editEmail,
-      isDefault: editIsDefault,
-    });
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      setEditError(
-        issue?.path[0] === 'email'
-          ? 'Enter a valid Send-to-Kindle or Kobo email address.'
-          : 'Enter a device label (1–60 characters).',
-      );
+    const validated = validateEreaderForm(editLabel, editEmail, editIsDefault);
+    if (!validated.ok) {
+      setEditError(validated.error);
       return;
     }
 
     setEditError(null);
-    const ok = await onUpdateDevice(deviceId, parsed.data);
+    const ok = await onUpdateDevice(deviceId, validated.data);
     if (ok) {
       const rowEl = rowRefs.current.get(deviceId) ?? null;
       keepInView(rowEl, () => {
@@ -128,15 +144,12 @@ export function EreadersTab({
     }
   };
 
-  const confirmRemove = async (): Promise<void> => {
-    if (!pendingRemove) return;
-    const removedId = pendingRemove.id;
-    await onRemoveDevice(removedId);
-    if (editingId === removedId) {
+  const handleRemoveDevice = async (deviceId: number): Promise<void> => {
+    await onRemoveDevice(deviceId);
+    if (editingId === deviceId) {
       setEditingId(null);
       setEditError(null);
     }
-    setPendingRemove(null);
   };
 
   return (
@@ -204,14 +217,19 @@ export function EreadersTab({
                         disabled={saving || !onUpdateDevice}
                         onClick={() => toggleEdit(device)}
                       />
-                      <ToolButton
-                        icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
-                        label="Delete"
-                        ariaLabel={`Delete ${device.label}`}
+                      <ConfirmButton
+                        size="md"
                         variant="danger"
                         disabled={saving}
-                        onClick={() => setPendingRemove(device)}
-                      />
+                        ariaLabel={`Delete ${device.label}`}
+                        onConfirm={() => handleRemoveDevice(device.id)}
+                        className="tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 min-h-[40px] sm:min-h-0 px-2.5 py-1 text-ink-secondary hover:text-status-error"
+                      >
+                        <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="hidden sm:inline">Delete</span>
+                      </ConfirmButton>
                     </ToolTray>
                   </div>
 
@@ -301,7 +319,7 @@ export function EreadersTab({
           </button>
         )}
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+        <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
           <Field label="Device label">
             <TextInput
               name="ereaderLabel"
@@ -332,6 +350,12 @@ export function EreadersTab({
             onChange={setIsDefault}
           />
 
+          {addError && (
+            <p role="alert" className="text-xs text-status-error">
+              {addError}
+            </p>
+          )}
+
           <button
             type="submit"
             disabled={saving}
@@ -342,16 +366,6 @@ export function EreadersTab({
           </button>
         </form>
       </SettingsCard>
-
-      <ConfirmDialog
-        open={pendingRemove !== null}
-        title="Remove e-Reader"
-        message={`Remove ${pendingRemove?.label ?? 'this device'}? Books can no longer be sent to it.`}
-        confirmLabel="Remove"
-        busy={saving}
-        onConfirm={() => void confirmRemove()}
-        onCancel={() => setPendingRemove(null)}
-      />
     </div>
   );
 }

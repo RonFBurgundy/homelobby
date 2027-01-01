@@ -151,10 +151,11 @@ export function createDefaultAccountSections(): AccountSectionRegistry {
     icon: Disc3,
     order: 30,
     requiresAnyFeature: [FEATURE_IDS.music],
-    render: ({ summary, account, csrfToken }) => (
+    render: ({ summary, account, csrfToken, userId }) => (
       <MusicConcertsTab
         data={summary?.integrations.trackseerr}
         csrfToken={csrfToken}
+        userId={userId}
         notify={account.notify}
         updateData={(next) => account.updateIntegrationData('trackseerr', next)}
       />

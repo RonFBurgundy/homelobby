@@ -15,10 +15,17 @@ import {
   type TrackseerrSubTab,
 } from '../../../hooks';
 import { keepInView, safeHref } from '../../../lib';
-import { OnboardingBanner, ViewToolbar, useToast } from '../../../components/ui';
+import { fetchAccountSummary } from '../../../services/accountApi';
+import {
+  ConfirmButton,
+  OnboardingBanner,
+  TabStrip,
+  ToolButton,
+  ViewToolbar,
+  useToast,
+} from '../../../components/ui';
 import { consumeRequestsFocus } from '../../../navigation/requestsFocus';
 import { AddPlaylistModal } from './AddPlaylistModal';
-import { MusicDetailModal } from './MusicDetailModal';
 import { PlexPlaylistsGroup } from './PlexPlaylistsGroup';
 import { PlaylistTrackList } from './PlaylistTrackList';
 import {
@@ -40,10 +47,14 @@ export interface TrackseerrRequestsPanelProps {
   readonly csrfToken: string | null;
   readonly userId: number | null;
   readonly onOpenAccount?: () => void;
+  /** Which sub-tabs this instance offers; all by default. */
+  readonly tabs?: ReadonlyArray<PanelTab>;
 }
 
+type PanelTab = Extract<TrackseerrSubTab, 'playlists' | 'mixes' | 'concerts'>;
+
 const SUB_TABS: ReadonlyArray<{
-  readonly id: Extract<TrackseerrSubTab, 'playlists' | 'mixes' | 'concerts'>;
+  readonly id: PanelTab;
   readonly label: string;
 }> = [
   { id: 'playlists', label: 'Playlists' },
@@ -51,17 +62,66 @@ const SUB_TABS: ReadonlyArray<{
   { id: 'concerts', label: 'Concerts' },
 ];
 
-function NotConfiguredCard(): JSX.Element {
+/** The eye stays in the tool row on every tab; these pages have nothing to filter. */
+const NO_FILTERS_MESSAGE: Record<PanelTab, string> = {
+  playlists: 'Playlists have no filters.',
+  mixes: 'Mixes have no filters.',
+  concerts: 'Concerts have no filters.',
+};
+
+type UnavailableReason = 'checking' | 'unlinked' | 'unconfigured' | 'unknown';
+
+/**
+ * The music endpoints answer `configured: false` both when TrackSeerr is not set up and when this
+ * account is not linked to it. The account summary only lists integrations that are set up, so it
+ * tells the two apart.
+ */
+function NotConfiguredCard({ isAdmin }: { readonly isAdmin: boolean }): JSX.Element {
+  const [reason, setReason] = useState<UnavailableReason>('checking');
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAccountSummary()
+      .then((summary) => {
+        if (cancelled) return;
+        setReason(summary.integrations.trackseerr === undefined ? 'unconfigured' : 'unlinked');
+      })
+      .catch((err: unknown) => {
+        console.warn(
+          'Could not check the TrackSeerr account link',
+          err instanceof Error ? err.message : err,
+        );
+        if (!cancelled) setReason('unknown');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
-    <div className="rounded-card border border-line bg-card p-6 text-center">
+    <div
+      aria-busy={reason === 'checking' ? 'true' : undefined}
+      className="min-h-[8rem] rounded-card border border-line bg-card p-6 text-center"
+    >
       <Music className="mx-auto h-8 w-8 text-amber/70" aria-hidden="true" />
-      <p className="mt-2 text-sm font-medium text-ink">
-        TrackSeerr is not configured yet
-      </p>
-      <p className="mt-1 text-xs text-ink-secondary">
-        Set TRACKSEERR_URL and TRACKSEERR_API_KEY on the Home Lobby container to browse playlists
-        and concerts here.
-      </p>
+      {reason === 'unlinked' ? (
+        <p className="mt-2 text-sm font-medium text-ink">
+          Your account isn&apos;t linked to TrackSeerr yet. Ask the server admin to add you.
+        </p>
+      ) : reason === 'unconfigured' ? (
+        <>
+          <p className="mt-2 text-sm font-medium text-ink">TrackSeerr is not configured yet</p>
+          <p className="mt-1 text-xs text-ink-secondary">
+            {isAdmin
+              ? 'Set TRACKSEERR_URL and TRACKSEERR_API_KEY on the Home Lobby container to browse playlists and concerts here.'
+              : 'Ask the server admin to set it up.'}
+          </p>
+        </>
+      ) : reason === 'unknown' ? (
+        <p className="mt-2 text-sm font-medium text-ink">
+          Music is unavailable for your account right now.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -74,7 +134,6 @@ function MusicPlaylistsSection({
   playlistTracks,
   playlistTracksTotals,
   playlistTracksLoading,
-  trackseerrUrl,
   requestingId,
   onSelectPlaylist,
   onTogglePlaylist,
@@ -90,7 +149,6 @@ function MusicPlaylistsSection({
   readonly playlistTracks: MusicPlaylistTrack[];
   readonly playlistTracksTotals: PlaylistTracksTotals | null;
   readonly playlistTracksLoading: boolean;
-  readonly trackseerrUrl: string | null;
   readonly requestingId: string | null;
   readonly onSelectPlaylist: (id: string) => void;
   readonly onTogglePlaylist: (playlistId: string, enabled: boolean) => Promise<void>;
@@ -169,25 +227,9 @@ function MusicPlaylistsSection({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-          Synced Playlists ({playlists.length})
-        </h2>
-        {(() => {
-          const safeTrackseerrUrl = safeHref(trackseerrUrl);
-          return safeTrackseerrUrl ? (
-            <a
-              href={safeTrackseerrUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="tape-deck-btn h-8 px-2.5 text-micro text-amber"
-            >
-              <span>Open in TrackSeerr</span>
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            </a>
-          ) : null;
-        })()}
-      </div>
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+        Synced Playlists ({playlists.length})
+      </h2>
 
       {loading && playlists.length === 0 ? (
         <div
@@ -296,18 +338,16 @@ function MusicPlaylistsSection({
                     )}
                     <span>{pl.enabled ? 'Pause' : 'Resume'}</span>
                   </button>
-                  <button
-                    type="button"
+                  <ConfirmButton
+                    variant="danger"
                     disabled={mutating}
-                    onClick={() => {
-                      void onDeletePlaylist(pl.id);
-                    }}
-                    aria-label={`Delete ${pl.name}`}
-                    className="tape-deck-btn h-7 px-2 text-micro text-status-error"
+                    onConfirm={() => onDeletePlaylist(pl.id)}
+                    ariaLabel={`Delete ${pl.name}`}
+                    className="tape-deck-btn inline-flex h-7 items-center gap-1 px-2 text-micro text-status-error disabled:opacity-50"
                   >
                     <Trash2 className="h-3 w-3" aria-hidden="true" />
                     <span>Delete</span>
-                  </button>
+                  </ConfirmButton>
                 </div>
 
                 {isSelected && (
@@ -368,13 +408,19 @@ function MusicPlaylistsSection({
 
 export function TrackseerrRequestsPanel({
   active,
+  isAdmin = false,
   csrfToken,
   userId,
   onOpenAccount,
+  tabs,
 }: TrackseerrRequestsPanelProps): JSX.Element {
+  const subTabs = tabs ? SUB_TABS.filter((tab) => tabs.includes(tab.id)) : SUB_TABS;
+  const offersPlaylists = subTabs.some((tab) => tab.id === 'playlists');
   const toast = useToast();
   const state = useTrackseerrRequests(active, csrfToken, userId);
   const [addPlaylistOpen, setAddPlaylistOpen] = useState<boolean>(false);
+  // Where the Mixes tab draws its Add key, in this page's own row.
+  const [addMixSlot, setAddMixSlot] = useState<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const lastErrorRef = useRef<string | null>(null);
 
@@ -382,7 +428,7 @@ export function TrackseerrRequestsPanel({
   const stateRef = useRef(state);
   stateRef.current = state;
   useEffect(() => {
-    if (!active) {
+    if (!active || !offersPlaylists) {
       return;
     }
     const focus = consumeRequestsFocus('music');
@@ -394,12 +440,10 @@ export function TrackseerrRequestsPanel({
     if (focus.itemId !== undefined && current.selectedPlaylistId !== focus.itemId) {
       current.selectPlaylist(focus.itemId);
     }
-  }, [active]);
+  }, [active, offersPlaylists]);
 
-  const isDetailOpen =
-    state.detail !== null || state.detailLoading || state.detailError !== null;
-  const activeTab =
-    state.subTab === 'concerts' ? 'concerts' : state.subTab === 'mixes' ? 'mixes' : 'playlists';
+  const activeTab: PanelTab =
+    subTabs.find((tab) => tab.id === state.subTab)?.id ?? subTabs[0]?.id ?? 'playlists';
   const refreshing =
     state.loading || state.requestsLoading || state.playlistsLoading || state.accountLoading;
   const showInitialPlaylistsError =
@@ -407,6 +451,8 @@ export function TrackseerrRequestsPanel({
     activeTab === 'playlists' &&
     state.playlists.length === 0 &&
     !state.playlistsLoading;
+
+  const trackseerrHref = safeHref(state.trackseerrUrl);
 
   useEffect(() => {
     if (state.playlistFeedback) {
@@ -433,47 +479,54 @@ export function TrackseerrRequestsPanel({
       <div className="shrink-0 empty:hidden [&:not(:empty)]:pb-3">
         <OnboardingBanner placement="music" csrfToken={csrfToken} />
       </div>
-      <div className="shrink-0 pb-4">
+      <div className="shrink-0 pb-4 empty:hidden">
         <ViewToolbar
-        left={
-          <nav
-            aria-label="TrackSeerr sections"
-            className="tape-transport-bay flex min-w-0 items-center gap-1 overflow-x-auto"
-          >
-            {SUB_TABS.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  data-active={isActive ? 'true' : 'false'}
-                  onClick={() => state.setSubTab(tab.id)}
-                  className="tape-deck-btn h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs"
-                >
-                  {isActive && <span className="tape-deck-indicator" aria-hidden="true" />}
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        }
-        right={
-          activeTab === 'playlists' && state.configured !== false ? (
-            <button
-              type="button"
-              onClick={() => setAddPlaylistOpen(true)}
-              className="tape-deck-btn inline-flex h-8 shrink-0 items-center gap-1.5 px-3 text-micro text-amber"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Add playlist</span>
-            </button>
-          ) : undefined
-        }
-        onRefresh={state.refresh}
-        refreshing={refreshing}
-        refreshLabel="Refresh music"
-      />
+          onRefresh={state.refresh}
+          refreshing={refreshing}
+          refreshLabel="Refresh music"
+          filtersState="empty"
+          filtersEmptyMessage={NO_FILTERS_MESSAGE[activeTab]}
+        />
       </div>
+
+      {/* Not filters: these switch what the page is, so they stay out of the eye. */}
+      {state.configured !== false && (
+        <div className="flex shrink-0 items-center gap-2 pb-3">
+          {subTabs.length > 1 && (
+            <div className="min-w-0 flex-1">
+              <TabStrip
+                items={subTabs}
+                activeId={activeTab}
+                onSelect={(id) => state.setSubTab(id as PanelTab)}
+                ariaLabel="TrackSeerr sections"
+              />
+            </div>
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {activeTab === 'playlists' && (
+              <ToolButton
+                variant="accent"
+                icon={<Plus />}
+                label="Add playlist"
+                onClick={() => setAddPlaylistOpen(true)}
+              />
+            )}
+            {activeTab === 'mixes' && <div ref={setAddMixSlot} className="flex empty:hidden" />}
+            {trackseerrHref && (
+              <a
+                href={trackseerrHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open in TrackSeerr"
+                title="Open in TrackSeerr"
+                className="tape-deck-btn inline-flex h-8 w-8 shrink-0 items-center justify-center text-ink-secondary hover:text-amber"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto">
       {showInitialPlaylistsError && state.error && (
@@ -486,7 +539,7 @@ export function TrackseerrRequestsPanel({
       )}
 
       {state.configured === false ? (
-        <NotConfiguredCard />
+        <NotConfiguredCard isAdmin={isAdmin} />
       ) : activeTab === 'playlists' ? (
         <MusicPlaylistsSection
           playlists={state.playlists}
@@ -496,13 +549,12 @@ export function TrackseerrRequestsPanel({
           playlistTracks={state.playlistTracks}
           playlistTracksTotals={state.playlistTracksTotals}
           playlistTracksLoading={state.playlistTracksLoading}
-          trackseerrUrl={state.trackseerrUrl}
           requestingId={state.requestingId}
           onSelectPlaylist={state.selectPlaylist}
           onTogglePlaylist={state.togglePlaylist}
           onDeletePlaylist={state.removePlaylist}
           onRequestTrack={(track, key, playlistId) =>
-            state.submitCustomRequest(toTrackRequest(track), key, playlistId)
+            state.submitCustomRequest(toTrackRequest(track), key, playlistId).then((res) => res !== false)
           }
           onRequestBatch={(tracks) => state.submitBatchRequest(buildBatchItems(tracks))}
           batchRequesting={state.batchRequesting}
@@ -512,6 +564,7 @@ export function TrackseerrRequestsPanel({
           active={active && activeTab === 'mixes'}
           csrfToken={csrfToken}
           onOpenAccount={onOpenAccount}
+          addSlot={addMixSlot}
         />
       ) : (
         <TrackseerrConcertsTab
@@ -528,20 +581,6 @@ export function TrackseerrRequestsPanel({
         submitting={state.playlistMutating}
         onSubmit={state.addPlaylist}
         onClose={() => setAddPlaylistOpen(false)}
-      />
-
-      <MusicDetailModal
-        open={isDetailOpen}
-        detail={state.detail}
-        loading={state.detailLoading}
-        error={state.detailError}
-        requestingId={state.requestingId}
-        csrfToken={csrfToken}
-        onClose={state.closeDetail}
-        onOpenAlbum={(albumId) => state.openDetail('album', albumId)}
-        onOpenArtist={(artistId) => state.openDetail('artist', artistId)}
-        onRequestDiscoveryItem={state.submitRequest}
-        onRequestCustom={state.submitCustomRequest}
       />
     </div>
   );

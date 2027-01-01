@@ -1,3 +1,4 @@
+import { DISCOVER_ALL_ICON, createDefaultDiscoverRegistry } from '../../discover';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { parseTabFromHash } from '../../App';
@@ -8,20 +9,24 @@ import { ALL_FEATURES } from './all-features';
 
 // The menu pages: the always-reachable account page is not part of the menu lists.
 const NAV_ITEMS = createDefaultPageRegistry().list().filter((page) => !page.hiddenFromMenu);
-const VALID_TABS = createDefaultPageRegistry().list().map((page) => page.id);
+// The former music, books and audiobooks pages redirect into Discover, so they are no longer tabs of their own.
+const VALID_TABS = createDefaultPageRegistry()
+  .list()
+  .map((page) => page.id)
+  .filter((id) => !['music', 'music-library', 'books', 'audiobooks', 'comics', 'podcasts'].includes(id));
 const ALL_ITEMS = NAV_ITEMS;
 const PLEX_ONLY_ITEMS = visibleNavItems(NAV_ITEMS, new Set<string>(), ['movies_tv', 'music', 'books', 'audiobooks'], 'user');
 
 describe('Unified media-first navigation', () => {
-  it('partitions NAV_ITEMS into 9 media tabs and 6 homelab tabs', () => {
+  it('partitions NAV_ITEMS into 3 media tabs and 6 homelab tabs', () => {
     const mediaIds = NAV_ITEMS.filter((item) => item.group === 'media').map((item) => item.id);
     const homelabIds = NAV_ITEMS.filter((item) => item.group === 'homelab').map((item) => item.id);
 
-    expect(mediaIds).toEqual(['discover', 'music', 'music-library', 'books', 'audiobooks', 'podcasts', 'comics', 'requests', 'issues']);
+    expect(mediaIds).toEqual(['discover', 'requests', 'issues']);
     expect(homelabIds).toEqual(['services', 'status', 'stats', 'upgrades', 'guides', 'settings']);
   });
 
-  it('parseTabFromHash defaults to discover, aliases #/movies to discover, and supports all 12 tabs', () => {
+  it('parseTabFromHash defaults to discover, aliases #/movies to discover, and supports every tab', () => {
     expect(parseTabFromHash('')).toBe('discover');
     expect(parseTabFromHash('#/')).toBe('discover');
     expect(parseTabFromHash('#/unknown-route')).toBe('discover');
@@ -46,7 +51,7 @@ describe('Unified media-first navigation', () => {
 
     expect(formatRoute({ tab: 'discover', filter: 'all' })).toBe('#/discover');
     expect(formatRoute({ tab: 'discover', filter: 'tv' })).toBe('#/discover/tv');
-    expect(formatRoute({ tab: 'books', filter: 'all' })).toBe('#/books');
+    expect(formatRoute({ tab: 'requests', filter: 'all' })).toBe('#/requests');
     for (const tab of VALID_TABS) {
       expect(parseRoute(formatRoute({ tab, filter: 'all' })).tab).toBe(tab);
     }
@@ -75,6 +80,12 @@ describe('Unified media-first navigation', () => {
         username="alice"
         role="admin"
         navItems={ALL_ITEMS}
+        discoverFilters={[
+          { id: 'all', label: 'All', icon: DISCOVER_ALL_ICON },
+          ...createDefaultDiscoverRegistry().filters(),
+        ]}
+        activeDiscoverFilter={null}
+        onDiscoverFilterChange={vi.fn()}
         activeTab="account"
         onTabChange={vi.fn()}
         isMenuOpen={false}
@@ -90,11 +101,11 @@ describe('Unified media-first navigation', () => {
       />,
     );
 
-    expect(html).toContain('aria-label="Discover"');
+    for (const label of ['All', 'Movies', 'TV', 'Music', 'Books', 'Audiobooks']) {
+      expect(html).toContain(`aria-label="${label}"`);
+    }
+    expect(html).not.toContain('aria-label="Discover"');
     expect(html).not.toContain('aria-label="Movies &amp; TV"');
-    expect(html).toContain('aria-label="Music"');
-    expect(html).toContain('aria-label="Books"');
-    expect(html).toContain('aria-label="Audiobooks"');
     expect(html).toContain('aria-label="My requests"');
     expect(html).toContain('aria-label="Issues"');
     expect(html).not.toContain('aria-label="Services"');
@@ -109,6 +120,9 @@ describe('Unified media-first navigation', () => {
       username: 'alice',
       role: 'admin' as const,
       navItems: ALL_ITEMS,
+      discoverFilters: [],
+      activeDiscoverFilter: null,
+      onDiscoverFilterChange: vi.fn(),
       activeTab: 'account' as const,
       onTabChange: vi.fn(),
       isMenuOpen: false,
@@ -164,6 +178,9 @@ describe('Unified media-first navigation', () => {
         username="alice"
         role="admin"
         navItems={PLEX_ONLY_ITEMS}
+        discoverFilters={[]}
+        activeDiscoverFilter={null}
+        onDiscoverFilterChange={vi.fn()}
         activeTab="services"
         onTabChange={vi.fn()}
         isMenuOpen={false}
@@ -201,7 +218,8 @@ describe('Unified media-first navigation', () => {
     expect(hub).not.toContain('>Media</p>');
     expect(hub).toContain('>Homelab</p>');
     expect(hub).toContain('Services');
-    for (const label of ['Discover', 'Music', 'Books', 'Audiobooks', 'Stats', 'Issues', 'Status', 'Upgrades']) {
+    expect(hub).toContain('>Stats</span>');
+    for (const label of ['Discover', 'Music', 'Books', 'Audiobooks', 'Issues', 'Status', 'Upgrades']) {
       expect(hub).not.toContain(`>${label}</span>`);
     }
   });

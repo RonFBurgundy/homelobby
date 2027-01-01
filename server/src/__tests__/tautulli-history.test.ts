@@ -98,6 +98,52 @@ describe('Tautulli paged watch history', () => {
     expect(new URL(String(fetchMock.mock.calls[1]?.[0])).searchParams.get('start')).toBe('25');
   });
 
+  it('accepts a row with row_id null and gives it a fallback id', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          response: {
+            result: 'success',
+            data: {
+              recordsFiltered: 2,
+              data: [
+                {
+                  row_id: null,
+                  title: 'In Progress Ep',
+                  full_title: 'Show - In Progress Ep',
+                  media_type: 'episode',
+                  date: 1710000100,
+                  duration: 600,
+                  percent_complete: 42,
+                },
+                {
+                  row_id: 2001,
+                  title: 'Finished Ep',
+                  full_title: 'Show - Finished Ep',
+                  media_type: 'episode',
+                  date: 1710000000,
+                  duration: 1500,
+                  percent_complete: 100,
+                },
+              ],
+            },
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    const client = createTautulliClient({ config: config(), fetchImpl: fetchMock });
+
+    const res = WatchHistoryResponseSchema.parse(
+      await client.getHistoryForUser(user, { start: 0, length: 25 }),
+    );
+    expect(res.configured).toBe(true);
+    if (!res.configured) return;
+    expect(res.items).toHaveLength(2);
+    expect(res.items[0]?.id).toBe('1710000100-0');
+    expect(res.items[1]?.id).toBe('2001');
+  });
+
   it('returns configured:false without Tautulli config', async () => {
     const client = createTautulliClient({
       config: loadConfig({ NODE_ENV: 'test', TAUTULLI_URL: '', TAUTULLI_API_KEY: '' }),

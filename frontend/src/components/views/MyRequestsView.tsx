@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   FEATURE_IDS,
   REQUEST_STATUS_LABELS,
@@ -12,14 +12,20 @@ import {
   XCircle,
 } from 'lucide-react';
 import { PageFrame } from '../layout';
-import { RowActions, requestRowActionTarget } from '../../actions';
+import {
+  CANCEL_RECORD_ONLY_NOTE,
+  RowActions,
+  cancelSuccessMessage,
+  requestRowActionTarget,
+} from '../../actions';
 import {
   DetailHost,
   createDefaultDetailRegistry,
   useDetailHost,
+  type DetailOpenExtras,
   type DetailRef,
 } from '../../detail';
-import { withBookCoverSize } from '../../services';
+import { PartialCancelError, partialCancelMessage, withBookCoverSize } from '../../services';
 import {
   groupRequestItems,
   summarizeRequestStatuses,
@@ -49,17 +55,20 @@ import {
   type UnifiedRequestItem,
 } from '../../requests';
 import {
-  ConfirmDialog,
+  ConfirmButton,
   ListRow,
+  NoMatches,
+  SearchField,
   StatusChip,
-  TabStrip,
   ToolButton,
   ToolTray,
+  ViewOptionsGroup,
+  ViewOptionsPills,
   ViewToolbar,
   toneForRequestStatus,
   useToast,
 } from '../ui';
-import { formatDate, keepInView } from '../../lib';
+import { formatDate, keepInView, matchesQuery } from '../../lib';
 import { consumeMyRequestsFocus } from '../../navigation/requestsFocus';
 
 const REQUEST_HIGHLIGHT_MS = 2000;
@@ -120,7 +129,7 @@ export interface RequestListRowProps {
   readonly editingKey?: string | null;
   readonly onToggleEdit?: (key: string) => void;
   readonly onSeasonsSaved?: (record: SeerrRequestRecord) => void;
-  readonly onOpenDetail?: (ref: DetailRef) => void;
+  readonly onOpenDetail?: (ref: DetailRef, extras?: DetailOpenExtras) => void;
   readonly showRequester?: boolean;
   readonly highlighted?: boolean;
   readonly rowRef?: (el: HTMLLIElement | null) => void;
@@ -166,12 +175,17 @@ export function RequestListRow({
   const editing = showEdit && editingKey === item.key;
   const editorId = `season-editor-${item.key}`;
 
+  const { existingRequest } = item;
+  const openRowDetail = onOpenDetail
+    ? (ref: DetailRef) => onOpenDetail(ref, existingRequest ? { existingRequest } : undefined)
+    : undefined;
+
   const rowActionTarget = item.buildRowActionTarget
     ? item.buildRowActionTarget({
         cancelling,
         editing,
         ...(onToggleEdit ? { onToggleEdit: () => onToggleEdit(item.key) } : {}),
-        ...(onOpenDetail ? { onOpenDetail } : {}),
+        ...(openRowDetail ? { onOpenDetail: openRowDetail } : {}),
       })
     : null;
 
@@ -183,9 +197,11 @@ export function RequestListRow({
       title: item.title,
       subtitle: item.subtitle,
       detailRef: item.detailRef ?? null,
+      ...(openRowDetail ? { onOpenDetail: openRowDetail } : {}),
       canReport,
       issueTarget,
       canCancel: item.canCancel,
+      cancelRemovesRecordOnly: item.cancelRemovesRecordOnly ?? false,
       cancelling,
       onCancel: () => item.onCancel(),
       editing,
@@ -196,6 +212,7 @@ export function RequestListRow({
     <li ref={rowRef} data-request-key={item.key} data-highlighted={highlighted ? 'true' : undefined}>
       <ListRow
         as="div"
+        wrapTitle
         className={highlighted ? 'ring-2 ring-amber border-amber transition-colors' : undefined}
         media={media}
         tag={<StatusChip tone="neutral" label={item.domainLabel} />}
@@ -266,8 +283,8 @@ export interface RequestGroupRowProps {
   readonly bulkCancelling: boolean;
   readonly onToggle: (groupId: string) => void;
   readonly csrfToken?: string | null;
-  readonly onOpenDetail?: (ref: DetailRef) => void;
-  readonly onCancelPending: (group: RequestGroupView<UnifiedRequestItem>) => void;
+  readonly onOpenDetail?: (ref: DetailRef, extras?: DetailOpenExtras) => void;
+  readonly onCancelPending: (group: RequestGroupView<UnifiedRequestItem>) => void | Promise<void>;
   readonly showRequester?: boolean;
   readonly highlighted?: boolean;
   readonly rowRef?: (el: HTMLLIElement | null) => void;
@@ -290,7 +307,14 @@ export function RequestGroupRow({
   const newest = group.items[0];
   const count = group.items.length;
   const aggregate = summarizeRequestStatuses(group.items.map((i) => i.status));
-  const cancellable = group.items.filter((i) => i.canCancel).length;
+  const cancellable = group.items.filter((i) => i.canCancel);
+  const cancelLabel = cancellable.every((i) => i.status === 'pending')
+    ? 'Cancel pending'
+    : 'Cancel requests';
+  const cancelNote = cancellable.some((i) => i.cancelRemovesRecordOnly)
+    ? CANCEL_RECORD_ONLY_NOTE
+    : null;
+  const cancelNoteId = useId();
   const listId = `request-group-${group.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
   const groupCoverUrl = withBookCoverSize(newest?.coverUrl, 'thumb');
   const media = groupCoverUrl ? (
@@ -316,6 +340,7 @@ export function RequestGroupRow({
     >
       <ListRow
         as="div"
+        wrapTitle
         className={highlighted ? 'ring-2 ring-amber border-amber transition-colors' : undefined}
         media={media}
         tag={<StatusChip tone="neutral" label={group.kind === 'playlist' ? 'Playlist' : 'Batch'} />}
@@ -334,15 +359,29 @@ export function RequestGroupRow({
               ariaControls={listId}
               onClick={() => onToggle(group.id)}
             />
-            {cancellable > 0 && (
-              <ToolButton
+            {cancellable.length > 0 && (
+              <ConfirmButton
+                size="md"
                 variant="danger"
-                icon={<XCircle />}
-                label="Cancel pending"
                 busy={bulkCancelling}
                 busyLabel="Cancelling…"
-                onClick={() => onCancelPending(group)}
-              />
+                ariaLabel={cancelLabel}
+                {...(cancelNote !== null
+                  ? { title: cancelNote, ariaDescribedBy: cancelNoteId }
+                  : {})}
+                onConfirm={() => onCancelPending(group)}
+                className="tape-deck-btn inline-flex items-center gap-1 text-tiny disabled:opacity-50 min-h-[40px] sm:min-h-0 px-2.5 py-1 text-ink-secondary hover:text-status-error"
+              >
+                <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
+                  <XCircle className="h-3.5 w-3.5" />
+                </span>
+                <span className="hidden sm:inline">{cancelLabel}</span>
+              </ConfirmButton>
+            )}
+            {cancellable.length > 0 && cancelNote !== null && (
+              <span id={cancelNoteId} className="sr-only">
+                {cancelNote}
+              </span>
             )}
           </ToolTray>
         }
@@ -378,13 +417,12 @@ export function MyRequestsView({
 }: MyRequestsViewProps): JSX.Element {
   const toast = useToast();
   const [filter, setFilter] = useState<string>(ALL_FILTER);
+  const [query, setQuery] = useState<string>('');
   const [scope, setScope] = useState<RequestListScope>(isAdmin ? 'all' : 'mine');
   const [cancellingKey, setCancellingKey] = useState<string | null>(null);
   const [cancelledKeys, setCancelledKeys] = useState<ReadonlySet<string>>(() => new Set<string>());
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set<string>());
   const [bulkCancellingId, setBulkCancellingId] = useState<string | null>(null);
-  const [confirmCancelGroup, setConfirmCancelGroup] =
-    useState<RequestGroupView<UnifiedRequestItem> | null>(null);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [pendingFocusKey, setPendingFocusKey] = useState<string | null>(null);
   const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
@@ -435,6 +473,7 @@ export function MyRequestsView({
     if (focus === null) return;
     const matchedAdapter = adapters.find((adapter) => adapter.domain === focus.domain);
     setFilter(matchedAdapter ? matchedAdapter.id : ALL_FILTER);
+    setQuery('');
     if (focus.scope && isAdmin) {
       setScope(focus.scope);
     }
@@ -463,7 +502,11 @@ export function MyRequestsView({
   );
 
   const handleCancel = useCallback(
-    async (key: string, fn: () => Promise<void>): Promise<void> => {
+    async (
+      key: string,
+      fn: () => Promise<void>,
+      removesRecordOnly?: boolean,
+    ): Promise<void> => {
       if (!csrfToken) {
         toast.error('Session token missing. Please reload the page.');
         return;
@@ -473,11 +516,12 @@ export function MyRequestsView({
         await fn();
         if (!mountedRef.current) return;
         setCancelledKeys((prev) => new Set(prev).add(key));
-        toast.success('Request cancelled.');
+        toast.success(cancelSuccessMessage(removesRecordOnly));
         await loadRequests({ silent: true });
       } catch (err: unknown) {
         if (mountedRef.current) {
           toast.error(err instanceof Error ? err.message : 'Failed to cancel request.');
+          if (err instanceof PartialCancelError) await loadRequests({ silent: true });
         }
       } finally {
         if (mountedRef.current) setCancellingKey(null);
@@ -579,7 +623,18 @@ export function MyRequestsView({
     lastLoadErrorRef.current = loadError;
   }, [loadError, unified.length, toast]);
 
-  const groupedEntries = groupRequestItems(unified);
+  // Groups are matched whole, so a group's cancel never acts on rows the search hid.
+  const allEntries = groupRequestItems(unified);
+  const matchesItem = (item: UnifiedRequestItem): boolean =>
+    matchesQuery(query, [item.title, item.subtitle, item.requestedBy, item.groupLabel]);
+  const groupedEntries = allEntries.filter((entry) =>
+    entry.type === 'single' ? matchesItem(entry.item) : entry.group.items.some(matchesItem),
+  );
+  const searching = query.trim() !== '';
+  const changeQuery = (next: string): void => {
+    setQuery(next);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  };
 
   const moreAvailable = anySourceHasMore(cursors);
   const advanceable = sourcesToAdvance(cursors).length > 0;
@@ -698,36 +753,33 @@ export function MyRequestsView({
     [loadRequests],
   );
 
-  const requestCancelPendingInGroup = useCallback(
-    (group: RequestGroupView<UnifiedRequestItem>): void => {
-      const targets = group.items.filter((i) => i.canCancel);
-      if (targets.length === 0) return;
-      setConfirmCancelGroup(group);
-    },
-    [],
-  );
-
   const executeCancelPendingInGroup = useCallback(
     async (group: RequestGroupView<UnifiedRequestItem>): Promise<void> => {
       const targets = group.items.filter((i) => i.canCancel);
       if (targets.length === 0) {
-        setConfirmCancelGroup(null);
         return;
       }
       if (!csrfToken) {
         toast.error('Session token missing. Please reload the page.');
-        setConfirmCancelGroup(null);
         return;
       }
       setBulkCancellingId(group.id);
       const failures: string[] = [];
       const cancelled: string[] = [];
+      // Counts from members that were themselves grouped and only partly cancelled.
+      const partial = { cancelled: 0, skipped: 0, failed: 0 };
       for (const target of targets) {
         try {
           await (target.cancelRequest ?? target.onCancel)();
           cancelled.push(target.key);
         } catch (err: unknown) {
-          failures.push(err instanceof Error ? err.message : 'Failed to cancel request.');
+          if (err instanceof PartialCancelError) {
+            partial.cancelled += err.summary.cancelled;
+            partial.skipped += err.summary.skipped;
+            partial.failed += err.summary.failed;
+          } else {
+            failures.push(err instanceof Error ? err.message : 'Failed to cancel request.');
+          }
         }
       }
       if (mountedRef.current && cancelled.length > 0) {
@@ -741,17 +793,21 @@ export function MyRequestsView({
         await loadRequests({ silent: true });
       } finally {
         if (mountedRef.current) {
-          if (failures.length > 0) {
-            toast.error(
-              `${failures.length} of ${targets.length} cancellations failed: ${[...new Set(failures)].join('; ')}`,
-            );
+          if (failures.length > 0 || partial.failed > 0) {
+            const counts = partialCancelMessage({
+              cancelled: cancelled.length + partial.cancelled,
+              skipped: partial.skipped,
+              failed: failures.length + partial.failed,
+            });
+            const reasons = [...new Set(failures)].join('; ');
+            toast.error(reasons === '' ? counts : `${counts}: ${reasons}`);
           } else {
+            const verb = targets.every((t) => t.cancelRemovesRecordOnly) ? 'Removed' : 'Cancelled';
             toast.success(
-              `Cancelled ${targets.length} ${targets.length === 1 ? 'request' : 'requests'}.`,
+              `${verb} ${targets.length} ${targets.length === 1 ? 'request' : 'requests'}.`,
             );
           }
           setBulkCancellingId(null);
-          setConfirmCancelGroup(null);
         }
       }
     },
@@ -760,35 +816,52 @@ export function MyRequestsView({
 
   const nav = (
     <ViewToolbar
-      left={
-        <TabStrip
-          items={filterOptions.map((opt) => ({ id: opt.id, label: opt.label }))}
-          activeId={filter}
-          onSelect={(id) => {
-            setFilter(id);
-            if (bodyRef.current) bodyRef.current.scrollTop = 0;
-          }}
-          ariaLabel="Filter requests by domain"
+      fill
+      right={
+        <SearchField
+          name="requestSearch"
+          label="Search requests"
+          placeholder="Search requests…"
+          value={query}
+          onChange={changeQuery}
         />
       }
-      right={
-        isAdmin ? (
-          <TabStrip
-            items={[
-              { id: 'all', label: 'Everyone' },
-              { id: 'mine', label: 'Mine' },
-            ]}
-            activeId={effectiveScope}
-            onSelect={(id) => {
-              if (id === 'all' || id === 'mine') {
-                setScope(id);
-                setEditingKey(null);
+      filtersActiveCount={
+        (filter !== ALL_FILTER ? 1 : 0) + (isAdmin && effectiveScope !== 'all' ? 1 : 0)
+      }
+      filters={
+        <>
+          <ViewOptionsGroup title="Show">
+            <ViewOptionsPills
+              items={filterOptions.map((opt) => ({ id: opt.id, label: opt.label }))}
+              activeId={filter}
+              onSelect={(id) => {
+                setFilter(id);
                 if (bodyRef.current) bodyRef.current.scrollTop = 0;
-              }
-            }}
-            ariaLabel="Filter requests by owner"
-          />
-        ) : undefined
+              }}
+              ariaLabel="Filter requests by domain"
+            />
+          </ViewOptionsGroup>
+          {isAdmin && (
+            <ViewOptionsGroup title="Requested by">
+              <ViewOptionsPills
+                items={[
+                  { id: 'all', label: 'Everyone' },
+                  { id: 'mine', label: 'Mine' },
+                ]}
+                activeId={effectiveScope}
+                onSelect={(id) => {
+                  if (id === 'all' || id === 'mine') {
+                    setScope(id);
+                    setEditingKey(null);
+                    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+                  }
+                }}
+                ariaLabel="Filter requests by owner"
+              />
+            </ViewOptionsGroup>
+          )}
+        </>
       }
       onRefresh={() => void loadRequests(unified.length > 0 ? { silent: true } : undefined)}
       refreshing={loading}
@@ -819,6 +892,8 @@ export function MyRequestsView({
             <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
             <div className="h-20 animate-pulse rounded-card border border-line-subtle bg-card" />
           </div>
+        ) : searching && groupedEntries.length === 0 ? (
+          <NoMatches onClear={() => changeQuery('')} />
         ) : unified.length === 0 && !moreAvailable ? (
           <div className="rounded-card border border-line-subtle bg-card p-6 text-center">
             <p className="text-sm font-medium text-ink">No requests found</p>
@@ -857,7 +932,7 @@ export function MyRequestsView({
                   editingKey={editingKey}
                   onToggleEdit={toggleEdit}
                   onSeasonsSaved={(record) => entry.item.onSeasonsSaved?.(record)}
-                  onOpenDetail={(ref) => detailHost.openDetail(ref)}
+                  onOpenDetail={(ref, extras) => detailHost.openDetail(ref, extras)}
                   showRequester={showRequester}
                   highlighted={highlightedKey === entry.item.key}
                   rowRef={(el) => setRowRef(entry.item.key, el)}
@@ -872,8 +947,8 @@ export function MyRequestsView({
                   bulkCancelling={bulkCancellingId === entry.group.id}
                   onToggle={toggleGroup}
                   csrfToken={csrfToken}
-                  onOpenDetail={(ref) => detailHost.openDetail(ref)}
-                  onCancelPending={requestCancelPendingInGroup}
+                  onOpenDetail={(ref, extras) => detailHost.openDetail(ref, extras)}
+                  onCancelPending={executeCancelPendingInGroup}
                   showRequester={showRequester}
                   highlighted={highlightedKey === `group-${entry.group.id}`}
                   rowRef={(el) => setRowRef(`group-${entry.group.id}`, el)}
@@ -901,32 +976,6 @@ export function MyRequestsView({
           </div>
         )}
       </div>
-      <ConfirmDialog
-        open={confirmCancelGroup !== null}
-        title="Cancel pending requests"
-        message={
-          confirmCancelGroup !== null
-            ? (() => {
-                const count = confirmCancelGroup.items.filter((i) => i.canCancel).length;
-                return `Cancel ${count} pending ${count === 1 ? 'request' : 'requests'}?`;
-              })()
-            : ''
-        }
-        confirmLabel="Cancel pending"
-        cancelLabel="Keep requests"
-        tone="danger"
-        busy={confirmCancelGroup !== null && bulkCancellingId === confirmCancelGroup.id}
-        onConfirm={() => {
-          if (confirmCancelGroup !== null) {
-            void executeCancelPendingInGroup(confirmCancelGroup);
-          }
-        }}
-        onCancel={() => {
-          if (bulkCancellingId === null) {
-            setConfirmCancelGroup(null);
-          }
-        }}
-      />
       <DetailHost
         registry={detailRegistry}
         state={detailHost}

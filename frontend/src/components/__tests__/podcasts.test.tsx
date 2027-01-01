@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { FEATURE_IDS, type PodcastEpisode, type PodcastSummary } from '@homelobby/shared';
 import { PodcastsView } from '../views';
+import { getDefaultDiscoverSections } from '../../discover';
 import { EpisodeList, PodcastDetailModal, PodcastGrid } from '../views/podcasts/PodcastParts';
 import {
   formatEpisodeDate,
@@ -9,7 +10,7 @@ import {
   formatEpisodeSize,
 } from '../views/podcasts/podcastFormat';
 import { fetchPodcastDetail, fetchPodcasts } from '../../services';
-import { createDefaultPageRegistry, isTabVisible, visibleNavItems } from '../../pages';
+import { createDefaultPageRegistry, visibleNavItems } from '../../pages';
 
 const podcast: PodcastSummary = {
   sourceId: 'audiobookshelf',
@@ -116,22 +117,16 @@ describe('podcast components', () => {
 });
 
 describe('podcasts page registration', () => {
-  it('is hidden unless the podcasts feature is available', () => {
+  it('keeps the page out of the menu and offers it as a gated Discover section', () => {
     const registry = createDefaultPageRegistry();
     const media = [FEATURE_IDS.audiobooks, FEATURE_IDS.podcasts];
-    const off = visibleNavItems(registry.list(), new Set([FEATURE_IDS.audiobooks]), media, 'user');
-    const on = visibleNavItems(
-      registry.list(),
-      new Set([FEATURE_IDS.audiobooks, FEATURE_IDS.podcasts]),
-      media,
-      'user',
-    );
-    expect(off.map((p) => p.id)).not.toContain('podcasts');
-    expect(on.map((p) => p.id)).toContain('podcasts');
-    expect(on.findIndex((p) => p.id === 'audiobooks')).toBeLessThan(on.findIndex((p) => p.id === 'podcasts'));
-    expect(isTabVisible('podcasts', off, registry)).toBe(false);
-    expect(isTabVisible('podcasts', on, registry)).toBe(true);
+    const on = visibleNavItems(registry.list(), new Set(media), media, 'user');
+    expect(on.map((p) => p.id)).not.toContain('podcasts');
+    expect(registry.get('podcasts')?.hiddenFromMenu).toBe(true);
     expect(registry.get('podcasts')?.requiresAnyFeature).toEqual([FEATURE_IDS.podcasts]);
+    const sections = getDefaultDiscoverSections();
+    expect(sections.get('podcasts', 'library', new Set([FEATURE_IDS.audiobooks]))).toBeUndefined();
+    expect(sections.get('podcasts', 'library', new Set([FEATURE_IDS.podcasts]))?.prefersLibrary).toBe(true);
   });
 });
 

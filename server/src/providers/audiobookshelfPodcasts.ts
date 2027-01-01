@@ -37,6 +37,8 @@ export interface AbsPodcastDetail {
 export interface AbsRecentPodcastEpisode {
   readonly podcastId: string;
   readonly podcastTitle: string | null;
+  /** The parent podcast's genres, as embedded in the recent-episodes payload. */
+  readonly genres: string[];
   readonly episode: AbsPodcastEpisode;
 }
 
@@ -109,6 +111,16 @@ export function stripHtml(raw: unknown): string | null {
   return text.length > MAX_DESCRIPTION_CHARS ? `${text.slice(0, MAX_DESCRIPTION_CHARS - 3)}...` : text;
 }
 
+function genreList(value: unknown): string[] {
+  const genres: string[] = [];
+  if (!Array.isArray(value)) return genres;
+  for (const item of value) {
+    const genre = str(item);
+    if (genre && !genres.includes(genre)) genres.push(genre);
+  }
+  return genres;
+}
+
 /** ABS returns either a `libraryItem` wrapper (search) or the item itself (list). */
 function unwrapItem(entry: unknown): Record<string, unknown> | null {
   if (!isRecord(entry)) return null;
@@ -130,15 +142,7 @@ export function normalizePodcastSummary(entry: unknown): AbsPodcastSummary | nul
   const episodes = media['episodes'];
   const episodeCount =
     num(media['numEpisodes']) ?? (Array.isArray(episodes) ? episodes.length : 0);
-  const genres: string[] = [];
-  if (Array.isArray(metadata['genres'])) {
-    for (const item of metadata['genres']) {
-      const genre = str(item);
-      if (genre && !genres.includes(genre)) {
-        genres.push(genre);
-      }
-    }
-  }
+  const genres = genreList(metadata['genres']);
   return {
     id,
     title,
@@ -251,9 +255,12 @@ export function normalizeRecentPodcastEpisode(entry: unknown): AbsRecentPodcastE
     (libraryMeta ? str(libraryMeta['title']) : null) ??
     str(entry['podcastTitle']);
 
+  const embedded = genreList(podcastMeta?.['genres']);
+
   return {
     podcastId,
     podcastTitle,
+    genres: embedded.length > 0 ? embedded : genreList(libraryMeta?.['genres']),
     episode,
   };
 }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import {
+  LibraryFormatsResponseSchema,
   LibraryGenreItemsResponseSchema,
   LibraryGenresResponseSchema,
 } from '@homelobby/shared';
@@ -9,6 +10,7 @@ import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { openDatabase, upsertUser } from '../db/index.js';
 import { resetCorruptValueWarnings } from '../db/corruptData.js';
+import { replaceUserDeniedFeatures } from '../db/featureAccess.js';
 import { createDefaultIntegrationRegistry } from '../integrations/descriptors.js';
 import type { AudiobookshelfClient, BookLibraryProvider } from '../providers/index.js';
 import { createSession, SESSION_COOKIE_NAME } from '../security/sessions.js';
@@ -390,7 +392,7 @@ describe('GET /api/library/genres and GET /api/library/genres/:genre', () => {
     db = undefined;
   });
 
-  async function setup(sources: LibraryTitleSource[]) {
+  async function setup(sources: LibraryTitleSource[], denied: readonly string[] = []) {
     const config = loadConfig({
       NODE_ENV: 'test',
       SESSION_SECRET: 'test-session-secret-0123456789abcdef',
@@ -403,6 +405,7 @@ describe('GET /api/library/genres and GET /api/library/genres/:genre', () => {
       thumb: null,
       role: 'user',
     });
+    if (denied.length > 0) replaceUserDeniedFeatures(db, user.subject ?? '', denied);
     const session = createSession(db, { userId: user.id, sessionSecret: config.sessionSecret, ttlDays: 7 });
     const registry = createLibraryTitleSourceRegistry(sources);
 
@@ -497,6 +500,62 @@ describe('GET /api/library/genres and GET /api/library/genres/:genre', () => {
         },
       ],
     });
+  });
+
+  const everyFormat = (): LibraryTitleSource[] =>
+    ['ebook', 'music', 'vinyl'].map((format) =>
+      fakeSource(`fake-${format}`, format, () => [
+        item(format, `A ${format}`, { genres: ['Jazz', `Only ${format}`] }),
+      ]),
+    );
+
+  it.each([
+    ['shows music to an allowed user', [], ['ebook', 'music']],
+    ['hides music from a user denied music_library', ['music_library'], ['ebook']],
+    ['hides books from a user denied books', ['books'], ['music']],
+  ])('%s', async (_name, denied, formats) => {
+    // `vinyl` has no feature mapping, so it is shown to nobody.
+    const { app: a, cookie } = await setup(everyFormat(), denied);
+    const get = (url: string) => a.inject({ method: 'GET', url, headers: { cookie } });
+
+    const list = LibraryGenresResponseSchema.parse((await get('/api/library/genres')).json());
+    expect([...new Set(list.genres.map((g) => g.format))].sort()).toEqual(formats);
+
+    const jazz = LibraryGenreItemsResponseSchema.parse((await get('/api/library/genres/Jazz')).json());
+    expect(jazz.items.map((i) => i.format).sort()).toEqual(formats);
+  });
+
+  it.each([
+    ['allowed', [], ['audiobook', 'comic', 'ebook', 'music', 'podcast']],
+    ['denied music_library', ['music_library'], ['audiobook', 'comic', 'ebook', 'podcast']],
+    [
+      'denied every reading and listening feature',
+      ['books', 'audiobooks', 'comics', 'podcasts'],
+      ['music'],
+    ],
+  ])('POST /api/library/formats for a user %s', async (_name, denied, formats) => {
+    const sources = ['ebook', 'audiobook', 'comic', 'podcast', 'music'].map((format) =>
+      fakeSource(`fake-${format}`, format, () => [item(format, 'Same Name')]),
+    );
+    const { app: a, cookie } = await setup(sources, denied);
+    const res = await a.inject({
+      method: 'POST',
+      url: '/api/library/formats',
+      headers: { cookie },
+      payload: { titles: ['Same Name'] },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const body = LibraryFormatsResponseSchema.parse(res.json());
+    expect(body.results['Same Name']).toEqual(formats);
+    expect(body.itemResults).toEqual([formats]);
+    expect(body.itemMatches[0]?.map((m) => m.format).sort()).toEqual(formats);
+  });
+
+  it('gates a new format by the features its source declares', async () => {
+    const source = { ...everyFormat()[2]!, featureIds: ['comics'] };
+    const { app: a, cookie } = await setup([source]);
+    const res = await a.inject({ method: 'GET', url: '/api/library/genres/Jazz', headers: { cookie } });
+    expect(res.json<{ items: unknown[] }>().items).toHaveLength(1);
   });
 
   it('rejects empty genre parameters with 400 and overly long genre parameters', async () => {

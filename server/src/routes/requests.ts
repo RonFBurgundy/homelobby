@@ -5,13 +5,21 @@ import {
   RecentRequestsQuerySchema,
   RecentRequestsResponseSchema,
   type RecentRequestsResponse,
+  type RequestCancelSummary,
 } from '@homelobby/shared';
 import { z } from 'zod';
 import { isNoCacheRequest, type SwrCache } from '../lib/swrCache.js';
 import { createUpstreamCaches } from '../lib/upstreamCaches.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
-import type { FeatureGate } from '../services/features/visibility.js';
-import { buildRecentFeed, type RequestSourceRegistry } from '../services/requests/index.js';
+import { isVisible, type FeatureGate } from '../services/features/visibility.js';
+import { MediaBackendRefusal } from '../services/mediaBackends/types.js';
+import {
+  buildRecentFeed,
+  RequestCancelRefusal,
+  type RequestSourceRegistry,
+} from '../services/requests/index.js';
+import type { DomainCacheInvalidator } from '../services/requests/types.js';
+import { redactLogError } from '../services/requests/redact.js';
 import { requireSession } from './shared.js';
 
 /**
@@ -31,13 +39,15 @@ export interface RequestsRoutesOptions {
   readonly features?: FeatureGate;
   readonly sessionSecret?: string;
   readonly recentCache?: SwrCache<RecentRequestsResponse>;
+  /** Handed to a source's `onCancelled` so its domain caches are dropped too. */
+  readonly upstreamCaches?: DomainCacheInvalidator;
 }
 
 export async function registerRequestsRoutes(
   app: FastifyInstance,
   opts: RequestsRoutesOptions,
 ): Promise<void> {
-  const { requireAuth } = createAuthPreHandlers(
+  const { requireAuth, requireCsrf } = createAuthPreHandlers(
     opts.db,
     opts.sessionSecret,
   );
@@ -131,6 +141,69 @@ export async function registerRequestsRoutes(
         return reply.code(404).send({ error: 'Request not found' });
       }
       return RecentRequestItemSchema.parse(found);
+    },
+  );
+
+  // --- Generic request cancellation (registry-driven) ---
+
+  app.delete(
+    '/api/requests/item/:sourceId/:itemId',
+    {
+      preHandler: [requireAuth, requireCsrf],
+    },
+    async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
+
+      const params = RequestItemParamsSchema.safeParse(request.params);
+      if (!params.success) {
+        return reply.code(400).send({ error: 'Invalid request reference' });
+      }
+      const { sourceId, itemId } = params.data;
+      const viewer = authSession.user;
+
+      const source = opts.requestSources.get(sourceId);
+      if (
+        !source ||
+        !source.isConfigured() ||
+        !source.cancelRequest ||
+        !isVisible(opts.features, source.featureIds, viewer)
+      ) {
+        return reply.code(404).send({ error: 'Request not found' });
+      }
+
+      try {
+        let summary: RequestCancelSummary | void;
+        try {
+          summary = await source.cancelRequest({ viewer, itemId, log: request.log });
+        } finally {
+          // A group cancel can partly succeed before refusing, so always drop the cached data.
+          recentCache.invalidate();
+          if (opts.upstreamCaches) source.onCancelled?.(opts.upstreamCaches);
+        }
+        return { ok: true, ...summary };
+      } catch (err) {
+        if (err instanceof RequestCancelRefusal) {
+          if (err.status >= 500) {
+            request.log.warn(
+              { sourceId, code: err.code, err: redactLogError(err) },
+              'Failed to cancel request',
+            );
+          }
+          return reply
+            .code(err.status)
+            .send({ error: err.message, code: err.code, ...err.summary });
+        }
+        if (err instanceof MediaBackendRefusal) {
+          const status =
+            err.status === 400 || err.status === 403 || err.status === 404 || err.status === 409
+              ? err.status
+              : 502;
+          return reply.code(status).send({ error: err.message, code: err.code });
+        }
+        request.log.warn({ sourceId, err: redactLogError(err) }, 'Failed to cancel request');
+        return reply.code(502).send({ error: 'Unable to cancel request' });
+      }
     },
   );
 }

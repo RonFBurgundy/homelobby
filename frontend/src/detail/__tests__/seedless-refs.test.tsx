@@ -120,10 +120,14 @@ class MountedDetail {
   readonly onClose = vi.fn();
 
   constructor(ref: DetailRef) {
+    const entry = { ref, extras: {} };
     this.hostState = {
-      current: { ref, extras: {} },
+      current: entry,
+      stack: [entry],
       openDetail: vi.fn(),
       closeDetail: this.onClose,
+      closeAll: vi.fn(),
+      replaceDetail: vi.fn(),
     };
   }
 
@@ -138,7 +142,8 @@ class MountedDetail {
     if (fragment === null) {
       throw new Error('DetailHost resolved to null');
     }
-    const loaderEl = fragment.props.children as ReactElement<Record<string, unknown>>;
+    const providers = fragment.props.children as ReactElement<{ children: ReactElement<Record<string, unknown>> }>[];
+    const loaderEl = providers[0]!.props.children;
     const LoaderComponent = loaderEl.type as (props: Record<string, unknown>) => ReactElement;
 
     harness.states = this.states;
@@ -246,6 +251,8 @@ const REQUEST_ITEM: RecentRequestItem = {
   imageUrl: null,
   status: 'pending',
   requestedBy: 'alice',
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2026-01-01T00:00:00Z',
   group: null,
   book: null,

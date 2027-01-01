@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
+import type { DetailRef } from '../detail';
 import type { FeatureRequirement } from '../features/availability';
 import type { LibraryFormatsLookup } from '../hooks/useLibraryFormats';
 import type {
   AudiobookItem,
+  BookDiscoverItem,
   BookItem,
   BookRequestKind,
   BookSearchResult,
@@ -30,6 +32,8 @@ export interface SearchRenderContext {
   readonly onOpenAudiobook: (item: AudiobookItem) => void;
   readonly onOpenComic?: (series: ComicSeries) => void;
   readonly onOpenPodcast?: (podcast: PodcastSummary) => void;
+  readonly onOpenDiscoverBook?: (book: BookDiscoverItem, kind: BookRequestKind) => void;
+  readonly onOpenPerson?: (ref: DetailRef) => void;
   readonly onRequestBook: (book: BookSearchResult, kind: BookRequestKind) => Promise<void>;
   readonly requestingBookId: string | null;
   readonly requestedBookIds: ReadonlySet<string>;
@@ -56,6 +60,8 @@ export interface SearchProvider extends FeatureRequirement {
   readonly label: string;
   /** Filter chip this provider's results belong to, e.g. 'media', 'music', 'books'. */
   readonly domain: string;
+  /** library = items the server already has; catalogue = things to request. */
+  readonly kind?: 'library' | 'catalogue';
   /** Ascending render order. */
   readonly order: number;
   readonly isEnabled?: () => boolean;

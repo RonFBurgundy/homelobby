@@ -1,4 +1,5 @@
 import { AlertTriangle, ListChecks, XCircle } from 'lucide-react';
+import { CANCEL_RECORD_ONLY_NOTE } from '../cancelMessages';
 import type { RequestRowActionPayload } from '../targets';
 import type { TitleActionAdapter, TitleActionContext, TitleActionItem, TitleActionTarget } from '../types';
 
@@ -13,7 +14,7 @@ function isRequestRowPayload(value: unknown): value is RequestRowActionPayload {
 
 /**
  * My Requests row actions for sources without a richer target: edit seasons (when the source offers it),
- * report an issue (when the row is reportable) and cancel while pending. Order on the row comes from
+ * report an issue (when the row is reportable) and cancel (when the server allows it). Order on the row comes from
  * `RowActions`; availability comes only from the row's own data, never from the source's name.
  */
 export const requestRowAdapter: TitleActionAdapter = {
@@ -65,6 +66,8 @@ export const requestRowAdapter: TitleActionAdapter = {
         ariaLabel: 'Cancel',
         icon: XCircle,
         variant: 'danger',
+        confirm: true,
+        ...(payload.cancelRemovesRecordOnly ? { description: CANCEL_RECORD_ONLY_NOTE } : {}),
         busy: payload.cancelling,
         availability: { state: 'enabled' },
         surfaces: ['row-tools'],

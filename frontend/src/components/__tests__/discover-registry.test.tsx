@@ -1,7 +1,8 @@
+import { Newspaper as FakeIcon } from 'lucide-react';
 import { useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { DiscoverView } from '../views/DiscoverView';
+import { DiscoverWithTypeKeys } from '../../test/discoverKeys';
 import { FEATURE_IDS } from '@homelobby/shared';
 import {
   createDefaultDiscoverRegistry,
@@ -39,6 +40,7 @@ const fakeflix: DiscoverRowProvider = {
     {
       id: 'fakeflix',
       label: 'Fakeflix',
+      icon: FakeIcon,
       order: 60,
       recentScope: { domain: 'media', mediaType: 'movie' },
       searchPlaceholder: 'Search Fakeflix…',
@@ -55,7 +57,7 @@ function renderDiscover(
   initialFilter: string,
 ): string {
   return renderToStaticMarkup(
-    <DiscoverView
+    <DiscoverWithTypeKeys
       availableFeatures={ALL_FEATURES}
       active={false}
       isAdmin={false}
@@ -80,6 +82,7 @@ describe('Discover registry rules', () => {
     filters: filterIds.map((filterId, index) => ({
       id: filterId,
       label: filterId,
+      icon: FakeIcon,
       order: 100 - index,
       render: () => null,
     })),
@@ -111,7 +114,7 @@ describe('Discover registry rules', () => {
 });
 
 describe('Default Discover registry', () => {
-  it('registers the ten built-in providers in feed order', () => {
+  it('registers the eleven built-in providers in feed order', () => {
     expect(createDefaultDiscoverRegistry().providers().map((p) => p.id)).toEqual([
       'recent',
       'watchlist',
@@ -119,6 +122,7 @@ describe('Default Discover registry', () => {
       'seerr',
       'browse',
       'music',
+      'concerts',
       'books',
       'audiobooks',
       'comics',
@@ -136,10 +140,12 @@ describe('Default Discover registry', () => {
       ['music', 'Music'],
       ['books', 'Books'],
       ['audiobooks', 'Audiobooks'],
+      ['comics', 'Comics'],
+      ['podcasts', 'Podcasts'],
     ]);
     const html = renderDiscover(createDefaultDiscoverRegistry(), 'all');
-    const positions = ['>All<', '>Movies<', '>TV<', '>Music<', '>Books<', '>Audiobooks<'].map((label) =>
-      html.indexOf(label),
+    const positions = ['All', 'Movies', 'TV', 'Music', 'Books', 'Audiobooks', 'Comics', 'Podcasts'].map(
+      (label) => html.indexOf(`aria-label="${label}"`),
     );
     expect(positions.every((p) => p >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
@@ -163,7 +169,7 @@ describe('A fake second integration (fakeflix) with no core edits', () => {
 
     const all = renderDiscover(registry, 'all');
     expect(all).toContain('ROW:Fakeflix Originals');
-    expect(all).toContain('>Fakeflix<');
+    expect(all).toContain('aria-label="Fakeflix"');
     expect(all).not.toContain('BODY:');
 
     const filtered = renderDiscover(registry, 'fakeflix');
@@ -186,7 +192,7 @@ describe('A fake second integration (fakeflix) with no core edits', () => {
   it('shows the unified feed for a filter id nobody registered', () => {
     const html = renderDiscover(createDefaultDiscoverRegistry(), 'fakeflix');
     expect(html).not.toContain('BODY:');
-    expect(html).toContain('Search movies, TV, music &amp; books…');
+    expect(html).toContain('Search everything…');
   });
 
   it('round-trips #/discover/fakeflix only while registered', () => {
@@ -209,7 +215,7 @@ function renderWith(
   registry: DiscoverRegistry = createDefaultDiscoverRegistry(),
 ): string {
   return renderToStaticMarkup(
-    <DiscoverView
+    <DiscoverWithTypeKeys
       active={false}
       isAdmin={false}
       csrfToken={null}
@@ -241,7 +247,7 @@ describe('Feature-filtered Discover registry', () => {
     {
       name: 'music',
       available: featureSet(FEATURE_IDS.music),
-      providers: ['recent', 'music'],
+      providers: ['recent', 'music', 'concerts'],
       filters: ['music'],
     },
     {
@@ -268,7 +274,7 @@ describe('Feature-filtered Discover registry', () => {
     const view = filterDiscoverRegistry(createDefaultDiscoverRegistry(), available);
     expect(ids(view.providers())).toEqual(providers);
     expect(ids(view.filters())).toEqual(filters);
-    for (const hidden of ['movies', 'tv', 'music', 'books', 'audiobooks'].filter(
+    for (const hidden of ['movies', 'tv', 'music', 'concerts', 'books', 'audiobooks'].filter(
       (id) => !filters.includes(id),
     )) {
       expect(view.getFilter(hidden)).toBeUndefined();
@@ -302,8 +308,8 @@ describe('Feature-filtered Discover registry', () => {
     const withComics = filterDiscoverRegistry(source, featureSet('comics'));
     expect(ids(withComics.providers())).toContain('fake-comics');
     expect(ids(withComics.filters())).toContain('fake-comics');
-    expect(renderWith(featureSet(), 'all', source)).not.toContain('>Fake Comics<');
-    expect(renderWith(featureSet('comics'), 'all', source)).toContain('>Fake Comics<');
+    expect(renderWith(featureSet(), 'all', source)).not.toContain('aria-label="Fake Comics"');
+    expect(renderWith(featureSet('comics'), 'all', source)).toContain('aria-label="Fake Comics"');
     release();
   });
 
@@ -336,37 +342,37 @@ describe('DiscoverView by available features', () => {
     ['books and audiobooks', featureSet(FEATURE_IDS.books, FEATURE_IDS.audiobooks)],
   ])('renders with %s without throwing', (_name, available) => {
     expect(() => renderWith(available)).not.toThrow();
-    for (const filter of ['movies', 'tv', 'music', 'books', 'audiobooks']) {
+    for (const filter of ['movies', 'tv', 'music', 'concerts', 'books', 'audiobooks']) {
       expect(() => renderWith(available, filter)).not.toThrow();
     }
   });
 
   it('lists only the available chips and search topics', () => {
     const plexOnly = renderWith(featureSet());
-    expect(plexOnly).toContain('>All<');
+    expect(plexOnly).toContain('aria-label="All"');
     for (const label of ['Movies', 'TV', 'Music', 'Books', 'Audiobooks']) {
-      expect(plexOnly).not.toContain(`>${label}<`);
+      expect(plexOnly).not.toContain(`aria-label="${label}"`);
     }
-    expect(plexOnly).toContain('placeholder="Search…"');
+    expect(plexOnly).toContain('placeholder="Search everything…"');
     expect(plexOnly).not.toContain('Seerr');
 
     const music = renderWith(featureSet(FEATURE_IDS.music));
-    expect(music).toContain('>Music<');
-    expect(music).not.toContain('>Movies<');
-    expect(music).toContain('Search music…');
+    expect(music).toContain('aria-label="Music"');
+    expect(music).not.toContain('aria-label="Movies"');
+    expect(music).toContain('>Search music</label>');
 
     const books = renderWith(featureSet(FEATURE_IDS.books));
-    expect(books).toContain('>Books<');
-    expect(books).not.toContain('>Audiobooks<');
+    expect(books).toContain('aria-label="Books"');
+    expect(books).not.toContain('aria-label="Audiobooks"');
 
     const audiobooks = renderWith(featureSet(FEATURE_IDS.audiobooks));
-    expect(audiobooks).toContain('>Audiobooks<');
-    expect(audiobooks).not.toContain('>Books<');
-    expect(audiobooks).toContain('Search audiobooks…');
+    expect(audiobooks).toContain('aria-label="Audiobooks"');
+    expect(audiobooks).not.toContain('aria-label="Books"');
+    expect(audiobooks).toContain('>Search audiobooks</label>');
   });
 
   it('shows the unified feed for a filter whose service is missing', () => {
     const html = renderWith(featureSet(FEATURE_IDS.moviesTv), 'music');
-    expect(html).toContain('Search movies &amp; TV…');
+    expect(html).toContain('Search everything…');
   });
 });

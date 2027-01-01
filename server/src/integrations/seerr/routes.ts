@@ -46,6 +46,7 @@ import {
   threadedIssueProvider,
 } from '../../routes/shared.js';
 import type { MediaRequestProvider } from '../../providers/index.js';
+import { findViewerRequest } from '../../services/requests/viewerRequest.js';
 import { MediaBackendRefusal } from '../../services/mediaBackends/types.js';
 import { createSeerrMediaBackend } from '../../services/mediaBackends/sources/seerr.js';
 import { isNoCacheRequest } from '../../lib/swrCache.js';
@@ -296,6 +297,8 @@ export async function registerSeerrRoutes(
       preHandler: [requireAuth],
     },
     async (request, reply) => {
+      const authSession = requireSession(request, reply);
+      if (!authSession) return;
       const typeParsed = MediaRequestTypeSchema.safeParse(request.params.mediaType);
       const mediaId = parseRequestIdParam(request.params.id);
       if (!typeParsed.success || mediaId === null) {
@@ -307,7 +310,15 @@ export async function registerSeerrRoutes(
         if (!detail) {
           return reply.code(404).send({ error: 'Media not found' });
         }
-        return SeerrMediaDetailSchema.parse(await core.mediaAvailability.overlayDetail(detail));
+        const overlaid = await core.mediaAvailability.overlayDetail(detail);
+        const viewerRequest = await findViewerRequest(core.requestSources, {
+          domain: 'media',
+          viewer: authSession.user,
+          target: { mediaType: typeParsed.data, externalIds: [String(mediaId)] },
+          features: core.features,
+          log: request.log,
+        });
+        return SeerrMediaDetailSchema.parse({ ...overlaid, viewerRequest });
       } catch (err) {
         request.log.warn(
           { err: errorMessage(err), backend: media().id },

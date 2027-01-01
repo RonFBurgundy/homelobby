@@ -74,6 +74,8 @@ export interface RawSeerrMediaInfo {
   readonly status?: number;
   readonly status4k?: number;
   readonly seasons?: RawSeerrSeasonStatus[];
+  /** Only on a single title's payload; the entries carry no `media` of their own. */
+  readonly requests?: RawSeerrRequestItem[];
 }
 
 export interface RawSeerrResult {
@@ -164,10 +166,26 @@ export interface RawSeerrPersonPayload {
 
 export interface RawSeerrCreditEntry extends RawSeerrResult {
   readonly popularity?: number;
+  readonly character?: string | null;
+}
+
+export interface RawSeerrCrewEntry extends RawSeerrCreditEntry {
+  readonly job?: string;
+  readonly department?: string;
 }
 
 export interface RawSeerrCombinedCredits {
   readonly cast?: RawSeerrCreditEntry[];
+  readonly crew?: RawSeerrCrewEntry[];
+}
+
+export interface RawSeerrSearchPerson {
+  readonly id?: number;
+  readonly mediaType?: string;
+  readonly name?: string;
+  readonly profilePath?: string | null;
+  readonly knownForDepartment?: string | null;
+  readonly knownFor?: RawSeerrResult[];
 }
 
 export interface RawSeerrCollectionPayload {
@@ -261,6 +279,8 @@ export interface RawSeerrRequestMedia {
   readonly tmdbId?: number;
   readonly mediaType?: string;
   readonly status?: number;
+  /** Availability of the 4K target; a 4K request is judged by this one. */
+  readonly status4k?: number;
   readonly title?: string;
   readonly name?: string;
   readonly posterPath?: string | null;

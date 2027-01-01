@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { CreateEreaderDeviceRequestSchema } from '@homelobby/shared';
 import { Star } from 'lucide-react';
 import { Field, TextInput, ToggleRow } from '../../components/ui';
+import { clampList, clampText } from '../../lib';
 import { createEreaderDevice } from '../../services';
 import type { EreaderBookInfo } from '../adapters/books.adapter';
 import type { TitleActionContext } from '../types';
@@ -53,8 +54,8 @@ export async function submitAddAndSendEreader({
   const result = await ctx.ereaders.send(book.bookId, {
     format: book.format,
     deviceId: created.id,
-    title: book.title,
-    authors: [...book.authors],
+    title: clampText(book.title, 240),
+    authors: clampList(book.authors, 10, 120),
   });
   const message = `Sent "${book.title}" to ${result.sentTo} (${result.format.toUpperCase()}).`;
   ctx.toast.success(message);
@@ -94,8 +95,8 @@ export function EreaderSendPanel({
     const result = await ctx.ereaders.send(book.bookId, {
       format: book.format,
       deviceId,
-      title: book.title,
-      authors: [...book.authors],
+      title: clampText(book.title, 240),
+      authors: clampList(book.authors, 10, 120),
     });
     const message = `Sent "${book.title}" to ${result.sentTo} (${result.format.toUpperCase()}).`;
     ctx.toast.success(message);
@@ -175,7 +176,7 @@ export function EreaderSendPanel({
             How do I set up my Kindle or Kobo?
           </button>
 
-          <Field label="Device label">
+          <Field label="Device label" htmlFor={`${formId}-label`}>
             <TextInput
               id={`${formId}-label`}
               name="ereaderLabel"
@@ -188,7 +189,7 @@ export function EreaderSendPanel({
             />
           </Field>
 
-          <Field label="Send-to-Kindle / Device Email">
+          <Field label="Send-to-Kindle / Device Email" htmlFor={`${formId}-email`}>
             <TextInput
               id={`${formId}-email`}
               name="ereaderEmail"

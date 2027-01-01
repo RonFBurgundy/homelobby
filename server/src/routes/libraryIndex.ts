@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
+  type AuthUser,
   LibraryFormatsRequestSchema,
   LibraryFormatsResponseSchema,
   LibraryGenreItemsResponseSchema,
@@ -10,11 +11,16 @@ import {
   type LibraryItemResponse,
   libraryFormatItemsFromRequest,
 } from '@homelobby/shared';
+import type { FeatureGate } from '../services/features/visibility.js';
 import {
+  canSeeLibraryFormat,
+  type LibraryTitleSourceRegistry,
   type LibraryIndexService,
+  type ViewerLibraryLookup,
   type LibraryItemResolverRegistry,
 } from '../services/libraryIndex/index.js';
 import { createAuthPreHandlers } from '../security/sessions.js';
+import { resolveBookSeries } from './books.js';
 import { errorMessage } from './shared.js';
 
 const ExternalIdParamSchema = z.string().min(1).max(200).regex(/^[A-Za-z0-9_.-]+$/);
@@ -24,6 +30,9 @@ export interface LibraryIndexRoutesOptions {
   readonly db: Database.Database;
   readonly libraryIndex: LibraryIndexService;
   readonly itemResolvers: LibraryItemResolverRegistry;
+  readonly sources: LibraryTitleSourceRegistry;
+  readonly lookupLibrary: ViewerLibraryLookup;
+  readonly features?: FeatureGate;
   readonly sessionSecret?: string;
 }
 
@@ -45,7 +54,9 @@ export async function registerLibraryIndexRoutes(
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid request body' });
       }
-      return LibraryFormatsResponseSchema.parse(opts.libraryIndex.lookup(libraryFormatItemsFromRequest(parsed.data)));
+      return LibraryFormatsResponseSchema.parse(
+        opts.lookupLibrary(libraryFormatItemsFromRequest(parsed.data), request.authSession?.user),
+      );
     },
   );
 
@@ -55,7 +66,14 @@ export async function registerLibraryIndexRoutes(
       preHandler: [requireAuth],
       config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
     },
-    async () => LibraryGenresResponseSchema.parse({ genres: opts.libraryIndex.listGenres() }),
+    async (request) => {
+      const user = request.authSession?.user;
+      return LibraryGenresResponseSchema.parse({
+        genres: opts.libraryIndex
+          .listGenres()
+          .filter((g) => canSeeLibraryFormat(opts.sources, opts.features, g.format, user)),
+      });
+    },
   );
 
   app.get<{ Params: { genre: string } }>(
@@ -72,7 +90,11 @@ export async function registerLibraryIndexRoutes(
       const genre = parsed.data;
       return LibraryGenreItemsResponseSchema.parse({
         genre,
-        items: opts.libraryIndex.itemsForGenre(genre),
+        items: opts.libraryIndex
+          .itemsForGenre(genre)
+          .filter((item) =>
+            canSeeLibraryFormat(opts.sources, opts.features, item.format, request.authSession?.user),
+          ),
       });
     },
   );
@@ -111,26 +133,42 @@ export async function registerLibraryIndexRoutes(
         if (!resolved) {
           return reply.code(404).send({ error: 'Library item not found' });
         }
-        return LibraryItemResponseSchema.parse(enrichLibraryItem(resolved, opts.libraryIndex));
+        return LibraryItemResponseSchema.parse(enrichLibraryItem(resolved, opts.libraryIndex, opts.lookupLibrary, request.authSession?.user));
       },
     );
   }
 }
 
-/** Adds cross-format availability (other formats only), matching the list routes. */
+/** Adds cross-format availability (other formats only) and ebook series, matching the list routes. */
 function enrichLibraryItem(
   resolved: LibraryItemResponse,
   libraryIndex: LibraryIndexService,
+  lookupLibrary: ViewerLibraryLookup,
+  user: AuthUser | undefined,
 ): LibraryItemResponse {
   const { item } = resolved;
-  const formats = libraryIndex.lookup([{ title: item.title, authors: item.authors }]);
+  const formats = lookupLibrary([{ title: item.title, authors: item.authors }], user);
   const libraryMatches = (formats.itemMatches[0] ?? []).filter((m) => m.format !== resolved.format);
   if (resolved.format === 'comic') {
     return { ...resolved, item: { ...resolved.item, libraryMatches } };
   }
   const present = (formats.itemResults[0] ?? []).includes(resolved.format === 'ebook' ? 'audiobook' : 'ebook');
   if (resolved.format === 'ebook') {
-    return { ...resolved, item: { ...resolved.item, hasAudiobook: present, libraryMatches } };
+    const { seriesName, seriesPosition } = resolveBookSeries(
+      resolved.item.seriesName,
+      resolved.item.seriesPosition,
+      libraryIndex.seriesByExternalId(resolved.sourceId).get(String(resolved.item.id)),
+    );
+    return {
+      ...resolved,
+      item: {
+        ...resolved.item,
+        ...(seriesName !== undefined ? { seriesName } : {}),
+        ...(seriesPosition !== undefined ? { seriesPosition } : {}),
+        hasAudiobook: present,
+        libraryMatches,
+      },
+    };
   }
   return { ...resolved, item: { ...resolved.item, hasEbook: present, libraryMatches } };
 }

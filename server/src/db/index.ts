@@ -6,6 +6,7 @@ import {
   DEFAULT_USER_PREFERENCES,
   DiscoverLayoutRowPrefSchema,
   UserPreferencesSchema,
+  type AdminActivityUser,
   type AuthUser,
   type DiscoverLayoutRowPref,
   type UserPreferences,
@@ -481,6 +482,29 @@ export function listUsers(db: Database.Database): AuthUser[] {
     )
     .all();
   return rows.map(mapUserRow);
+}
+
+interface AdminActivityUserRow {
+  readonly id: number;
+  readonly username: string;
+  readonly thumb: string | null;
+  readonly role: UserRole;
+  readonly last_login_at: string | null;
+}
+
+export function listUsersForActivity(db: Database.Database): AdminActivityUser[] {
+  const rows = db
+    .prepare<[], AdminActivityUserRow>(
+      'SELECT id, username, thumb, role, last_login_at FROM users ORDER BY username COLLATE NOCASE ASC',
+    )
+    .all();
+  return rows.map((row) => ({
+    id: row.id,
+    username: row.username,
+    thumb: row.thumb,
+    role: row.role,
+    lastLoginAt: row.last_login_at,
+  }));
 }
 
 export function listPlexUsernamesMap(db: Database.Database): Map<string, string> {

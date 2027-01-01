@@ -56,7 +56,7 @@ const SAMPLE_SAVED_ITEMS: readonly SavedItem[] = [
 describe('SavedAudiobooksGrid', () => {
   it('renders empty state when no saved items exist', () => {
     const html = renderToStaticMarkup(
-      <SavedAudiobooksGrid items={[]} />,
+      <SavedAudiobooksGrid items={[]} onOpen={vi.fn()} />,
     );
     expect(html).toContain('Nothing saved yet.');
   });
@@ -72,7 +72,7 @@ describe('SavedAudiobooksGrid', () => {
           skipFetch
           initialSavedItems={SAMPLE_SAVED_ITEMS}
         >
-          <SavedAudiobooksGrid items={SAMPLE_SAVED_ITEMS} />
+          <SavedAudiobooksGrid items={SAMPLE_SAVED_ITEMS} onOpen={vi.fn()} />
         </TitleActionsProvider>
       </FeaturesProvider>,
     );

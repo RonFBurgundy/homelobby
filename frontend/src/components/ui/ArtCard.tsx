@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { useInViewOnce } from '../../hooks';
 import { useDensity } from './density';
+import { ArtStatusContext } from './StatusLed';
 
 export type ArtCardAspect = 'poster' | 'square' | 'book';
 
@@ -95,7 +96,7 @@ export function ArtCard({
             data-art-zone="status"
             className="pointer-events-none absolute right-1.5 top-1.5 z-20 flex items-center"
           >
-            {status}
+            <ArtStatusContext.Provider value={true}>{status}</ArtStatusContext.Provider>
           </div>
         ) : null}
       </div>

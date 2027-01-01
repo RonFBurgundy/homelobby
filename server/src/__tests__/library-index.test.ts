@@ -588,6 +588,81 @@ describe('real source adapters', () => {
   });
 });
 
+describe('artist lookups', () => {
+  async function artistService() {
+    const db = openDatabase(':memory:');
+    const service = createLibraryIndexService({
+      db,
+      // A second, made-up music integration needs nothing but the `music` format.
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('navidrome', 'music', () => [
+          t('n1', 'Abbey Road', ['The Beatles']),
+          t('n2', 'Revolver', ['The Beatles']),
+        ]),
+        fakeSource('fakemusic', 'music', () => [t('f1', 'Kind of Blue', ['Miles Davis'])]),
+        fakeSource('calibre-web', 'ebook', () => [t('b1', 'Some Novel', ['Ann Author'])]),
+      ]),
+      logger: silent,
+    });
+    await service.refresh();
+    return { db, service };
+  }
+
+  it('matches an artist by any of their albums, in either name order and any case', async () => {
+    const { db, service } = await artistService();
+    const res = service.lookup([
+      { title: 'The Beatles', kind: 'artist' },
+      { title: 'Beatles, The', kind: 'artist' },
+      { title: 'MILES  DAVIS', kind: 'artist' },
+      { title: 'Abbey Road', authors: ['Beatles, The'] },
+    ]);
+    expect(res.itemResults).toEqual([['music'], ['music'], ['music'], ['music']]);
+    // One match per source is enough to say "owned", however many albums there are.
+    expect(res.itemMatches[0]).toEqual([
+      { format: 'music', sourceId: 'navidrome', externalId: 'n1', title: 'Abbey Road' },
+    ]);
+    expect(res.itemMatches[2]?.[0]?.sourceId).toBe('fakemusic');
+    db.close();
+  });
+
+  it('tells apart artists whose names differ only outside the Latin alphabet', async () => {
+    const db = openDatabase(':memory:');
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('navidrome', 'music', () => [
+          t('n1', 'First Set', ['DJ 佐藤']),
+          t('n2', 'Second Set', ['DJ 田中']),
+        ]),
+      ]),
+      logger: silent,
+    });
+    await service.refresh();
+    const res = service.lookup([
+      { title: 'DJ 田中', kind: 'artist' },
+      { title: 'DJ 鈴木', kind: 'artist' },
+      { title: 'DJ', kind: 'artist' },
+    ]);
+    expect(res.itemResults).toEqual([['music'], [], []]);
+    expect(res.itemMatches[0]?.map((m) => m.externalId)).toEqual(['n2']);
+    db.close();
+  });
+
+  it('does not match unknown artists, album titles or authors of other formats', async () => {
+    const { db, service } = await artistService();
+    const res = service.lookup([
+      { title: 'The Rolling Stones', kind: 'artist' },
+      { title: 'Abbey Road', kind: 'artist' },
+      { title: 'Ann Author', kind: 'artist' },
+      { title: '!!!', kind: 'artist' },
+      { title: 'The Beatles' },
+    ]);
+    expect(res.itemResults).toEqual([[], [], [], [], []]);
+    expect(res.results).toEqual({ 'The Beatles': [] });
+    db.close();
+  });
+});
+
 describe('POST /api/library/formats', () => {
   let app: FastifyInstance | undefined;
   let db: Database.Database | undefined;
@@ -633,6 +708,20 @@ describe('POST /api/library/formats', () => {
     });
     return { app, cookie: `${SESSION_COOKIE_NAME}=${session.rawToken}` };
   }
+
+  it('accepts artist entries and rejects an unknown kind', async () => {
+    const { app: server, cookie } = await setup([
+      fakeSource('fakemusic', 'music', () => [t('n1', 'Abbey Road', ['The Beatles'])]),
+    ], true);
+    const post = (payload: object) =>
+      server.inject({ method: 'POST', url: '/api/library/formats', headers: { cookie }, payload });
+    await vi.waitFor(async () => {
+      const res = await post({ items: [{ title: 'Beatles, The', kind: 'artist' }] });
+      expect(res.statusCode).toBe(200);
+      expect(res.json<{ itemResults: string[][] }>().itemResults).toEqual([['music']]);
+    });
+    expect((await post({ items: [{ title: 'x', kind: 'composer' }] })).statusCode).toBe(400);
+  });
 
   it('refreshes only the request format when a book request reconciles to available', async () => {
     const config = loadConfig({

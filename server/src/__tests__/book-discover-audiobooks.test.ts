@@ -58,7 +58,7 @@ describe('Hardcover audiobook discover rows', () => {
     const { client, fetchMock, bodies } = setup('ok');
     const res = await client.getDiscoverRows();
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
     expect(bodies.filter((b) => b.includes('reading_format_id'))).toHaveLength(1);
     expect(res.provider).toBe('hardcover');
     expect(res.rows).toHaveLength(4);

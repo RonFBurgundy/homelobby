@@ -11,9 +11,9 @@ DELETE /api/admin/services/:id
 DELETE /api/admin/theme
 DELETE /api/admin/upgrades/donations/:id
 DELETE /api/admin/upgrades/goals/:id
-DELETE /api/books/bookmarks/:bookId
 DELETE /api/books/ereaders/:id
 DELETE /api/requests/books/:id
+DELETE /api/requests/item/:sourceId/:itemId
 DELETE /api/requests/media/requests/:id
 DELETE /api/requests/music/concerts/saved/:eventId
 DELETE /api/requests/music/mixes/:id
@@ -43,6 +43,11 @@ GET /api/account/trackseerr/notifications/inbox
 GET /api/account/trackseerr/notifications/prefs
 GET /api/account/trackseerr/notifications/unread-count
 GET /api/account/trackseerr/scrobbles
+GET /api/activity/me
+GET /api/activity/me/setup
+GET /api/admin/activity
+GET /api/admin/activity/setup
+GET /api/admin/activity/users
 GET /api/admin/announcements
 GET /api/admin/auth-providers/oidc
 GET /api/admin/book-routing
@@ -54,6 +59,9 @@ GET /api/admin/notifications/defaults
 GET /api/admin/onboarding
 GET /api/admin/quotas
 GET /api/admin/services
+GET /api/admin/stats/users/:id
+GET /api/admin/stats/users/:id/history
+GET /api/admin/stats/users/:id/summary
 GET /api/admin/upgrades
 GET /api/admin/users/directory
 GET /api/admin/users/totp
@@ -98,7 +106,10 @@ GET /api/music-library/:sourceId/artists/:artistId
 GET /api/music-library/:sourceId/cover/:coverId
 GET /api/music-library/albums
 GET /api/music-library/artists
+GET /api/music/taste/genres/search
 GET /api/onboarding/cards
+GET /api/people/:sourceId/:id
+GET /api/people/search
 GET /api/podcasts
 GET /api/podcasts/:sourceId/:podcastId
 GET /api/podcasts/:sourceId/:podcastId/cover
@@ -106,6 +117,7 @@ GET /api/podcasts/:sourceId/:podcastId/episodes/:episodeId/download
 GET /api/podcasts/recent-episodes
 GET /api/requests/books
 GET /api/requests/books/cover
+GET /api/requests/books/detail
 GET /api/requests/books/discover
 GET /api/requests/books/issues
 GET /api/requests/books/search
@@ -207,7 +219,6 @@ POST /api/auth/plex/pin
 POST /api/auth/plex/poll
 POST /api/banners/:id/dismiss
 POST /api/books/:id/send
-POST /api/books/bookmarks
 POST /api/books/ereaders
 POST /api/hooks/:integration
 POST /api/issues/:provider

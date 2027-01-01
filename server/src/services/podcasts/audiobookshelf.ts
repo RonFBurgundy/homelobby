@@ -26,6 +26,7 @@ function toSummary(sourceId: string, podcast: AbsPodcastSummary): PodcastSummary
 }
 
 function toEpisode(sourceId: string, podcastId: string, episode: AbsPodcastEpisode): PodcastEpisode {
+  const downloadParams = new URLSearchParams({ title: episode.title });
   return {
     id: episode.id,
     title: episode.title,
@@ -35,7 +36,7 @@ function toEpisode(sourceId: string, podcastId: string, episode: AbsPodcastEpiso
     sizeBytes: episode.sizeBytes,
     season: episode.season,
     episode: episode.episode,
-    downloadUrl: `${routeBase(sourceId, podcastId)}/episodes/${encodeURIComponent(episode.id)}/download`,
+    downloadUrl: `${routeBase(sourceId, podcastId)}/episodes/${encodeURIComponent(episode.id)}/download?${downloadParams.toString()}`,
   };
 }
 
@@ -58,6 +59,7 @@ export function createAudiobookshelfPodcastSource(client: AudiobookshelfClient):
         sourceId,
         podcastId: row.podcastId,
         podcastTitle: row.podcastTitle,
+        genres: row.genres,
         coverUrl: `${routeBase(sourceId, row.podcastId)}/cover`,
       }));
     },

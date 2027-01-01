@@ -21,6 +21,7 @@ import {
   FEATURE_IDS,
   HealthResponseSchema,
   type HealthResponse,
+  SAVED_ITEM_KINDS,
 } from '@homelobby/shared';
 import { createPrettyStream } from './logging/prettyStream.js';
 import { registerRequestLog } from './logging/requestLog.js';
@@ -57,6 +58,8 @@ import {
   createComicItemResolver,
   createComicTitleSource,
   createMusicLibraryTitleSource,
+  canSeeLibraryFormat,
+  createViewerLibraryLookup,
   createPodcastTitleSources,
   createLibraryIndexService,
   createLibraryItemResolverRegistry,
@@ -114,6 +117,7 @@ import { registerNotificationDefaultsRoutes } from './routes/notificationDefault
 import { registerQuotaSettingsRoutes } from './routes/quotaSettings.js';
 import { registerBookRoutingRoutes } from './routes/bookRouting.js';
 import { createBookRoutingSettings } from './services/bookFulfilment/index.js';
+import { createBookCancellation } from './services/requests/bookCancel.js';
 import { registerGeneralSettingsRoutes } from './routes/generalSettings.js';
 import { createGeneralSettings } from './services/generalSettings.js';
 import { registerConnectionsRoutes } from './routes/connections.js';
@@ -138,7 +142,30 @@ import { registerThemeRoutes } from './routes/theme.js';
 import { registerBrandingRoutes } from './routes/branding.js';
 import { createBrandingAssets } from './services/brandingAssets.js';
 import { registerRecommendationsRoutes } from './routes/recommendations.js';
+import { registerActivityRoutes } from './routes/activity.js';
+import { registerPeopleRoutes } from './routes/people.js';
 import { registerStatsRoutes } from './routes/stats.js';
+import {
+  createPeopleService,
+  type PersonSource,
+  type PersonSourceRegistry,
+} from './services/people/index.js';
+import {
+  createActivityService,
+  createActivitySourceRegistry,
+  createLocalActivitySource,
+  createRequestActivitySource,
+  createWatchActivitySource,
+  type ActivitySource,
+} from './services/activity/index.js';
+import {
+  createLinkedAccountsSetupSource,
+  createLocalSetupSource,
+  createOnboardingSetupSource,
+  createSetupService,
+  createSetupSourceRegistry,
+  type SetupSource,
+} from './services/setup/index.js';
 import {
   createRecommendationsService,
   type CandidateSourceRegistry,
@@ -327,6 +354,14 @@ export interface BuildAppOptions {
   readonly extraUserDirectoryAdapters?: readonly UserDirectoryAdapter[];
   /** Extra banner sources registered after the built-in announcements and Uptime Kuma ones (tests). */
   readonly extraBannerSources?: readonly BannerSource[];
+  /** Extra activity sources registered after the built-in local, request, and watch ones (tests). */
+  readonly extraActivitySources?: readonly ActivitySource[];
+  /** Override the person source registry (tests register extra sources). */
+  readonly personSources?: PersonSourceRegistry;
+  /** Extra person sources registered after the built-in integration adapters (tests). */
+  readonly extraPersonSources?: readonly PersonSource[];
+  /** Extra setup sources registered after the built-in onboarding, linked-accounts, and local ones (tests). */
+  readonly extraSetupSources?: readonly SetupSource[];
   /** Extra title-link adapters registered after the built-in ones (tests register fakes). */
   readonly extraTitleLinkAdapters?: readonly TitleLinkAdapter[];
   /** fetch used by the Uptime Kuma banner source (tests inject one so nothing leaves the process). */
@@ -353,6 +388,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   const app = Fastify({
     trustProxy: config.trustProxy,
+    // People ids are encoded names and may be 300 characters; the router's default cap is 100.
+    routerOptions: { maxParamLength: 300 },
     logController: new LogController({ disableRequestLogging: true }),
     logger:
       options.logger === false
@@ -654,6 +691,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       watchlistSources: options.watchlistSources,
       watchlistImports: options.watchlistImports,
       onboarding: options.onboardingRegistry,
+      personSources: options.personSources,
     },
   });
   const { registries } = capabilities;
@@ -722,10 +760,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     },
   });
   // Saved item ids for multi-source kinds are source-qualified (`<sourceId>:<seriesId>` for
-  // comics, `<sourceId>:<podcastId>` for podcasts); ebooks keep their existing bookmark feature.
+  // comics, `<sourceId>:<podcastId>` for podcasts); books use the plain library book id.
   const collect = createCollectService({
     db,
-    kinds: options.collectKinds ?? ['audiobook', 'comic', 'podcast'],
+    kinds: options.collectKinds ?? SAVED_ITEM_KINDS,
+    log: app.log,
   });
   featureService = features;
   const coreFetches: Readonly<Record<string, typeof fetch | undefined>> = {
@@ -746,7 +785,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     logger: app.log,
     bookReconciler,
+    bookCancellation: createBookCancellation({
+      db,
+      backends: registries.bookFulfilment,
+      logger: app.log,
+    }),
     libraryIndex,
+    bookMetadata: providers.bookMetadata,
     notifications: notificationService,
     requestSources: registries.requestSources,
     bookFulfilment: registries.bookFulfilment,
@@ -931,6 +976,52 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   for (const source of options.extraBannerSources ?? []) banners.register(source);
   await registerBannerRoutes(app, { db, banners, sessionSecret: config.sessionSecret });
 
+  const onboardingService = createOnboardingService({
+    registry: registries.onboarding,
+    db,
+    providers: {
+      ...(providers.musicRequests ? { trackseerr: providers.musicRequests } : {}),
+      ...(providers.bookLibrary ? { bookLibrary: providers.bookLibrary } : {}),
+    },
+    log: app.log,
+    features,
+    ...(options.onboardingCacheTtlMs !== undefined ? { cacheTtlMs: options.onboardingCacheTtlMs } : {}),
+  });
+
+  const activityRegistry = createActivitySourceRegistry();
+  activityRegistry.register(createLocalActivitySource({ db }));
+  activityRegistry.register(
+    createRequestActivitySource({
+      requestSources: registries.requestSources,
+      features,
+      log: app.log,
+    }),
+  );
+  activityRegistry.register(
+    createWatchActivitySource({ personalStats: registries.personalStats }),
+  );
+  for (const source of options.extraActivitySources ?? []) {
+    activityRegistry.register(source);
+  }
+  const activity = createActivityService({ registry: activityRegistry, log: app.log });
+
+  const setupRegistry = createSetupSourceRegistry();
+  setupRegistry.register(createOnboardingSetupSource({ onboarding: onboardingService }));
+  setupRegistry.register(createLinkedAccountsSetupSource({ db }));
+  setupRegistry.register(createLocalSetupSource({ db, features }));
+  for (const source of options.extraSetupSources ?? []) {
+    setupRegistry.register(source);
+  }
+  const setup = createSetupService({ registry: setupRegistry, log: app.log });
+
+  await registerActivityRoutes(app, { db, activity, setup, sessionSecret: config.sessionSecret });
+
+  for (const source of options.extraPersonSources ?? []) {
+    registries.personSources.register(source);
+  }
+  const people = createPeopleService({ registry: registries.personSources, log: app.log, features });
+  await registerPeopleRoutes(app, { db, people, sessionSecret: config.sessionSecret });
+
   await registerStatsRoutes(app, {
     db,
     stats: createPersonalStatsProvider(registries.personalStats),
@@ -943,10 +1034,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     sessionSecret: config.sessionSecret,
   });
   await registerUpgradesRoutes(app, { db, sessionSecret: config.sessionSecret });
+  const lookupLibrary = createViewerLibraryLookup(libraryIndex, registries.libraryTitleSources, features);
   await registerBooksRoutes(app, {
     db,
     sources: registries.ebookLibrarySources,
     libraryIndex,
+    lookupLibrary,
     smtpMailer,
     sessionSecret: config.sessionSecret,
     caches: upstreamCaches,
@@ -1043,6 +1136,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     db,
     libraryIndex,
     itemResolvers,
+    sources: registries.libraryTitleSources,
+    lookupLibrary,
+    features,
     sessionSecret: config.sessionSecret,
   });
   await registerTitleLinksRoutes(app, {
@@ -1065,6 +1161,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerMusicTasteRoutes(app, {
     db,
     service: createMusicTasteService({ sources: registries.musicTaste, logger: app.log }),
+    libraryGenres: (user) =>
+      libraryIndex
+        .listGenres()
+        .filter(
+          (genre) =>
+            genre.format === 'music' &&
+            canSeeLibraryFormat(registries.libraryTitleSources, features, genre.format, user),
+        )
+        .map((genre) => genre.name),
     sessionSecret: config.sessionSecret,
   });
   await registerComicsRoutes(app, { db, sources: registries.comicSources, sessionSecret: config.sessionSecret });
@@ -1077,7 +1182,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerAudiobooksRoutes(app, {
     db,
     sources: registries.audiobookLibrarySources,
-    libraryIndex,
+    lookupLibrary,
     sessionSecret: config.sessionSecret,
   });
   await registerRequestsRoutes(app, {
@@ -1086,6 +1191,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     features,
     sessionSecret: config.sessionSecret,
     recentCache: upstreamCaches.recentRequests,
+    upstreamCaches,
   });
   await registerIntegrationRoutes(app, descriptors, { clients: instances.clients, core }, {
     guards: createAuthPreHandlers(db, config.sessionSecret),
@@ -1113,17 +1219,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerOnboardingRoutes(app, {
     db,
     registry: registries.onboarding,
-    onboarding: createOnboardingService({
-      registry: registries.onboarding,
-      db,
-      providers: {
-        ...(providers.musicRequests ? { trackseerr: providers.musicRequests } : {}),
-        ...(providers.bookLibrary ? { bookLibrary: providers.bookLibrary } : {}),
-      },
-      log: app.log,
-      features,
-      ...(options.onboardingCacheTtlMs !== undefined ? { cacheTtlMs: options.onboardingCacheTtlMs } : {}),
-    }),
+    onboarding: onboardingService,
     sessionSecret: config.sessionSecret,
   });
   await registerAccountRoutes(app, {

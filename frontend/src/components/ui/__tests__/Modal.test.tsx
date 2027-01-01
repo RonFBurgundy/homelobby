@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ConfirmDialogFooter } from '../ConfirmDialog';
-import { ModalFrame } from '../Modal';
+import { ModalCoverContext, ModalFrame } from '../Modal';
 import {
   isTopModal,
   lockScroll,
@@ -34,21 +34,23 @@ describe('modal stack', () => {
     expect(shouldCloseOnEscape('Escape', a, true)).toBe(true);
   });
 
-  it('ignores Escape when not dismissible and unregisters cleanly', () => {
+  it('ignores Escape when not dismissible or covered and unregisters cleanly', () => {
     const a = Symbol('a');
     const off = registerModal(a);
     expect(shouldCloseOnEscape('Escape', a, false)).toBe(false);
+    expect(shouldCloseOnEscape('Escape', a, true, true)).toBe(false);
     off();
     expect(openModalCount()).toBe(0);
   });
 });
 
 describe('backdrop dismissal', () => {
-  it('closes only when the scrim itself is the target', () => {
+  it('closes only when the scrim itself is the target and not covered', () => {
     const scrim = {};
     expect(shouldCloseOnBackdrop(scrim, scrim, true)).toBe(true);
     expect(shouldCloseOnBackdrop({}, scrim, true)).toBe(false);
     expect(shouldCloseOnBackdrop(scrim, scrim, false)).toBe(false);
+    expect(shouldCloseOnBackdrop(scrim, scrim, true, true)).toBe(false);
   });
 });
 
@@ -104,6 +106,20 @@ describe('ModalFrame', () => {
       </ModalFrame>,
     );
     expect(locked).not.toContain('aria-label="Close"');
+  });
+
+  it('renders hidden, inert, aria-hidden and without a scrim when covered via ModalCoverContext', () => {
+    const html = renderToStaticMarkup(
+      <ModalCoverContext.Provider value={true}>
+        <ModalFrame titleId="t" title="Covered" onClose={vi.fn()}>
+          <p>body</p>
+        </ModalFrame>
+      </ModalCoverContext.Provider>,
+    );
+    expect(html).toContain('hidden=""');
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain('inert=""');
+    expect(html).not.toContain('bg-scrim/80');
   });
 });
 

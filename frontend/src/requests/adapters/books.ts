@@ -11,6 +11,7 @@ import { deleteBookRequestById, fetchBookRequests } from '../../services';
 import { REQUEST_PAGE_SIZE } from '../../components/views/requests/requestPaging';
 import { bookDownloadView } from '../../components/views/requests/bookDownload';
 import { buildBookReport } from '../../components/views/issues/issuesRegistry';
+import { toExistingRequest } from '../existingRequest';
 import { usePagedSource, type SliceFetcher } from '../usePagedSource';
 import type { RequestUiAdapter, RequestUiContext, RequestUiSource, UnifiedRequestItem } from '../types';
 
@@ -51,7 +52,8 @@ function useBooksRequestItems(ctx: RequestUiContext): RequestUiSource {
         sortTime: Date.parse(r.createdAt) || 0,
         requestedBy: r.requestedBy ?? r.username ?? null,
         ...(r.requestedByViewer !== undefined ? { requestedByViewer: r.requestedByViewer } : {}),
-        canCancel: r.status === 'pending',
+        canCancel: r.canCancel,
+        cancelRemovesRecordOnly: r.cancelRemovesRecordOnly,
         detailRef: discoverBookRef(
           {
             id: r.externalId ?? `request-${r.id}`,
@@ -65,10 +67,38 @@ function useBooksRequestItems(ctx: RequestUiContext): RequestUiSource {
             seriesName: null,
             seriesPosition: null,
             provider: 'openlibrary',
+            genres: [],
           },
           r.kind,
         ),
-        onCancel: () => runCancel(key, () => deleteBookRequestById(r.id, csrfToken ?? '')),
+        existingRequest: toExistingRequest({
+          id: `book:${r.id}`,
+          sourceId: 'books',
+          domain: 'books',
+          mediaType: r.kind === 'audiobook' ? 'audiobook' : 'book',
+          externalId: r.externalId ?? r.isbn ?? String(r.id),
+          title: r.title,
+          imageUrl: r.coverUrl,
+          status: mapBookStatus(r),
+          requestedBy: r.requestedBy ?? r.username ?? null,
+          ...(r.requestedByViewer !== undefined ? { requestedByViewer: r.requestedByViewer } : {}),
+          canCancel: r.canCancel,
+          cancelRemovesRecordOnly: r.cancelRemovesRecordOnly,
+          createdAt: r.createdAt,
+          book: {
+            requestId: r.id,
+            kind: r.kind,
+            authors: [...r.authors],
+            publishYear: r.publishYear,
+            isbn: r.isbn,
+          },
+        }),
+        onCancel: () =>
+          runCancel(
+            key,
+            () => deleteBookRequestById(r.id, csrfToken ?? ''),
+            r.cancelRemovesRecordOnly,
+          ),
         issueTarget: buildBookReport(
           r.kind === 'audiobook' ? 'audiobook' : 'book',
           `request:${r.externalId ?? r.id}`,

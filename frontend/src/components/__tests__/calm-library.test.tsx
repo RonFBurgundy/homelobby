@@ -38,10 +38,6 @@ function sampleBooksState(over: Partial<UseBooksResult> = {}): UseBooksResult {
     query: '',
     setQuery: vi.fn(),
     configured: true,
-    bookmarks: [],
-    bookmarkedIds: new Set(),
-    toggleBookmark: vi.fn(async () => undefined),
-    removeBookmarkById: vi.fn(async () => undefined),
     downloads: [],
     ereaderDevices: [],
     ereaderMutating: false,
@@ -89,14 +85,12 @@ describe('calm-library: library views and SeriesGapsList', () => {
     expect(html).toContain('Unable to reach library');
   });
 
-  it('MusicLibraryView uses TabStrip and places OnboardingBanner inside the scroll body', () => {
+  it('MusicLibraryView keeps its modes behind the eye, above the scroll body', () => {
     const html = renderToStaticMarkup(<MusicLibraryView />);
-    expect(html).toContain('role="tablist"');
-    expect(html).toContain('aria-label="Music library view"');
-    const toolbarIdx = html.indexOf('aria-label="Music library view"');
-    const scrollerIdx = html.indexOf('overflow-y-auto');
+    expect(html).not.toContain('role="tablist"');
+    const toolbarIdx = html.indexOf('aria-label="View options"');
     expect(toolbarIdx).toBeGreaterThan(-1);
-    expect(scrollerIdx).toBeGreaterThan(toolbarIdx);
+    expect(html.indexOf('overflow-y-auto')).toBeGreaterThan(toolbarIdx);
   });
 
   it('SeriesGapsList omits inline loadError and checking banners when series are already shown', () => {
@@ -180,13 +174,38 @@ describe('calm-library: StatusView, StatsView, UpgradesView, GuidesView, LoginVi
       configured: false,
       reason: 'Not configured',
     };
+    const baseProps = {
+      loading: false,
+      refreshing: false,
+      onRefresh: vi.fn(async () => undefined),
+      isAdmin: false,
+      statsAvailable: true,
+      viewing: 1,
+      users: [],
+      onViewingChange: vi.fn(),
+      activity: {
+        data: null,
+        loading: false,
+        error: null,
+        refresh: vi.fn(async () => undefined),
+      },
+      summary: {
+        data: null,
+        loading: false,
+        error: null,
+        refresh: vi.fn(async () => undefined),
+      },
+      filters: {},
+      onFiltersChange: vi.fn(),
+      target: null,
+    };
     const withData = renderToStaticMarkup(
-      <StatsView stats={stats} loading={false} refreshing={false} error="Refresh failed" onRefresh={vi.fn()} />,
+      <StatsView {...baseProps} stats={stats} error="Refresh failed" />,
     );
     expect(withData).not.toContain('Refresh failed');
 
     const initial = renderToStaticMarkup(
-      <StatsView stats={null} loading={false} refreshing={false} error="Initial failed" onRefresh={vi.fn()} />,
+      <StatsView {...baseProps} stats={null} error="Initial failed" />,
     );
     expect(initial).toContain('role="alert"');
     expect(initial).toContain('Initial failed');

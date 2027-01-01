@@ -2,6 +2,7 @@ import {
   HistoryImportBatchResponseSchema,
   HistoryImportProgressSchema,
   HistoryImportSourcesResponseSchema,
+  MusicGenreSearchResponseSchema,
   MusicTasteSourcesResponseSchema,
   StartHistoryImportResponseSchema,
   TasteFeedbackResponseSchema,
@@ -57,6 +58,18 @@ export async function fetchTasteMapTimeline(
 export async function fetchTasteSettings(fetchImpl: typeof fetch = fetch): Promise<TasteSettings> {
   const data = await requestJson('/api/taste/settings', { method: 'GET' }, fetchImpl);
   return TasteSettingsSchema.parse(data);
+}
+
+export async function searchTasteGenres(
+  q: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
+  const data = await requestJson(
+    `/api/music/taste/genres/search?q=${encodeURIComponent(q)}`,
+    { method: 'GET' },
+    fetchImpl,
+  );
+  return MusicGenreSearchResponseSchema.parse(data).genres;
 }
 
 export async function saveTasteGenres(

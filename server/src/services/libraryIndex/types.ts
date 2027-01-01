@@ -28,6 +28,8 @@ export interface LibraryTitleSource {
   readonly id: string;
   /** Format label shown to callers, e.g. `ebook`, `audiobook`, `comic`. */
   readonly format: string;
+  /** Features that gate browsing this library; defaults to the feature of its format. */
+  readonly featureIds?: readonly string[];
   isConfigured(): boolean;
   /** Streams every title; must throw if the library cannot be read completely. */
   listAllTitles(): AsyncIterable<LibraryTitle>;
@@ -37,4 +39,6 @@ export interface LibraryTitleSourceRegistry {
   register(source: LibraryTitleSource): void;
   list(): readonly LibraryTitleSource[];
   forFormat(format: string): readonly LibraryTitleSource[];
+  /** Features gating a format, or undefined when unknown (such a format is shown to nobody). */
+  featureIdsFor(format: string): readonly string[] | undefined;
 }

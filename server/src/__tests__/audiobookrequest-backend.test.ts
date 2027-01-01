@@ -213,7 +213,9 @@ describe('AudioBookRequest as an audiobook fulfilment backend', () => {
     });
     const create = abr.state.calls.find((c) => c.method === 'POST' && c.path === `/api/requests/${ASIN}`);
     expect(create?.auth).toBe(`Bearer ${ABR_KEY}`);
-    const note = abr.state.calls.find((c) => c.path.endsWith('/note'));
+    const notes = abr.state.calls.filter((c) => c.path.endsWith('/note'));
+    expect(notes).toHaveLength(1);
+    const [note] = notes;
     expect(note?.body).toEqual({ note: 'Requested by reader via Home Lobby' });
     // The audiobooks feature is on with ABR alone (no Shelfmark, no Audiobookshelf).
     const features = await server.inject({ method: 'GET', url: '/api/features', headers });
@@ -228,11 +230,12 @@ describe('AudioBookRequest as an audiobook fulfilment backend', () => {
     expect(abr.state.calls.filter((c) => c.path.endsWith('/note'))).toHaveLength(2);
   });
 
-  it('treats 409 already requested as success', async () => {
-    const { app: server, db: database, headers } = await setup({});
+  it('treats 409 already requested as success and leaves the existing note alone', async () => {
+    const { app: server, db: database, abr, headers } = await setup({});
     const res = await post(server, headers, audiobook({ externalId: 'abr:DUP0000001', title: 'Dup' }));
     expect(res.statusCode).toBe(201);
     expect(database.prepare('SELECT note FROM book_requests').get()).toEqual({ note: 'Already requested in AudioBookRequest' });
+    expect(abr.state.calls.filter((c) => c.path.endsWith('/note'))).toEqual([]);
   });
 
   it('resolves an ASIN by searching when the request carries a catalogue id from another provider', async () => {

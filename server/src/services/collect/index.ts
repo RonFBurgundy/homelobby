@@ -6,6 +6,7 @@ import {
   listSavedItems,
   upsertSavedItem,
 } from '../../db/savedItems.js';
+import { recordActivityEvent } from '../../db/activityEvents.js';
 
 export class UnknownCollectKindError extends Error {
   readonly kind: string;
@@ -39,6 +40,8 @@ const SOURCE_QUALIFIED_ID = /^([a-z][a-z0-9-]{0,39}):([A-Za-z0-9_-]{1,128})$/;
 export interface CollectServiceOptions {
   readonly db: Database.Database;
   readonly kinds: readonly string[];
+  /** Receives non-fatal failures; Fastify's logger satisfies it. */
+  readonly log?: { warn(obj: object, msg: string): void };
 }
 
 export interface CollectService {
@@ -51,6 +54,26 @@ export interface CollectService {
 
 export function createCollectService(options: CollectServiceOptions): CollectService {
   const allowedKinds = new Set(options.kinds);
+
+  /** Records the save in the activity events. Never fails the save. */
+  function recordSaved(userId: number, input: SaveItemRequest): void {
+    try {
+      recordActivityEvent(options.db, {
+        userId,
+        kind: 'saved',
+        serviceSlug: 'homelobby',
+        mediaType: input.kind,
+        itemId: `${input.kind}:${input.itemId}`,
+        title: input.title,
+        subtitle: input.authors.join(', ') || null,
+      });
+    } catch (err) {
+      options.log?.warn(
+        { userId, err: err instanceof Error ? err.message : 'Unknown error' },
+        'Saved item activity event failed',
+      );
+    }
+  }
 
   return {
     kinds(): string[] {
@@ -68,7 +91,9 @@ export function createCollectService(options: CollectServiceOptions): CollectSer
       if (SOURCE_QUALIFIED_KINDS.has(input.kind) && !SOURCE_QUALIFIED_ID.test(input.itemId)) {
         throw new InvalidCollectItemIdError(input.kind, input.itemId);
       }
-      return upsertSavedItem(options.db, userId, input);
+      const saved = upsertSavedItem(options.db, userId, input);
+      recordSaved(userId, input);
+      return saved;
     },
 
     unsave(userId: number, kind: string, itemId: string): boolean {

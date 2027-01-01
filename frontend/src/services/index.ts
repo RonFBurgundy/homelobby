@@ -8,7 +8,6 @@ export {
   deleteAdminDonationLink,
   deleteAdminService,
   deleteAdminUpgradeGoal,
-  deleteBookBookmark,
   deleteBookRequestById,
   deleteEreaderDevice,
   fetchAdminServices,
@@ -20,6 +19,7 @@ export {
   signInWithCredentials,
   startAuth,
   fetchBookActivity,
+  fetchBookDetail,
   fetchBookDiscover,
   fetchBookRequests,
   fetchBooks,
@@ -29,8 +29,17 @@ export {
   fetchLocalMediaIssues,
   fetchMediaDiscover,
   fetchMusicDiscover,
+  fetchActivity,
+  fetchActivityUsers,
+  fetchSetup,
+  fetchSetupOverview,
   fetchFooterStats,
   fetchMyStats,
+  fetchStatHighlightsFor,
+  fetchStatsFor,
+  fetchWatchHistoryFor,
+  type ActivityScope,
+  type StatsTarget,
   fetchServices,
   fetchStatusOverview,
   fetchUpgradesOverview,
@@ -45,7 +54,6 @@ export {
   postLogoutAll,
   postMediaRequest,
   postMusicRequest,
-  saveBookBookmark,
   searchRequestableBooks,
   sendBookToEreader,
   startPlexPin,
@@ -95,6 +103,7 @@ export {
 } from './musicLibraryApi';
 export type { FetchMusicLibraryParams } from './musicLibraryApi';
 export { fetchCollectionGaps, refreshCollectionGaps } from './collectionGapsApi';
+export { fetchPerson, searchPeople } from './peopleApi';
 export {
   abortHistoryImport,
   fetchHistoryImportSources,
@@ -106,6 +115,7 @@ export {
   finishHistoryImport,
   recordDiscoverEvent,
   saveTasteGenres,
+  searchTasteGenres,
   sendHistoryImportPlays,
   sendTasteFeedback,
   startHistoryImport,

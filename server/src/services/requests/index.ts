@@ -1,4 +1,15 @@
 export * from './types.js';
+export {
+  findViewerRequest,
+  isOpenRequestStatus,
+  pickViewerRequest,
+  type FindViewerRequestOptions,
+} from './viewerRequest.js';
+export {
+  decideCancel,
+  type CancelDecision,
+  type CancelDecisionInput,
+} from './cancelPolicy.js';
 export { createRequestSourceRegistry, isRequestSourceSlug } from './registry.js';
 export {
   buildRecentFeed,

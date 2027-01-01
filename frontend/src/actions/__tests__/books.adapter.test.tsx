@@ -95,6 +95,7 @@ const SAMPLE_DISCOVER_BOOK: BookDiscoverItem = {
   seriesName: 'Mars Chronicles',
   seriesPosition: 1,
   provider: 'hardcover',
+  genres: [],
 };
 
 const KINDLE_DEVICE: EreaderDevice = {
@@ -232,6 +233,14 @@ describe('booksAdapter', () => {
     const seriesAction = windowItems.find((i) => i.id === 'open-series');
     const authorAction = windowItems.find((i) => i.id === 'open-author');
     expect(seriesAction?.label).toBe('Series: Hail Mary');
+    expect(seriesAction?.ariaLabel).toBe('Open series Hail Mary');
+    await seriesAction?.onRun?.();
+    expect(ctx.openDetail).toHaveBeenCalledWith({
+      provider: 'book-series',
+      kind: 'series',
+      id: 'Hail Mary',
+    });
+    expect(ctx.navigate).not.toHaveBeenCalled();
     expect(authorAction?.label).toBe('More by Andy Weir');
 
     const downloadAction = windowItems.find((i) => i.id === 'download');
@@ -501,10 +510,14 @@ describe('booksAdapter', () => {
 describe('BookDetailModal opened via DetailHost', () => {
   it('renders Send to e-Reader when opened from Discover/Search via DetailHost', () => {
     const detailRegistry = createDefaultDetailRegistry();
+    const entry = { ref: bookRef(SAMPLE_SINGLE_FORMAT_BOOK), extras: {} };
     const state: DetailHostState = {
-      current: { ref: bookRef(SAMPLE_SINGLE_FORMAT_BOOK), extras: {} },
+      current: entry,
+      stack: [entry],
       openDetail: vi.fn(),
       closeDetail: vi.fn(),
+      closeAll: vi.fn(),
+      replaceDetail: vi.fn(),
     };
 
     const html = renderToStaticMarkup(
@@ -586,7 +599,8 @@ describe('DiscoverBookPosterCard & BookRequestModal', () => {
     );
 
     expect(html).toContain('data-action-surface="window"');
-    expect(html).toContain('Request eBook');
+    // The first render: the request key holds its place while the library is checked.
+    expect(html).toContain('Checking library…');
     expect(html).toContain('3/5 left');
     expect(html).toContain('aria-label="More request options"');
   });

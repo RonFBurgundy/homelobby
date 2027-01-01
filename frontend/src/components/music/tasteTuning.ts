@@ -15,7 +15,7 @@ export interface TuningLists {
   readonly leaning: readonly TuningEntry[];
 }
 
-/** The hidden and "more like this" entries shown in the tuning dialog. */
+/** The hidden and "more like this" entries shown in the taste settings. */
 export function buildTuningLists(settings: TasteSettings | null): TuningLists {
   if (!settings) return { hidden: [], leaning: [] };
   return {

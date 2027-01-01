@@ -391,6 +391,17 @@ export function listDismissedTemplateIds(db: Database.Database, userId: number):
   );
 }
 
+export function listDismissals(db: Database.Database, userId: number): Map<string, string> {
+  return new Map(
+    db
+      .prepare<[number], { template_id: string; dismissed_at: string }>(
+        'SELECT template_id, dismissed_at FROM user_onboarding_dismissals WHERE user_id = ?',
+      )
+      .all(userId)
+      .map((r) => [r.template_id, r.dismissed_at]),
+  );
+}
+
 /** Idempotent. */
 export function recordDismissal(db: Database.Database, userId: number, templateId: string): void {
   db.prepare(

@@ -175,7 +175,13 @@ describe('Seerr and TrackSeerr /api/requests routes', () => {
     });
     expect(reqRes.statusCode).toBe(201);
     const reqBody = CreateMediaRequestResponseSchema.parse(reqRes.json());
-    expect(reqBody).toEqual({ ok: true, requestId: 77, status: 'pending' });
+    expect(reqBody).toEqual({
+      ok: true,
+      requestId: 77,
+      status: 'pending',
+      canCancel: true,
+      cancelRemovesRecordOnly: false,
+    });
     expect(capturedRequestBody).toEqual({
       mediaType: 'tv',
       mediaId: 1396,
@@ -253,12 +259,18 @@ describe('Seerr and TrackSeerr /api/requests routes', () => {
     });
     expect(reqRes.statusCode).toBe(201);
     const reqBody = CreateMusicRequestResponseSchema.parse(reqRes.json());
-    expect(reqBody).toEqual({ ok: true, requestId: 'req-99', status: 'pending' });
+    expect(reqBody).toEqual({
+      ok: true,
+      requestId: 'req-99',
+      status: 'pending',
+      canCancel: true,
+      cancelRemovesRecordOnly: false,
+    });
     expect(captured.headers['X-Api-User']).toBe('55501');
     expect(captured.body?.['title']).toBe('Random Access Memories');
   });
 
-  it('supports Book & Audiobook search, user-scoped requests, own-pending-only cancel, and returns 404 for removed admin patch route', async () => {
+  it('supports Book & Audiobook search, user-scoped requests, forwarded cancel lock, and returns 404 for removed admin patch route', async () => {
     const config = loadConfig({
       NODE_ENV: 'test',
       COOKIE_SECURE: 'false',
@@ -388,21 +400,12 @@ describe('Seerr and TrackSeerr /api/requests routes', () => {
     });
     expect(removedPatch.statusCode).toBe(404);
 
-    // Admin CANNOT delete Alice's pending book request
-    const adminForbiddenDelete = await app.inject({
-      method: 'DELETE',
-      url: `/api/requests/books/${created.id}`,
-      headers: { cookie: adminCookie, [CSRF_HEADER_NAME]: adminSession.csrfToken },
-    });
-    expect(adminForbiddenDelete.statusCode).toBe(403);
-
-    // Alice CAN cancel her own pending book request
+    // Her request was forwarded to Shelfmark, which cannot withdraw it, so it stays
     const aliceCancel = await app.inject({
       method: 'DELETE',
       url: `/api/requests/books/${created.id}`,
       headers: { cookie: aliceCookie, [CSRF_HEADER_NAME]: aliceSession.csrfToken },
     });
-    expect(aliceCancel.statusCode).toBe(200);
-    expect(aliceCancel.json()).toEqual({ ok: true });
+    expect(aliceCancel.statusCode).toBe(403);
   });
 });

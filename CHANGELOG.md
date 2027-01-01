@@ -11,6 +11,101 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
+### Added
+
+- Descriptions in title and person windows are larger and brighter, and books with many genres show the first eight with a button for the rest.
+- The filter button now stays in place while a page loads, so the other tools no longer shift around. Open it early and it says it is still loading.
+- The Watchlist page updates a card as soon as you request or cancel from it.
+- Discover can filter podcasts by genre, and the Music "In my library" filter now counts artists you own music by and tracks whose album you own.
+- All has a Saved page that gathers your watchlist and saved books, audiobooks, comics and podcasts in one place.
+- Comics and Podcasts have a saved button.
+- The filter button on the Books and Audiobooks Discover pages can filter by genre, with or without a connected library.
+- Audiobooks has a saved button next to its library, and Movies and TV have a watchlist button that shows everything on your watchlist for that type.
+- Account > Music & Concerts has a Genres card: search for a genre to like or hide it, and remove or unhide the ones you already picked.
+- The Stats page now shows everything you've done in one history: what you watched, requested, downloaded, bookmarked, saved and added to your watchlist, across every connected service, with filters by type and service.
+- Admins open Stats to a server-wide view with totals by type, service and person, and can pick anyone to see their page the way they see it.
+- A Setup section on Stats shows which onboarding steps you've finished or dismissed, which services your account is linked to, and whether you've added an e-reader, a webhook or an authenticator app. Admins get a table of this for everyone.
+- Audiobook, comic and podcast downloads are now recorded per person, like ebook downloads already were.
+- Author pages show a photo and short biography where Hardcover or Open Library has one, with the books you own first and the rest available to request.
+- "Series" in book and audiobook windows opens a page for that series, with what's in your library and what you can request.
+- People: search an actor, director, author, narrator or music artist in Discover and they show up in a People row. Their page has a photo and bio where available, then what's in your library first and what you can request. Cast in movie and TV windows, authors, narrators and "More by" all open it.
+- Windows stack: opening a person from a movie, or a movie from a person, opens on top, and Back or the X takes you back to where you were.
+- Concerts near you is now a row on Discover and the Music tab. Open a show to save it, add it to your calendar, get tickets or go to the artist.
+- The eye now filters the Discover feeds too: pick a type on All, genre and what's in your library on Music, what's in your library on Books and Audiobooks, and genre on Comics.
+- A book's series opens in its own window on top, like authors do, and Back or X returns you to the book.
+- Setup steps on the Stats page each have a button that opens the matching guide or account setting.
+- Music has a Saved section with your favourite artists and genres. Unlike an artist or change genres right there, and All > Saved shows them as rows too.
+
+### Changed
+
+- Music's Rows and Map buttons are now one map button that opens and closes the map. Music always opens on the rows.
+- A book opens in the same window from anywhere: library copies with download and e-reader tools, plus your request status and cancel. The "View request" and "Open in library" hops are gone from it.
+
+- My requests and Issues have a search bar. Services keeps its search on one row, with categories and hidden services under the eye. Long titles on phones wrap below their labels instead of being cut off.
+- Movies, TV, Music, Books and Audiobooks sit as icons in the top bar, and the row of tabs under it is gone.
+- Music, Books and Audiobooks pages now live inside Discover: pick the type, then use the icons at the end of the search bar for playlists and mixes, your library or saved books. Old links still work.
+- The search bar always searches everything. The type you're on comes first, and everything else is listed below it, so you can find a movie to request from the Music tab.
+- Every library page (books, audiobooks, music, comics, podcasts) plus Issues and My requests keeps everything in one row: the search bar, the page icons, an eye button that holds every filter (feeds, genres, shelves, series) and one Refresh. On All, the search bar just says Search everything.
+- The Music playlists page has its own row for switching between playlists and mixes, adding one, and opening TrackSeerr. The Rows and Map buttons are now icons only.
+- Change a favourite artist's stars or remove them right from Account › Music & Concerts.
+- Movie and TV genres moved into the eye button, so the genre strip no longer takes a row.
+- The eye always sits next to Refresh. On All, "Customize rows" is now inside it.
+- Comics and Podcasts have their own icons in the top bar, with their libraries one tap away.
+- Report an issue searches everything from one box, with the same category pills as Discover.
+- Library pages (books, audiobooks, music) no longer have their own search box. Searching from one shows what you own first, then what you can request, then everything else.
+- "Tune your picks" moved off the Music tab. Hidden and boosted artists and genres are now under Account, Music & Concerts.
+- Stats is now available to everyone, even without a watch-stats service set up.
+- Anything that can't be undone, like cancelling a request or deleting a playlist, now takes a second tap to confirm, the same way Seerr does it. Pop-up confirmations are gone.
+- Admins can cancel anyone's music or book request until it arrives, and AudioBookRequest requests are now removed there too. Books already sent to Shelfmark, or sent to AudioBookRequest as a manual request, can't be cancelled from Home Lobby.
+- The Requests page and request windows show Cancel exactly when the server allows it, including approved and in-progress requests. If a download has already started, it tells you cancelling only removes the request.
+- Every title window can now cancel your request, including right after you make it and when opened from the Requests page with View title. Music rows on the Requests page can now be opened too.
+- Movie, TV, music and book windows opened from Discover or Search now show what you have already requested and let you cancel it.
+
+### Fixed
+
+- Book and author lookups from Hardcover are spaced out and retried after a rate-limit reply, so a burst at startup no longer falls back to Open Library.
+- Setup steps on the Stats page only list services this server offers. Comic, podcast, audiobook player and e-reader steps no longer show when those aren't set up.
+- Watchlist and saved activity now shows on the Stats page for everyone, including people whose watchlist syncs to Plex, and server totals are no longer capped per person.
+- Watched and requested totals on the Stats page are exact for Tautulli, Seerr, Ombi and book requests instead of counting only each person's recent history.
+- Changing the activity filters on the Stats page only changes the activity list, not the summary above it, and the page no longer jumps while it updates.
+- The filter button stays in place on Music Playlists, Mixes and Concerts and says there is nothing to filter.
+- Status lights on artwork, like In library, are larger and easier to see on bright covers.
+- Book requests are matched to the right book: titles in non-Latin scripts and titles that differ only after a colon no longer count as the same book.
+- People without access to a library no longer see its titles through genre lists or "also in another format" hints.
+- Back closes the filter menu on phones, and returns to the Saved page after See all.
+- Book Discover rows from Hardcover load again. They had been timing out and quietly falling back to Open Library.
+- Saving a book works again. It used to fail with "Unknown collect kind", and saved books now show on the Books page Saved tab. Old book bookmarks are moved over automatically.
+- Saved tabs on the Books, Audiobooks, Comics and Podcasts pages update as soon as you save something from its window.
+- Reporting an issue from a Seerr request now files it against the right title. Comic issue and podcast episode reports now open from the Issues page.
+- Long titles and long author lists no longer make saves, requests, issue reports or e-reader sends fail.
+- Book request buttons hold their place while the library check runs, so an open menu no longer closes on you.
+- Customising Discover is no longer limited to 30 rows.
+- Requesting an audiobook someone already asked for in AudioBookRequest keeps their note.
+- Home Lobby admins who aren't TrackSeerr admins are no longer offered music cancels that TrackSeerr would refuse.
+- Albums and artists under Recently requested now open the right page.
+- Cancelling an audiobook that someone had already requested in AudioBookRequest itself only removes it from Home Lobby.
+- Cancelling a book request that changes while you cancel it now says so instead of removing it.
+- Older approved book requests that may already have been sent for download can no longer be cancelled.
+- Cancelling a request now removes it from the Recently requested row on Discover without reloading the page.
+- The Request button on albums in an artist's window works wherever you open it from, shows Requested afterwards, and tells you if the request fails.
+- When a confirm button is too small to fit "Are you sure?", it now says "Sure?" instead of getting cut off.
+- Admins cancelling someone else's pending movie or TV request on the Requests page no longer fails. Ombi no longer lets people delete their own declined requests.
+- A request still waiting for approval can be cancelled even when part of the title, or a copy in another quality, is already in the library.
+- Request buttons with extra options now keep the second-tap confirm for anything that can't be undone.
+- Errors when requesting from an artist page now show a message, and "Request all missing" keeps going past an album that fails.
+- The Music page no longer tells someone whose account isn't linked to TrackSeerr to set server settings. It asks them to contact the server admin instead.
+- Requesting something that's already been requested now says so, instead of showing a generic error. Quota and permission refusals show the reason too.
+- Watch history no longer fails for people with a stream in progress.
+- Recommendations stop asking Tautulli about removed library items again and again.
+- Books and audiobooks found by searching Discover can be opened and requested again.
+- Saved books and saved audiobooks open when clicked.
+- The movie Request button switches to requested after you request, so it can't be pressed twice.
+- Books with several authors listed together are split into separate authors.
+- Request buttons for books, audiobooks and music can't send the same request twice, switch to requested after you request (also when the server says it was already requested), and don't vanish once something is requested.
+- Adding an e-reader with a blank label now says what's wrong instead of doing nothing, and the send-to-e-reader form labels work with screen readers.
+
 ## [0.1.5] - 2026-12-29
 
 ### Added

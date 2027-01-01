@@ -1,5 +1,10 @@
 import type { ComponentType } from 'react';
-import type { RequestListScope, RequestStatus, SeerrRequestRecord } from '@homelobby/shared';
+import type {
+  RecentRequestItem,
+  RequestListScope,
+  RequestStatus,
+  SeerrRequestRecord,
+} from '@homelobby/shared';
 import type { TitleActionTarget } from '../actions/types';
 import type { DetailRef } from '../detail/types';
 import type { FeatureRequirement } from '../features/availability';
@@ -33,9 +38,14 @@ export interface UnifiedRequestItem {
   readonly sortTime: number;
   readonly requestedBy?: string | null;
   readonly requestedByViewer?: boolean;
+  /** Server-computed: the only thing a cancel control is rendered from. */
   readonly canCancel: boolean;
+  /** Server-computed: cancelling drops the record but cannot stop a download already started. */
+  readonly cancelRemovesRecordOnly?: boolean;
   /** The title window this row opens, when its source has one. */
   readonly detailRef?: DetailRef | null;
+  /** Handed to the title window this row opens, so it can offer what the row offers. */
+  readonly existingRequest?: RecentRequestItem;
   /** Set only for pending Seerr TV requests whose seasons can be edited. */
   readonly seasonEdit?: SeasonEditTarget | null;
   /** Called after the season editor saved; lets the owning adapter update its rows. */
@@ -64,7 +74,11 @@ export interface RequestUiContext {
   readonly csrfToken: string | null;
   readonly scope?: RequestListScope;
   /** Runs a cancel with the view's busy/error/refresh handling. */
-  readonly runCancel: (key: string, fn: () => Promise<void>) => Promise<void>;
+  readonly runCancel: (
+    key: string,
+    fn: () => Promise<void>,
+    removesRecordOnly?: boolean,
+  ) => Promise<void>;
 }
 
 export interface RequestUiRefreshOptions {

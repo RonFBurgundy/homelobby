@@ -11,9 +11,12 @@ import {
   JELLYFIN_REF_TMDB_TV,
 } from '../services/libraryIndex/sources.js';
 import { createUptimeKumaBannerSource } from '../services/banners/uptimeKuma.js';
+import { createMediaBackendPersonSource } from '../services/people/sources/mediaBackend.js';
+import { createMusicArtistPersonSource } from '../services/people/sources/musicArtists.js';
 import { createUptimeKumaUptimeSource } from '../services/status/uptimeKuma.js';
 import { createLibraryIndexMediaAvailabilitySource } from '../services/mediaAvailability/libraryIndexSource.js';
 import { createBookDiscoverClient, type BookDiscoverProvider } from '../providers/bookDiscover.js';
+import { sharedHardcoverLimiter } from '../lib/hardcoverLimiter.js';
 import {
   testAudiobookshelf,
   testAudioBookRequest,
@@ -382,6 +385,18 @@ export const seerrDescriptor: IntegrationDescriptor<MediaRequestProvider> = {
     watchlistImports: (registry, { client }) => {
       if (client) registry.register(createSeerrWatchlistImportSource(client));
     },
+    personSources: (registry, { client }) => {
+      if (client?.searchPeople && client.getPersonCredits) {
+        registry.register(
+          createMediaBackendPersonSource({
+            id: 'seerr',
+            label: 'Seerr',
+            provider: client,
+            featureIds: ['movies_tv'],
+          }),
+        );
+      }
+    },
     notificationSources: (registry) => registry.register(seerrNotificationSource),
     webhookAdapters: (registry) => registry.register(seerrWebhookAdapter),
   },
@@ -446,6 +461,18 @@ export const trackseerrDescriptor: IntegrationDescriptor<MusicRequestProvider> =
     musicTaste: (registry, { client }) => {
       if (client) registry.register(createTrackseerrMusicTasteSource(client));
     },
+    personSources: (registry, { client }) => {
+      if (client) {
+        registry.register(
+          createMusicArtistPersonSource({
+            id: 'trackseerr',
+            label: 'TrackSeerr',
+            provider: client,
+            featureIds: ['music'],
+          }),
+        );
+      }
+    },
     userStats: (registry, { client, core }) => {
       if (client) {
         registry.register(
@@ -470,6 +497,7 @@ export const trackseerrDescriptor: IntegrationDescriptor<MusicRequestProvider> =
         '/api/account/music',
         '/api/account/trackseerr',
         '/api/taste',
+        '/api/music/taste',
       ],
       isConfigured: ({ client }) => client?.isConfigured === true,
     },
@@ -636,7 +664,7 @@ export const shelfmarkDescriptor: IntegrationDescriptor<BookToolsProvider> = {
   ],
   create({ config, logger, overrides }) {
     const bookMetadata = overrides.bookMetadata ?? createBookMetadataClient({ config, logger });
-    const bookDiscover = overrides.bookDiscover ?? createBookDiscoverClient({ config });
+    const bookDiscover = overrides.bookDiscover ?? createBookDiscoverClient({ config, hardcoverLimiter: sharedHardcoverLimiter });
     return {
       provider: { bookMetadata, bookDiscover },
       summaries: () => [
@@ -855,12 +883,13 @@ export function createOmbiDescriptor(
     optionalEnvKeys: ['OMBI_PREFERRED'],
     capabilities: ['media_requests'],
     register: {
-      mediaBackends: (registry, { client, env }) => {
+      mediaBackends: (registry, { client, env, core }) => {
         if (!client) return;
         const preferred = OMBI_TRUE.has(env.get('OMBI_PREFERRED').trim().toLowerCase());
         registry.register(
           createOmbiMediaBackend(client, {
             priority: preferred ? OMBI_PREFERRED_MEDIA_BACKEND_PRIORITY : OMBI_MEDIA_BACKEND_PRIORITY,
+            logger: core.logger,
           }),
         );
       },
@@ -1201,7 +1230,11 @@ export const homelobbyDescriptor: IntegrationDescriptor = {
   capabilities: [],
   register: {
     requestSources: (registry, { core }) =>
-      registry.register(createBooksRequestSource({ db: core.db, bookReconciler: core.bookReconciler })),
+      registry.register(createBooksRequestSource({
+        db: core.db,
+        bookReconciler: core.bookReconciler,
+        bookCancellation: core.bookCancellation,
+      })),
     issueProviders: (registry, { core }) => registry.register(createBooksIssueProvider({ db: core.db })),
     quotas: (registry) => {
       for (const def of bookQuotaDefinitions) {

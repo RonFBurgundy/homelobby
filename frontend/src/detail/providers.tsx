@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type {
   AudiobookItem,
   BookDiscoverItem,
   BookItem,
-  BookRequestKind,
   ComicBook,
   ComicSeries,
   CreateMediaRequest,
   CreateMediaRequestResponse,
   CreateMusicRequest,
+  CreateMusicRequestResponse,
   MusicDetailResponse,
   MusicDiscoveryItem,
   MusicLibraryAlbum,
@@ -20,9 +20,11 @@ import type {
   RecentRequestItem,
   SeerrMediaDetail,
 } from '@homelobby/shared';
+import { TrackseerrConcertShowSchema } from '@homelobby/shared';
 import { AudiobookDetailModal, BookDetailModal, BookRequestModal } from '../components/media';
 import { Modal } from '../components/ui';
 import { ComicSeriesDetailModal } from '../components/views/comics/ComicParts';
+import { ConcertDetailModal } from '../components/views/requests/ConcertDetailModal';
 import {
   MusicLibraryAlbumModal,
   MusicLibraryArtistModal,
@@ -31,7 +33,7 @@ import { PodcastDetailModal } from '../components/views/podcasts/PodcastParts';
 import { MusicDetailModal } from '../components/views/requests/MusicDetailModal';
 import { RequestDetailModal } from '../components/views/requests/RequestDetailModal';
 import { SeerrMediaDetailModal } from '../components/views/requests/SeerrMediaDetailModal';
-import { ApiError } from '../services/api';
+import { ApiError, postMusicRequest } from '../services/api';
 import { fetchComicSeries } from '../services/comicsApi';
 import { fetchLibraryItem } from '../services/libraryItemsApi';
 import {
@@ -48,9 +50,13 @@ import {
   musicLibraryAlbumRef,
   musicLibraryArtistRef,
   musicRef,
+  personRef,
   requestItemFromSeed,
   seerrRef,
 } from './refs';
+import { createBookSeriesProvider } from './bookSeriesProvider';
+import { createPeopleProvider } from './peopleProvider';
+import { requestDiscoveryMusicItem } from './requestMusicItem';
 import { findRequestSource, type RequestDetailSource } from './requestSources';
 import { trackseerrPlaylistSource } from './trackseerrPlaylistSource';
 import { createDetailRegistry, type DetailRegistry } from './registry';
@@ -60,19 +66,23 @@ import type { DetailContext, DetailProvider, DetailRef } from './types';
 export interface DefaultDetailDeps {
   /** Called after a request was submitted so the hosting view can reload its feeds. */
   readonly onChanged: () => void;
-  readonly requestMusicItem: (item: MusicDiscoveryItem) => Promise<void>;
-  readonly requestCustomMusic: (input: CreateMusicRequest, key: string) => Promise<boolean>;
+  /** Called after a request was cancelled from a title window. Defaults to `onChanged`. */
+  readonly onCancelled?: () => void;
+  /** Views that patch their own rows override this; the default sends the request and reports it. */
+  /** Returning the server's answer lets the window offer cancel. */
+  readonly requestMusicItem?: (
+    item: MusicDiscoveryItem,
+  ) => Promise<void | CreateMusicRequestResponse>;
+  /**
+   * Submits a music request for a view that tracks its own busy state. Resolves to the server's
+   * answer (which lets the window offer cancel), or false on failure. Defaults to a plain POST.
+   */
+  readonly requestCustomMusic?: (
+    input: CreateMusicRequest,
+    key: string,
+  ) => Promise<CreateMusicRequestResponse | boolean>;
   readonly musicRequestingId: string | null;
   readonly bookDiscoverCanRequest: boolean;
-  readonly hasEbookTitle: (title: string) => boolean;
-  readonly hasAudiobookTitle: (title: string) => boolean;
-  /** True while the cross-format lookup for a title is unresolved (request buttons stay hidden). */
-  readonly isEbookLookupPending: (title: string) => boolean;
-  readonly isAudiobookLookupPending: (title: string) => boolean;
-  /** Queues the cross-format lookup for a title whose detail just opened. */
-  readonly ensureFormatLookup: (title: string) => void;
-  /** Opens the library for a book kind; the detail is already closed when this runs. */
-  readonly onOpenLibrary: (kind: BookRequestKind) => void;
   /**
    * Adapters for grouped requests, one per integration. Defaults to the built-in ones
    * (TrackSeerr playlists); a new integration adds an adapter here, nothing else.
@@ -84,37 +94,9 @@ const DEFAULT_REQUEST_SOURCES: readonly RequestDetailSource[] = [trackseerrPlayl
 
 const NOOP_DEPS: DefaultDetailDeps = {
   onChanged: () => undefined,
-  requestMusicItem: async () => undefined,
-  requestCustomMusic: async () => false,
   musicRequestingId: null,
   bookDiscoverCanRequest: true,
-  hasEbookTitle: () => false,
-  hasAudiobookTitle: () => false,
-  isEbookLookupPending: () => false,
-  isAudiobookLookupPending: () => false,
-  ensureFormatLookup: () => undefined,
-  onOpenLibrary: () => undefined,
 };
-
-/** Requests the cross-format lookup for the opened title before paint, whatever path opened it. */
-function EnsureFormatLookup({
-  title,
-  ensure,
-  children,
-}: {
-  readonly title: string;
-  readonly ensure: (title: string) => void;
-  readonly children: ReactNode;
-}): JSX.Element {
-  // Keyed on the title only: the host rebuilds `ensure` whenever lookups resolve, and re-running
-  // it then would retry a failing lookup in a loop.
-  const ensureRef = useRef(ensure);
-  ensureRef.current = ensure;
-  useLayoutEffect(() => {
-    ensureRef.current(title);
-  }, [title]);
-  return <>{children}</>;
-}
 
 interface FetchState<T> {
   readonly data: T | null;
@@ -122,10 +104,19 @@ interface FetchState<T> {
   readonly error: string | null;
 }
 
-function useLoaded<T>(load: () => Promise<T>, fallback: string, key: string): FetchState<T> {
+function useLoaded<T>(
+  load: () => Promise<T>,
+  fallback: string,
+  key: string,
+): FetchState<T> & { readonly reload: () => void } {
   const [state, setState] = useState<FetchState<T>>({ data: null, loading: true, error: null });
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const reloadSeqRef = useRef(0);
   useEffect(() => {
     let cancelled = false;
+    // A reload still in flight for the previous target must not overwrite this one.
+    reloadSeqRef.current += 1;
     setState({ data: null, loading: true, error: null });
     void load()
       .then((data) => {
@@ -141,7 +132,22 @@ function useLoaded<T>(load: () => Promise<T>, fallback: string, key: string): Fe
     };
     // `load` closes over `key`; reload only when the target changes.
   }, [key]);
-  return state;
+
+  // Refetches the same target without blanking what is on screen.
+  const reload = useCallback((): void => {
+    const seq = ++reloadSeqRef.current;
+    void loadRef.current().then(
+      (data) => {
+        if (reloadSeqRef.current === seq) setState({ data, loading: false, error: null });
+      },
+      (err: unknown) => {
+        if (reloadSeqRef.current === seq) {
+          setState((prev) => ({ ...prev, error: err instanceof Error ? err.message : fallback }));
+        }
+      },
+    );
+  }, [fallback]);
+  return { ...state, reload };
 }
 
 type SeedLoaderState<T> =
@@ -359,8 +365,12 @@ function SeerrDetail({
       {...(ctx.existingRequest ? { existingRequest: ctx.existingRequest } : {})}
       onClose={ctx.onClose}
       onSubmitRequest={submit}
-      onRequestCancelled={deps.onChanged}
+      onRequestCancelled={() => {
+        state.reload();
+        (deps.onCancelled ?? deps.onChanged)();
+      }}
       onSelectRecommendation={(item) => ctx.openDetail(seerrRef(item.mediaType, item.id))}
+      onOpenPerson={(personId) => ctx.openDetail(personRef('seerr', String(personId)))}
       onViewRequest={ctx.onViewRequest}
     />
   );
@@ -394,8 +404,27 @@ function MusicDetail({
       onClose={ctx.onClose}
       onOpenAlbum={(albumId) => ctx.openDetail(musicRef('album', albumId))}
       onOpenArtist={(artistId) => ctx.openDetail(musicRef('artist', artistId))}
-      onRequestDiscoveryItem={deps.requestMusicItem}
-      onRequestCustom={deps.requestCustomMusic}
+      onRequestDiscoveryItem={
+        deps.requestMusicItem ??
+        (async (item) => {
+          const res = await requestDiscoveryMusicItem(item, ctx.csrfToken);
+          deps.onChanged();
+          return res;
+        })
+      }
+      onRequestCustom={
+        deps.requestCustomMusic ??
+        (async (input) => {
+          if (!ctx.csrfToken) return false;
+          const res = await postMusicRequest(input, ctx.csrfToken);
+          deps.onChanged();
+          return res;
+        })
+      }
+      onRequestCancelled={() => {
+        state.reload();
+        (deps.onCancelled ?? deps.onChanged)();
+      }}
       onViewRequest={ctx.onViewRequest}
     />
   );
@@ -421,22 +450,38 @@ function createTrackseerrProvider(deps: DefaultDetailDeps): DetailProvider {
   };
 }
 
+function createConcertsProvider(deps: DefaultDetailDeps): DetailProvider {
+  return {
+    id: 'concerts',
+    canOpen: (ref) =>
+      ref.provider === 'concerts' &&
+      ref.kind === 'show' &&
+      TrackseerrConcertShowSchema.safeParse(ref.seed).success,
+    render: (ref, ctx) => {
+      const parsed = TrackseerrConcertShowSchema.safeParse(ref.seed);
+      return parsed.success ? (
+        <ConcertDetailModal show={parsed.data} ctx={ctx} onSavedChange={deps.onChanged} />
+      ) : null;
+    },
+  };
+}
+
 function renderBookDetail(
   book: BookItem,
   ctx: DetailContext,
   deps: DefaultDetailDeps,
+  sourceId: string,
 ): JSX.Element {
   return (
-    <EnsureFormatLookup title={book.title} ensure={deps.ensureFormatLookup}>
       <BookDetailModal
+        sourceId={sourceId}
         book={book}
         onClose={ctx.onClose}
+        onOpenDetail={ctx.openDetail}
         csrfToken={ctx.csrfToken}
-        hasAudiobook={deps.hasAudiobookTitle(book.title)}
-        audiobookLookupPending={deps.isAudiobookLookupPending(book.title)}
         onAudiobookRequested={deps.onChanged}
+        onRequestCancelled={deps.onCancelled ?? deps.onChanged}
       />
-    </EnsureFormatLookup>
   );
 }
 
@@ -449,7 +494,7 @@ function createCalibreProvider(deps: DefaultDetailDeps): DetailProvider {
       (isBookItemSeed(ref.seed) || (ref.seed === undefined && ref.id !== '')),
     render: (ref, ctx) => {
       if (isBookItemSeed(ref.seed)) {
-        return renderBookDetail(ref.seed, ctx, deps);
+        return renderBookDetail(ref.seed, ctx, deps, ref.provider);
       }
       if (ref.seed === undefined && ref.id !== '') {
         return (
@@ -460,7 +505,7 @@ function createCalibreProvider(deps: DefaultDetailDeps): DetailProvider {
               const entry = await fetchLibraryItem('calibre-web', ref.id);
               return entry?.format === 'ebook' ? entry.item : null;
             }}
-            render={(book) => renderBookDetail(book, ctx, deps)}
+            render={(book) => renderBookDetail(book, ctx, deps, ref.provider)}
           />
         );
       }
@@ -473,18 +518,18 @@ function renderAudiobookDetail(
   item: AudiobookItem,
   ctx: DetailContext,
   deps: DefaultDetailDeps,
+  sourceId: string,
 ): JSX.Element {
   return (
-    <EnsureFormatLookup title={item.title} ensure={deps.ensureFormatLookup}>
       <AudiobookDetailModal
+        sourceId={sourceId}
         item={item}
         onClose={ctx.onClose}
+        onOpenDetail={ctx.openDetail}
         csrfToken={ctx.csrfToken}
-        hasEbook={deps.hasEbookTitle(item.title)}
-        ebookLookupPending={deps.isEbookLookupPending(item.title)}
         onEbookRequested={deps.onChanged}
+        onRequestCancelled={deps.onCancelled ?? deps.onChanged}
       />
-    </EnsureFormatLookup>
   );
 }
 
@@ -497,7 +542,7 @@ function createAudiobookshelfProvider(deps: DefaultDetailDeps): DetailProvider {
       (isAudiobookSeed(ref.seed) || (ref.seed === undefined && ref.id !== '')),
     render: (ref, ctx) => {
       if (isAudiobookSeed(ref.seed)) {
-        return renderAudiobookDetail(ref.seed, ctx, deps);
+        return renderAudiobookDetail(ref.seed, ctx, deps, ref.provider);
       }
       if (ref.seed === undefined && ref.id !== '') {
         return (
@@ -508,7 +553,7 @@ function createAudiobookshelfProvider(deps: DefaultDetailDeps): DetailProvider {
               const entry = await fetchLibraryItem('audiobookshelf', ref.id);
               return entry?.format === 'audiobook' ? entry.item : null;
             }}
-            render={(item) => renderAudiobookDetail(item, ctx, deps)}
+            render={(item) => renderAudiobookDetail(item, ctx, deps, ref.provider)}
           />
         );
       }
@@ -526,34 +571,27 @@ function createBookDiscoveryProvider(deps: DefaultDetailDeps): DetailProvider {
       const book = ref.seed;
       const existing = ctx.existingRequest;
       return (
-        <EnsureFormatLookup title={book.title} ensure={deps.ensureFormatLookup}>
           <BookRequestModal
             book={book}
             csrfToken={ctx.csrfToken}
+            onOpenDetail={ctx.openDetail}
             canRequest={deps.bookDiscoverCanRequest}
-            hasEbook={deps.hasEbookTitle(book.title)}
-            hasAudiobook={deps.hasAudiobookTitle(book.title)}
-            ebookLookupPending={deps.isEbookLookupPending(book.title)}
-            audiobookLookupPending={deps.isAudiobookLookupPending(book.title)}
             onClose={ctx.onClose}
             onRequested={deps.onChanged}
+            onRequestCancelled={deps.onCancelled ?? deps.onChanged}
             existingRequest={
               existing !== undefined && existing.book !== null
                 ? {
                     kind: existing.book.kind,
                     status: existing.status,
-                    requestedBy: existing.requestedBy,
-                    ...(ctx.onViewRequest ? { onViewRequest: ctx.onViewRequest } : {}),
-                    onOpenLibrary: () => {
-                      const kind = existing.book?.kind;
-                      ctx.onClose();
-                      if (kind !== undefined) deps.onOpenLibrary(kind);
-                    },
+                    requestId: existing.id,
+                    sourceId: existing.sourceId,
+                    canCancel: existing.canCancel,
+                    cancelRemovesRecordOnly: existing.cancelRemovesRecordOnly,
                   }
                 : undefined
             }
           />
-        </EnsureFormatLookup>
       );
     },
   };
@@ -588,6 +626,7 @@ function createRequestsProvider(deps: DefaultDetailDeps): DetailProvider {
             source={findRequestSource(sources, item)}
             csrfToken={ctx.csrfToken}
             onClose={ctx.onClose}
+            onChanged={deps.onChanged}
             {...(onViewRequest ? { onViewRequest } : {})}
             onOpenFocus={(source) => {
               const focus = source.focusFor?.(item) ?? null;
@@ -1015,5 +1054,8 @@ export function createDefaultDetailRegistry(
   registry.register(createRequestsProvider(resolved));
   registry.register(createComicsProvider());
   registry.register(createPodcastsProvider());
+  registry.register(createPeopleProvider());
+  registry.register(createBookSeriesProvider());
+  registry.register(createConcertsProvider(resolved));
   return registry;
 }

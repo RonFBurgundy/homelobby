@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { TotpAdminUser } from '@homelobby/shared';
 import { fetchTotpAdminUsers, resetUserTotp } from '../services';
-import { ConfirmDialog, ListRow, StatusChip, useToast } from '../components/ui';
+import { ConfirmButton, ListRow, StatusChip, useToast } from '../components/ui';
 
 export interface AuthenticatorResetListProps {
   readonly users: readonly TotpAdminUser[];
   readonly busyUserId: number | null;
   readonly canSave: boolean;
-  readonly onReset: (user: TotpAdminUser) => void;
+  readonly onReset: (user: TotpAdminUser) => void | Promise<void>;
 }
 
 /** Pure presentation of the people with an authenticator app and their reset buttons. */
@@ -35,18 +35,25 @@ export function AuthenticatorResetList({ users, busyUserId, canSave, onReset }: 
               status={
                 <div className="flex items-center gap-2">
                   {user.role === 'admin' ? <StatusChip tone="attention" label="Admin" /> : null}
-                  <button
-                    type="button"
+                  <ConfirmButton
+                    size="md"
+                    variant="danger"
                     disabled={!canSave || busyUserId !== null}
-                    onClick={() => onReset(user)}
-                    aria-label={`Reset authenticator for ${user.username}`}
+                    busy={busyUserId === user.userId}
+                    busyLabel="Resetting…"
+                    onConfirm={() => onReset(user)}
+                    ariaLabel={`Reset authenticator for ${user.username}`}
                     className="tape-deck-btn inline-flex h-11 items-center px-3 text-micro text-status-error disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {busyUserId === user.userId ? 'Resetting…' : 'Reset'}
-                  </button>
+                  </ConfirmButton>
                 </div>
               }
-            />
+            >
+              <p className="text-micro text-ink-secondary sm:text-right">
+                This signs the person out and they must set up their authenticator again.
+              </p>
+            </ListRow>
           ))}
         </ul>
       )}
@@ -75,7 +82,6 @@ function AuthenticatorResetSkeleton(): JSX.Element {
 export function AuthenticatorResetSection({ csrfToken }: AuthenticatorResetSectionProps): JSX.Element {
   const [users, setUsers] = useState<readonly TotpAdminUser[] | null>(null);
   const [busyUserId, setBusyUserId] = useState<number | null>(null);
-  const [confirmUser, setConfirmUser] = useState<TotpAdminUser | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const toast = useToast();
   const mountedRef = useRef<boolean>(true);
@@ -100,27 +106,27 @@ export function AuthenticatorResetSection({ csrfToken }: AuthenticatorResetSecti
     };
   }, [load]);
 
-  const confirmReset = useCallback((): void => {
-    if (!csrfToken || !confirmUser) return;
-    const target = confirmUser;
-    setBusyUserId(target.userId);
-    resetUserTotp(target.userId, csrfToken)
-      .then(() => {
-        if (!mountedRef.current) return;
-        setUsers((prev) => (prev ? prev.filter((u) => u.userId !== target.userId) : prev));
-        setConfirmUser(null);
-        toast.success(`Reset authenticator for ${target.username}`);
-      })
-      .catch((err: unknown) => {
-        console.warn('Unable to reset authenticator', err instanceof Error ? { message: err.message } : { err });
-        if (!mountedRef.current) return;
-        setConfirmUser(null);
-        toast.error(err instanceof Error ? err.message : 'Could not reset.');
-      })
-      .finally(() => {
-        if (mountedRef.current) setBusyUserId(null);
-      });
-  }, [confirmUser, csrfToken, toast]);
+  const handleReset = useCallback(
+    (target: TotpAdminUser): Promise<void> => {
+      if (!csrfToken) return Promise.resolve();
+      setBusyUserId(target.userId);
+      return resetUserTotp(target.userId, csrfToken)
+        .then(() => {
+          if (!mountedRef.current) return;
+          setUsers((prev) => (prev ? prev.filter((u) => u.userId !== target.userId) : prev));
+          toast.success(`Reset authenticator for ${target.username}`);
+        })
+        .catch((err: unknown) => {
+          console.warn('Unable to reset authenticator', err instanceof Error ? { message: err.message } : { err });
+          if (!mountedRef.current) return;
+          toast.error(err instanceof Error ? err.message : 'Could not reset.');
+        })
+        .finally(() => {
+          if (mountedRef.current) setBusyUserId(null);
+        });
+    },
+    [csrfToken, toast],
+  );
 
   if (!users) {
     return loadError ? (
@@ -143,27 +149,11 @@ export function AuthenticatorResetSection({ csrfToken }: AuthenticatorResetSecti
     );
   }
   return (
-    <>
-      <AuthenticatorResetList
-        users={users}
-        busyUserId={busyUserId}
-        canSave={csrfToken !== null}
-        onReset={setConfirmUser}
-      />
-      <ConfirmDialog
-        open={confirmUser !== null}
-        title="Reset authenticator"
-        message={
-          confirmUser
-            ? `Reset the authenticator app for ${confirmUser.username}?`
-            : ''
-        }
-        confirmLabel="Reset"
-        tone="danger"
-        busy={busyUserId !== null}
-        onConfirm={confirmReset}
-        onCancel={() => setConfirmUser(null)}
-      />
-    </>
+    <AuthenticatorResetList
+      users={users}
+      busyUserId={busyUserId}
+      canSave={csrfToken !== null}
+      onReset={handleReset}
+    />
   );
 }

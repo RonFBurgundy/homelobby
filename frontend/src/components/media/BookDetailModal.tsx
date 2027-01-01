@@ -1,23 +1,21 @@
-import { useEffect, useState } from 'react';
 import { Layers, User } from 'lucide-react';
 import type { BookItem } from '@homelobby/shared';
-import { postBookRequest } from '../../services';
-import { Modal, useToast } from '../ui';
-import { BookCover, BookCoverCard } from './BookCoverCard';
-import { LibraryFormatsPanel, type LibraryFormatContext } from './libraryFormats';
-import { TitleToolRow, bookActionTarget } from '../../actions';
-import { formatDateLabel } from '../../lib';
-import { cleanDescription } from './descriptionText';
+import { DEFAULT_EBOOK_SOURCE_ID, splitPersonNames, type DetailRef } from '../../detail';
+import { BookCoverCard } from './BookCoverCard';
+import { BookTitleWindow } from './BookTitleWindow';
+import { RelatedRail } from './bookTitle/RelatedRail';
 
 export interface BookDetailModalProps {
+  /** The library the item came from (the opening ref's source). */
+  readonly sourceId?: string;
   readonly book: BookItem | null;
   readonly onClose: () => void;
+  readonly onOpenDetail?: (ref: DetailRef) => void;
   readonly onDownloadClick?: () => void;
   readonly csrfToken?: string | null;
-  readonly hasAudiobook?: boolean;
-  /** True while the cross-format lookup is unresolved; hides the request button. */
-  readonly audiobookLookupPending?: boolean;
   readonly onAudiobookRequested?: () => void;
+  /** Runs after a request made here was cancelled. */
+  readonly onRequestCancelled?: () => void;
   readonly seriesTitle?: string;
   readonly seriesBooks?: readonly BookItem[];
   readonly onOpenSeriesBook?: (book: BookItem) => void;
@@ -44,58 +42,25 @@ export function sortBooksBySeriesPosition(books: readonly BookItem[]): BookItem[
   });
 }
 
-function parsePublishYear(value: string | null | undefined): number | null {
-  if (!value) {
-    return null;
-  }
-  const match = /\b(1[0-9]{3}|2[0-9]{3})\b/.exec(value);
-  if (match && match[1]) {
-    const parsed = Number.parseInt(match[1], 10);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  const numeric = Number.parseInt(value.trim(), 10);
-  return Number.isFinite(numeric) && numeric >= 1000 && numeric <= 9999 ? numeric : null;
-}
-
-/**
- * Shared Book Detail Modal backed by the shared title-actions system (`TitleToolRow`
- * and `LibraryFormatsPanel`).
- */
+/** A library ebook's window: `BookTitleWindow` plus the page's series and author rails. */
 export function BookDetailModal({
   book,
+  sourceId = DEFAULT_EBOOK_SOURCE_ID,
   onClose,
+  onOpenDetail,
   onDownloadClick,
   csrfToken = null,
-  hasAudiobook = false,
-  audiobookLookupPending = false,
   onAudiobookRequested,
+  onRequestCancelled,
   seriesTitle,
   seriesBooks,
   onOpenSeriesBook,
   similarBooks,
   onOpenSimilarBook,
 }: BookDetailModalProps): JSX.Element | null {
-  const toast = useToast();
-  const [requestingAudiobook, setRequestingAudiobook] = useState<boolean>(false);
-  const [audiobookRequested, setAudiobookRequested] = useState<boolean>(false);
-
-  useEffect(() => {
-    setRequestingAudiobook(false);
-    setAudiobookRequested(false);
-  }, [book?.id]);
-
   if (!book) {
     return null;
   }
-
-  const resolvedHasAudiobook = book.hasAudiobook ?? hasAudiobook;
-  const resolvedAudiobookLookupPending =
-    book.hasAudiobook === undefined ? audiobookLookupPending : false;
-  const formatsCtx: LibraryFormatContext = {
-    csrfToken,
-    onOpenAccount: onClose,
-    onDownloadClick,
-  };
 
   const relatedSeriesBooks = sortBooksBySeriesPosition(
     (seriesBooks ?? []).filter((sibling) => sibling.id !== book.id),
@@ -104,170 +69,54 @@ export function BookDetailModal({
   const relatedSimilarBooks = (similarBooks ?? []).filter(
     (candidate) => candidate.id !== book.id && !seriesIdSet.has(candidate.id),
   );
-  const firstAuthor = book.authors[0]?.trim() ?? '';
+  const firstAuthor = splitPersonNames(book.authors)[0] ?? '';
   const similarHeading = firstAuthor ? `More by ${firstAuthor}` : 'More by this author';
 
-  const handleRequestAudiobook = async (): Promise<void> => {
-    if (!csrfToken || requestingAudiobook || audiobookRequested) {
-      return;
-    }
-    setRequestingAudiobook(true);
-    try {
-      await postBookRequest(
-        {
-          kind: 'audiobook',
-          externalId: null,
-          title: book.title,
-          authors: book.authors,
-          publishYear: parsePublishYear(book.published),
-          isbn: null,
-          coverUrl: null,
-          provider: null,
-          seriesName: seriesTitle ?? null,
-          seriesPosition: book.seriesPosition ?? null,
-          sourceUrl: null,
-          note: '',
-        },
-        csrfToken,
-      );
-      setAudiobookRequested(true);
-      toast.success('Audiobook request submitted.');
-      onAudiobookRequested?.();
-    } catch (err: unknown) {
-      toast.error(
-        err instanceof Error ? err.message : 'Unable to submit audiobook request.',
-      );
-    } finally {
-      setRequestingAudiobook(false);
-    }
-  };
-
-  const actionTarget = bookActionTarget(book, {
-    hasAudiobook: resolvedHasAudiobook,
-    audiobookLookupPending: resolvedAudiobookLookupPending,
-    requestingAudiobook,
-    audiobookRequested,
-    onRequestAudiobook: csrfToken ? handleRequestAudiobook : undefined,
-    onAudiobookRequested,
-    onDownloadClick,
-    seriesName: seriesTitle ?? null,
-    onBeforeNavigate: onClose,
-  });
-
-  const description = cleanDescription(book.summary, book.title);
+  const rail = (books: readonly BookItem[], open: ((book: BookItem) => void) | undefined) =>
+    books.map((related) => (
+      <div key={related.id} className="w-28 shrink-0 sm:w-32">
+        <BookCoverCard book={related} showFormats={false} onOpen={(clicked) => open?.(clicked)} />
+      </div>
+    ));
 
   return (
-    <Modal
-      open
+    <BookTitleWindow
+      key={book.id}
+      seed={{ type: 'library', entry: { format: 'ebook', sourceId, item: book } }}
+      csrfToken={csrfToken}
       onClose={onClose}
-      title={book.title}
-      size="lg"
-      closeLabel="Close book details"
-    >
-      <div className="flex flex-col gap-5 sm:flex-row">
-        <div className="mx-auto aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-card border border-line bg-card sm:mx-0">
-          <BookCover bookId={book.id} title={book.title} hasCover={book.hasCover} size="full" priority />
-        </div>
-
-        <div className="min-w-0 flex-1 space-y-3">
-          <div>
-            <h4 className="text-base font-semibold text-ink">
-              {book.title}
-            </h4>
-            {book.authors.length > 0 && (
-              <p className="mt-0.5 text-xs text-amber">{book.authors.join(', ')}</p>
-            )}
-            {book.published && (
-              <p className="mt-0.5 text-micro text-ink-muted">
-                Published {formatDateLabel(book.published)}
-              </p>
-            )}
-          </div>
-
-          {book.categories.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {book.categories.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-ctl border border-line bg-card px-2 py-0.5 text-micro uppercase tracking-wider text-ink-secondary"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
+      {...(onOpenDetail ? { onOpenDetail } : {})}
+      {...(onDownloadClick ? { onDownloadClick } : {})}
+      {...(onAudiobookRequested ? { onRequested: () => onAudiobookRequested() } : {})}
+      {...(onRequestCancelled ? { onRequestCancelled } : {})}
+      {...(seriesTitle ? { seriesTitle } : {})}
+      related={
+        <>
+          {relatedSeriesBooks.length > 0 && (
+            <RelatedRail
+              label={seriesTitle ? `More in ${seriesTitle}` : 'More in this series'}
+              icon={Layers}
+              heading={
+                <>
+                  More in this series
+                  {seriesTitle ? (
+                    <span className="ml-1.5 font-normal normal-case tracking-normal text-ink-muted">
+                      — {seriesTitle}
+                    </span>
+                  ) : null}
+                </>
+              }
+            >
+              {rail(relatedSeriesBooks, onOpenSeriesBook)}
+            </RelatedRail>
           )}
-
-          <TitleToolRow target={actionTarget} csrfToken={csrfToken} />
-
-          {description ? (
-            <p className="whitespace-pre-line text-xs leading-relaxed text-ink-secondary">
-              {description}
-            </p>
-          ) : (
-            <p className="text-xs text-ink-muted">No description available.</p>
+          {relatedSimilarBooks.length > 0 && (
+            <RelatedRail label={similarHeading} icon={User} heading={similarHeading}>
+              {rail(relatedSimilarBooks, onOpenSimilarBook)}
+            </RelatedRail>
           )}
-        </div>
-      </div>
-
-      <LibraryFormatsPanel
-        primary={{ format: 'ebook', sourceId: 'calibre-web', item: book }}
-        ctx={formatsCtx}
-      />
-
-      {relatedSeriesBooks.length > 0 && (
-        <section
-          aria-label={seriesTitle ? `More in ${seriesTitle}` : 'More in this series'}
-          className="mt-5 border-t border-line-subtle pt-4"
-        >
-          <div className="mb-3 flex items-center gap-1.5">
-            <Layers className="h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
-            <h4 className="truncate text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-              More in this series
-              {seriesTitle ? (
-                <span className="ml-1.5 font-normal normal-case tracking-normal text-ink-muted">
-                  — {seriesTitle}
-                </span>
-              ) : null}
-            </h4>
-          </div>
-          <div className="flex gap-3 overflow-x-auto pb-2">
-            {relatedSeriesBooks.map((sibling) => (
-              <div key={sibling.id} className="w-28 shrink-0 sm:w-32">
-                <BookCoverCard
-                  book={sibling}
-                  showFormats={false}
-                  onOpen={(clicked) => onOpenSeriesBook?.(clicked)}
-                />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {relatedSimilarBooks.length > 0 && (
-        <section
-          aria-label={similarHeading}
-          className="mt-5 border-t border-line-subtle pt-4"
-        >
-          <div className="mb-3 flex items-center gap-1.5">
-            <User className="h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
-            <h4 className="truncate text-xs font-semibold uppercase tracking-wider text-ink-secondary">
-              {similarHeading}
-            </h4>
-          </div>
-          <div className="flex gap-3 overflow-x-auto pb-2">
-            {relatedSimilarBooks.map((similar) => (
-              <div key={similar.id} className="w-28 shrink-0 sm:w-32">
-                <BookCoverCard
-                  book={similar}
-                  showFormats={false}
-                  onOpen={(clicked) => onOpenSimilarBook?.(clicked)}
-                />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-    </Modal>
+        </>
+      }
+    />
   );
 }

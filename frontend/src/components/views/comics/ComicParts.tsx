@@ -14,7 +14,7 @@ import {
 } from '../../../actions';
 import { fetchLibraryItem } from '../../../services';
 import { LibraryFormatsPanel } from '../../media';
-import { ArtCard, ListRow, Modal, StatusChip } from '../../ui';
+import { ArtCard, ListRow, Modal, StatusChip, Synopsis } from '../../ui';
 import { comicBookFacts, comicBookNumberLabel } from './comicFormat';
 
 /** Saved-item key for a comic series (`<sourceId>:<seriesId>`). */
@@ -194,7 +194,7 @@ export function ComicSeriesDetailModal({
             <p className="text-xs text-ink-muted">{series.genres.join(', ')}</p>
           ) : null}
           {series.summary ? (
-            <p className="whitespace-pre-line text-xs text-ink-secondary">{series.summary}</p>
+            <Synopsis preserveLines>{series.summary}</Synopsis>
           ) : null}
           <p className="font-mono text-micro uppercase tracking-wider text-ink-muted">
             {totalBooks} {totalBooks === 1 ? 'book' : 'books'}

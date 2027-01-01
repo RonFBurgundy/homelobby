@@ -502,6 +502,7 @@ describe('Every title window has at most two tool rows, no header actions, and o
     seriesName: null,
     seriesPosition: null,
     provider: 'hardcover',
+    genres: [],
   };
 
   const sampleSeerrMovie: SeerrMediaDetail = {
@@ -550,6 +551,8 @@ describe('Every title window has at most two tool rows, no header actions, and o
     imageUrl: null,
     status: 'available',
     requestedBy: 'alice',
+    canCancel: false,
+    cancelRemovesRecordOnly: false,
     createdAt: '2026-01-01T00:00:00Z',
     group: null,
     book: null,
@@ -672,18 +675,31 @@ describe('Every title window has at most two tool rows, no header actions, and o
         primaryLabel: 'Request audiobook',
         saveLabel: 'Save book',
         hasReport: true,
-        element: <BookDetailModal book={sampleBook} onClose={vi.fn()} csrfToken="csrf-1" />,
+        element: (
+          <BookDetailModal
+            book={{ ...sampleBook, hasAudiobook: false }}
+            onClose={vi.fn()}
+            csrfToken="csrf-1"
+          />
+        ),
       },
       {
         name: 'AudiobookDetailModal',
         primaryLabel: 'Request ebook',
         saveLabel: 'Save audiobook',
         hasReport: true,
-        element: <AudiobookDetailModal item={sampleAudiobook} onClose={vi.fn()} csrfToken="csrf-1" />,
+        element: (
+          <AudiobookDetailModal
+            item={{ ...sampleAudiobook, hasEbook: false }}
+            onClose={vi.fn()}
+            csrfToken="csrf-1"
+          />
+        ),
       },
       {
         name: 'BookRequestModal',
-        primaryLabel: 'Request eBook',
+        // Static markup is the first render, before the library lookup answers.
+        primaryLabel: 'Checking library…',
         saveLabel: 'Save title',
         hasReport: false,
         element: <BookRequestModal book={sampleDiscoverBook} csrfToken="csrf-1" onClose={vi.fn()} />,

@@ -319,6 +319,10 @@ describe('quota routes', () => {
     const first = await postBook(server, cookieHeader, csrfToken, 'First');
     expect(first.statusCode).toBe(201);
     const id = first.json<{ request: { id: number } }>().request.id;
+    // A request forwarded to Shelfmark is cancel-locked; make this one a local record.
+    database
+      .prepare('UPDATE book_requests SET fulfilment_backend = NULL, fulfilment_ref = NULL WHERE id = ?')
+      .run(id);
     const del = await server.inject({
       method: 'DELETE',
       url: `/api/requests/books/${id}`,

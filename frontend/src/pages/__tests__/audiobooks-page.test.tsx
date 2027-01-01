@@ -1,16 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { FEATURE_IDS } from '@homelobby/shared';
-import { Header, NavHub } from '../../components/layout';
+import { getDefaultDiscoverSections } from '../../discover/sections';
 import { AudiobookIcon } from '../../components/media';
 import { parseRoute } from '../../navigation';
 import {
   createDefaultPageRegistry,
-  isTabVisible,
   prefetchPage,
   visibleNavItems,
   type PageContext,
-  type PageDef,
 } from '..';
 
 const MEDIA_IDS = [
@@ -48,90 +46,24 @@ function context(overrides: Partial<PageContext> = {}): PageContext {
   };
 }
 
-function renderHeader(items: ReadonlyArray<PageDef>, activeTab = 'services'): string {
-  return renderToStaticMarkup(
-    <Header
-      appName="Home Lobby"
-      appLogoUrl={null}
-      username="alice"
-      role="user"
-      navItems={items}
-      activeTab={activeTab}
-      onTabChange={vi.fn()}
-      isMenuOpen={false}
-      onToggleMenu={vi.fn()}
-      onSignOut={vi.fn()}
-      health={null}
-      healthError={null}
-      csrfToken="csrf"
-      userId={1}
-      availableFeatures={new Set<string>()}
-      onOpenAccountSection={vi.fn()}
-      homeTab="services"
-    />,
-  );
-}
-
-function renderHub(items: ReadonlyArray<PageDef>): string {
-  return renderToStaticMarkup(
-    <NavHub
-      isOpen
-      navItems={items}
-      onClose={vi.fn()}
-      activeTab="services"
-      onTabChange={vi.fn()}
-      appName="Home Lobby"
-      username="alice"
-      role="user"
-      health={null}
-      healthError={null}
-      onSignOut={vi.fn()}
-    />,
-  );
-}
-
 describe('audiobooks and books top-level page decoupling', () => {
-  it('shows audiobooks only when the audiobooks feature is available', () => {
+  it('offers each library as a Discover section only with its own feature, not in the menu', () => {
     const registry = createDefaultPageRegistry();
-    const pages = registry.list();
+    const both = new Set<string>([FEATURE_IDS.books, FEATURE_IDS.audiobooks]);
+    const menu = visibleNavItems(registry.list(), both, MEDIA_IDS, 'user').map((p) => p.id);
+    expect(menu).not.toContain('books');
+    expect(menu).not.toContain('audiobooks');
 
-    const none = visibleNavItems(pages, new Set<string>(), MEDIA_IDS, 'user');
-    const booksOnly = visibleNavItems(pages, new Set<string>([FEATURE_IDS.books]), MEDIA_IDS, 'user');
-    const audioOnly = visibleNavItems(
-      pages,
-      new Set<string>([FEATURE_IDS.audiobooks]),
-      MEDIA_IDS,
-      'user',
-    );
-    const both = visibleNavItems(
-      pages,
-      new Set<string>([FEATURE_IDS.books, FEATURE_IDS.audiobooks]),
-      MEDIA_IDS,
-      'user',
-    );
-
-    expect(none.map((p) => p.id)).not.toContain('audiobooks');
-    expect(none.map((p) => p.id)).not.toContain('books');
-
-    expect(booksOnly.map((p) => p.id)).toContain('books');
-    expect(booksOnly.map((p) => p.id)).not.toContain('audiobooks');
-
-    expect(audioOnly.map((p) => p.id)).toContain('audiobooks');
-    expect(audioOnly.map((p) => p.id)).not.toContain('books');
-
-    expect(both.map((p) => p.id)).toContain('books');
-    expect(both.map((p) => p.id)).toContain('audiobooks');
-    expect(both.findIndex((p) => p.id === 'books')).toBeLessThan(
-      both.findIndex((p) => p.id === 'audiobooks'),
-    );
-
-    expect(isTabVisible('audiobooks', booksOnly, registry)).toBe(false);
-    expect(isTabVisible('audiobooks', audioOnly, registry)).toBe(true);
-    expect(isTabVisible('books', audioOnly, registry)).toBe(false);
-    expect(isTabVisible('books', booksOnly, registry)).toBe(true);
+    const sections = getDefaultDiscoverSections();
+    const audioOnly = new Set<string>([FEATURE_IDS.audiobooks]);
+    const booksOnly = new Set<string>([FEATURE_IDS.books]);
+    expect(sections.get('audiobooks', 'library', audioOnly)?.label).toBe('Audiobooks library');
+    expect(sections.get('audiobooks', 'library', booksOnly)).toBeUndefined();
+    expect(sections.forFilter('books', booksOnly).map((s) => s.id)).toEqual(['library', 'saved']);
+    expect(sections.forFilter('books', audioOnly)).toEqual([]);
   });
 
-  it('registers audiobooks with AudiobookIcon, mobile flag, and #/audiobooks route', () => {
+  it('registers audiobooks with AudiobookIcon, mobile flag, and the #/audiobooks redirect', () => {
     const registry = createDefaultPageRegistry();
     const audiobooksDef = registry.get('audiobooks');
     const booksDef = registry.get('books');
@@ -147,37 +79,9 @@ describe('audiobooks and books top-level page decoupling', () => {
     expect(booksDef?.description).toBe('eBooks library');
     expect(booksDef?.requiresAnyFeature).toEqual([FEATURE_IDS.books]);
 
-    expect(parseRoute('#/audiobooks')).toEqual({ tab: 'audiobooks', filter: 'all' });
-    expect(parseRoute('#/AUDIOBOOKS')).toEqual({ tab: 'audiobooks', filter: 'all' });
-  });
-
-  it('renders Audiobooks in desktop bar, mobile bar, and NavHub only when available', () => {
-    const registry = createDefaultPageRegistry();
-    const audioOnly = visibleNavItems(
-      registry.list(),
-      new Set<string>([FEATURE_IDS.audiobooks]),
-      MEDIA_IDS,
-      'user',
-    );
-    const booksOnly = visibleNavItems(
-      registry.list(),
-      new Set<string>([FEATURE_IDS.books]),
-      MEDIA_IDS,
-      'user',
-    );
-
-    // Desktop bar and mobile bar each render one key when mobile: true.
-    expect(renderHeader(audioOnly).split('aria-label="Audiobooks"').length - 1).toBe(2);
-    expect(renderHeader(audioOnly)).not.toContain('aria-label="Books"');
-    expect(renderHub(audioOnly)).toContain('>Audiobooks</span>');
-    expect(renderHub(audioOnly)).toContain('Audiobooks library');
-    expect(renderHub(audioOnly)).not.toContain('>Books</span>');
-
-    expect(renderHeader(booksOnly)).not.toContain('aria-label="Audiobooks"');
-    expect(renderHeader(booksOnly).split('aria-label="Books"').length - 1).toBe(2);
-    expect(renderHub(booksOnly)).toContain('>Books</span>');
-    expect(renderHub(booksOnly)).toContain('eBooks library');
-    expect(renderHub(booksOnly)).not.toContain('>Audiobooks</span>');
+    const route = { tab: 'discover', filter: 'audiobooks', section: 'library' };
+    expect(parseRoute('#/audiobooks')).toEqual(route);
+    expect(parseRoute('#/AUDIOBOOKS')).toEqual(route);
   });
 
   it('renders AudiobooksView directly from the audiobooks page definition', async () => {
@@ -187,10 +91,8 @@ describe('audiobooks and books top-level page decoupling', () => {
 
     expect(html).toContain('Search audiobooks…');
     expect(html).toContain('aria-label="Refresh audiobooks"');
-    expect(html).toContain('aria-label="Audiobook sort"');
-    expect(html).toContain('Newest');
-    expect(html).toContain('Title');
-    expect(html).toContain('Author');
+    // The sort choices live behind the eye, closed until it is tapped.
+    expect(html).toContain('aria-label="View options"');
     expect(html).not.toContain('aria-label="Books section"');
     expect(html).not.toContain('Search eBooks…');
   });

@@ -41,7 +41,9 @@ describe('Discover footer placement', () => {
 
   it('is not part of the toolbar any more (no help popover key)', () => {
     const html = renderDiscover();
-    expect(html).not.toContain('aria-haspopup');
+    // The eye is the only popover key in the row.
+    expect(html.match(/aria-haspopup/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Filters"');
     expect(html.indexOf('<footer')).toBeGreaterThan(html.indexOf('aria-label="Refresh discover feed"'));
   });
 });
@@ -68,7 +70,7 @@ describe('SeerrRequestsPanel trailingContent', () => {
     expect(without).not.toContain('TRAILING');
   });
 
-  it('renders genre-strip and 3 poster-rail skeletons above trailingContent on initial active paint', () => {
+  it('renders 3 poster-rail skeletons and no genre strip above trailingContent on initial active paint', () => {
     const html = renderToStaticMarkup(
       <SeerrRequestsPanel
         active={true}
@@ -79,7 +81,7 @@ describe('SeerrRequestsPanel trailingContent', () => {
         trailingContent={<footer>TRAILING</footer>}
       />,
     );
-    expect(html).toContain('aria-label="Loading genres"');
+    expect(html).not.toContain('aria-label="Loading genres"');
     expect(html).toContain('aria-label="Loading discovery"');
     expect(html).toContain('Trending movies');
     expect(html).toContain('Popular movies');

@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { DiscoverLayoutRowPref, RecentRequestsQuery } from '@homelobby/shared';
 import type { FeedRowDensity } from '../components/ui/FeedRowFrame';
 import type { DetailHostState, DetailRef } from '../detail';
 import type { FeatureRequirement } from '../features/availability';
+import type { FeedEye } from './feedFilters';
 import type { DiscoverFilter } from './filters';
 import type { DiscoverLoadStartOptions, RegisterRowRef, UnifiedRowEntry } from './providers/types';
 
@@ -16,6 +17,8 @@ export interface DeclaredRowSlot {
    * Set false for per-user optional rows so cold visits do not reserve skeletons that collapse.
    */
   readonly likelyPresent?: boolean;
+  /** Filter ids, owned by other providers, whose body also shows this row (via `extraRows`). */
+  readonly alsoOnFilters?: readonly string[];
 }
 
 /**
@@ -67,7 +70,11 @@ export interface DiscoverFilterContext extends DiscoverPeerContext {
   readonly hasFilteredRecent: boolean;
   /** The scoped recent row, or false when hidden. Focus defaults to the row being focused. */
   readonly renderFilteredRecent: (isFocused?: boolean) => ReactNode;
+  /** Visible rows from other providers whose slot lists this filter in `alsoOnFilters`. */
+  readonly extraRows: ReactNode;
   readonly onboardingBanner: ReactNode;
+  /** True once that provider's load has resolved or failed (or it is not enabled). */
+  readonly isSettled: (providerId: string) => boolean;
   /** The Discover footer. A filter that owns its scroll area renders this as its last element. */
   readonly footer: ReactNode;
 }
@@ -99,7 +106,7 @@ export interface DiscoverProviderInstance {
   readonly configured: boolean;
   /** State exposed to peers and to this provider's filters through `ctx.view(key)`. */
   readonly view?: unknown;
-  /** Called when the user taps any filter chip (e.g. to collapse an expanded row). */
+  /** Called when the active filter changes (e.g. to collapse an expanded row). */
   readonly onFilterSelect?: () => void;
   /** The scoped "Recently Requested" row: at most one provider supplies it. */
   readonly filteredRecent?: {
@@ -114,15 +121,24 @@ export interface DiscoverProviderInstance {
   readonly onboardingRefreshKey?: number;
   /** Patch an item in place after a detail-modal mutation without triggering a global feed reload. */
   readonly onItemChanged?: (ref: DetailRef) => void;
+  /** Undo that patch and refetch after a request for the item was cancelled from a window. */
+  readonly onItemCancelled?: (ref: DetailRef) => void;
 }
 
 export interface DiscoverFilterDescriptor extends FeatureRequirement {
   /** Lowercase `[a-z0-9_-]`, unique across providers, never `all`. Doubles as the route segment. */
   readonly id: DiscoverFilter;
   readonly label: string;
-  /** Chip position after "All"; lower first. */
+  /** Glyph for this filter's key in the site header, which shows no text. */
+  readonly icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
+  /** Key position after "All"; lower first. */
   readonly order: number;
   render(ctx: DiscoverFilterContext): ReactNode;
+  /**
+   * The filter's eye key, drawn by the host in the tool row from first paint. Omit for a filter
+   * with nothing to narrow, or (with `ownsSearch`) one that draws its own eye.
+   */
+  eye?(ctx: DiscoverFilterContext): FeedEye;
   /** Focus-walk keys for this filter's body. Omit for a filter with no focusable rows. */
   activeRowKeys?(ctx: DiscoverPeerContext): string[];
   /** Scope for the filter's own "Recently Requested" row. */
@@ -131,9 +147,12 @@ export interface DiscoverFilterDescriptor extends FeatureRequirement {
   readonly searchTopic?: string;
   /** Search box placeholder while this filter is active. */
   readonly searchPlaceholder?: string;
-  /** Domain the unified search is narrowed to while this filter is active. */
+  /** Search domain whose unified rows lead while this filter is active; other rows still show. */
   readonly searchDomain?: string;
-  /** The filter body replaces the feed even while a search is typed (it runs its own search). */
+  /**
+   * The filter body reads the typed query itself while it is too short for the unified search.
+   * Once that search is active, its results replace the body.
+   */
   readonly ownsSearch?: boolean;
   /** The server serves onboarding cards for placement `discover:<id>`. */
   readonly hasOnboarding?: boolean;
@@ -145,6 +164,12 @@ export interface DiscoverFilterDescriptor extends FeatureRequirement {
   footer?(ctx: DiscoverFilterContext): ReactNode;
 }
 
+/** A kind of content the unified feed can be narrowed to. Providers sharing an id share a pill. */
+export interface DiscoverFeedType {
+  readonly id: string;
+  readonly label: string;
+}
+
 /**
  * One integration's contribution to Discover: a hook (state + load + rows) and optional
  * filter tabs. Register with a `DiscoverRegistry`.
@@ -154,6 +179,8 @@ export interface DiscoverRowProvider extends FeatureRequirement {
   readonly id: string;
   /** Position in the unified feed and in hook order; lower first. */
   readonly order: number;
+  /** What its unified-feed rows hold. Rows of a provider without one show only unfiltered. */
+  readonly feedType?: DiscoverFeedType;
   /**
    * A React hook. The view calls every provider's `useProvider` each render in registry
    * order, so the provider list must not change while the view is mounted.

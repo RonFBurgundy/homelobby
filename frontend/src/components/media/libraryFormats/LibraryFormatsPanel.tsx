@@ -28,9 +28,22 @@ function entryKey(entry: LibraryItemResponse): string {
   return `${entry.format}:${entry.sourceId}:${String(entry.item.id)}`;
 }
 
-/** The primary's matches for formats other than its own. */
+/** The primary's matches other than itself (another format, or another library's copy). */
 export function otherFormatMatches(primary: LibraryItemResponse): LibraryFormatMatch[] {
-  return (primary.item.libraryMatches ?? []).filter((match) => match.format !== primary.format);
+  return (primary.item.libraryMatches ?? []).filter(
+    (match) => !isSameLibraryItem(match, primary),
+  );
+}
+
+export function isSameLibraryItem(
+  match: LibraryFormatMatch,
+  entry: LibraryItemResponse,
+): boolean {
+  return (
+    match.format === entry.format &&
+    match.sourceId === entry.sourceId &&
+    match.externalId === String(entry.item.id)
+  );
 }
 
 /** Loading state for registered formats; formats with no registered section are settled (skipped). */

@@ -21,7 +21,15 @@ import {
 } from '@homelobby/shared';
 import { safeHref } from '../../lib';
 import { seerrRef } from '../../detail';
-import { cancelSeerrRequest, submitSeerrMediaRequest } from '../../services';
+import {
+  ApiError,
+  cancelRequestItem,
+  cancelSeerrRequest,
+  submitSeerrMediaRequest,
+} from '../../services';
+import { cancelRequestAction } from '../cancelAction';
+import { CANCEL_RECORD_ONLY_NOTE, cancelSuccessMessage } from '../cancelMessages';
+import { actionToMenuItem } from '../renderers/actionHelpers';
 import { isRecordOwnedByViewer } from '../ownership';
 import type {
   MediaDetailActionPayload,
@@ -147,7 +155,6 @@ function resolveDetailActions(
       ? viewer?.request4kMovie === true
       : viewer?.request4kTv === true);
   const supportsEditSeasons = capabilities?.editSeasons === true;
-  const supportsCancelOwn = capabilities?.cancelOwn ?? true;
   const quotaIntegration = ctx.mediaBackend?.id ?? target.integration;
   const submitting = Boolean(payload.submitting);
 
@@ -164,23 +171,30 @@ function resolveDetailActions(
 
   const submitRequest = async (is4k: boolean): Promise<void> => {
     const input = buildRequestPayload(is4k);
-    if (payload.onSubmitRequest) {
-      const result = await payload.onSubmitRequest(input);
-      if (result) {
-        ctx.toast.success(is4k ? '4K request submitted.' : 'Request submitted.');
-        void ctx.quotas.refresh();
-      } else {
-        ctx.toast.error('Unable to submit request. Please try again.');
-      }
-      return;
-    }
-    if (!ctx.csrfToken) {
+    const csrfToken = ctx.csrfToken;
+    if (!payload.onSubmitRequest && !csrfToken) {
       ctx.toast.error('Session CSRF token missing. Please refresh.');
       return;
     }
-    await submitSeerrMediaRequest(input, ctx.csrfToken);
-    ctx.toast.success(is4k ? '4K request submitted.' : 'Request submitted.');
-    void ctx.quotas.refresh();
+    try {
+      const result = payload.onSubmitRequest
+        ? await payload.onSubmitRequest(input)
+        : csrfToken
+          ? await submitSeerrMediaRequest(input, csrfToken)
+          : null;
+      if (result) {
+        ctx.toast.success(is4k ? '4K request submitted.' : 'Request submitted.');
+        void ctx.quotas.refresh();
+        payload.onRequested?.(is4k);
+      } else {
+        ctx.toast.error('Unable to submit request. Please try again.');
+      }
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'already_requested') {
+        payload.onRequested?.(is4k);
+      }
+      throw err;
+    }
   };
 
   const items: TitleActionItem[] = [];
@@ -215,7 +229,57 @@ function resolveDetailActions(
     : isRequestableStatus(detail.status);
   const fourKRequestable = canRequest4k && isRequestableStatus(detail.status4k);
 
-  if (isOwnPending) {
+  // Offered from the server's `canCancel` alone, whoever made the request and whatever its state.
+  const cancelItem: TitleActionItem | null =
+    existing !== undefined &&
+    existing.canCancel &&
+    (payload.onCancelRequest !== undefined || ctx.csrfToken)
+      ? cancelRequestAction({
+          key: 'cancel-request',
+          label: 'Cancel request',
+          recordOnly: existing.cancelRemovesRecordOnly,
+          busy: Boolean(payload.cancelling),
+          onRun: async () => {
+            if (payload.onCancelRequest) {
+              await payload.onCancelRequest();
+              return;
+            }
+            if (!ctx.csrfToken) return;
+            await cancelRequestItem(existing.sourceId, existing.id, ctx.csrfToken);
+            ctx.toast.success(cancelSuccessMessage(existing.cancelRemovesRecordOnly));
+          },
+        })
+      : null;
+
+  // The server only lets the requester edit the seasons of their own pending request.
+  const editSeasonsItem: TitleActionItem | null =
+    supportsEditSeasons &&
+    detail.mediaType === 'tv' &&
+    payload.onEditSeasons !== undefined &&
+    existing?.requestedByViewer === true &&
+    existing.status === 'pending'
+      ? {
+          id: 'edit-seasons',
+          label: 'Edit seasons',
+          ariaLabel: 'Edit seasons',
+          icon: ListChecks,
+          variant: 'default',
+          active: Boolean(payload.editingSeasons),
+          availability: { state: 'enabled' },
+          surfaces: ['window'],
+          group: 'request',
+          priority: 25,
+          onRun: payload.onEditSeasons,
+        }
+      : null;
+
+  // Right after requesting, the key stays a disabled "Requested" (the request contract) with cancel in
+  // its menu; a show with unrequested seasons keeps "Request…" alongside cancel and edit.
+  if (
+    isOwnPending &&
+    !payload.justRequested &&
+    !(isTvWithSeasons && stdRequestable)
+  ) {
     // Pending request belonging to the viewer: default becomes 'Requested' state with menu options.
     items.push({
       id: 'request',
@@ -245,20 +309,8 @@ function resolveDetailActions(
       });
     }
 
-    if (supportsEditSeasons && detail.mediaType === 'tv' && payload.onEditSeasons !== undefined) {
-      items.push({
-        id: 'edit-seasons',
-        label: 'Edit seasons',
-        ariaLabel: 'Edit seasons',
-        icon: ListChecks,
-        variant: 'default',
-        active: Boolean(payload.editingSeasons),
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'request',
-        priority: 25,
-        onRun: payload.onEditSeasons,
-      });
+    if (editSeasonsItem !== null) {
+      items.push(editSeasonsItem);
     }
 
     if (fourKRequestable) {
@@ -277,33 +329,14 @@ function resolveDetailActions(
       });
     }
 
-    if (supportsCancelOwn && (payload.onCancelRequest !== undefined || ctx.csrfToken)) {
-      items.push({
-        id: 'cancel-request',
-        label: 'Cancel request',
-        ariaLabel: 'Cancel request',
-        icon: XCircle,
-        variant: 'danger',
-        busy: Boolean(payload.cancelling),
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'request',
-        priority: 50,
-        onRun: async () => {
-          if (payload.onCancelRequest) {
-            await payload.onCancelRequest();
-            return;
-          }
-          if (!ctx.csrfToken || existingRequestId === null) {
-            return;
-          }
-          await cancelSeerrRequest(existingRequestId, ctx.csrfToken);
-          ctx.toast.success('Request cancelled.');
-        },
-      });
+    if (cancelItem !== null) {
+      items.push(cancelItem);
     }
   } else if (isTvWithSeasons) {
     // TV titles with seasons always go through the inline season picker (no one-click whole-series or separate 4K button).
+    const hasPendingSeason = detail.seasons.some(
+      (s) => s.seasonNumber > 0 && s.status === 'pending',
+    );
     if (stdRequestable || fourKRequestable) {
       items.push({
         id: 'request',
@@ -333,6 +366,35 @@ function resolveDetailActions(
     const canViewRequest =
       payload.onViewRequest !== undefined &&
       (existing === undefined ? ctx.username !== null : ctx.isAdmin || isOwnExisting);
+    const manageItems = [editSeasonsItem, cancelItem].filter(
+      (entry): entry is TitleActionItem => entry !== null,
+    );
+
+    if (!stdRequestable && !fourKRequestable && hasPendingSeason) {
+      // With no other key to lead the button, manage actions sit in the "Requested" key's menu.
+      const menuItems = canViewRequest
+        ? []
+        : manageItems.map((entry) => actionToMenuItem(entry, ctx));
+      items.push({
+        id: 'request',
+        label: 'Requested',
+        ariaLabel: 'Requested',
+        icon: Check,
+        variant: 'accent',
+        active: true,
+        availability: { state: 'disabled', reason: 'Already requested' },
+        surfaces: ['window'],
+        group: 'request',
+        priority: 10,
+        ...(menuItems.length > 0 ? { menuItems } : {}),
+      });
+      if (canViewRequest) {
+        items.push(...manageItems);
+      }
+    } else {
+      items.push(...manageItems);
+    }
+
     if (canViewRequest && payload.onViewRequest !== undefined) {
       items.push({
         id: 'view-request',
@@ -348,84 +410,141 @@ function resolveDetailActions(
       });
     }
   } else {
-    // 2. Standard request option for movies / seasonless TV (omitted when already available or non-requestable)
-    if (stdRequestable) {
-      const stdLabel = detail.mediaType === 'tv' ? 'Request series' : 'Request';
-
-      items.push({
-        id: 'request',
-        label: submitting ? 'Submitting\u2026' : stdLabel,
-        ariaLabel: detail.mediaType === 'movie' ? 'Request movie' : stdLabel,
-        icon: Plus,
-        variant: 'accent',
-        busy: submitting,
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'request',
-        priority: 10,
-        quota: { integration: quotaIntegration, kind: detail.mediaType },
-        ...(payload.requestButtonRef !== undefined
-          ? { buttonRef: payload.requestButtonRef }
-          : {}),
-        onRun: () => submitRequest(false),
-      });
-    }
-
-    // 3. 4K request option (only when backend supports 4K and 4K is still requestable)
-    if (fourKRequestable) {
-      items.push({
-        id: 'request-4k',
-        label: submitting ? 'Submitting\u2026' : 'Request in 4K',
-        ariaLabel: 'Request in 4K',
-        icon: Sparkles,
-        variant: stdRequestable ? 'default' : 'accent',
-        busy: submitting,
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'request',
-        priority: 20,
-        ...(stdRequestable ? {} : { quota: { integration: quotaIntegration, kind: detail.mediaType } }),
-        ...(!stdRequestable && payload.requestButtonRef !== undefined
-          ? { buttonRef: payload.requestButtonRef }
-          : {}),
-        onRun: () => submitRequest(true),
-      });
-    }
-
-    // 3b. Seerr-style advanced options panel trigger (only when caller supplies onChooseOptions for advanced viewers)
-    if ((stdRequestable || fourKRequestable) && payload.onChooseOptions !== undefined) {
-      items.push({
-        id: 'request-options',
-        label: 'Advanced options\u2026',
-        ariaLabel: 'Advanced request options',
-        icon: SlidersHorizontal,
-        variant: 'default',
-        active: Boolean(payload.requestOptionsOpen),
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'request',
-        priority: 25,
-        onRun: payload.onChooseOptions,
-      });
-    }
-
-    // 4. View request (when this request belongs to the viewer or viewer is an admin)
+    const stdPending = detail.status === 'pending';
+    const fourKPending = canRequest4k && detail.status4k === 'pending';
     const canViewRequest =
       payload.onViewRequest !== undefined &&
       (existing === undefined ? ctx.username !== null : ctx.isAdmin || isOwnExisting);
-    if (canViewRequest && payload.onViewRequest !== undefined) {
+
+    const request4kItem: TitleActionItem | null = fourKRequestable
+      ? {
+          id: 'request-4k',
+          label: submitting ? 'Submitting\u2026' : 'Request in 4K',
+          ariaLabel: 'Request in 4K',
+          icon: Sparkles,
+          variant: stdRequestable ? 'default' : 'accent',
+          busy: submitting,
+          availability: { state: 'enabled' },
+          surfaces: ['window'],
+          group: 'request',
+          priority: 20,
+          ...(stdRequestable
+            ? {}
+            : { quota: { integration: quotaIntegration, kind: detail.mediaType } }),
+          ...(!stdRequestable && payload.requestButtonRef !== undefined
+            ? { buttonRef: payload.requestButtonRef }
+            : {}),
+          onRun: () => submitRequest(true),
+        }
+      : null;
+
+    const optionsItem: TitleActionItem | null =
+      (stdRequestable || fourKRequestable) && payload.onChooseOptions !== undefined
+        ? {
+            id: 'request-options',
+            label: 'Advanced options\u2026',
+            ariaLabel: 'Advanced request options',
+            icon: SlidersHorizontal,
+            variant: 'default',
+            active: Boolean(payload.requestOptionsOpen),
+            availability: { state: 'enabled' },
+            surfaces: ['window'],
+            group: 'request',
+            priority: 25,
+            onRun: payload.onChooseOptions,
+          }
+        : null;
+
+    const viewRequestItem: TitleActionItem | null =
+      canViewRequest && payload.onViewRequest !== undefined
+        ? {
+            id: 'view-request',
+            label: 'View request',
+            ariaLabel: 'View request',
+            icon: ExternalLink,
+            variant: !stdRequestable && !fourKRequestable ? 'accent' : 'default',
+            availability: { state: 'enabled' },
+            surfaces: ['window'],
+            group: 'request',
+            priority: 40,
+            onRun: payload.onViewRequest,
+          }
+        : null;
+
+    if (stdPending) {
+      // Standard title already requested: keep primary Requested key disabled while leaving 4K/options in the menu.
+      // Cancel stays in the menu so the primary key keeps reading "Requested".
+      const menuActions = [request4kItem, optionsItem, viewRequestItem, cancelItem].filter(
+        (entry): entry is TitleActionItem => entry !== null,
+      );
+      const menuItems = menuActions.map((entry) => actionToMenuItem(entry, ctx));
       items.push({
-        id: 'view-request',
-        label: 'View request',
-        ariaLabel: 'View request',
-        icon: ExternalLink,
-        variant: !stdRequestable && !fourKRequestable ? 'accent' : 'default',
-        availability: { state: 'enabled' },
+        id: 'request',
+        label: 'Requested',
+        ariaLabel: 'Requested',
+        icon: Check,
+        variant: 'accent',
+        active: true,
+        availability: { state: 'disabled', reason: 'Already requested' },
         surfaces: ['window'],
         group: 'request',
-        priority: 40,
-        onRun: payload.onViewRequest,
+        priority: 10,
+        ...(menuItems.length > 0 ? { menuItems } : {}),
       });
+    } else {
+      // 2. Standard request option for movies / seasonless TV (omitted when already available or non-requestable)
+      if (stdRequestable) {
+        const stdLabel = detail.mediaType === 'tv' ? 'Request series' : 'Request';
+
+        items.push({
+          id: 'request',
+          label: submitting ? 'Submitting\u2026' : stdLabel,
+          ariaLabel: detail.mediaType === 'movie' ? 'Request movie' : stdLabel,
+          icon: Plus,
+          variant: 'accent',
+          busy: submitting,
+          availability: { state: 'enabled' },
+          surfaces: ['window'],
+          group: 'request',
+          priority: 10,
+          quota: { integration: quotaIntegration, kind: detail.mediaType },
+          ...(payload.requestButtonRef !== undefined
+            ? { buttonRef: payload.requestButtonRef }
+            : {}),
+          onRun: () => submitRequest(false),
+        });
+      }
+
+      // 3. 4K request option (only when backend supports 4K and 4K is still requestable or pending standalone)
+      if (request4kItem !== null) {
+        items.push(request4kItem);
+      } else if (!stdRequestable && fourKPending) {
+        items.push({
+          id: 'request-4k',
+          label: '4K requested',
+          ariaLabel: '4K requested',
+          icon: Check,
+          variant: 'accent',
+          active: true,
+          availability: { state: 'disabled', reason: '4K already requested' },
+          surfaces: ['window'],
+          group: 'request',
+          priority: 20,
+        });
+      }
+
+      // 3b. Seerr-style advanced options panel trigger (only when caller supplies onChooseOptions for advanced viewers)
+      if (optionsItem !== null) {
+        items.push(optionsItem);
+      }
+
+      // 4. View request (when this request belongs to the viewer or viewer is an admin)
+      if (viewRequestItem !== null) {
+        items.push(viewRequestItem);
+      }
+      if (cancelItem !== null) {
+        items.push(cancelItem);
+      }
     }
   }
 
@@ -452,7 +571,6 @@ function resolveMediaRequestRowActions(
   const { record } = payload;
   const capabilities = ctx.mediaBackend?.capabilities;
   const supportsEditSeasons = capabilities?.editSeasons === true;
-  const supportsCancelOwn = capabilities?.cancelOwn ?? true;
   const items: TitleActionItem[] = [];
 
   // 1. View title -> opens detail window
@@ -480,6 +598,7 @@ function resolveMediaRequestRowActions(
   // 2. Edit seasons (only when backend declares capabilities.editSeasons and request is pending TV)
   if (
     supportsEditSeasons &&
+    record.requestedByViewer === true &&
     record.status === 'pending' &&
     record.mediaType === 'tv' &&
     payload.onToggleEdit !== undefined
@@ -498,11 +617,9 @@ function resolveMediaRequestRowActions(
     });
   }
 
-  // 3. Cancel request (only when pending and capabilities.cancelOwn)
+  // 3. Cancel request (server-computed capability only)
   if (
-    record.status === 'pending' &&
-    payload.canCancel !== false &&
-    supportsCancelOwn &&
+    (payload.canCancel ?? record.canCancel) &&
     (payload.onCancel !== undefined || ctx.csrfToken)
   ) {
     items.push({
@@ -511,6 +628,8 @@ function resolveMediaRequestRowActions(
       ariaLabel: 'Cancel',
       icon: XCircle,
       variant: 'danger',
+      confirm: true,
+      ...(record.cancelRemovesRecordOnly ? { description: CANCEL_RECORD_ONLY_NOTE } : {}),
       busy: Boolean(payload.cancelling),
       availability: { state: 'enabled' },
       surfaces: ['row-tools'],
@@ -522,7 +641,7 @@ function resolveMediaRequestRowActions(
         }
         if (!ctx.csrfToken) return;
         await cancelSeerrRequest(record.id, ctx.csrfToken);
-        ctx.toast.success('Request cancelled.');
+        ctx.toast.success(cancelSuccessMessage(record.cancelRemovesRecordOnly));
       },
     });
   }
@@ -541,7 +660,6 @@ function resolveMediaRecentRequestActions(
   }
   const capabilities = ctx.mediaBackend?.capabilities;
   const supportsEditSeasons = capabilities?.editSeasons === true;
-  const supportsCancelOwn = capabilities?.cancelOwn ?? true;
   const requestId = parseMediaRequestId(item.id);
   const items: TitleActionItem[] = [];
 
@@ -576,6 +694,7 @@ function resolveMediaRecentRequestActions(
 
     if (
       supportsEditSeasons &&
+      item.requestedByViewer === true &&
       item.mediaType === 'tv' &&
       payload.onEditSeasons !== undefined
     ) {
@@ -591,31 +710,6 @@ function resolveMediaRecentRequestActions(
         group: 'request',
         priority: 25,
         onRun: payload.onEditSeasons,
-      });
-    }
-
-    if (supportsCancelOwn && (payload.onCancelRequest !== undefined || ctx.csrfToken)) {
-      items.push({
-        id: 'cancel-request',
-        label: 'Cancel request',
-        ariaLabel: 'Cancel request',
-        icon: XCircle,
-        variant: 'danger',
-        busy: Boolean(payload.cancelling),
-        availability: { state: 'enabled' },
-        surfaces: ['window'],
-        group: 'request',
-        priority: 50,
-        onRun: async () => {
-          if (payload.onCancelRequest) {
-            await payload.onCancelRequest();
-            return;
-          }
-          if (!ctx.csrfToken) return;
-          await cancelSeerrRequest(requestId, ctx.csrfToken);
-          ctx.toast.success('Request cancelled.');
-          payload.onCancelled?.();
-        },
       });
     }
 

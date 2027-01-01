@@ -1,3 +1,4 @@
+import { DiscoverWithTypeKeys } from '../../test/discoverKeys';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type {
@@ -33,13 +34,13 @@ import {
 } from '../media';
 import { buildSearchState } from './search-test-utils';
 import { createEscapeKeyHandler } from '../media/AudiobookDetailModal';
-import { AudiobooksView } from '../views/AudiobooksView';
-import { BooksView } from '../views/BooksView';
+import { AudiobooksView, SavedAudiobooksGrid } from '../views/AudiobooksView';
+import { BooksView, SavedBooksGrid } from '../views/BooksView';
+import { openSavedLibraryItem } from '../views/savedLibraryOpener';
 import { DiscoverBookPosterCard } from '../../discover/DiscoverBookPosterCard';
 import { FeaturesProvider } from '../../features';
 import { createDefaultSearchRegistry } from '../../search';
 import { DiscoverSearchResults } from '../views/DiscoverSearchResults';
-import { DiscoverView } from '../views/DiscoverView';
 import { IssuesView } from '../views/IssuesView';
 import { IssueListRow } from '../views/IssuesView';
 import { buildBookReport, buildMusicReport, type ReportIssueDescriptor } from '../views/issues/issuesRegistry';
@@ -63,16 +64,12 @@ function makeBooksState(overrides: Partial<UseBooksResult> = {}): UseBooksResult
     hasMore: false,
     loadMore: vi.fn(),
     error: null,
-    bookmarks: [],
-    bookmarkedIds: new Set<number>(),
     downloads: [],
     ereaderDevices: [],
     ereaderMutating: false,
     sendingBookId: null,
     sendFeedback: null,
     clearSendFeedback: vi.fn(),
-    toggleBookmark: vi.fn().mockResolvedValue(true),
-    removeBookmarkById: vi.fn().mockResolvedValue(undefined),
     addEreaderDevice: vi.fn().mockResolvedValue(undefined),
     removeEreaderDevice: vi.fn().mockResolvedValue(undefined),
     sendToEreader: vi.fn().mockResolvedValue(undefined),
@@ -252,6 +249,7 @@ describe('Shared media primitives', () => {
       seriesName: 'Hail Mary',
       seriesPosition: 1,
       provider: 'hardcover',
+      genres: [],
     };
 
     const html = renderToStaticMarkup(
@@ -267,7 +265,8 @@ describe('Shared media primitives', () => {
     expect(html).toContain('Hardcover');
     expect(html).toContain('Request Note (Optional)');
     expect(html).toContain('name="book-request-note"');
-    expect(html).toContain('Request eBook');
+    // The first render: the request key holds its place while the library is checked.
+    expect(html).toContain('Checking library…');
     expect(html).toContain('aria-label="More request options"');
 
     const olHtml = renderToStaticMarkup(
@@ -302,6 +301,7 @@ describe('Shared media primitives', () => {
               seriesName: 'Dune',
               seriesPosition: 1,
               provider: 'hardcover' as const,
+              genres: [],
             },
           ],
         },
@@ -365,7 +365,9 @@ describe('Shared media primitives', () => {
     expect(modalHtml).toContain('The Martian');
     expect(modalHtml).toContain('A Novel');
     expect(modalHtml).toContain('Andy Weir');
-    expect(modalHtml).toContain('Narrated by R.C. Bray');
+    expect(modalHtml).toContain('Narrated by ');
+    expect(modalHtml).toContain('aria-label="Open R.C. Bray"');
+    expect(modalHtml).toContain('R.C. Bray');
     expect(modalHtml).toContain('Mars #1');
     expect(modalHtml).toContain('10h 53m');
     expect(modalHtml).toContain('26 chapters');
@@ -436,13 +438,14 @@ describe('Cleaned-up service panels (zero duplicate sub-tabs)', () => {
     expect(html).not.toContain('Manage in Seerr');
   });
 
-  it('TrackseerrRequestsPanel renders only Playlists and Concerts sub-tabs', () => {
+  it('TrackseerrRequestsPanel renders its sub-tabs as a row and no Discover, Requests or Account', () => {
     const html = renderToStaticMarkup(
       <TrackseerrRequestsPanel active={false} isAdmin={true} csrfToken="csrf-1" userId={1} />,
     );
     expect(html).not.toContain('>Discover<');
-    expect(html).toContain('Playlists');
-    expect(html).toContain('Concerts');
+    // The sub-tabs are the page's own row, not eye filters.
+    expect(html).toContain('aria-label="TrackSeerr sections"');
+    expect(html).toContain('>Concerts<');
     expect(html).not.toContain('>Requests<');
     expect(html).not.toContain('>Account<');
   });
@@ -520,12 +523,9 @@ describe('Cleaned-up service panels (zero duplicate sub-tabs)', () => {
     expect(html).not.toContain('Search audiobooks…');
     expect(html).not.toContain('Request books');
     expect(html).toContain('Search eBooks…');
-    expect(html).toContain('h-8 shrink-0 whitespace-nowrap px-3 text-micro sm:text-xs');
-    expect(html).toContain('New');
-    expect(html).toContain('Popular');
-    expect(html).toContain('All books');
-    expect(html).toContain('Saved');
-    expect(html).toContain('My downloads');
+    // The feed choices live behind the eye, closed until it is tapped.
+    expect(html).toContain('aria-label="View options"');
+    expect(html).not.toContain('aria-label="Book views"');
     expect(html).not.toContain('e-Readers');
   });
 
@@ -539,10 +539,8 @@ describe('Cleaned-up service panels (zero duplicate sub-tabs)', () => {
       />,
     );
     expect(html).toContain('Search audiobooks…');
-    expect(html).toContain('aria-label="Audiobook sort"');
-    expect(html).toContain('Newest');
-    expect(html).toContain('Title');
-    expect(html).toContain('Author');
+    expect(html).toContain('aria-label="View options"');
+    expect(html).not.toContain('aria-label="Audiobook sort"');
     expect(html).not.toContain('aria-label="Books section"');
     expect(html).not.toContain('Search eBooks…');
     expect(html).not.toContain('Target e-reader device');
@@ -579,27 +577,13 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
     downloadUrl: '/api/audiobooks/ab-42/download',
   };
 
-  const sampleDiscoverBook: BookDiscoverItem = {
-    id: 'hc-42',
-    title: 'Project Hail Mary',
-    authors: ['Andy Weir'],
-    year: 2021,
-    coverUrl: null,
-    description: 'A lone astronaut must save Earth.',
-    rating: 4.8,
-    isbn: '9780593135204',
-    seriesName: null,
-    seriesPosition: null,
-    provider: 'hardcover',
-  };
 
-  it('BookDetailModal renders Request Audiobook when csrfToken is set and In Audiobook Library when owned', () => {
+  it('BookDetailModal offers the audiobook request only when the library lacks it', () => {
     const requestableHtml = renderToStaticMarkup(
       <BookDetailModal
-        book={sampleBook}
+        book={{ ...sampleBook, hasAudiobook: false }}
         onClose={vi.fn()}
         csrfToken="csrf-1"
-        hasAudiobook={false}
       />,
     );
     expect(requestableHtml).toContain('Request audiobook');
@@ -607,10 +591,9 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
 
     const ownedHtml = renderToStaticMarkup(
       <BookDetailModal
-        book={sampleBook}
+        book={{ ...sampleBook, hasAudiobook: true }}
         onClose={vi.fn()}
         csrfToken="csrf-1"
-        hasAudiobook={true}
       />,
     );
     expect(ownedHtml).not.toContain('In audiobook library');
@@ -618,13 +601,12 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
     expect(ownedHtml).not.toContain('Request audiobook');
   });
 
-  it('AudiobookDetailModal renders Request Ebook when csrfToken is set and In Ebook Library when owned', () => {
+  it('AudiobookDetailModal offers the ebook request only when the library lacks it', () => {
     const requestableHtml = renderToStaticMarkup(
       <AudiobookDetailModal
-        item={sampleAudiobook}
+        item={{ ...sampleAudiobook, hasEbook: false }}
         onClose={vi.fn()}
         csrfToken="csrf-1"
-        hasEbook={false}
       />,
     );
     expect(requestableHtml).toContain('Request ebook');
@@ -632,10 +614,9 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
 
     const ownedHtml = renderToStaticMarkup(
       <AudiobookDetailModal
-        item={sampleAudiobook}
+        item={{ ...sampleAudiobook, hasEbook: true }}
         onClose={vi.fn()}
         csrfToken="csrf-1"
-        hasEbook={true}
       />,
     );
     expect(ownedHtml).not.toContain('In ebook library');
@@ -643,39 +624,9 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
     expect(ownedHtml).not.toContain('Request ebook');
   });
 
-  it('BookRequestModal renders independent library badges while keeping the missing format requestable', () => {
-    const ebookOwnedHtml = renderToStaticMarkup(
-      <BookRequestModal
-        book={sampleDiscoverBook}
-        csrfToken="csrf-1"
-        hasEbook={true}
-        hasAudiobook={false}
-        onClose={vi.fn()}
-      />,
-    );
-    expect(ebookOwnedHtml).toContain('In ebook library');
-    expect(ebookOwnedHtml).toContain('Request audiobook');
-    expect(ebookOwnedHtml).not.toContain('In audiobook library');
-    expect(ebookOwnedHtml).not.toContain('Request eBook');
-
-    const audiobookOwnedHtml = renderToStaticMarkup(
-      <BookRequestModal
-        book={sampleDiscoverBook}
-        csrfToken="csrf-1"
-        hasEbook={false}
-        hasAudiobook={true}
-        onClose={vi.fn()}
-      />,
-    );
-    expect(audiobookOwnedHtml).toContain('In audiobook library');
-    expect(audiobookOwnedHtml).toContain('Request eBook');
-    expect(audiobookOwnedHtml).not.toContain('In ebook library');
-    expect(audiobookOwnedHtml).not.toContain('Request audiobook');
-  });
-
   it('DiscoverView renders Audiobooks filter tab and initialFilter="audiobooks" view', () => {
     const html = renderToStaticMarkup(
-      <DiscoverView
+      <DiscoverWithTypeKeys
         availableFeatures={ALL_FEATURES}
         active={false}
         isAdmin={true}
@@ -685,7 +636,7 @@ describe('Cross-format ebook/audiobook requesting and Audiobooks Discover filter
         onNavigate={vi.fn()}
       />,
     );
-    expect(html).toContain('>Audiobooks<');
+    expect(html).toContain('aria-label="Audiobooks"');
     expect(html).toContain('Search audiobooks…');
     expect(html).toContain('Audiobookshelf and book discovery are not configured.');
   });
@@ -963,7 +914,8 @@ describe('Unified hybrid issues UI', () => {
     const html = renderToStaticMarkup(
       <IssuesView active={false} csrfToken="csrf-1" userId={1} isAdmin={true} />,
     );
-    expect(html).toContain('<span>All</span></button>');
+    expect(html).toContain('aria-label="View options"');
+    expect(html).not.toContain('role="tablist"');
     expect(html).not.toContain('Books &amp; Audio');
     expect(html).not.toContain('Movies &amp; TV');
     expect(html).not.toContain('Report Music Issue');
@@ -1634,6 +1586,7 @@ describe('More in this series row in detail modals', () => {
           seriesName: null,
           seriesPosition: null,
           provider: 'hardcover',
+          genres: [],
         }}
         priority
         onOpen={vi.fn()}
@@ -1643,5 +1596,134 @@ describe('More in this series row in detail modals', () => {
     expect(discoverLocal).toContain('loading="eager"');
     expect(discoverLocal).toContain('fetchpriority="high"');
     expect(discoverLocal).toContain('decoding="async"');
+  });
+
+  it('clicking a saved book card calls fetchLibraryItem("calibre-web", "<id>") and opens the detail', async () => {
+    const setSelectedBook = vi.fn();
+    const onErrorToast = vi.fn();
+    const latestReqIdRef = { current: 0 };
+    const fetchItem = vi.fn().mockResolvedValue({
+      format: 'ebook',
+      item: {
+        id: 77,
+        title: 'Hyperion',
+        authors: ['Dan Simmons'],
+        summary: null,
+        published: '1989',
+        categories: [],
+        hasCover: true,
+        formats: [{ format: 'epub', mimeType: 'application/epub+zip' }],
+      },
+    });
+
+    const onOpen = vi.fn((itemId: string) => {
+      void openSavedLibraryItem({
+        target: { sourceId: 'calibre-web', format: 'ebook', onOpen: setSelectedBook },
+        externalId: itemId,
+        latestReqIdRef,
+        errorMessage: 'Could not open this book.',
+        logTag: '[BooksView]',
+        onErrorToast,
+        fetchItem,
+      });
+    });
+
+    const html = renderToStaticMarkup(
+      <SavedBooksGrid
+        items={[
+          {
+            kind: 'book',
+            itemId: '77',
+            title: 'Hyperion',
+            authors: ['Dan Simmons'],
+            coverUrl: '/api/books/77/cover?size=thumb',
+            savedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]}
+        onOpen={onOpen}
+      />,
+    );
+
+    expect(html).toContain('<button type="button"');
+    expect(html).toContain('aria-label="Hyperion"');
+
+    onOpen('77');
+    await vi.waitFor(() => {
+      expect(fetchItem).toHaveBeenCalledWith('calibre-web', '77');
+      expect(setSelectedBook).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 77, title: 'Hyperion' }),
+      );
+    });
+    expect(onErrorToast).not.toHaveBeenCalled();
+  });
+
+  it('clicking a saved audiobook card calls fetchLibraryItem("audiobookshelf", "<id>") and opens the detail', async () => {
+    const setSelectedAudiobook = vi.fn();
+    const onErrorToast = vi.fn();
+    const latestReqIdRef = { current: 0 };
+    const fetchItem = vi.fn().mockResolvedValue({
+      format: 'audiobook',
+      item: {
+        id: 'abs-99',
+        libraryId: 'lib-1',
+        title: 'The Fall of Hyperion',
+        subtitle: null,
+        authors: ['Dan Simmons'],
+        narrators: ['Victor Bevine'],
+        seriesName: 'Hyperion Cantos #2',
+        publishedYear: '1990',
+        description: null,
+        genres: ['Sci-Fi'],
+        durationSeconds: 42000,
+        numChapters: 30,
+        addedAt: '2026-01-01T00:00:00.000Z',
+        coverUrl: '/api/audiobooks/abs-99/cover',
+        downloadUrl: '/api/audiobooks/abs-99/download',
+      },
+    });
+
+    const onOpen = vi.fn((itemId: string) => {
+      void openSavedLibraryItem({
+        target: {
+          sourceId: 'audiobookshelf',
+          format: 'audiobook',
+          onOpen: setSelectedAudiobook,
+        },
+        externalId: itemId,
+        latestReqIdRef,
+        errorMessage: 'Could not open this audiobook.',
+        logTag: '[AudiobooksView]',
+        onErrorToast,
+        fetchItem,
+      });
+    });
+
+    const html = renderToStaticMarkup(
+      <SavedAudiobooksGrid
+        items={[
+          {
+            kind: 'audiobook',
+            itemId: 'abs-99',
+            title: 'The Fall of Hyperion',
+            authors: ['Dan Simmons'],
+            coverUrl: '/api/audiobooks/abs-99/cover',
+            savedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]}
+        onOpen={onOpen}
+      />,
+    );
+
+    expect(html).toContain('<button type="button"');
+    expect(html).toContain('aria-label="The Fall of Hyperion"');
+
+    onOpen('abs-99');
+    await vi.waitFor(() => {
+      expect(fetchItem).toHaveBeenCalledWith('audiobookshelf', 'abs-99');
+      expect(setSelectedAudiobook).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'abs-99', title: 'The Fall of Hyperion' }),
+      );
+    });
+    expect(onErrorToast).not.toHaveBeenCalled();
   });
 });

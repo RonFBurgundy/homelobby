@@ -7,3 +7,5 @@ export type { PageFrameProps } from './PageFrame';
 export { PageSkeleton } from './PageSkeleton';
 export { NotificationBell, NotificationPollProvider } from './NotificationBell';
 export type { NotificationBellProps, NotificationPollProviderProps } from './NotificationBell';
+export { DiscoverTypeKeys } from './DiscoverTypeKeys';
+export type { DiscoverFilterKey, DiscoverTypeKeysProps } from './DiscoverTypeKeys';

@@ -53,7 +53,7 @@ describe('deep links', () => {
     expect(parseGuideFromSearch('?guide=kobo')).toBe('kobo');
     expect(parseGuideFromSearch('?guide=other')).toBeNull();
     expect(resolveInitialTab('', '?guide=kindle')).toBe('guides');
-    expect(resolveInitialTab('#/music', '?guide=kindle')).toBe('music');
+    expect(resolveInitialTab('#/requests', '?guide=kindle')).toBe('requests');
     expect(resolveInitialTab('', '')).toBe('discover');
   });
 });

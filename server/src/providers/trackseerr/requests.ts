@@ -6,7 +6,10 @@ import type {
   MusicRequestRecord,
   MusicRequestsListResponse,
 } from '@homelobby/shared';
-import { TrackseerrForbiddenError } from './errors.js';
+import { createDefaultRequestStatusRegistry } from '@homelobby/shared';
+import { decideCancel, type CancelDecision } from '../../services/requests/cancelPolicy.js';
+import { redactLogError } from '../../services/requests/redact.js';
+import { TrackseerrForbiddenError, TrackseerrHttpError } from './errors.js';
 import {
   normalizeItemType,
   normalizeOptionalString,
@@ -18,6 +21,33 @@ import type { TrackseerrContext } from './transport.js';
 const REQUEST_ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
 const DELETE_LOOKUP_PAGE_SIZE = 200;
 const DELETE_LOOKUP_MAX_PAGES = 50;
+const ADMIN_STATUS_TTL_MS = 60_000;
+const ADMIN_STATUS_MAX_ENTRIES = 1000;
+
+const requestStatusRegistry = createDefaultRequestStatusRegistry();
+
+/**
+ * The one cancel predicate for TrackSeerr records. TrackSeerr lets non-admins delete only rows whose
+ * status is literally `pending`, so any other raw value that maps to pending is treated as in progress.
+ */
+export function trackseerrCancelDecision(input: {
+  readonly isAdmin: boolean;
+  readonly isOwner: boolean;
+  readonly rawStatus: string;
+}): CancelDecision {
+  const mapped = requestStatusRegistry.map('trackseerr', input.rawStatus);
+  const literalPending = input.rawStatus.trim().toLowerCase() === 'pending';
+  return decideCancel({
+    isAdmin: input.isAdmin,
+    isOwner: input.isOwner,
+    status: mapped === 'pending' && !literalPending ? 'processing' : mapped,
+    backendCanStop: true,
+  });
+}
+
+function rawRequestStatus(raw: RawTrackseerrRequest): string {
+  return typeof raw.status === 'string' && raw.status.length > 0 ? raw.status : 'pending';
+}
 
 function toUpstreamMusicRequest(input: CreateMusicRequest): Record<string, unknown> {
   return {
@@ -32,6 +62,34 @@ function toUpstreamMusicRequest(input: CreateMusicRequest): Record<string, unkno
 }
 
 export function createTrackseerrRequests(ctx: TrackseerrContext) {
+  const adminStatus = new Map<string, { readonly isAdmin: boolean; readonly expiresAt: number }>();
+
+  /**
+   * Admin for cancelling means both a Home Lobby admin and a TrackSeerr admin: TrackSeerr applies the
+   * acting user's own flag to DELETE. A failed lookup reads as not an admin and is not cached.
+   */
+  async function viewerIsAdmin(user: AuthUser): Promise<boolean> {
+    const plexId = ctx.linkedPlexId(user);
+    if (user.role !== 'admin' || plexId === null) return false;
+    const cached = adminStatus.get(plexId);
+    if (cached && cached.expiresAt > Date.now()) return cached.isAdmin;
+    try {
+      const profile = await ctx.requestJson<{ readonly is_admin?: unknown }>(user, '/api/users/me');
+      const isAdmin = profile?.is_admin === true;
+      adminStatus.delete(plexId);
+      const oldest = adminStatus.keys().next();
+      if (adminStatus.size >= ADMIN_STATUS_MAX_ENTRIES && !oldest.done) adminStatus.delete(oldest.value);
+      adminStatus.set(plexId, { isAdmin, expiresAt: Date.now() + ADMIN_STATUS_TTL_MS });
+      return isAdmin;
+    } catch (err) {
+      ctx.logger?.warn?.(
+        { userId: user.id, err: redactLogError(err) },
+        'Could not read the TrackSeerr admin status; treating the user as not an admin',
+      );
+      return false;
+    }
+  }
+
   async function createBatchRequest(
     user: AuthUser,
     items: readonly CreateMusicRequest[],
@@ -65,10 +123,19 @@ export function createTrackseerrRequests(ctx: TrackseerrContext) {
       body: toUpstreamMusicRequest(input),
     });
 
+    const requestId = typeof created.id === 'string' ? created.id : null;
+    const status = typeof created.status === 'string' ? created.status : 'pending';
     return {
       ok: true,
-      requestId: typeof created.id === 'string' ? created.id : null,
-      status: typeof created.status === 'string' ? created.status : 'pending',
+      requestId,
+      status,
+      ...(requestId === null
+        ? { canCancel: false, cancelRemovesRecordOnly: false }
+        : trackseerrCancelDecision({
+            isAdmin: await viewerIsAdmin(user),
+            isOwner: true,
+            rawStatus: status,
+          })),
     };
   }
 
@@ -129,6 +196,7 @@ export function createTrackseerrRequests(ctx: TrackseerrContext) {
         ? payload.requests
         : [];
 
+    const isAdmin = await viewerIsAdmin(user);
     const requests: MusicRequestRecord[] = [];
     for (const raw of rawRequests) {
       const id = raw.id !== undefined && raw.id !== null ? String(raw.id).trim() : '';
@@ -145,19 +213,29 @@ export function createTrackseerrRequests(ctx: TrackseerrContext) {
         continue;
       }
 
+      const requestedByViewer = userId !== null && userId === viewerPlexId;
+      const status = rawRequestStatus(raw);
       requests.push({
         id,
         userId,
         requestedBy: null,
-        requestedByViewer: userId !== null && userId === viewerPlexId,
+        requestedByViewer,
         itemType: normalizeItemType(raw.item_type),
         title,
         artist: typeof raw.artist === 'string' ? raw.artist.trim() : '',
         album: normalizeOptionalString(raw.album),
+        ...(normalizeOptionalString(raw.foreign_id) !== null
+          ? { foreignId: normalizeOptionalString(raw.foreign_id) }
+          : {}),
         coverUrl: normalizeTrackseerrCoverUrl(raw.cover_url),
-        status: typeof raw.status === 'string' && raw.status.length > 0 ? raw.status : 'pending',
+        status,
         currentQuality: normalizeOptionalString(raw.current_quality),
         statusMessage: normalizeOptionalString(raw.status_message),
+        ...trackseerrCancelDecision({
+          isAdmin,
+          isOwner: requestedByViewer,
+          rawStatus: status,
+        }),
         createdAt: typeof raw.created_at === 'string' ? raw.created_at : '',
         group: normalizeRequestGroup(raw),
       });
@@ -223,7 +301,18 @@ export function createTrackseerrRequests(ctx: TrackseerrContext) {
       target && target.user_id !== undefined && target.user_id !== null
         ? String(target.user_id).trim()
         : null;
-    if (!target || ownerId === null || ownerId !== ctx.linkedPlexId(user)) {
+    const isAdmin = await viewerIsAdmin(user);
+    const isOwner = ownerId !== null && ownerId === ctx.linkedPlexId(user);
+    // Missing, and someone else's for a non-admin, read the same so ids cannot be probed.
+    if (target === undefined || (!isAdmin && !isOwner)) {
+      throw new TrackseerrHttpError(404, 'Request not found');
+    }
+    const allowed = trackseerrCancelDecision({
+      isAdmin,
+      isOwner,
+      rawStatus: rawRequestStatus(target),
+    }).canCancel;
+    if (!allowed) {
       throw new TrackseerrForbiddenError('Not allowed to remove this request');
     }
 

@@ -10,6 +10,8 @@ import {
   createDefaultDetailRegistry,
   createDetailRegistry,
   createDefaultRecentRequestRefRegistry,
+  bookSeriesRef,
+  personRef,
   refFromRecentRequest,
   seerrRef,
   type DetailHostState,
@@ -42,13 +44,22 @@ const base: RecentRequestItem = {
   imageUrl: null,
   status: 'pending',
   requestedBy: 'alice',
+  canCancel: false,
+  cancelRemovesRecordOnly: false,
   createdAt: '2026-01-01T00:00:00.000Z',
   group: null,
   book: null,
 };
 
 function hostState(current: DetailHostState['current']): DetailHostState {
-  return { current, openDetail: vi.fn(), closeDetail: vi.fn() };
+  return {
+    current,
+    stack: current ? [current] : [],
+    openDetail: vi.fn(),
+    closeDetail: vi.fn(),
+    closeAll: vi.fn(),
+    replaceDetail: vi.fn(),
+  };
 }
 
 function renderHost(
@@ -90,6 +101,9 @@ describe('detail registry', () => {
       'requests',
       'comics',
       'podcasts',
+      'people',
+      'book-series',
+      'concerts',
     ]);
     expect(registry.resolve(seerrRef('tv', 5))?.id).toBe('seerr');
     expect(registry.resolve({ provider: 'seerr', kind: 'tv', id: 'abc' })).toBeUndefined();
@@ -129,6 +143,11 @@ describe('detail registry', () => {
     expect(registry.resolve(bookRef(book))?.id).toBe('calibre-web');
     const audio = { id: 'a', libraryId: 'l', title: 'T' } as unknown as AudiobookItem;
     expect(registry.resolve(audiobookRef(audio))?.id).toBe('audiobookshelf');
+    expect(registry.resolve(personRef('seerr', '287'))?.id).toBe('people');
+    expect(registry.resolve(personRef('seerr', ''))).toBeUndefined();
+    expect(registry.resolve(personRef('', '287'))).toBeUndefined();
+    expect(registry.resolve(bookSeriesRef('Mistborn'))?.id).toBe('book-series');
+    expect(registry.resolve(bookSeriesRef(''))).toBeUndefined();
   });
 });
 
