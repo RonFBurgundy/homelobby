@@ -11,6 +11,8 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Added
 
 - Descriptions in title and person windows are larger and brighter, and books with many genres show the first eight with a button for the rest.
