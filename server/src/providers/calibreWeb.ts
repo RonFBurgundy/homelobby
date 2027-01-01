@@ -137,6 +137,16 @@ function extractBookIdFromLinks(links: ReadonlyArray<Record<string, string>>): n
   return null;
 }
 
+/** Calibre stores a comma inside an author name as a pipe: "Last| First" becomes "First Last". */
+export function calibreAuthorName(raw: string): string {
+  const pipe = raw.indexOf('|');
+  if (pipe < 0) return raw;
+  const last = raw.slice(0, pipe).trim();
+  const rest = raw.slice(pipe + 1).trim();
+  const name = last && rest ? `${rest} ${last}` : raw;
+  return name.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export function parseOpdsFeed(xml: string): {
   readonly books: BookItem[];
   readonly nextOffset: number | null;
@@ -189,7 +199,7 @@ export function parseOpdsFeed(xml: string): {
       const rawName = extractTagText(authorMatch[1] ?? '', 'name');
       if (rawName) {
         for (const part of rawName.split(';')) {
-          const name = part.trim();
+          const name = calibreAuthorName(part.trim());
           if (name.length > 0 && !authors.includes(name)) {
             authors.push(name);
           }

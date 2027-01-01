@@ -81,6 +81,26 @@ describe('Calibre-Web OPDS parser and client', () => {
     ]);
   });
 
+  it('converts Calibre "Last| First" author names to display order', () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <title>The Divine Farce</title>
+    <author><name>Graziano| Michael S. A.</name></author>
+    <author><name>Michael S. A. Graziano</name></author>
+    <author><name>Frank Herbert</name></author>
+    <author><name>A| </name></author>
+    <link rel="http://opds-spec.org/acquisition" href="/opds/download/7/epub/" type="application/epub+zip"/>
+  </entry>
+</feed>`;
+
+    expect(parseOpdsFeed(xml).books[0]?.authors).toEqual([
+      'Michael S. A. Graziano',
+      'Frank Herbert',
+      'A',
+    ]);
+  });
+
   it('lists every book from the letter/00 acquisition feed and follows rel=next offsets', async () => {
     const page = (next: string | null) => `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">

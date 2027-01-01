@@ -63,15 +63,17 @@ export function normalizeCrossFormatTitle(rawTitle: string): string {
   return cleaned.length > 0 ? cleaned : squash(withoutSubtitle);
 }
 
+/** "Last, First" (or Calibre's "Last| First") in "First Last" order. */
+function orderAuthorName(name: string): string {
+  const comma = name.search(/[,|]/);
+  return comma > 0 ? `${name.slice(comma + 1)} ${name.slice(0, comma)}` : name;
+}
+
 /** Key for the first listed author ("Last, First" and "First Last" collapse to the same key). */
 export function normalizeCrossFormatAuthor(authors: readonly string[]): string {
   const first = authors.find((a) => a.trim().length > 0);
   if (!first) return '';
-  const trimmed = first.trim();
-  const comma = trimmed.indexOf(',');
-  const ordered =
-    comma > 0 ? `${trimmed.slice(comma + 1)} ${trimmed.slice(0, comma)}` : trimmed;
-  return squash(ordered);
+  return squash(orderAuthorName(first.trim()));
 }
 
 /**
@@ -95,10 +97,7 @@ export function requestMatchKey(value: string): string {
 /** `requestMatchKey` of the first listed author, "Last, First" collapsed like the index keys. */
 export function requestMatchAuthorKey(authors: readonly string[]): string {
   const first = authors.find((a) => a.trim().length > 0)?.trim() ?? '';
-  const comma = first.indexOf(',');
-  return requestMatchKey(
-    comma > 0 ? `${first.slice(comma + 1)} ${first.slice(0, comma)}` : first,
-  );
+  return requestMatchKey(orderAuthorName(first));
 }
 
 /** A work as a request names it. */

@@ -11,6 +11,10 @@ heading becomes the version and date.
 
 ## [Unreleased]
 
+### Fixed
+
+- Calibre books whose author is stored as "Last| First" now match their library copy, so their windows show the library tools, and the author reads normally.
+
 ## [0.2.0] - 2027-01-01
 
 ### Added

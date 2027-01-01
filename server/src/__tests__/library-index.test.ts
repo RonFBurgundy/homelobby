@@ -5,6 +5,7 @@ import {
   BooksListResponseSchema,
   LibraryFormatsResponseSchema,
   normalizeCrossFormatAuthor,
+  requestMatchAuthorKey,
   normalizeCrossFormatTitle,
 } from '@homelobby/shared';
 import { buildApp } from '../app.js';
@@ -116,6 +117,15 @@ describe('normalizeCrossFormatTitle', () => {
 
     expect(a(['J.R.R. Tolkien', 'Christopher Tolkien'])).toBe(a(['JRR Tolkien', 'Alan Lee']));
     expect(a(['Tolkien, J. R. R.', 'Christopher Tolkien'])).toBe(a(['JRR Tolkien']));
+
+    expect(a(['Graziano| Michael S. A.'])).toBe(a(['Michael S.A. Graziano']));
+    expect(a(['Graziano| Michael S. A.'])).toBe(a(['Graziano, Michael S.A.']));
+    expect(requestMatchAuthorKey(['Graziano| Michael S. A.'])).toBe(
+      requestMatchAuthorKey(['Michael S.A. Graziano']),
+    );
+    expect(requestMatchAuthorKey(['Graziano| Michael S. A.'])).toBe(
+      requestMatchAuthorKey(['Graziano, Michael S.A.']),
+    );
 
     expect(a(['José'])).toBe(a(['Jose']));
     expect(normalizeCrossFormatTitle('José')).toBe(normalizeCrossFormatTitle('Jose'));
@@ -353,6 +363,25 @@ describe('library index service', () => {
       'Shared Title',
     ]);
     expect(res.itemResults).toEqual([['audiobook'], [], ['audiobook'], ['audiobook'], ['audiobook']]);
+    db.close();
+  });
+
+  it('finds a library copy whose author is stored in Calibre "Last| First" form', async () => {
+    const db = openDatabase(':memory:');
+    const service = createLibraryIndexService({
+      db,
+      sources: createLibraryTitleSourceRegistry([
+        fakeSource('calibre-web', 'ebook', () => [
+          t('1', 'The Divine Farce (LeapLit)', ['Graziano| Michael S. A.']),
+        ]),
+      ]),
+      logger: silent,
+    });
+    await service.refresh();
+    const res = service.lookup([
+      { title: 'The Divine Farce', authors: ['Michael S.A. Graziano'] },
+    ]);
+    expect(res.itemResults).toEqual([['ebook']]);
     db.close();
   });
 
